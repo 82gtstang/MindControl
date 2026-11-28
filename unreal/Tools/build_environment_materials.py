@@ -198,13 +198,19 @@ import sys
 import tempfile
 from pathlib import Path
 audio_script = Path(__file__).resolve().parents[2] / "tools" / "generate_fantasy_audio.py"
-with tempfile.TemporaryDirectory(prefix="mindcontrol_audio_") as audio_dir:
+audio_root = Path(__file__).resolve().parents[1] / "Saved" / "GeneratedAudio"
+audio_root.mkdir(parents=True, exist_ok=True)
+with tempfile.TemporaryDirectory(prefix="mindcontrol_audio_", dir=str(audio_root)) as audio_dir:
     old_argv = sys.argv[:]
     try:
         sys.argv = [str(audio_script), audio_dir]
         runpy.run_path(str(audio_script), run_name="__main__")
     finally:
         sys.argv = old_argv
+    required_audio = {"FantasyExploration", "FantasyBattle", "Footstep", "ChimneyMagic", "Punch", "SwordSwing", "SwordImpact", "Splash", "SwimStroke"}
+    missing_audio = required_audio - {wav.stem for wav in Path(audio_dir).glob("*.wav") if wav.stat().st_size > 44}
+    if missing_audio:
+        raise RuntimeError("Missing generated WAV files: " + ", ".join(sorted(missing_audio)))
     audio_tasks = []
     for wav in sorted(Path(audio_dir).glob("*.wav")):
         audio_task = unreal.AssetImportTask()
