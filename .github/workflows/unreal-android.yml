@@ -252,7 +252,21 @@ jobs:
           $valid = @($markers | Where-Object {
             try {
               $m = Get-Content $_.FullName -Raw | ConvertFrom-Json
-              $base = $_.FullName -replace '\.complete\.json
+              $base = $_.FullName.Substring(0, $_.FullName.Length - '.complete.json'.Length)
+              $ok = $m.signature -eq $generatorHash
+              foreach ($ext in @('.glb','.fbx','.blend')) {
+                $f = Get-Item ($base + $ext) -ErrorAction Stop
+                $ok = $ok -and ($f.Length -gt 1024) -and ($f.Length -eq $m.sizes.PSObject.Properties[$ext].Value)
+              }
+              $ok
+            } catch { $false }
+          })
+          if ($valid.Count -eq 22 -and $markers.Count -eq 22) {
+            Write-Host 'MEDIEVAL_CACHE_HIT: all 22 models validated; skipping Blender'
+          } else {
+            & $blender.FullName -b -t 2 --python-exit-code 1 --python tools/build_medieval_assets.py -- "$env:MEDIEVAL_ASSET_DIR"
+            if ($LASTEXITCODE -ne 0) { throw 'Medieval mesh generation failed' }
+          }
           $editor = Join-Path $env:UE_ROOT 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
           $project = Join-Path $env:GITHUB_WORKSPACE 'unreal\MindControl.uproject'
           $script = Join-Path $env:GITHUB_WORKSPACE 'tools\import_medieval_assets.py'
