@@ -149,11 +149,57 @@ namespace CryptSettlements
   constexpr float HalfY = 9200;
   Box(GroundBatch, FVector((EntryX + MinX) / 2, 0, Ground - 42), FVector(EntryX - MinX, HalfY * 2, 84));
   Box(Road, FVector((EntryX + MinX) / 2, 0, Ground + 2), FVector(EntryX - MinX, 600, 12));
-  for (const float Y : {-HalfY, HalfY})
-   Box(Fence, FVector((EntryX + MinX) / 2, Y, Ground + 180), FVector(EntryX - MinX, 24, 360));
-  Box(Fence, FVector(MinX, 0, Ground + 180), FVector(24, HalfY * 2, 360));
-  for (const float Y : {-4770.f,4770.f})
-   Box(Fence, FVector(EntryX - 4, Y, Ground + 180), FVector(20, 8860, 360));
+  // Ravenshollow: fortified perimeter, open east/west gates and crenellated towers.
+  auto* Fortification=Batch(Cube,Stone,true);
+  const auto WallRun=[&](FVector A,FVector B)
+  {
+   const FVector Delta=B-A;
+   const float Length=Delta.Size();
+   const FRotator Facing=Delta.Rotation();
+   Box(Fortification,(A+B)*.5+FVector(0,0,350),FVector(Length,145,700),Facing);
+   for(float D=120;D<Length-80;D+=240)
+    Box(Fortification,A+Delta.GetSafeNormal()*D+FVector(0,0,760),FVector(115,155,120),Facing);
+  };
+  const auto Tower=[&](float X,float Y)
+  {
+   Box(Fortification,FVector(X,Y,Ground+490),FVector(520,520,980));
+   Box(Fortification,FVector(X,Y,Ground+985),FVector(620,620,90));
+   for(float DX:{-250.f,0.f,250.f})
+    for(float DY:{-250.f,0.f,250.f})
+     if(DX!=0.f || DY!=0.f)
+      Box(Fortification,FVector(X+DX,Y+DY,Ground+1090),FVector(115,115,150));
+  };
+  for(float Y:{-HalfY,HalfY})
+  {
+   WallRun(FVector(MinX,Y,Ground),FVector(EntryX,Y,Ground));
+   for(float X=MinX;X<EntryX;X+=5400) Tower(X,Y);
+   Tower(EntryX,Y);
+  }
+  for(float X:{MinX,EntryX})
+  {
+   WallRun(FVector(X,-HalfY,Ground),FVector(X,-650,Ground));
+   WallRun(FVector(X,650,Ground),FVector(X,HalfY,Ground));
+   Tower(X,-850); Tower(X,850);
+   Box(Fortification,FVector(X,0,Ground+760),FVector(380,1350,220));
+  }
+  // Central marketplace, fountain and stalls.
+  const float MarketX=-22100.f;
+  Box(Road,FVector(MarketX,0,Ground+12),FVector(2600,2400,24));
+  auto* FountainWater=Batch(Cube,Color(FLinearColor(.025f,.36f,.48f)),false);
+  Box(Wall,FVector(MarketX,0,Ground+35),FVector(480,480,70));
+  Box(FountainWater,FVector(MarketX,0,Ground+75),FVector(390,390,12));
+  Box(Wall,FVector(MarketX,0,Ground+145),FVector(85,85,150));
+  for(float Side:{-1.f,1.f})
+   for(int32 Stall=0;Stall<4;++Stall)
+   {
+    const float SX=MarketX-900+Stall*600;
+    const float SY=Side*850;
+    Box(Timber,FVector(SX,SY,Ground+55),FVector(240,130,110));
+    for(float DX:{-105.f,105.f})
+     Box(Timber,FVector(SX+DX,SY,Ground+145),FVector(15,15,290));
+    for(int32 Stripe=0;Stripe<6;++Stripe)
+     Box(Shutters[Stripe%2],FVector(SX-125+Stripe*50,SY,Ground+290),FVector(50,210,15));
+   }
 
   // Buildings face their local street. Door and window bays are actual openings.
   const auto Building = [&](FVector Base, float W, float D, int32 Style, bool bWork, float Yaw = 0.f, bool bSecret = false, bool bDungeon = false)
@@ -559,7 +605,7 @@ namespace CryptSettlements
     for (int32 Home = 0; Home < 5; ++Home)
     {
      constexpr float HouseWidth=420.f, Depth=420.f, Gap=457.2f;
-     const float HomeX=X-650.f;
+     const float HomeX=X-650.f+((Home%2)==0?-260.f:260.f);
      const float HomeY=(Home-2)*(1400.f+Gap);
      const int32 Plot=Town*5+Home;
      const TCHAR* HouseAsset=Plot<8?TEXT("H5_Cottage_OneStory"):Plot<18?TEXT("H5_Cottage_TwoStory"):TEXT("H5_Cottage");
