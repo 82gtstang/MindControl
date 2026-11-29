@@ -184,7 +184,7 @@ namespace CryptSettlements
   }
   // Central marketplace, fountain and stalls.
   const float MarketX=-22100.f;
-  Box(Road,FVector(MarketX,0,Ground+12),FVector(2600,2400,24));
+  Box(Road,FVector(MarketX,0,Ground+12),FVector(4000,3200,24));
   auto* FountainWater=Batch(Cube,Color(FLinearColor(.025f,.36f,.48f)),false);
   Box(Wall,FVector(MarketX,0,Ground+35),FVector(480,480,70));
   Box(FountainWater,FVector(MarketX,0,Ground+75),FVector(390,390,12));
@@ -192,8 +192,8 @@ namespace CryptSettlements
   for(float Side:{-1.f,1.f})
    for(int32 Stall=0;Stall<4;++Stall)
    {
-    const float SX=MarketX-900+Stall*600;
-    const float SY=Side*850;
+    const float SX=MarketX-1350+Stall*900;
+    const float SY=Side*1250;
     Box(Timber,FVector(SX,SY,Ground+55),FVector(240,130,110));
     for(float DX:{-105.f,105.f})
      Box(Timber,FVector(SX+DX,SY,Ground+145),FVector(15,15,290));
@@ -624,15 +624,25 @@ namespace CryptSettlements
     for (int32 Home = 0; Home < 5; ++Home)
     {
      constexpr float HouseWidth=420.f, Depth=420.f, Gap=457.2f;
-     const float HomeX=X-650.f+((Home%2)==0?-650.f:350.f);
-     const float HomeY=(Home-2)*(1400.f+Gap)+((Town%2)==0?0.f:420.f);
+     // Individually authored residential plots; reserve the central market and its approaches.
      const int32 Plot=Town*5+Home;
+     static const FVector2D HousePlots[25]={
+      {-10800,6100},{-9000,3900},{-10500,1200},{-9400,-3700},{-11300,-6500},
+      {-15500,-7200},{-15700,-4600},{-16600,-2000},{-15100,2800},{-15900,6500},
+      {-20500,-6800},{-23200,-7000},{-25300,-4400},{-24700,4200},{-21200,6500},
+      {-28000,-6900},{-31000,-6500},{-28900,-3500},{-29200,2900},{-27000,6600},
+      {-35000,-6900},{-36100,-3900},{-35100,1000},{-35900,4300},{-32900,6900}
+     };
+     const float HomeX=HousePlots[Plot].X;
+     const float HomeY=HousePlots[Plot].Y;
      const TCHAR* HouseAsset=Plot<8?TEXT("H5_Cottage_OneStory"):Plot<18?TEXT("H5_Cottage_TwoStory"):TEXT("H5_Cottage");
      const bool bDungeonHouse=Plot==0;
      if(bDungeonHouse || !MedievalMesh(HouseAsset,FVector(HomeX,HomeY,Ground)))
       Building(FVector(HomeX, HomeY, Ground),HouseWidth,Depth,Town+Home,false,0.f,false,bDungeonHouse);
      const float PathFront=HomeY-(bDungeonHouse?Depth/2+80:780.f);
-     StoneLane(FVector(HomeX,PathFront,Ground),FVector(X+1100,PathFront,Ground),220);
+     const float LaneX=HomeX+((HomeX<MarketX)?-1050.f:1050.f);
+     StoneLane(FVector(HomeX,PathFront,Ground),FVector(LaneX,PathFront,Ground),220);
+     LaneCurve(FVector(LaneX,PathFront,Ground),FVector(LaneX,0,Ground),0,260);
      for (int32 Member = 0; Member < 4; ++Member)
      {
       const float JobY = Y-2400+(Member%3)*2400-1050;
@@ -640,7 +650,7 @@ namespace CryptSettlements
       const FVector AtHome(HomeX + (Member-1.5f)*24,HomeY-FrontOffset-45,Ground+10);
       const FVector Door(HomeX, HomeY-FrontOffset-75,Ground);
       const FVector Curb(HomeX,Door.Y-45-34*Member,Ground);
-      const FVector Junction(X+1100,Curb.Y,Ground);
+      const FVector Junction(LaneX,Curb.Y,Ground);
       const FVector ShopCorner(StartX+1100,JobY,Ground);
       const FVector ShopDoor(StartX+2400,JobY,Ground);
       const FVector Work(StartX+2400,JobY+350,Ground+10);
@@ -655,7 +665,7 @@ namespace CryptSettlements
       if (Resident.Appearance == 3) Resident.Height *= .80f;
       Resident.Shift = 3.f*Home + 2.f*Member + (Town%5);
       Resident.Route = Member < 2
-       ? TArray<FVector>{AtHome,Door,Curb,Junction,FVector(X+1100,0,Ground),FVector(StartX+1100,0,Ground),ShopCorner,ShopDoor,Work}
+       ? TArray<FVector>{AtHome,Door,Curb,Junction,FVector(LaneX,0,Ground),FVector(StartX+1100,0,Ground),ShopCorner,ShopDoor,Work}
        : TArray<FVector>{AtHome,Door,Curb,Curb+FVector(160,0,0),Door};
       Residents.Add(MoveTemp(Resident));
      }
