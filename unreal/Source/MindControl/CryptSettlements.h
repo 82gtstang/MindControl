@@ -82,7 +82,13 @@ namespace CryptSettlements
    Material->SetVectorParameterValue(TEXT("Color"), Value);
    return Material;
   };
-  auto* Oak = Color(FLinearColor(.22f,.1f,.043f));
+  const auto NativeMaterial=[&](const TCHAR* Id,UMaterialInterface* Fallback)
+  {
+   const FString Path=FString::Printf(TEXT("/Game/Environment/MindControl/Medieval/MobileMaterials/M_Raven_%s.M_Raven_%s"),Id,Id);
+   auto* M=LoadObject<UMaterialInterface>(nullptr,*Path);
+   return M?M:Fallback;
+  };
+  auto* Oak = NativeMaterial(TEXT("Oak"),Color(FLinearColor(.22f,.1f,.043f)));
   auto* Cloth = Color(FLinearColor(.32f,.12f,.075f));
   auto* LightningColor = Color(FLinearColor(.30f,.73f,1.f));
   auto* FireColor = Color(FLinearColor(1.f,.23f,.025f));
@@ -105,7 +111,6 @@ namespace CryptSettlements
    Component->RegisterComponent();
    return Component;
   };
-  auto* GroundBatch = Batch(Cube, Grass, true);
   auto* Road = Batch(Cube, Cobble, true);
   auto* Wall = Batch(Cube, Stone, true);
   auto* Tile = Batch(Cube, Dirt, true);
@@ -127,9 +132,9 @@ namespace CryptSettlements
    Batch(Cube, Color(FLinearColor(.19f,.28f,.40f)), false)
   };
   UInstancedStaticMeshComponent* RoofPanels[] = {
-   Batch(Cube, Color(FLinearColor(.30f,.14f,.092f)), true),
-   Batch(Cube, Color(FLinearColor(.18f,.22f,.255f)), true),
-   Batch(Cube, Color(FLinearColor(.29f,.22f,.15f)), true)
+   Batch(Cube, NativeMaterial(TEXT("Terracotta0"),Color(FLinearColor(.30f,.14f,.092f))), true),
+   Batch(Cube, NativeMaterial(TEXT("Terracotta1"),Color(FLinearColor(.18f,.22f,.255f))), true),
+   Batch(Cube, NativeMaterial(TEXT("Terracotta2"),Color(FLinearColor(.29f,.22f,.15f))), true)
   };
   for (auto* Details : {Trim,Sill,PlanterLeaves,Metal,LanternGlass,Shutters[0],Shutters[1],Shutters[2]})
   {
@@ -142,6 +147,42 @@ namespace CryptSettlements
    Batch->AddInstance(FTransform(Rotation, At, Size / 100.));
   };
 
+  // Entrance and plot records drive actual pedestrian routes and garden placement.
+  struct FRavenDoor { FVector Threshold, Outside; };
+  TArray<FRavenDoor> Doors;
+  TArray<FVector> ShopAccess;
+  TArray<FBox2D> PlotBounds;
+  CryptWorld::RavenRoads.Reset();
+  CryptWorld::RavenPlots.Reset();
+  const auto RecordDoor=[&](FVector Base,FVector2D Half,FVector Front,FVector Threshold)
+  {
+   PlotBounds.Add(FBox2D(FVector2D(Base.X,Base.Y)-Half,FVector2D(Base.X,Base.Y)+Half));
+   Doors.Add({Threshold,Threshold+Front*340.});
+  };
+  const auto DetectDoor=[&](FVector Base,FVector2D Half)
+  {
+   // Use actual collision geometry instead of assuming the GLB front direction.
+   FCollisionQueryParams Query(SCENE_QUERY_STAT(RavenshollowDoor),true);
+   for(FVector Front:{FVector(0,-1,0),FVector(0,1,0),FVector(-1,0,0),FVector(1,0,0)})
+   {
+    const double Extent=FMath::Abs(Front.X)*Half.X+FMath::Abs(Front.Y)*Half.Y;
+    const FVector Side(-Front.Y,Front.X,0);
+    for(float Offset:{0.f,-40.f,40.f,-80.f,80.f,-120.f,120.f})
+    {
+     const FVector P=Base+Front*Extent+Side*Offset;
+     bool Clear=true;
+     for(float Z:{65.f,150.f})
+     {
+      FHitResult Hit;
+      if(World->LineTraceSingleByChannel(Hit,P+Front*125+FVector(0,0,Z),P-Front*180+FVector(0,0,Z),ECC_Visibility,Query))
+       { Clear=false; break; }
+     }
+     if(Clear) { RecordDoor(Base,Half,Front,P-Front*45); return; }
+    }
+   }
+   RecordDoor(Base,Half,FVector(0,-1,0),Base-FVector(0,Half.Y-30,0));
+   UE_LOG(LogTemp,Warning,TEXT("Ravenshollow entrance fallback at %s"),*Base.ToString());
+  };
   // Canonical names produced by the import script. Keep legacy path as a migration fallback.
   TMap<FString,UInstancedStaticMeshComponent*> MedievalBatches;
   const auto MedievalMesh = [&](const TCHAR* Name, FVector Base, float Yaw=0.f) -> bool
@@ -164,6 +205,25 @@ namespace CryptSettlements
    const auto Bounds=Component->GetStaticMesh()->GetBounds();
    const FRotator Rotation(0,Yaw,0);
    Component->AddInstance(FTransform(Rotation,Base-Rotation.RotateVector(FVector(Bounds.Origin.X,Bounds.Origin.Y,Bounds.Origin.Z-Bounds.BoxExtent.Z))));
+   if(Base.X<-4500 && !Key.StartsWith(TEXT("Market_")))
+   {
+    const FVector E=Bounds.BoxExtent;
+    const FVector R=Rotation.RotateVector(FVector(E.X,E.Y,0));
+    DetectDoor(Base,FVector2D(FMath::Abs(R.X),FMath::Abs(R.Y)));
+    if(Key!=TEXT("Stag_Inn"))
+    {
+     auto* Light=NewObject<UPointLightComponent>(District);
+     District->AddInstanceComponent(Light);
+     Light->SetupAttachment(Root);
+     Light->SetMobility(EComponentMobility::Movable);
+     Light->SetRelativeLocation(Base+FVector(0,0,225));
+     Light->SetLightColor(FLinearColor(1.f,.72f,.43f));
+     Light->SetIntensity(1800);
+     Light->SetAttenuationRadius(550);
+     Light->SetCastShadows(false);
+     Light->RegisterComponent();
+    }
+   }
    return true;
   };
   constexpr float Spacing = 6500;
@@ -172,9 +232,7 @@ namespace CryptSettlements
   constexpr float MinX = -39000;
   constexpr float HalfY = 9200;
   // Leave the eastern terrain strip and its existing dungeon ramp unobstructed.
-  constexpr float PavedEdge=-6600.f;
-  Box(GroundBatch, FVector((PavedEdge + MinX) / 2, 0, Ground - 42), FVector(PavedEdge - MinX, HalfY * 2, 84));
-  Box(Road, FVector((EntryX + MinX) / 2, 0, Ground + 2), FVector(EntryX - MinX, 600, 12));
+  // Terrain is now the town ground, allowing real river and moat cutouts.
   // Ravenshollow: fortified perimeter, open east/west gates and crenellated towers.
   auto* Fortification=Batch(Cube,Stone,true);
   const auto WallRun=[&](FVector A,FVector B)
@@ -209,13 +267,15 @@ namespace CryptSettlements
   };
   for(float Y:{-HalfY,HalfY})
   {
-   WallRun(FVector(MinX,Y,Ground),FVector(EntryX,Y,Ground));
-   for(float X=MinX;X<EntryX;X+=5400) Tower(X,Y);
+   const float WallStart=Y<0?-34500.f:MinX;
+   WallRun(FVector(WallStart,Y,Ground),FVector(EntryX,Y,Ground));
+   for(float X=WallStart;X<EntryX;X+=5400) Tower(X,Y);
    Tower(EntryX,Y);
   }
   for(float X:{MinX,EntryX})
   {
-   WallRun(FVector(X,-HalfY,Ground),FVector(X,-650,Ground));
+   WallRun(FVector(X,X==MinX?-6600.f:-HalfY,Ground),FVector(X,-650,Ground));
+   if(X==MinX) Tower(X,-6600);
    if(X==EntryX)
    {
     // Preserve the old Gravehollow entrance/ramp on the eastern strip.
@@ -232,11 +292,17 @@ namespace CryptSettlements
    Box(Fortification,FVector(X,0,Ground+760),FVector(380,1350,220));
   }
   // Central marketplace, fountain and stalls.
-  const float MarketX=-22100.f;
-  Box(Road,FVector(MarketX,0,Ground+12),FVector(4000,3200,24));
+  const float MarketX=CryptWorld::RavenMarketX;
+
   auto* FountainWater=Batch(Cube,Color(FLinearColor(.025f,.36f,.48f)),false);
   // Round, tiered stone fountain in the center of the unobstructed plaza.
   auto* Cylinder=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+  if(Cylinder)
+  {
+   auto* Plaza=Batch(Cylinder,Cobble,true);
+   Box(Plaza,FVector(MarketX,0,Ground+4),FVector(3900,3900,8));
+  }
+  else Box(Road,FVector(MarketX,0,Ground+4),FVector(3900,3900,8));
   const bool bDetailedFountain=MedievalMesh(TEXT("Market_Fountain"),FVector(MarketX,0,Ground+12));
   if(!bDetailedFountain && Cylinder)
   {
@@ -286,9 +352,10 @@ namespace CryptSettlements
   for(float Side:{-1.f,1.f})
    for(int32 Stall=0;Stall<4;++Stall)
    {
-    const float SX=MarketX-1350+Stall*900;
-    const float SY=Side*1250;
-    if(MedievalMesh(Stall%2?TEXT("Market_Stall_Red"):TEXT("Market_Stall_Green"),FVector(SX,SY,Ground+12),Side>0?0.f:180.f)) continue;
+    const float A=(Stall+.5f)*PI/4.f;
+    const float SX=MarketX+FMath::Cos(A)*1450;
+    const float SY=Side*FMath::Sin(A)*1450;
+    if(MedievalMesh(Stall%2?TEXT("Market_Stall_Red"):TEXT("Market_Stall_Green"),FVector(SX,SY,Ground+12),FVector(MarketX-SX,-SY,0).Rotation().Yaw+90)) continue;
     Box(Timber,FVector(SX,SY,Ground+55),FVector(240,130,110));
     for(float DX:{-105.f,105.f})
      Box(Timber,FVector(SX+DX,SY,Ground+145),FVector(15,15,290));
@@ -299,6 +366,13 @@ namespace CryptSettlements
   // Buildings face their local street. Door and window bays are actual openings.
   const auto Building = [&](FVector Base, float W, float D, int32 Style, bool bWork, float Yaw = 0.f, bool bSecret = false, bool bDungeon = false)
   {
+   if(Base.X<-4500)
+   {
+    const FRotator Rot(0,Yaw,0);
+    const FVector Front=Rot.RotateVector(FVector(0,-1,0));
+    const FVector Ext=Rot.RotateVector(FVector(W/2,D/2,0));
+    RecordDoor(Base,FVector2D(FMath::Abs(Ext.X),FMath::Abs(Ext.Y)),Front,Base+Front*(D/2-10));
+   }
    const float H = 270.f + 16.f * (Style % 4);
    const FRotator Facing(0,Yaw,0);
    const auto Part = [&](auto* Batch, float X, float Y, float Z, float SX, float SY, float SZ,
@@ -567,9 +641,9 @@ namespace CryptSettlements
   // Inn northeast of square, general store southwest, guild hall farther east.
   struct FLandmarkPlot { const TCHAR* Name; float X,Y,W,D; int32 Style; const TCHAR* Asset; };
   const FLandmarkPlot Landmarks[]={
-   {TEXT("The Stag Inn"),-18400,2600,1800,1200,2,TEXT("Stag_Inn")},
-   {TEXT("General Store"),-24600,-2450,1200,900,0,TEXT("General_Store")},
-   {TEXT("Guild Hall"),-13900,1400,1500,1100,1,TEXT("Guild_Hall")}
+   {TEXT("The Stag Inn"),CryptWorld::InnX,CryptWorld::InnY,1800,1200,2,TEXT("Stag_Inn")},
+   {TEXT("General Store"),-29600,-1250,1200,900,0,TEXT("General_Store")},
+   {TEXT("Guild Hall"),-21900,4650,1500,1100,1,TEXT("Guild_Hall")}
   };
   for(const auto& L:Landmarks)
   {
@@ -593,11 +667,11 @@ namespace CryptSettlements
       Light->RegisterComponent();
      }
    }
-   LandmarkLabel(L.Name,FVector(L.X,L.Y-L.D/2-45,Ground+275));
-   Box(Road,FVector(L.X,L.Y-L.D/2-155,Ground+8),FVector(L.W+180,280,16));
+   LandmarkLabel(L.Name,Doors.Last().Outside+FVector(0,0,275));
+
   }
   // Temple on the eastern side: nave, transepts, belfry and pitched spire.
-  const FVector Temple(-7900,2300,Ground);
+  const FVector Temple(-21000,7350,Ground);
   if(!MedievalMesh(TEXT("Town_Temple"),Temple))
   {
   Building(Temple,820,1150,1,false);
@@ -613,8 +687,8 @@ namespace CryptSettlements
   Box(Metal,Temple+FVector(0,340,1140),FVector(20,20,170));
   Box(Metal,Temple+FVector(0,340,1170),FVector(100,20,20));
   }
-  LandmarkLabel(TEXT("Temple"),Temple+FVector(0,-620,340));
-  Box(Road,Temple+FVector(0,-800,9),FVector(480,450,18));
+  LandmarkLabel(TEXT("Temple"),Doors.Last().Outside+FVector(0,0,340));
+
   // Main hub cottages use the same furnished house kits and face the square.
   for(int32 Cottage=0;Cottage<4;++Cottage)
   {
@@ -683,6 +757,7 @@ namespace CryptSettlements
   const auto StoneLane=[&](FVector A,FVector B,float Width)
   {
    const FVector Delta=B-A;
+   CryptWorld::RavenRoads.Add({A,B});
    Box(Road,(A+B)*.5+FVector(0,0,9),FVector(Delta.Size()+Width*.22f,Width,18),Delta.Rotation());
   };
   const auto LaneCurve=[&](FVector A,FVector B,float Bend,float Width)
@@ -708,8 +783,7 @@ namespace CryptSettlements
   for (int32 Column = 0; Column < 5; ++Column)
   {
    const float X = StartX - Column * Spacing;
-   LaneCurve(FVector(X+1100,-8200,Ground),FVector(X+1100,0,Ground),-420,520);
-   LaneCurve(FVector(X+1100,0,Ground),FVector(X+1100,8200,Ground),420,520);
+
    for (int32 Row = 0; Row < 1; ++Row)
    {
     const int32 Town = Column;
@@ -726,22 +800,22 @@ namespace CryptSettlements
     Sign->SetWorldSize(28);
     Sign->SetText(FText::FromString(TownNames[Town]));
     Sign->RegisterComponent();
-    Box(Road, FVector(X, Street, Ground+6), FVector(2560,340,20));
-    Box(Road, FVector(X+1100,Y+8,Ground+8), FVector(230,976,24));
+
     const float WorkDepth = 490 + 35 * (Town % 4);
     for (int32 Shop = 0; Shop < (Town==0 ? 3 : 0); ++Shop)
     {
-     const float ShopY = Y - 2400 + Shop * 2400;
-     const float ShopX = X+2400;
+     const float ShopY = -5800.f;
+     const float ShopX = -15300.f-Shop*5200.f;
      const TCHAR* ShopAssets[]={TEXT("A2_Armory"),TEXT("Blacksmith_Shop"),TEXT("Sorcerer_Shop")};
      const bool bDetailedShop=MedievalMesh(ShopAssets[Shop],FVector(ShopX,ShopY,Ground));
      if(!bDetailedShop) Building(FVector(ShopX, ShopY, Ground),440,WorkDepth,Town+Shop,true);
-     Box(Road, FVector(X+1750,ShopY-1050,Ground+10),FVector(1300,180,28));
+
+     ShopAccess.Add(Doors.Last().Outside);
      const TCHAR* ShopNames[]={TEXT("Armory"),TEXT("Blacksmith"),TEXT("Sorcerer")};
      auto* ShopLabel=NewObject<UTextRenderComponent>(District);
      District->AddInstanceComponent(ShopLabel);
      ShopLabel->SetupAttachment(Root);
-     ShopLabel->SetRelativeLocation(FVector(ShopX,ShopY-(bDetailedShop?1000.f:WorkDepth/2+24),Ground+245));
+     ShopLabel->SetRelativeLocation(Doors.Last().Outside+FVector(0,0,245));
      ShopLabel->SetRelativeRotation(FRotator(0,-90,0));
      ShopLabel->SetHorizontalAlignment(EHTA_Center);
      ShopLabel->SetWorldSize(26);
@@ -775,11 +849,11 @@ namespace CryptSettlements
      // Individually authored residential plots; reserve the central market and its approaches.
      const int32 Plot=Town*5+Home;
      static const FVector2D HousePlots[25]={
-      {-10800,6100},{-9000,3900},{-10500,1200},{-9400,-3700},{-11300,-6500},
-      {-15500,-7200},{-15700,-4600},{-16600,-2000},{-15100,2800},{-15900,6500},
-      {-20500,-6800},{-23200,-7000},{-25300,-4400},{-24700,4200},{-21200,6500},
-      {-28000,-6900},{-31000,-6500},{-28900,-3500},{-29200,2900},{-27000,6600},
-      {-35000,-6900},{-36100,-3900},{-35100,1000},{-35900,4300},{-32900,6900}
+      {-33700,6500},{-10200,-3850},{-11100,4150},{-12500,-6500},{-13200,6500},
+      {-14400,-2800},{-16300,-7600},{-17200,-2700},{-16300,3300},{-16800,6950},
+      {-20500,-2700},{-22300,-7600},{-22600,-4300},{-25500,4700},{-24100,7100},
+      {-28900,-7550},{-28400,-3700},{-27700,1200},{-28400,6750},{-29000,4600},
+      {-36500,-6100},{-36000,-2800},{-36600,2500},{-37600,5500},{-37000,8000}
      };
      const float HomeX=HousePlots[Plot].X;
      const float HomeY=HousePlots[Plot].Y;
@@ -787,21 +861,20 @@ namespace CryptSettlements
      const bool bDungeonHouse=Plot==0;
      if(bDungeonHouse || !MedievalMesh(HouseAsset,FVector(HomeX,HomeY,Ground)))
       Building(FVector(HomeX, HomeY, Ground),HouseWidth,Depth,Town+Home,false,0.f,false,bDungeonHouse);
-     const float PathFront=HomeY-(bDungeonHouse?Depth/2+80:780.f);
-     const float LaneX=HomeX+((HomeX<MarketX)?-1050.f:1050.f);
-     StoneLane(FVector(HomeX,PathFront,Ground),FVector(LaneX,PathFront,Ground),220);
-     LaneCurve(FVector(LaneX,PathFront,Ground),FVector(LaneX,0,Ground),0,260);
+     const FRavenDoor Access=Doors.Last();
+     const FVector Front=Access.Outside-Access.Threshold;
+
      for (int32 Member = 0; Member < 4; ++Member)
      {
-      const float JobY = Y-2400+(Member%3)*2400-1050;
-      const float FrontOffset=bDungeonHouse?Depth/2:750.f;
-      const FVector AtHome(HomeX + (Member-1.5f)*24,HomeY-FrontOffset-45,Ground+10);
-      const FVector Door(HomeX, HomeY-FrontOffset-75,Ground);
-      const FVector Curb(HomeX,Door.Y-45-34*Member,Ground);
-      const FVector Junction(LaneX,Curb.Y,Ground);
-      const FVector ShopCorner(StartX+1100,JobY,Ground);
-      const FVector ShopDoor(StartX+2400,JobY,Ground);
-      const FVector Work(StartX+2400,JobY+350,Ground+10);
+      const float JobY = -5800.f;
+      const float JobX=-15300.f-(Member%3)*5200.f;
+      const FVector AtHome=Access.Outside+FVector((Member-1.5f)*24,0,10);
+      const FVector Door=Access.Threshold;
+      const FVector Curb=Access.Outside;
+      const FVector Junction=Access.Outside+Front.GetSafeNormal()*220;
+      const FVector ShopCorner(JobX,JobY+1250,Ground);
+      const FVector ShopDoor(JobX,JobY+1000,Ground);
+      const FVector Work=ShopDoor;
       FResident Resident;
       Resident.bPet = Member == 3;
       Resident.Job = (Town+Member)%4;
@@ -813,7 +886,7 @@ namespace CryptSettlements
       if (Resident.Appearance == 3) Resident.Height *= .80f;
       Resident.Shift = 3.f*Home + 2.f*Member + (Town%5);
       Resident.Route = Member < 2
-       ? TArray<FVector>{AtHome,Door,Curb,Junction,FVector(LaneX,0,Ground),FVector(StartX+1100,0,Ground),ShopCorner,ShopDoor,Work}
+       ? TArray<FVector>{AtHome,Curb,Junction,ShopCorner,ShopDoor,Work}
        : TArray<FVector>{AtHome,Door,Curb,Curb+FVector(160,0,0),Door};
       Residents.Add(MoveTemp(Resident));
      }
@@ -821,6 +894,209 @@ namespace CryptSettlements
    }
   }
 
+  // Build one connected pedestrian network around the actual imported model footprints.
+  // Grid routing chooses walkable cells, and every doorstep has a short exact threshold link.
+  constexpr int32 NX=151, NY=77;
+  constexpr double Step=220., OriginX=-38600., OriginY=-8360.;
+  const auto CellPos=[&](int32 I){return FVector(OriginX+(I%NX)*Step,OriginY+(I/NX)*Step,Ground);};
+  TBitArray<> Blocked(false,NX*NY),Connected(false,NX*NY);
+  const auto Crossing=[](double Y){return FMath::Abs(Y)<330 || FMath::Abs(Y-5000)<330 || FMath::Abs(Y+5000)<330;};
+  for(int32 I=0;I<NX*NY;++I)
+  {
+   const FVector P=CellPos(I);
+   bool Bad=CryptWorld::CastleRadius(P.X,P.Y)<2050 ||
+    (FMath::Abs(P.X-CryptWorld::RavenCanalX(P.Y))<730 && !Crossing(P.Y)) ||
+    CryptWorld::RavenHarborRadius(P.X,P.Y)<1.12;
+   for(const auto& B:PlotBounds)
+    if(P.X>B.Min.X-150 && P.X<B.Max.X+150 && P.Y>B.Min.Y-150 && P.Y<B.Max.Y+150) {Bad=true;break;}
+   // Reserve the fountain and the market stalls inside the plaza.
+   if(FVector::DistSquared2D(P,FVector(MarketX,0,Ground))<FMath::Square(590.)) Bad=true;
+   Blocked[I]=Bad;
+   if(!Bad && FVector::DistSquared2D(P,FVector(MarketX,0,Ground))<FMath::Square(1800.)) Connected[I]=true;
+  }
+  const auto NearestCell=[&](FVector P)
+  {
+   int32 Best=INDEX_NONE;double Dist=TNumericLimits<double>::Max();
+   for(int32 I=0;I<NX*NY;++I) if(!Blocked[I])
+   {
+    const double D=FVector::DistSquared2D(P,CellPos(I));
+    if(D<Dist){Dist=D;Best=I;}
+   }
+   return Best;
+  };
+  const auto RouteToNetwork=[&](FVector P,TArray<FVector>* Out=nullptr)
+  {
+   const int32 Start=NearestCell(P);
+   if(Start==INDEX_NONE) return false;
+   TArray<int32> Parents,Queue;Parents.Init(INDEX_NONE,NX*NY);
+   Parents[Start]=Start;Queue.Add(Start);
+   int32 End=INDEX_NONE;
+   for(int32 Head=0;Head<Queue.Num();++Head)
+   {
+    const int32 I=Queue[Head];
+    if(Connected[I]) {End=I;break;}
+    const int32 X=I%NX,Y=I/NX;
+    for(const FIntPoint D:{FIntPoint(1,0),FIntPoint(-1,0),FIntPoint(0,1),FIntPoint(0,-1),FIntPoint(1,1),FIntPoint(-1,1),FIntPoint(1,-1),FIntPoint(-1,-1)})
+    {
+     const int32 A=X+D.X,B=Y+D.Y;
+     if(A<0||A>=NX||B<0||B>=NY) continue;
+     const int32 J=B*NX+A;
+     if(Blocked[J]||Parents[J]!=INDEX_NONE) continue;
+     if(D.X && D.Y && (Blocked[Y*NX+A]||Blocked[B*NX+X])) continue;
+     Parents[J]=I;Queue.Add(J);
+    }
+   }
+   if(End==INDEX_NONE) return false;
+   const FVector First=CellPos(Start);
+   if(FVector::DistSquared2D(P,First)>4.) StoneLane(P,First,210);
+   if(Out) Out->Add(P);
+   TArray<int32> Reverse;
+   for(int32 I=End;;I=Parents[I]){Reverse.Add(I);if(I==Start)break;}
+   for(int32 K=Reverse.Num()-1;K>=0;--K)
+   {
+    const int32 I=Reverse[K];
+    Connected[I]=true;
+    if(Out) Out->Add(CellPos(I));
+    if(K>0) StoneLane(CellPos(I),CellPos(Reverse[K-1]),220);
+   }
+   return true;
+  };
+  // Main countryside gateway, castle bridge approach, harbor and both district loops.
+  for(const FVector P:{FVector(-39000,0,Ground),FVector(-10600,0,Ground),FVector(-36500,-6500,Ground),
+   FVector(-15500,-4200,Ground),FVector(-15500,4200,Ground),FVector(-29000,-4600,Ground),FVector(-29000,5000,Ground),
+   FVector(-35500,-5000,Ground),FVector(-35500,5000,Ground)})
+   RouteToNetwork(P);
+  int32 Routed=0;
+  for(const auto& Door:Doors)
+  {
+   StoneLane(Door.Threshold,Door.Outside,200);
+   if(RouteToNetwork(Door.Outside)) ++Routed;
+   else UE_LOG(LogTemp,Error,TEXT("Ravenshollow unreachable doorway %s"),*Door.Threshold.ToString());
+  }
+  UE_LOG(LogTemp,Display,TEXT("Ravenshollow linked %d/%d building entries"),Routed,Doors.Num());
+  // Three stone footbridges at the deliberate river crossings.
+  for(float Y:{-5000.f,0.f,5000.f})
+  {
+   const double X=CryptWorld::RavenCanalX(Y);
+   Box(Road,FVector(X,Y,Ground+5),FVector(1500,430,20));
+   for(float Side:{-1.f,1.f})
+   {
+    Box(Wall,FVector(X,Y+Side*210,Ground+56),FVector(1410,35,95));
+    for(float D:{-650.f,0.f,650.f}) Box(Wall,FVector(X+D,Y+Side*210,Ground-110),FVector(75,65,310));
+   }
+  }
+  // Harbor docks, timber decking, mooring posts and waterside landing.
+  for(float X:{-35900.f,-37200.f,-38500.f})
+  {
+   Box(Timber,FVector(X,-7850,Ground+8),FVector(380,1700,24));
+   for(float Y:{-7300.f,-7850.f,-8400.f})
+   for(float Side:{-1.f,1.f}) Box(Timber,FVector(X+Side*165,Y,Ground-100),FVector(38,38,280));
+  }
+  // Harbor has a visible moored merchant vessel and working walkable docks.
+  auto* Hull=Batch(Sphere,Oak,true);
+  auto* Sail=Batch(Sphere,Color(FLinearColor(.77f,.69f,.48f)),false);
+  Box(Hull,FVector(-37200,-10500,CryptWorld::RavenWaterZ+5),FVector(1840,560,390));
+  Box(Timber,FVector(-37200,-10500,CryptWorld::RavenWaterZ+140),FVector(1500,420,38));
+  for(float X:{-37700.f,-36950.f})
+  {
+   Box(Timber,FVector(X,-10500,CryptWorld::RavenWaterZ+595),FVector(46,46,1000));
+   Box(Timber,FVector(X,-10500,CryptWorld::RavenWaterZ+810),FVector(35,625,30));
+   Box(Sail,FVector(X+45,-10500,CryptWorld::RavenWaterZ+620),FVector(90,600,350));
+  }
+  for(float X:{-35900.f,-37200.f,-38500.f})
+  {
+   RouteToNetwork(FVector(X,-6800,Ground));
+   StoneLane(FVector(X,-6800,Ground),FVector(X,-7050,Ground),260);
+  }
+  // The reference map's southeastern countryside windmill and cultivated fields.
+  const FVector Mill(-40500,6900,CryptDungeons::GetGroundHeight(-40500,6900));
+  if(Cylinder)
+  {
+   auto* MillStone=Batch(Cylinder,Stone,true);
+   Box(MillStone,Mill+FVector(0,0,245),FVector(360,360,490));
+   if(auto* Cone=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cone.Cone")))
+   {
+    auto* MillRoof=Batch(Cone,NativeMaterial(TEXT("Terracotta0"),Oak),true);
+    Box(MillRoof,Mill+FVector(0,0,595),FVector(450,450,250));
+   }
+   for(int32 I=0;I<4;++I)
+   {
+    const float A=I*90.f+35.f;
+    const FVector Dir=FRotator(A,0,0).RotateVector(FVector(1,0,0));
+    const FVector Pivot=Mill+FVector(0,-220,425);
+    Box(Timber,Pivot+Dir*150,FVector(300,15,24),FRotator(A,0,0));
+    for(int32 K=0;K<5;++K)
+     Box(Trim,Pivot+Dir*(125+K*40),FVector(35,12,95),FRotator(A,0,0));
+   }
+   auto* Wheat=Batch(Cube,Color(FLinearColor(.63f,.44f,.12f)),false);
+   for(int32 Row=0;Row<12;++Row)
+    for(int32 Col=0;Col<18;++Col)
+    {
+     const float X=-41000+Row*115,Y=3700+Col*82;
+     const double Z=CryptDungeons::GetGroundHeight(X,Y);
+     Box(Wheat,FVector(X,Y,Z+30),FVector(24,24,60));
+    }
+  }
+  // Keep residents on the same pedestrian network instead of crossing roofs or walls.
+  const auto ClosestRoad=[&](FVector P)
+  {
+   double Best=TNumericLimits<double>::Max();int32 Cell=INDEX_NONE;
+   for(int32 I=0;I<NX*NY;++I) if(Connected[I])
+   {
+    const double D=FVector::DistSquared2D(P,CellPos(I));
+    if(D<Best){Best=D;Cell=I;}
+   }
+   return Cell;
+  };
+  for(auto& Resident:Residents)
+  {
+   if(Resident.Route.Num()<6 || ShopAccess.IsEmpty()) continue;
+   const FVector Start=Resident.Route[0], Goal=ShopAccess[Resident.Job%ShopAccess.Num()];
+   const int32 A=ClosestRoad(Start),B=ClosestRoad(Goal);
+   if(A==INDEX_NONE || B==INDEX_NONE) continue;
+   TArray<int32> Parents,Queue;Parents.Init(INDEX_NONE,NX*NY);Parents[A]=A;Queue.Add(A);
+   for(int32 Head=0;Head<Queue.Num() && Parents[B]==INDEX_NONE;++Head)
+   {
+    const int32 I=Queue[Head],X=I%NX,Y=I/NX;
+    for(FIntPoint D:{FIntPoint(1,0),FIntPoint(-1,0),FIntPoint(0,1),FIntPoint(0,-1),FIntPoint(1,1),FIntPoint(-1,1),FIntPoint(1,-1),FIntPoint(-1,-1)})
+    {
+     const int32 U=X+D.X,V=Y+D.Y;
+     if(U<0||U>=NX||V<0||V>=NY) continue;
+     const int32 J=V*NX+U;
+     if(!Connected[J]||Parents[J]!=INDEX_NONE) continue;
+     if(D.X && D.Y && (Blocked[Y*NX+U]||Blocked[V*NX+X])) continue;
+     Parents[J]=I;Queue.Add(J);
+    }
+   }
+   if(Parents[B]==INDEX_NONE) continue;
+   TArray<int32> Path;for(int32 I=B;;I=Parents[I]){Path.Add(I);if(I==A)break;}
+   Resident.Route.Reset();Resident.Route.Add(Start);
+   for(int32 I=Path.Num()-1;I>=0;--I) Resident.Route.Add(CellPos(Path[I])+FVector(0,0,18));
+   Resident.Route.Add(Goal+FVector(0,0,18));
+  }
+  CryptWorld::RavenPlots=PlotBounds;
+  // Plant only designated clear spaces, never on building, road, wall or water.
+  CryptWorld::RavenTrees.Reset();
+  FRandomStream GardenRandom(62591);
+  for(int32 I=0;I<NX*NY;++I)
+  {
+   const FVector P=CellPos(I);
+   if(Blocked[I] || Connected[I] || GardenRandom.FRand()>.034f) continue;
+   if(FMath::Abs(P.Y)>7900 || P.X<-38000 || P.X>-5900 ||
+      FVector::DistSquared2D(P,FVector(MarketX,0,Ground))<FMath::Square(2350.) ||
+      CryptWorld::CastleRadius(P.X,P.Y)<2700 || FMath::Abs(P.X-CryptWorld::RavenCanalX(P.Y))<1050) continue;
+   bool Clear=true;
+   for(const auto& B:PlotBounds)
+    if(P.X>B.Min.X-440 && P.X<B.Max.X+440 && P.Y>B.Min.Y-440 && P.Y<B.Max.Y+440) {Clear=false;break;}
+   if(!Clear) continue;
+   for(int32 DX=-2;DX<=2 && Clear;++DX)
+    for(int32 DY=-2;DY<=2;++DY)
+    {
+     const int32 X=I%NX+DX,Y=I/NX+DY;
+     if(X>=0 && X<NX && Y>=0 && Y<NY && Connected[Y*NX+X]) {Clear=false;break;}
+    }
+   if(Clear) CryptWorld::RavenTrees.Add(FVector2D(P.X,P.Y));
+  }
   const TCHAR* Cast[] = {TEXT("Villager"),TEXT("Artisan"),TEXT("Elf"),TEXT("Dwarf"),TEXT("Halfling"),TEXT("Wizard")};
   constexpr int32 Frames = 5;
   struct FAppearance
@@ -898,7 +1174,7 @@ namespace CryptSettlements
     const FVector Delta = Route[Segment]-Route[Segment-1];
     const FVector Position = Route[Segment-1] + Delta.GetClampedToMaxSize(Remaining);
     const bool bMoving = RoutePhase > 0.f && RoutePhase < 1.f;
-    const bool bWorking = Route.Num() == 7 && RoutePhase == 1.f;
+    const bool bWorking = Route.Num() >= 6 && RoutePhase == 1.f;
     const FRotator Facing(0,Delta.Rotation().Yaw+(Hour >=168 && Hour <211 ? 180 : 0),0);
     const bool bVisible = FVector::DistSquared(Eye,Position)<FMath::Square(4900.f);
     const int32 Index = ResidentIndex++;

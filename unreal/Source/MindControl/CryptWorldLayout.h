@@ -7,17 +7,26 @@ namespace CryptWorld
  inline constexpr float HalfWorldX=66000.f;
  inline constexpr float HalfWorldY=60000.f;
  inline constexpr float West=-6000.f;
- inline constexpr float CastleOffsetX=7000.f;
+ inline constexpr float CastleOffsetX=-13040.f;
  inline constexpr float MainRoadEnd=12300.f;
  inline constexpr float East=13200.f;
  inline constexpr float South=-5500.f;
  inline constexpr float North=5500.f;
  inline const FVector2D Castle(4540+CastleOffsetX,0);
  // Ravenshollow inn: upstairs room spawn, one-time relocation for old saves.
- inline constexpr float InnX=-18400.f, InnY=2600.f, InnGround=-20.f;
+ inline constexpr float InnX=-19500.f, InnY=2100.f, InnGround=-20.f;
  inline FVector InnBedroom(double HalfHeight) { return FVector(InnX-730,InnY+205,InnGround+340+HalfHeight+4); }
  inline constexpr float CastleWallRadius=1200.f, MoatInner=1380.f, MoatOuter=1940.f, MoatSurface=-125.f;
  inline double CastleRadius(double X,double Y) { return FMath::Max(FMath::Abs(X-Castle.X),FMath::Abs(Y-Castle.Y)); }
+ inline constexpr float RavenMarketX=-24500.f;
+ inline constexpr float RavenWaterZ=-110.f;
+ inline double RavenCanalX(double Y) { return -32500.+Y*.30+550.*FMath::Sin(Y/2300.); }
+ inline double RavenHarborRadius(double X,double Y) { return FMath::Sqrt(FMath::Square((X+37200.)/3800.)+FMath::Square((Y+10400.)/3400.)); }
+ inline bool RavenWater(double X,double Y) { return (FMath::Abs(Y)<9200 && FMath::Abs(X-RavenCanalX(Y))<580.) || RavenHarborRadius(X,Y)<1.04; }
+ struct FRavenRoad { FVector A,B; };
+ inline TArray<FRavenRoad> RavenRoads;
+ inline TArray<FBox2D> RavenPlots;
+ inline TArray<FVector2D> RavenTrees;
  inline constexpr float TownNorth=4800.f;
  inline constexpr float TownRoadX=3650.f;
  inline constexpr float RuinOffsetX=5500.f;

@@ -267,13 +267,15 @@ void ACryptMobileHUD::DrawHUD()
  const FLinearColor RiverColor(.31f,.72f,.88f);
  Frame(Origin.X,Origin.Y,Size.X,Size.Y,FLinearColor(.068f,.115f,.080f,.97f),Bronze);
  const FVector HeroPosition=Hero->GetActorLocation();
- const bool bOverview=HeroPosition.X<CryptWorld::West || HeroPosition.X>CryptWorld::East ||
-  FMath::Abs(HeroPosition.Y)>CryptWorld::North;
+ const bool bRaven=HeroPosition.X>-41500 && HeroPosition.X<-4300 && FMath::Abs(HeroPosition.Y)<14000;
+ const bool bOverview=!bRaven && (HeroPosition.X<CryptWorld::West || HeroPosition.X>CryptWorld::East ||
+  FMath::Abs(HeroPosition.Y)>CryptWorld::North);
+ if(bRaven) DrawText(TEXT("RAVENSHOLLOW"),Gold,Origin.X+17*S,Origin.Y+4*S,nullptr,.83f*S,false);
  if(bOverview)
   DrawText(TEXT("WORLD"),Gold,Origin.X+17*S,Origin.Y+4*S,nullptr,.83f*S,false);
  const auto ToMap=[&](const FVector& Location)
  {
-  const FVector2D Unit=CryptWorld::MapPoint(Location,bOverview);
+  const FVector2D Unit=bRaven?FVector2D(FMath::Clamp((Location.Y+14200.)/23800.,0.,1.),FMath::Clamp((-4200.-Location.X)/37500.,0.,1.)):CryptWorld::MapPoint(Location,bOverview);
   return Origin+FVector2D(8*S+Unit.X*(Size.X-16*S),8*S+Unit.Y*(Size.Y-16*S));
  };
  const auto MapLine=[&](const FVector2D& A,const FVector2D& B,const FLinearColor& Color,float Thickness)
@@ -292,6 +294,32 @@ void ACryptMobileHUD::DrawHUD()
    DrawText(FString::FromInt(Index+1),FLinearColor::White,Point.X+5*S,Point.Y-6*S,nullptr,.78f*S,false);
   }
  }
+ if(bRaven)
+ {
+  const FLinearColor Road(.65f,.57f,.38f);
+  for(const auto& R:CryptWorld::RavenRoads) MapLine(ToMap(R.A),ToMap(R.B),Road,1.5f);
+  for(const auto& B:CryptWorld::RavenPlots)
+  {
+   const auto A=ToMap(FVector(B.Min.X,B.Min.Y,0)), C=ToMap(FVector(B.Max.X,B.Max.Y,0));
+   DrawRect(FLinearColor(.6f,.39f,.21f),FMath::Min(A.X,C.X),FMath::Min(A.Y,C.Y),FMath::Abs(A.X-C.X),FMath::Abs(A.Y-C.Y));
+  }
+  FVector2D Prev=ToMap(FVector(CryptWorld::RavenCanalX(-9200),-9200,0));
+  for(int32 I=1;I<=32;++I)
+  {
+   const double Y=-9200.+18400.*I/32.;
+   const auto Next=ToMap(FVector(CryptWorld::RavenCanalX(Y),Y,0));
+   MapLine(Prev,Next,RiverColor,3.f);Prev=Next;
+  }
+  const FVector2D CastlePoint=ToMap(FVector(CryptWorld::Castle.X,0,0));
+  const FVector2D Market=ToMap(FVector(CryptWorld::RavenMarketX,0,0));
+  Icon(EIcon::Castle,CastlePoint,6*S,Gold);
+  Icon(EIcon::Town,Market,5*S,Gold);
+  Icon(EIcon::Bag,ToMap(FVector(CryptWorld::InnX,CryptWorld::InnY,0)),4.5f*S,Gold);
+  DrawText(TEXT("Castle"),FLinearColor::White,CastlePoint.X+7*S,CastlePoint.Y-5*S,nullptr,.7f*S,false);
+  DrawText(TEXT("Market"),FLinearColor::White,Market.X+7*S,Market.Y-5*S,nullptr,.7f*S,false);
+ }
+ else
+ {
  for(const FVector2D Hill : {FVector2D(-3250,-2800),FVector2D(3400,-2950),FVector2D(-3300,3200),FVector2D(4330,3200)})
  {
   for(int32 Ring=1;Ring<=3;++Ring)
@@ -353,12 +381,15 @@ void ACryptMobileHUD::DrawHUD()
  Landmark(CryptWorld::Town,TEXT("Town"),7.f,EIcon::Town);
  Landmark(FVector2D(1120.f,CryptWorld::TownNorth-1080.f),TEXT("Chimney treasure"),23.f,EIcon::Bag);
  Landmark(CryptWorld::Castle,TEXT("Castle"),-23.f,EIcon::Castle);
+ if(bOverview) Landmark(FVector2D(CryptWorld::RavenMarketX,0),TEXT("Ravenshollow"),7.f,EIcon::Town);
+ }
  DrawText(TEXT("N"),FLinearColor::White,Origin.X+9*S,Origin.Y+4*S,nullptr,.9f*S,false);
 
  TArray<FCryptQuestMarker> Markers;
  Hero->GetQuestMapMarkers(Markers);
  for(const FCryptQuestMarker& Marker : Markers)
  {
+  if(bRaven && (Marker.Location.X<-41500 || Marker.Location.X>-4300 || FMath::Abs(Marker.Location.Y)>14000)) continue;
   const FVector2D Point=ToMap(Marker.Location);
   const FVector2D A=Point+FVector2D(0,-5*S),B=Point+FVector2D(5*S,0);
   const FVector2D C=Point+FVector2D(0,5*S),D=Point+FVector2D(-5*S,0);
@@ -370,7 +401,7 @@ void ACryptMobileHUD::DrawHUD()
  const FVector Position=Hero->GetActorLocation();
  const FVector Forward=Hero->GetActorForwardVector();
  const FVector2D Player=ToMap(Position);
- const FVector2D Direction=FVector2D(Forward.X,-Forward.Y).GetSafeNormal();
+ const FVector2D Direction=(bRaven?FVector2D(Forward.Y,-Forward.X):FVector2D(Forward.X,-Forward.Y)).GetSafeNormal();
  const FVector2D Side(-Direction.Y,Direction.X);
  const FVector2D Tip=Player+Direction*8*S;
  const FVector2D Left=Player-Direction*4*S-Side*4*S;

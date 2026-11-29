@@ -453,7 +453,8 @@ void ACryptHero::UpdateSwimming(float DeltaSeconds)
  const double CR=CryptWorld::CastleRadius(Position.X,Position.Y);
  const bool bAtMoat=CR>CryptWorld::MoatInner && CR<CryptWorld::MoatOuter &&
   SeaFloor<CryptWorld::MoatSurface-50 && FeetZ<CryptWorld::MoatSurface+35 && Position.Z>SeaFloor-100;
- const bool bInside=!SailingShip.IsValid() && (bAtSea || bAtPool || bAtMoat);
+ const bool bAtRavenWater=CryptWorld::RavenWater(Position.X,Position.Y) && SeaFloor<CryptWorld::RavenWaterZ-50 && FeetZ<CryptWorld::RavenWaterZ+35 && Position.Z>SeaFloor-100;
+ const bool bInside=!SailingShip.IsValid() && (bAtSea || bAtPool || bAtMoat || bAtRavenWater);
  if(!bInside)
  {
   if(bSwimmingPool && Movement->MovementMode==MOVE_Flying)
@@ -482,7 +483,7 @@ void ACryptHero::UpdateSwimming(float DeltaSeconds)
  }
  else Movement->MaxFlySpeed=290.f;
  // Keep the capsule in swimming movement even when it contacts the bed.
- const double SurfaceZ=bAtMoat?CryptWorld::MoatSurface:bAtSea?CryptWorld::SeaLevel:CryptWorld::PoolSurface;
+ const double SurfaceZ=bAtRavenWater?CryptWorld::RavenWaterZ:bAtMoat?CryptWorld::MoatSurface:bAtSea?CryptWorld::SeaLevel:CryptWorld::PoolSurface;
  const double SurfaceLimit=SurfaceZ+38.;
  const double Floor=bAtSea?SeaFloor:CryptDungeons::GetGroundHeight(Position.X,Position.Y);
  const double BottomLimit=FMath::Min(SurfaceLimit,Floor+CapsuleHalfHeight+12.);
@@ -980,7 +981,7 @@ void ACryptHero::SaveProgress()
   Floor<CryptWorld::PoolSurface-35.f && FeetZ<CryptWorld::PoolSurface+55.f;
  const double CR=CryptWorld::CastleRadius(Position.X,Position.Y);
  const bool bMoat=CR>CryptWorld::MoatInner && CR<CryptWorld::MoatOuter && FeetZ<CryptWorld::MoatSurface+55;
- if(Position.ContainsNaN() || Position.Z < -1000.f || bMoat ||
+ if(Position.ContainsNaN() || Position.Z < -1000.f || bMoat || (CryptWorld::RavenWater(Position.X,Position.Y) && FeetZ<CryptWorld::RavenWaterZ+55) ||
     CryptDungeons::ChartDungeon(Position)!=INDEX_NONE ||
     bSwimmingPool || bSea || bPool || SailingShip.IsValid() ||
     !GetCharacterMovement()->IsMovingOnGround())
@@ -998,7 +999,7 @@ void ACryptHero::SaveProgress()
  Save->HeroRotation=GetActorRotation();
  Save->ViewRotation=GetControlRotation();
  Save->Treasure=TreasureCount;
- Save->Version=6;
+ Save->Version=7;
  Save->ChartTiles=ChartTiles;
  Save->OpenSecrets=OpenSecrets;
  Save->EventLog=EventLog;
@@ -1037,14 +1038,14 @@ void ACryptHero::RestoreProgress()
   SaveStatus=TEXT("No readable save was found.");
   return;
  }
- if((Save->Version<1 || Save->Version>6) || Save->QuestStates.Num()!=CryptQuests::Count ||
+ if((Save->Version<1 || Save->Version>7) || Save->QuestStates.Num()!=CryptQuests::Count ||
     Save->QuestCounts.Num()!=CryptQuests::Count || Save->HeroLocation.ContainsNaN() ||
     Save->HeroRotation.ContainsNaN() || Save->ViewRotation.ContainsNaN())
  {
   SaveStatus=TEXT("This save cannot be restored.");
   return;
  }
- if(!TeleportTo(Save->Version<6?FindInnBedroom(this):Save->HeroLocation,Save->HeroRotation,false,true))
+ if(!TeleportTo(Save->Version<7?FindInnBedroom(this):Save->HeroLocation,Save->HeroRotation,false,true))
  {
   SaveStatus=TEXT("Could not return to the saved location.");
   return;

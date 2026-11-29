@@ -130,6 +130,10 @@ namespace
   Height=FMath::Lerp(Height,-20.f,static_cast<float>(Blend));
   const double Trench=FMath::SmoothStep(1320.,1380.,CR)*(1.-FMath::SmoothStep(1940.,2040.,CR));
   Height=FMath::Lerp(Height,-470.f,static_cast<float>(Trench));
+  // Ravenshollow's curved lower river and harbor are cut into the ground, not laid over it.
+  const double Canal= (1.-FMath::SmoothStep(390.,690.,FMath::Abs(X-CryptWorld::RavenCanalX(Y))))*(1.-FMath::SmoothStep(9000.,9700.,FMath::Abs(static_cast<double>(Y))));
+  const double Harbor=1.-FMath::SmoothStep(.90,1.10,CryptWorld::RavenHarborRadius(X,Y));
+  Height=FMath::Lerp(Height,-420.f,static_cast<float>(FMath::Max(Canal,Harbor)));
   return FMath::Lerp(Height,-420.f,static_cast<float>(1.-FMath::SmoothStep(.72,1.12,CryptWorld::PoolRadius(X,Y))));
  }
 
@@ -244,6 +248,14 @@ namespace
    Eastings.AddUnique(static_cast<float>(CryptWorld::Castle.X)+Offset);
   for(float Offset:{-2040.f,-1940.f,-1380.f,-1320.f,-700.f,700.f,1320.f,1380.f,1940.f,2040.f})
    Northings.AddUnique(Offset);
+  for(float Y=-9600;Y<=9600;Y+=300.f)
+  {
+   Northings.AddUnique(Y);
+   const float X=static_cast<float>(CryptWorld::RavenCanalX(Y));
+   for(float Offset:{-690.f,-440.f,0.f,440.f,690.f}) Eastings.AddUnique(X+Offset);
+  }
+  for(float X=-41500;X<=-33000;X+=400) Eastings.AddUnique(X);
+  for(float Y=-14000;Y<=-7000;Y+=400) Northings.AddUnique(Y);
   Eastings.Sort();
   Northings.Sort();
   const int32 Columns=Eastings.Num()-1;
@@ -260,7 +272,7 @@ namespace
    TArray<FVector2D> UVs;
    TArray<FLinearColor> TerrainMasks;
    TArray<FProcMeshTangent> Tangents;
-   TArray<int32> Triangles,DirtTriangles,PavingTriangles;
+   TArray<int32> Triangles,DirtTriangles,PavingTriangles,TownTriangles;
    Vertices.Reserve(Stride*(LastRow-FirstRow+1));
    Normals.Reserve(Stride*(LastRow-FirstRow+1));
    UVs.Reserve(Stride*(LastRow-FirstRow+1));
@@ -298,17 +310,17 @@ namespace
      {
       const float TileX=(X+Eastings[Column+1])*.5f;
       const float TileY=(Y+Northings[Row+1])*.5f;
-      if((TileX>-39000 && TileX<-6600 && FMath::Abs(TileY-CryptSettlements::DistrictNorth)<9200) ||
-         (FMath::Abs(TileX-CryptWorld::Castle.X)<750 && FMath::Abs(TileY)<700) ||
+      if((FMath::Abs(TileX-CryptWorld::Castle.X)<750 && FMath::Abs(TileY)<700) ||
          CryptDungeons::IsRampCell(TileX,TileY)) continue;
       const int32 A=(Row-FirstRow)*Stride+Column;
       const int32 B=A+1;
       const int32 C=A+Stride;
       const int32 D=C+1;
-      const bool bRoad=TileX>=MainRoadStart && TileX<CastleApronStart && FMath::Abs(TileY)<MainRoadHalfWidth;
+      const bool bRoad=TileX>=MainRoadStart && TileX<CryptWorld::MainRoadEnd && FMath::Abs(TileY)<MainRoadHalfWidth;
       const bool bApron=TileX>=CastleApronStart && TileX<CastleApronEnd && FMath::Abs(TileY)<CastleApronHalfWidth;
+      const bool bTown=Grass && TileX>-39000 && TileX<-4500 && FMath::Abs(TileY)<9200;
       auto& Section=Paving && (bRoad || bApron)?PavingTriangles:
-        (!Overworld && Dirt && IsDirt(TileX,TileY))?DirtTriangles:Triangles;
+        bTown?TownTriangles:(!Overworld && Dirt && IsDirt(TileX,TileY))?DirtTriangles:Triangles;
       Section.Append({A,C,B,B,C,D});
      }
     }
@@ -324,6 +336,11 @@ namespace
    {
     Surface->CreateMeshSection_LinearColor(2,Vertices,PavingTriangles,Normals,UVs,{},Tangents,true);
     Surface->SetMaterial(2,Paving);
+   }
+   if(!TownTriangles.IsEmpty())
+   {
+    Surface->CreateMeshSection_LinearColor(3,Vertices,TownTriangles,Normals,UVs,{},Tangents,true);
+    Surface->SetMaterial(3,Grass);
    }
   }
  }
@@ -376,22 +393,22 @@ namespace
    Add(Parts,(Bottom+Top)*.5,FVector(Width,Width,Span.Size()),FRotationMatrix::MakeFromZ(Span).Rotator());
   };
   FRandomStream Random(142887);
-  const auto Plant=[&](float X,float Y)
+  const auto Plant=[&](float X,float Y,bool bGarden=false)
   {
    if((X>-6800.f && X<CryptWorld::MainRoadEnd+400.f && FMath::Abs(Y)<590.f) ||
-      (X>-39300.f && X<-6300.f && FMath::Abs(Y-CryptSettlements::DistrictNorth)<9500.f) ||
+      (!bGarden && X>-40500.f && X<-3100.f && FMath::Abs(Y)<10400.f) ||
       (X>510.f && X<4280.f && Y>CryptWorld::TownNorth-1770.f && Y<CryptWorld::TownNorth+1700.f) ||
       (FMath::Abs(X-CryptWorld::TownRoadX)<550.f && Y>0 && Y<CryptWorld::TownNorth) ||
       (CryptWorld::CastleRadius(X,Y)<2100.) ||
       (FMath::Abs(X-(1000.f+CryptWorld::RuinOffsetX))<2000.f && FMath::Abs(Y-3200.f)<1660.f) ||
-      CryptWorld::PoolRadius(X,Y)<1.11 || IsDirt(X,Y)) return;
+      CryptWorld::PoolRadius(X,Y)<1.11 || CryptWorld::RavenWater(X,Y) || IsDirt(X,Y)) return;
    for(const auto& Mouth : CryptDungeons::EntrancePoints)
     if(FVector2D::DistSquared(Mouth,FVector2D(X,Y))<FMath::Square(1700.)) return;
    FHitResult Ground;
    if(!World->LineTraceSingleByChannel(Ground,FVector(X,Y,3500),FVector(X,Y,-1800),ECC_Visibility) ||
-      Ground.ImpactNormal.Z<.73 || Ground.ImpactPoint.Z<-490.) return;
+      Ground.ImpactNormal.Z<.73 || Ground.ImpactPoint.Z<-490. || FMath::Abs(Ground.ImpactPoint.Z-TerrainHeight(X,Y))>35.) return;
    const FVector Foot=Ground.ImpactPoint-FVector(0,0,24);
-   const float Height=Random.FRandRange(385,850);
+   const float Height=bGarden?Random.FRandRange(300,460):Random.FRandRange(385,850);
    const float Stem=Height*Random.FRandRange(.046f,.070f);
    const FVector Lean(Random.FRandRange(-35,35),Random.FRandRange(-35,35),0);
    const bool bPine=Random.FRand()<.53f;
@@ -437,6 +454,7 @@ namespace
     const float Y=Island.Center.Y+Radius*FMath::Sin(Angle);
     if(TerrainHeight(X,Y)>CryptWorld::SeaLevel+100.f) Plant(X,Y);
    }
+  for(const auto& P:CryptWorld::RavenTrees) Plant(P.X,P.Y,true);
   for(float X=-5900.f;X<=12600.f;X+=930.f)
    for(float Y=-6000.f;Y<=6200.f;Y+=950.f)
     if(Random.FRand()<.78f)
@@ -634,6 +652,36 @@ namespace
    }),.08f,true);
  }
 
+ void CreateRavenshollowWater(UWorld* World,UMaterialInterface* Water)
+ {
+  if(!Water) return;
+  auto* Surface=CreateSurface(World,TEXT("RavenshollowCanal"),false);
+  if(!Surface) return;
+  TArray<FVector> V,N; TArray<FVector2D> UV; TArray<int32> T;
+  for(int32 I=0;I<=100;++I)
+  {
+   const float Y=-9400.f+188.f*I;
+   const float X=static_cast<float>(CryptWorld::RavenCanalX(Y));
+   for(float Side:{-1.f,1.f})
+   {
+    V.Emplace(X+Side*620.f,Y,CryptWorld::RavenWaterZ);
+    N.Add(FVector::UpVector);UV.Emplace((Side+1)*.5,I*.2);
+   }
+   if(I<100){const int32 A=2*I;T.Append({A,A+2,A+1,A+1,A+2,A+3});}
+  }
+  Surface->CreateMeshSection_LinearColor(0,V,T,N,UV,{}, {},false);
+  Surface->SetMaterial(0,Water);
+  V.Reset();N.Reset();UV.Reset();T.Reset();
+  V.Emplace(-37200,-10400,CryptWorld::RavenWaterZ);N.Add(FVector::UpVector);UV.Emplace(.5,.5);
+  for(int32 I=0;I<=96;++I)
+  {
+   const double A=I*2.*PI/96.;
+   V.Emplace(-37200+3990*FMath::Cos(A),-10400+3570*FMath::Sin(A),CryptWorld::RavenWaterZ);
+   N.Add(FVector::UpVector);UV.Emplace(.5+.5*FMath::Cos(A),.5+.5*FMath::Sin(A));
+   if(I<96) T.Append({0,I+2,I+1});
+  }
+  Surface->CreateMeshSection_LinearColor(1,V,T,N,UV,{}, {},false);Surface->SetMaterial(1,Water);
+ }
  void CreateWater(UWorld* World,UMaterialInterface* RiverMaterial,UMaterialInterface* FallsMaterial)
  {
   if(!RiverMaterial || !FallsMaterial) return;
@@ -832,6 +880,7 @@ void ACryptGameMode::BeginPlay()
  auto* Overworld=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Environment/MindControl/M_Overworld.M_Overworld"));
  CreateTerrain(GetWorld(),Grass,Dirt,Overworld,Cobble);
  CreateWater(GetWorld(),River,Falls);
+ CreateRavenshollowWater(GetWorld(),River);
  CreateGravehollowPool(GetWorld(),LoadObject<UMaterialInterface>(nullptr,
   TEXT("/Game/Environment/MindControl/M_GravehollowPool.M_GravehollowPool")));
  auto* SeaMaterial=LoadObject<UMaterialInterface>(nullptr,
@@ -1350,6 +1399,18 @@ void ACryptGameMode::BeginPlay()
   for(float Z:{100.f,430.f,750.f}) Masonry(FVector(X,Y,Z),FVector(435,435,25));
   for(float DX:{-180.f,0.f,180.f}) for(float DY:{-180.f,0.f,180.f})
    if(DX!=0 || DY!=0) Masonry(FVector(X+DX,Y+DY,1000),FVector(100,100,110));
+ }
+ // Blue roofed towers and heraldic banners match Ravenshollow's reference silhouette.
+ if(auto* Cone=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cone.Cone")))
+ {
+  auto* Base=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+  auto* Blue=Base?UMaterialInstanceDynamic::Create(Base,this):nullptr;
+  if(Blue) Blue->SetVectorParameterValue(TEXT("Color"),FLinearColor(.025f,.07f,.30f));
+  for(float X:{-1200.f,1200.f}) for(float Y:{-1200.f,1200.f})
+  {
+   PlaceBlock(CastleCenter+FVector(X,Y,1170),FVector(4.3,4.3,4.2),FRotator::ZeroRotator,Blue,Cone);
+   PlaceBlock(CastleCenter+FVector(X-215,Y,610),FVector(.04,.95,2.6),FRotator::ZeroRotator,Blue);
+  }
  }
  // Open courtyard with access from gate to keep.
  Masonry(FVector(-980,0,-3),FVector(400,540,34));
