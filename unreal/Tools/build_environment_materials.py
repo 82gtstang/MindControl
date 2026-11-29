@@ -75,17 +75,15 @@ def output(source, outlet, target):
 def grass_material(color, normal):
     asset = material("M_Grass")
     position = node(asset, unreal.MaterialExpressionWorldPosition)
-    xy = node(asset, unreal.MaterialExpressionComponentMask)
-    xy.set_editor_property("r",True)
-    xy.set_editor_property("g",True)
-    xy.set_editor_property("b",False)
-    xy.set_editor_property("a",False)
-    connect(position,"",xy,"Input")
-    uv = node(asset, unreal.MaterialExpressionDivide)
-    size = node(asset, unreal.MaterialExpressionConstant)
-    size.set_editor_property("r",250.0)
-    connect(xy,"",uv,"A")
-    connect(size,"",uv,"B")
+    # Use the same named custom-input API as the existing terrain materials.
+    # ComponentMask's unnamed pin cannot be addressed as "Input" in UE 5.7.
+    uv = node(asset, unreal.MaterialExpressionCustom)
+    uv.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT2)
+    source = unreal.CustomInput()
+    source.set_editor_property("input_name", "P")
+    uv.set_editor_property("inputs", [source])
+    uv.set_editor_property("code", "return P.xy / 250.0;")
+    connect(position, "", uv, "P")
     for image, sampler, property_name in (
         (color, unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, unreal.MaterialProperty.MP_BASE_COLOR),
         (normal, unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL, unreal.MaterialProperty.MP_NORMAL),
