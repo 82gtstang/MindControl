@@ -518,22 +518,25 @@ namespace CryptSettlements
     const float WorkDepth = 490 + 35 * (Town % 4);
     for (int32 Shop = 0; Shop < (Town==0 ? 3 : 0); ++Shop)
     {
-     const float ShopY = Y - 650 + Shop * 720;
-     Building(FVector(X+800, ShopY, Ground), 440 + 42*(Town % 3), WorkDepth, Town+Shop, true);
-     Box(Road, FVector(X+940,ShopY-WorkDepth/2-65,Ground+10),FVector(440,138,28));
+     const float ShopY = Y - 2400 + Shop * 2400;
+     const float ShopX = X+2400;
+     const TCHAR* ShopAssets[]={TEXT("A2_Armory"),TEXT("Blacksmith_Shop"),TEXT("Sorcerer_Shop")};
+     const bool bDetailedShop=MedievalMesh(ShopAssets[Shop],FVector(ShopX,ShopY,Ground));
+     if(!bDetailedShop) Building(FVector(ShopX, ShopY, Ground),440,WorkDepth,Town+Shop,true);
+     Box(Road, FVector(X+1750,ShopY-1050,Ground+10),FVector(1300,180,28));
      const TCHAR* ShopNames[]={TEXT("Armory"),TEXT("Blacksmith"),TEXT("Sorcerer")};
      auto* ShopLabel=NewObject<UTextRenderComponent>(District);
      District->AddInstanceComponent(ShopLabel);
      ShopLabel->SetupAttachment(Root);
-     ShopLabel->SetRelativeLocation(FVector(X+800,ShopY-WorkDepth/2-24,Ground+245));
+     ShopLabel->SetRelativeLocation(FVector(ShopX,ShopY-(bDetailedShop?1000.f:WorkDepth/2+24),Ground+245));
      ShopLabel->SetRelativeRotation(FRotator(0,-90,0));
      ShopLabel->SetHorizontalAlignment(EHTA_Center);
      ShopLabel->SetWorldSize(26);
      ShopLabel->SetText(FText::FromString(ShopNames[Shop]));
      ShopLabel->RegisterComponent();
-     for(int32 Item=0;Item<4;++Item)
+     for(int32 Item=0;!bDetailedShop && Item<4;++Item)
      {
-      const FVector Display(X+660+Item*85,ShopY+WorkDepth*.34f,Ground);
+      const FVector Display(ShopX-140+Item*85,ShopY+WorkDepth*.34f,Ground);
       Box(Timber,Display+FVector(0,0,45),FVector(65,65,90));
       if(Shop==0)
       {
@@ -566,14 +569,15 @@ namespace CryptSettlements
      Box(Road, FVector(HomeX,Street+276,Ground+7),FVector(120,260,22));
      for (int32 Member = 0; Member < 4; ++Member)
      {
-      const float JobY = Y-650+(Member%3)*720-WorkDepth/2;
-      const FVector AtHome(HomeX + (Member-1.5f)*24,HomeY-Depth/2+90,Ground+10);
-      const FVector Door(HomeX, HomeY-Depth/2-25,Ground);
-      const FVector Curb(HomeX,Street+34*Member,Ground);
+      const float JobY = Y-2400+(Member%3)*2400-1050;
+      const float FrontOffset=bDungeonHouse?Depth/2:750.f;
+      const FVector AtHome(HomeX + (Member-1.5f)*24,HomeY-FrontOffset-45,Ground+10);
+      const FVector Door(HomeX, HomeY-FrontOffset-75,Ground);
+      const FVector Curb(HomeX,Door.Y-45-34*Member,Ground);
       const FVector Junction(X+1100,Curb.Y,Ground);
-      const FVector ShopCorner(StartX+1100,JobY-76,Ground);
-      const FVector ShopDoor(StartX+800,JobY-76,Ground);
-      const FVector Work(StartX+800,JobY+WorkDepth*.56f,Ground+10);
+      const FVector ShopCorner(StartX+1100,JobY,Ground);
+      const FVector ShopDoor(StartX+2400,JobY,Ground);
+      const FVector Work(StartX+2400,JobY+350,Ground+10);
       FResident Resident;
       Resident.bPet = Member == 3;
       Resident.Job = (Town+Member)%4;
@@ -585,7 +589,7 @@ namespace CryptSettlements
       if (Resident.Appearance == 3) Resident.Height *= .80f;
       Resident.Shift = 3.f*Home + 2.f*Member + (Town%5);
       Resident.Route = Member < 2
-       ? TArray<FVector>{AtHome,Door,Curb,Junction,ShopCorner,ShopDoor,Work}
+       ? TArray<FVector>{AtHome,Door,Curb,Junction,FVector(X+1100,0,Ground),FVector(StartX+1100,0,Ground),ShopCorner,ShopDoor,Work}
        : TArray<FVector>{AtHome,Door,Curb,Curb+FVector(160,0,0),Door};
       Residents.Add(MoveTemp(Resident));
      }
