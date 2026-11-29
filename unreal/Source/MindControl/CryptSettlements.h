@@ -186,9 +186,31 @@ namespace CryptSettlements
   const float MarketX=-22100.f;
   Box(Road,FVector(MarketX,0,Ground+12),FVector(4000,3200,24));
   auto* FountainWater=Batch(Cube,Color(FLinearColor(.025f,.36f,.48f)),false);
-  Box(Wall,FVector(MarketX,0,Ground+35),FVector(480,480,70));
-  Box(FountainWater,FVector(MarketX,0,Ground+75),FVector(390,390,12));
-  Box(Wall,FVector(MarketX,0,Ground+145),FVector(85,85,150));
+  // Round, tiered stone fountain in the center of the unobstructed plaza.
+  auto* Cylinder=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+  if(Cylinder)
+  {
+   auto* Basin=Batch(Cylinder,Stone,true);
+   auto* Pool=Batch(Cylinder,Color(FLinearColor(.025f,.36f,.48f)),false);
+   Box(Basin,FVector(MarketX,0,Ground+18),FVector(720,720,36));
+   Box(Pool,FVector(MarketX,0,Ground+39),FVector(630,630,8));
+   for(int32 I=0;I<32;++I)
+   {
+    const float A=I*360.f/32.f;
+    const FVector R=FRotator(0,A,0).RotateVector(FVector(340,0,0));
+    Box(Wall,FVector(MarketX,0,Ground+62)+R,FVector(44,69,68),FRotator(0,A,0));
+   }
+   Box(Basin,FVector(MarketX,0,Ground+83),FVector(195,195,88));
+   Box(Basin,FVector(MarketX,0,Ground+151),FVector(72,72,125));
+   Box(Basin,FVector(MarketX,0,Ground+218),FVector(240,240,25));
+   Box(Pool,FVector(MarketX,0,Ground+234),FVector(208,208,8));
+   Box(Basin,FVector(MarketX,0,Ground+270),FVector(46,46,90));
+  }
+  else
+  {
+   Box(Wall,FVector(MarketX,0,Ground+35),FVector(480,480,70));
+   Box(FountainWater,FVector(MarketX,0,Ground+75),FVector(390,390,12));
+  }
   for(float Side:{-1.f,1.f})
    for(int32 Stall=0;Stall<4;++Stall)
    {
@@ -456,6 +478,48 @@ namespace CryptSettlements
    }
   };
 
+  // Ravenshollow reference-map landmarks, kept outside the fountain plaza.
+  const auto LandmarkLabel=[&](const TCHAR* Name,FVector At)
+  {
+   auto* Label=NewObject<UTextRenderComponent>(District);
+   District->AddInstanceComponent(Label);
+   Label->SetupAttachment(Root);
+   Label->SetRelativeLocation(At);
+   Label->SetRelativeRotation(FRotator(0,-90,0));
+   Label->SetHorizontalAlignment(EHTA_Center);
+   Label->SetWorldSize(48);
+   Label->SetText(FText::FromString(Name));
+   Label->RegisterComponent();
+  };
+  // Inn northeast of square, general store southwest, guild hall farther east.
+  struct FLandmarkPlot { const TCHAR* Name; float X,Y,W,D; int32 Style; };
+  const FLandmarkPlot Landmarks[]={
+   {TEXT("The Stag Inn"),-18400,2600,1050,850,2},
+   {TEXT("General Store"),-24600,-2450,1100,820,0},
+   {TEXT("Guild Hall"),-13900,1400,1200,920,1}
+  };
+  for(const auto& L:Landmarks)
+  {
+   Building(FVector(L.X,L.Y,Ground),L.W,L.D,L.Style,true);
+   LandmarkLabel(L.Name,FVector(L.X,L.Y-L.D/2-45,Ground+335));
+   Box(Road,FVector(L.X,L.Y-L.D/2-155,Ground+8),FVector(L.W+180,280,16));
+  }
+  // Temple on the eastern side: nave, transepts, belfry and pitched spire.
+  const FVector Temple(-7900,2300,Ground);
+  Building(Temple,820,1150,1,false);
+  Building(Temple+FVector(-430,150,0),400,560,1,false,90.f);
+  Building(Temple+FVector(430,150,0),400,560,1,false,90.f);
+  Box(Wall,Temple+FVector(0,340,410),FVector(350,350,820));
+  Box(Sill,Temple+FVector(0,340,830),FVector(410,410,45));
+  for(float Side:{-1.f,1.f})
+  {
+   Box(RoofPanels[1],Temple+FVector(0,340+Side*95,970),FVector(420,340,35),FRotator(0,0,Side*55));
+   Box(Windows,Temple+FVector(Side*177,340,680),FVector(8,100,160));
+  }
+  Box(Metal,Temple+FVector(0,340,1140),FVector(20,20,170));
+  Box(Metal,Temple+FVector(0,340,1170),FVector(100,20,20));
+  LandmarkLabel(TEXT("Temple"),Temple+FVector(0,-620,340));
+  Box(Road,Temple+FVector(0,-800,9),FVector(480,450,18));
   // Main hub cottages use the same furnished house kits and face the square.
   for(int32 Cottage=0;Cottage<4;++Cottage)
   {
