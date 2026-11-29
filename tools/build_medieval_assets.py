@@ -36,7 +36,7 @@ def box(n,p,d,m,rot=(0,0,0),bevel=.012):
 def beam(n,a,b,w,m):
  a,b=Vector(a),Vector(b);o=box(n,(a+b)/2,(w,w,(b-a).length),m);o.rotation_euler=(b-a).to_track_quat("Z","Y").to_euler()
 def reset(): bpy.ops.object.select_all(action="SELECT");bpy.ops.object.delete(use_global=False)
-def export(n):
+def cached(n):
  resume=os.environ.get("MEDIEVAL_RESUME")=="1"
  signature=hashlib.sha256(open(__file__,"rb").read()).hexdigest()
  extensions=[".blend",".glb",".fbx"]
@@ -50,8 +50,18 @@ def export(n):
    with open(marker) as f: checkpoint=json.load(f)
    if checkpoint["signature"]==signature and all(os.path.getsize(os.path.join(out,n+ext))==checkpoint["sizes"][ext] and checkpoint["sizes"][ext]>1024 for ext in extensions):
     print("MEDIEVAL_RESUMED "+n,flush=True)
-    return
+    return True
   except (OSError,ValueError,KeyError): pass
+ return False
+def export(n):
+ resume=os.environ.get("MEDIEVAL_RESUME")=="1"
+ signature=hashlib.sha256(open(__file__,"rb").read()).hexdigest()
+ extensions=[".blend",".glb",".fbx"]
+ if os.environ.get("MEDIEVAL_SKIP_PREVIEWS")!="1":
+  extensions.append(".png")
+  if n in ("H5_Cottage","A2_Armory","Blacksmith_Shop","Sorcerer_Shop"):
+   extensions.extend("_floor%d.png"%i for i in range(1,4))
+ marker=os.path.join(out,n+".complete.json")
  if os.path.exists(marker): os.remove(marker)
  scene=bpy.context.scene
  bpy.context.view_layer.update()
@@ -117,6 +127,7 @@ def sphere(n,p,d,m):
  bpy.ops.mesh.primitive_uv_sphere_add(segments=24,ring_count=12,location=p);o=bpy.context.object;o.name=n;o.dimensions=d;bpy.ops.object.transform_apply(location=False,rotation=False,scale=True);o.data.materials.append(m)
  for f in o.data.polygons:f.use_smooth=True
 def building(name,w,d,h,rise,stories=3,dormers=0):
+ if cached(name): return
  reset()
  # Full-size timber and masonry structure with open entrance.
  # Three full stories with progressively projecting timber upper levels.
