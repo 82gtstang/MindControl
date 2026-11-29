@@ -84,7 +84,7 @@ namespace
    }
   }
   // Blend the entire expanded Ravenshollow footprint into the surrounding hills.
-  const float TownOutsideX=FMath::Max3(0.f,-39000.f-X,X+6600.f);
+  const float TownOutsideX=FMath::Max3(0.f,-39000.f-X,X+4500.f);
   const float TownOutsideY=FMath::Max(0.f,FMath::Abs(Y-CryptSettlements::DistrictNorth)-9200.f);
   const float TownBlend=1.f-FMath::SmoothStep(0.f,4200.f,FMath::Sqrt(TownOutsideX*TownOutsideX+TownOutsideY*TownOutsideY));
   Height=FMath::Lerp(Height,-20.f,TownBlend);
@@ -124,6 +124,12 @@ namespace
    *(1.f-FMath::SmoothStep(1580.f,2170.f,FMath::Abs(Y-3200.f)));
   Height=FMath::Lerp(Height,-20.f,FMath::Max3(FMath::Max3(FMath::Max(WestRoad,DistrictRoad),EastRoad,CastleGround),
    FMath::Max(TownGround,TownRoad),RuinGround));
+  // Flatten the castle island and carve a continuous square moat into actual terrain.
+  const double CR=CryptWorld::CastleRadius(X,Y);
+  const double Blend=1.-FMath::SmoothStep(2100.,2850.,CR);
+  Height=FMath::Lerp(Height,-20.f,static_cast<float>(Blend));
+  const double Trench=FMath::SmoothStep(1320.,1380.,CR)*(1.-FMath::SmoothStep(1940.,2040.,CR));
+  Height=FMath::Lerp(Height,-470.f,static_cast<float>(Trench));
   return FMath::Lerp(Height,-420.f,static_cast<float>(1.-FMath::SmoothStep(.72,1.12,CryptWorld::PoolRadius(X,Y))));
  }
 
@@ -201,6 +207,7 @@ namespace
   for(float Y=-13400.f;Y<=13400.f;Y+=600.f) Northings.AddUnique(Y);
   Eastings.AddUnique(-39000.f);
   Eastings.AddUnique(-6600.f);
+  Eastings.AddUnique(-4500.f);
   Northings.AddUnique(CryptSettlements::DistrictNorth-9200.f);
   Northings.AddUnique(CryptSettlements::DistrictNorth+9200.f);
   for(const auto& P : CryptDungeons::EntrancePoints)
@@ -227,6 +234,16 @@ namespace
     Northings.AddUnique(static_cast<float>(Island.Center.Y)+Offset);
    }
   }
+  // Include precise moat banks and the keep basement cutout in the terrain grid.
+  for(float Offset=-2100;Offset<=2100;Offset+=100)
+  {
+   Eastings.AddUnique(static_cast<float>(CryptWorld::Castle.X)+Offset);
+   Northings.AddUnique(Offset);
+  }
+  for(float Offset:{-2040.f,-1940.f,-1380.f,-1320.f,-750.f,750.f,1320.f,1380.f,1940.f,2040.f})
+   Eastings.AddUnique(static_cast<float>(CryptWorld::Castle.X)+Offset);
+  for(float Offset:{-2040.f,-1940.f,-1380.f,-1320.f,-700.f,700.f,1320.f,1380.f,1940.f,2040.f})
+   Northings.AddUnique(Offset);
   Eastings.Sort();
   Northings.Sort();
   const int32 Columns=Eastings.Num()-1;
@@ -282,6 +299,7 @@ namespace
       const float TileX=(X+Eastings[Column+1])*.5f;
       const float TileY=(Y+Northings[Row+1])*.5f;
       if((TileX>-39000 && TileX<-6600 && FMath::Abs(TileY-CryptSettlements::DistrictNorth)<9200) ||
+         (FMath::Abs(TileX-CryptWorld::Castle.X)<750 && FMath::Abs(TileY)<700) ||
          CryptDungeons::IsRampCell(TileX,TileY)) continue;
       const int32 A=(Row-FirstRow)*Stride+Column;
       const int32 B=A+1;
@@ -364,7 +382,7 @@ namespace
       (X>-39300.f && X<-6300.f && FMath::Abs(Y-CryptSettlements::DistrictNorth)<9500.f) ||
       (X>510.f && X<4280.f && Y>CryptWorld::TownNorth-1770.f && Y<CryptWorld::TownNorth+1700.f) ||
       (FMath::Abs(X-CryptWorld::TownRoadX)<550.f && Y>0 && Y<CryptWorld::TownNorth) ||
-      (FMath::Abs(X-CryptWorld::Castle.X)<1460. && FMath::Abs(Y)<1750.f) ||
+      (CryptWorld::CastleRadius(X,Y)<2100.) ||
       (FMath::Abs(X-(1000.f+CryptWorld::RuinOffsetX))<2000.f && FMath::Abs(Y-3200.f)<1660.f) ||
       CryptWorld::PoolRadius(X,Y)<1.11 || IsDirt(X,Y)) return;
    for(const auto& Mouth : CryptDungeons::EntrancePoints)
@@ -1300,44 +1318,185 @@ void ACryptGameMode::BeginPlay()
   }
  }
 
- // Castle masonry uses world-space projection across the different wall sizes.
- UStaticMesh* Cylinder=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
- const auto Masonry=[this,Stone](const FVector& Location,const FVector& Scale,const FRotator& Rotation=FRotator::ZeroRotator,UStaticMesh* Mesh=nullptr)
+ // Five-storey castle keep, four-sided curtain wall, square moat and working west drawbridge.
+ const FVector CastleCenter(CryptWorld::Castle.X,0,0);
+ const auto Masonry=[this,Stone,CastleCenter](FVector At,FVector Size,FRotator Rot=FRotator::ZeroRotator)
  {
-  PlaceBlock(Location+FVector(CryptWorld::CastleOffsetX,0,0),Scale,Rotation,Stone,Mesh);
+  PlaceBlock(CastleCenter+At,Size/100.,Rot,Stone);
  };
- for(const float X : {3800.f,5100.f})
+ // Curtain walls, leaving a single guarded western gateway.
+ for(float Side:{-1.f,1.f})
  {
-  for(const float Y : {-1050.f,1050.f})
+  Masonry(FVector(0,Side*1200,330),FVector(2400,135,700));
+  Masonry(FVector(0,Side*1200,685),FVector(2400,180,35));
+  for(int32 I=-10;I<=10;I++)
+   Masonry(FVector(I*110,Side*1200,750),FVector(60,165,110));
+ }
+ Masonry(FVector(1200,0,330),FVector(135,2400,700));
+ for(int32 I=-10;I<=10;++I)
+  Masonry(FVector(1200,I*110,750),FVector(165,60,110));
+ for(float Side:{-1.f,1.f})
+ {
+  Masonry(FVector(-1200,Side*755,330),FVector(135,890,700));
+  for(int32 I=4;I<=10;++I) Masonry(FVector(-1200,Side*I*110,750),FVector(165,60,110));
+  Masonry(FVector(-1200,Side*340,330),FVector(230,130,700));
+ }
+ Masonry(FVector(-1200,0,590),FVector(200,690,220));
+ // Four substantial corner towers with banded masonry and crenellations.
+ for(float X:{-1200.f,1200.f}) for(float Y:{-1200.f,1200.f})
+ {
+  Masonry(FVector(X,Y,450),FVector(410,410,940));
+  Masonry(FVector(X,Y,925),FVector(475,475,55));
+  for(float Z:{100.f,430.f,750.f}) Masonry(FVector(X,Y,Z),FVector(435,435,25));
+  for(float DX:{-180.f,0.f,180.f}) for(float DY:{-180.f,0.f,180.f})
+   if(DX!=0 || DY!=0) Masonry(FVector(X+DX,Y+DY,1000),FVector(100,100,110));
+ }
+ // Open courtyard with access from gate to keep.
+ Masonry(FVector(-980,0,-3),FVector(400,540,34));
+ // Real five floors with accessible switchback stairs; no solid block filling the keep.
+ constexpr float Storey=360.f;
+ for(int32 Level=0;Level<5;++Level)
+ {
+  const float Z=Level*Storey;
+  // External shell has a west doorway on level zero.
+  for(float Side:{-1.f,1.f})
   {
-   Masonry(FVector(X,Y,330),FVector(2.8f,2.8f,7.f),FRotator::ZeroRotator,Cylinder);
-   Masonry(FVector(X,Y,655),FVector(3.15f,3.15f,.35f),FRotator::ZeroRotator,Cylinder);
-   for(int32 Segment=0;Segment<8;++Segment)
+   // Actual narrow window embrasures on upper floors, with stone lintels/sills.
+   if(Level==0) Masonry(FVector(0,Side*700,Z+170),FVector(1500,40,340));
+   else
    {
-    const float Yaw=45.f*Segment;
-    const float Angle=FMath::DegreesToRadians(Yaw);
-    Masonry(FVector(X+135.f*FMath::Cos(Angle),Y+135.f*FMath::Sin(Angle),710),
-      FVector(.42f,.62f,.85f),FRotator(0,Yaw,0));
+    for(float X:{-540.f,0.f,540.f}) Masonry(FVector(X,Side*700,Z+170),FVector(X==0?400:420,40,340));
+    for(float X:{-270.f,270.f})
+    {
+     Masonry(FVector(X,Side*700,Z+62),FVector(150,40,124));
+     Masonry(FVector(X,Side*700,Z+291),FVector(150,40,98));
+     Masonry(FVector(X,Side*705,Z+125),FVector(190,65,18));
+    }
+   }
+   if(Level==0 && Side<0)
+   {
+    for(float S:{-1.f,1.f}) Masonry(FVector(-750,S*420,Z+170),FVector(45,560,340));
+    Masonry(FVector(-750,0,Z+285),FVector(45,280,110));
+   }
+   else Masonry(FVector(Side*750,0,Z+170),FVector(45,1400,340));
+   Masonry(FVector(Side*750,0,Z+350),FVector(65,1400,28));
+  }
+  // Main slab plus north/south landings. Reserve east stairwell and basement stair opening.
+  if(Level==0)
+  {
+   Masonry(FVector(-700,0,Z-10),FVector(100,1400,20));
+   Masonry(FVector(50,0,Z-10),FVector(800,1400,20));
+   Masonry(FVector(-500,-300,Z-10),FVector(300,800,20));
+   Masonry(FVector(-500,650,Z-10),FVector(300,100,20));
+   Masonry(FVector(600,0,Z-10),FVector(300,1400,20));
+  }
+  else
+  {
+   Masonry(FVector(-190,0,Z-10),FVector(1120,1400,20));
+   for(float Side:{-1.f,1.f}) Masonry(FVector(560,Side*600,Z-10),FVector(380,200,20));
+  }
+  if(Level<4)
+  {
+   const float Direction=Level%2==0?1.f:-1.f;
+   for(int32 Step=0;Step<20;++Step)
+   {
+    const float Y=Direction*(-500.f+(Step+.5f)*50.f);
+    Masonry(FVector(560,Y,Z+(Step+1)*18.f-9),FVector(255,52,18));
+   }
+  }
+  // Distinct room furnishings on each level, keeping all landings and corridors open.
+  for(float Y:{-330.f,330.f})
+  {
+   Masonry(FVector(-180,Y,Z+42),FVector(220,110,84));
+   Masonry(FVector(-180,Y,Z+89),FVector(240,125,12));
+  }
+  if(auto* Light=GetWorld()->SpawnActor<APointLight>(CastleCenter+FVector(0,0,Z+245),FRotator::ZeroRotator))
+  {
+   auto* L=Light->GetLightComponent();L->SetMobility(EComponentMobility::Movable);
+   L->SetLightColor(FLinearColor(1.f,.65f,.32f));L->SetIntensity(2600);
+   L->SetAttenuationRadius(920);L->SetCastShadows(false);
+  }
+ }
+ // Roof parapets and accessible fifth-floor chamber beneath the roof.
+ Masonry(FVector(0,0,1800),FVector(1540,1440,45));
+ for(float Side:{-1.f,1.f})
+ {
+  Masonry(FVector(Side*750,0,1850),FVector(100,1440,90));
+  Masonry(FVector(0,Side*700,1850),FVector(1540,100,90));
+  for(int32 I=-6;I<=6;++I)
+  {
+   Masonry(FVector(Side*750,I*105,1930),FVector(110,60,105));
+   Masonry(FVector(I*110,Side*700,1930),FVector(65,110,105));
+  }
+ }
+ // Hidden basement with a continuous descending stair behind a sliding bookcase.
+ Masonry(FVector(0,0,-380),FVector(1500,1400,40));
+ for(float Side:{-1.f,1.f})
+ {
+  Masonry(FVector(Side*750,0,-190),FVector(45,1400,380));
+  Masonry(FVector(0,Side*700,-190),FVector(1500,45,380));
+ }
+ for(int32 Step=0;Step<20;++Step)
+  Masonry(FVector(-500,100+(Step+.5f)*25,-(Step+1)*18.f-9),FVector(255,27,18));
+ auto* Shape=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
+ auto* ShapeMat=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+ const auto MovingPiece=[&](FVector At,FVector Size,FLinearColor Tint)->AStaticMeshActor*
+ {
+  auto* A=GetWorld()->SpawnActor<AStaticMeshActor>(CastleCenter+At,FRotator::ZeroRotator);
+  if(!A) return nullptr;
+  auto* C=A->GetStaticMeshComponent();C->SetMobility(EComponentMobility::Movable);C->SetStaticMesh(Shape);
+  C->SetCollisionProfileName(TEXT("BlockAll"));A->SetActorScale3D(Size/100.);
+  if(ShapeMat) { auto* M=UMaterialInstanceDynamic::Create(ShapeMat,A);M->SetVectorParameterValue(TEXT("Color"),Tint);C->SetMaterial(0,M); }
+  return A;
+ };
+ auto* Bookcase=MovingPiece(FVector(-500,85,125),FVector(285,32,250),FLinearColor(.20f,.09f,.035f));
+ // The bookcase slides aside on approach from either direction and exposes the actual stairs.
+ if(Bookcase)
+ {
+  FTimerHandle SecretTimer;
+  GetWorldTimerManager().SetTimer(SecretTimer,FTimerDelegate::CreateWeakLambda(Bookcase,[this,Bookcase,CastleCenter]()
+  {
+   auto* PC=GetWorld()->GetFirstPlayerController();auto* Pawn=PC?PC->GetPawn():nullptr;
+   const FVector Door=CastleCenter+FVector(-500,85,125);
+   const bool Near=Pawn && FVector::DistSquared(Pawn->GetActorLocation(),Door)<FMath::Square(275.);
+   const FVector Target=Door+FVector(Near?300:0,0,0);
+   Bookcase->SetActorLocation(FMath::VInterpConstantTo(Bookcase->GetActorLocation(),Target,.05f,200.f));
+  }),.05f,true);
+ }
+ // The moat is composed of four noncolliding animated water surfaces.
+ if(Shape)
+ {
+  for(float Side:{-1.f,1.f})
+  {
+   for(bool bX:{false,true})
+   {
+    const FVector At=bX?FVector(Side*1660,0,CryptWorld::MoatSurface):FVector(0,Side*1660,CryptWorld::MoatSurface);
+    const FVector Size=bX?FVector(560,3880,4):FVector(2760,560,4);
+    if(auto* A=GetWorld()->SpawnActor<AStaticMeshActor>(CastleCenter+At,FRotator::ZeroRotator))
+    {
+     auto* C=A->GetStaticMeshComponent();C->SetMobility(EComponentMobility::Movable);C->SetStaticMesh(Shape);
+     C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+     if(River) C->SetMaterial(0,River);
+     A->SetActorScale3D(Size/100.);C->SetMobility(EComponentMobility::Static);
+    }
    }
   }
  }
- for(const float Y : {-1050.f,1050.f})
+ // West drawbridge pivots about the wall-side hinge; automatic approach sensor.
+ const FVector Hinge=CastleCenter+FVector(-1240,0,0);
+ auto* Bridge=MovingPiece(FVector(-1610,0,0),FVector(740,440,25),FLinearColor(.24f,.12f,.045f));
+ if(Bridge)
  {
-  Masonry(FVector(4450,Y,290),FVector(13,1.2f,6));
-  Masonry(FVector(4450,Y,590),FVector(13,1.45f,.28f));
- }
- Masonry(FVector(5100,0,290),FVector(1.2f,21,6));
- Masonry(FVector(4600,0,560),FVector(6,6,12));
- Masonry(FVector(4600,0,1180),FVector(7,7,.55f));
- for(int32 Segment=0;Segment<7;++Segment)
- {
-  const float Offset=-285.f+Segment*95.f;
-  for(const float Edge : {-305.f,305.f})
+  FTimerHandle BridgeTimer;
+  GetWorldTimerManager().SetTimer(BridgeTimer,FTimerDelegate::CreateWeakLambda(Bridge,[this,Bridge,Hinge,Angle=82.f]() mutable
   {
-   Masonry(FVector(4600+Edge,Offset,1230),FVector(.65f,.55f,.75f));
-   if(Segment>0 && Segment<6)
-    Masonry(FVector(4600+Offset,Edge,1230),FVector(.55f,.65f,.75f));
-  }
+   auto* PC=GetWorld()->GetFirstPlayerController();auto* Pawn=PC?PC->GetPawn():nullptr;
+   const FVector P=Pawn?Pawn->GetActorLocation():FVector::ZeroVector;
+   const bool Near=Pawn && FMath::Abs(P.X-Hinge.X)<1250 && FMath::Abs(P.Y)<420 && P.Z>-220 && P.Z<360;
+   Angle=FMath::FInterpConstantTo(Angle,Near?0.f:82.f,.05f,32.f);
+   const float R=FMath::DegreesToRadians(Angle);
+   Bridge->SetActorLocationAndRotation(Hinge+FVector(-370*FMath::Cos(R),0,370*FMath::Sin(R)),FRotator(-Angle,0,0));
+  }),.05f,true);
  }
  // Three monsters stand between the starting point and the town.
  for(int32 i=0;i<3;++i)
@@ -1404,25 +1563,6 @@ void ACryptGameMode::BeginPlay()
   PlaceBlock(FVector(X,1000,110)+TownOffset,FVector(3.1f,1.5f,.25f));
   for(int32 j=-1;j<=1;j+=2)
    PlaceBlock(FVector(X+j*125.f,1000,60)+TownOffset,FVector(.22f,.22f,1.25f));
- }
- // Crenellations, gate piers and voussoirs framing the open road.
- for(int32 i=0;i<12;++i)
- {
-  const float X=3850.f+i*105.f;
-  Masonry(FVector(X,-1050,640),FVector(.66f,1.3f,.85f));
-  Masonry(FVector(X,1050,640),FVector(.66f,1.3f,.85f));
- }
- for(const float Y : {-260.f,260.f})
- {
-  Masonry(FVector(3790,Y,190),FVector(1.1f,1.1f,4.2f));
-  Masonry(FVector(3790,Y,400),FVector(1.25f,1.25f,.32f));
- }
- for(int32 Segment=0;Segment<=12;++Segment)
- {
-  const float AngleDegrees=Segment*15.f;
-  const float Angle=FMath::DegreesToRadians(AngleDegrees);
-  Masonry(FVector(3790,260.f*FMath::Cos(Angle),400.f+260.f*FMath::Sin(Angle)),
-    FVector(1.2f,.74f,.71f),FRotator(0,0,90.f-AngleDegrees));
  }
  // Ruined dungeon chambers with partial partitions and stone rubble.
  for(int32 i=0;i<5;++i)

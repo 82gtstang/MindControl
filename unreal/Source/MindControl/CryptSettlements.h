@@ -106,7 +106,7 @@ namespace CryptSettlements
    return Component;
   };
   auto* GroundBatch = Batch(Cube, Grass, true);
-  auto* Road = Batch(Cube, Cobble, false);
+  auto* Road = Batch(Cube, Cobble, true);
   auto* Wall = Batch(Cube, Stone, true);
   auto* Tile = Batch(Cube, Dirt, true);
   auto* Timber = Batch(Cube, Oak, true);
@@ -167,11 +167,13 @@ namespace CryptSettlements
    return true;
   };
   constexpr float Spacing = 6500;
-  constexpr float EntryX = -6600;
+  constexpr float EntryX = -4500;
   constexpr float StartX = -8850;
   constexpr float MinX = -39000;
   constexpr float HalfY = 9200;
-  Box(GroundBatch, FVector((EntryX + MinX) / 2, 0, Ground - 42), FVector(EntryX - MinX, HalfY * 2, 84));
+  // Leave the eastern terrain strip and its existing dungeon ramp unobstructed.
+  constexpr float PavedEdge=-6600.f;
+  Box(GroundBatch, FVector((PavedEdge + MinX) / 2, 0, Ground - 42), FVector(PavedEdge - MinX, HalfY * 2, 84));
   Box(Road, FVector((EntryX + MinX) / 2, 0, Ground + 2), FVector(EntryX - MinX, 600, 12));
   // Ravenshollow: fortified perimeter, open east/west gates and crenellated towers.
   auto* Fortification=Batch(Cube,Stone,true);
@@ -214,8 +216,19 @@ namespace CryptSettlements
   for(float X:{MinX,EntryX})
   {
    WallRun(FVector(X,-HalfY,Ground),FVector(X,-650,Ground));
-   WallRun(FVector(X,650,Ground),FVector(X,HalfY,Ground));
-   Tower(X,-850); Tower(X,850);
+   if(X==EntryX)
+   {
+    // Preserve the old Gravehollow entrance/ramp on the eastern strip.
+    WallRun(FVector(X,650,Ground),FVector(X,840,Ground));
+    WallRun(FVector(X,1560,Ground),FVector(X,HalfY,Ground));
+    Box(Fortification,FVector(X,1200,Ground+780),FVector(300,720,180));
+    Tower(X,-850);
+   }
+   else
+   {
+    WallRun(FVector(X,650,Ground),FVector(X,HalfY,Ground));
+    Tower(X,-850); Tower(X,850);
+   }
    Box(Fortification,FVector(X,0,Ground+760),FVector(380,1350,220));
   }
   // Central marketplace, fountain and stalls.
@@ -250,6 +263,11 @@ namespace CryptSettlements
   }
   if(bDetailedFountain)
   {
+   // Independent visible water discs: not dependent on GLB translucency or face winding.
+   auto* FlowMaterial=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Environment/MindControl/M_River.M_River"));
+   auto* VisibleWater=Batch(Cylinder?Cylinder:Cube,FlowMaterial?FlowMaterial:Color(FLinearColor(.055f,.43f,.56f)),false);
+   Box(VisibleWater,FVector(MarketX,0,Ground+12+57),FVector(625,625,4));
+   Box(VisibleWater,FVector(MarketX,0,Ground+12+257),FVector(235,235,4));
    auto* Drops=Batch(Sphere,Color(FLinearColor(.42f,.76f,.84f)),false,true);
    for(int32 I=0;I<48;++I) Drops->AddInstance(FTransform::Identity);
    FTimerHandle FlowTimer;

@@ -32,6 +32,30 @@
 #include "Animation/AnimSingleNodeInstance.h"
 namespace
 {
+ // Determine the actual imported inn's front from the open doorway, so GLB axis
+ // conversions cannot put the new player on the wrong side of the upper floor.
+ FVector FindInnBedroom(const ACryptHero* Hero)
+ {
+  const double Half=Hero->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+  const FVector Center(CryptWorld::InnX,CryptWorld::InnY,CryptWorld::InnGround);
+  UWorld* World=Hero->GetWorld();
+  if(!World) return CryptWorld::InnBedroom(Half);
+  FCollisionQueryParams Query;
+  Query.AddIgnoredActor(Hero);
+  for(const FVector Front:{FVector(0,-1,0),FVector(0,1,0),FVector(-1,0,0),FVector(1,0,0)})
+  {
+   FHitResult Hit;
+   const FVector Raise(0,0,110);
+   if(World->LineTraceSingleByChannel(Hit,Center+Front*1100+Raise,Center+Front*440+Raise,ECC_Visibility,Query))
+    continue;
+   const FVector Side(-Front.Y,Front.X,0);
+   const FVector Room=Center-Front*205-Side*125;
+   if(World->LineTraceSingleByChannel(Hit,Room+FVector(0,0,420),Room+FVector(0,0,310),ECC_Visibility,Query)
+      && Hit.ImpactNormal.Z>.7)
+    return FVector(Room.X,Room.Y,Hit.ImpactPoint.Z+Half+4);
+  }
+  return CryptWorld::InnBedroom(Half);
+ }
  int32 GearGrade(int32 Id) { return Id>=0?1+Id/256:0; }
  int32 CompletedDungeonCount(uint32 Mask)
  {
@@ -213,7 +237,7 @@ void ACryptHero::BeginPlay()
   UE_LOG(LogTemp,Warning,TEXT("OCEAN_ANIM: BeginPlay idle started on mesh %s"),*GetNameSafe(GetMesh()->GetSkeletalMeshAsset()));
  }
  else UE_LOG(LogTemp,Error,TEXT("OCEAN_ANIM: missing mesh or idle; mesh=%s idle=%d"),*GetNameSafe(GetMesh()->GetSkeletalMeshAsset()),OceanIdle!=nullptr);
- SetActorLocation(FVector(-2900,0,150),false,nullptr,ETeleportType::TeleportPhysics);
+ SetActorLocation(CryptWorld::InnBedroom(GetCapsuleComponent()->GetScaledCapsuleHalfHeight()),false,nullptr,ETeleportType::TeleportPhysics);
  // Align the lowest point of the imported mesh with the collision capsule base.
  // Imported FBX origins are not guaranteed to match Unreal mannequin origins.
  if (GetMesh() && GetMesh()->GetSkeletalMeshAsset())
@@ -232,6 +256,7 @@ void ACryptHero::BeginPlay()
  GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this,[this]()
  {
   if(!IsLocallyControlled()) return;
+  SetActorLocation(FindInnBedroom(this),false,nullptr,ETeleportType::TeleportPhysics);
   if(UGameplayStatics::DoesSaveGameExist(TEXT("MindControl_Adventure"),0))
    RestoreProgress();
   FCoreDelegates::ApplicationWillEnterBackgroundDelegate.AddWeakLambda(this,[this]()
@@ -425,7 +450,10 @@ void ACryptHero::UpdateSwimming(float DeltaSeconds)
   Position.Z>=SeaFloor-220. && GetChartIndex()==INDEX_NONE;
  const bool bAtPool=Radius<(bSwimmingPool?1.02:.99) && SeaFloor<CryptWorld::PoolSurface-35.f &&
   FeetZ<CryptWorld::PoolSurface+(bSwimmingPool?55.f:35.f) && Position.Z>SeaFloor-100.f;
- const bool bInside=!SailingShip.IsValid() && (bAtSea || bAtPool);
+ const double CR=CryptWorld::CastleRadius(Position.X,Position.Y);
+ const bool bAtMoat=CR>CryptWorld::MoatInner && CR<CryptWorld::MoatOuter &&
+  SeaFloor<CryptWorld::MoatSurface-50 && FeetZ<CryptWorld::MoatSurface+35 && Position.Z>SeaFloor-100;
+ const bool bInside=!SailingShip.IsValid() && (bAtSea || bAtPool || bAtMoat);
  if(!bInside)
  {
   if(bSwimmingPool && Movement->MovementMode==MOVE_Flying)
@@ -454,7 +482,7 @@ void ACryptHero::UpdateSwimming(float DeltaSeconds)
  }
  else Movement->MaxFlySpeed=290.f;
  // Keep the capsule in swimming movement even when it contacts the bed.
- const double SurfaceZ=bAtSea?CryptWorld::SeaLevel:CryptWorld::PoolSurface;
+ const double SurfaceZ=bAtMoat?CryptWorld::MoatSurface:bAtSea?CryptWorld::SeaLevel:CryptWorld::PoolSurface;
  const double SurfaceLimit=SurfaceZ+38.;
  const double Floor=bAtSea?SeaFloor:CryptDungeons::GetGroundHeight(Position.X,Position.Y);
  const double BottomLimit=FMath::Min(SurfaceLimit,Floor+CapsuleHalfHeight+12.);
@@ -950,7 +978,9 @@ void ACryptHero::SaveProgress()
  const bool bSea=Floor<CryptWorld::SeaLevel-55.f && FeetZ<CryptWorld::SeaLevel+55.f;
  const bool bPool=CryptWorld::PoolRadius(Position.X,Position.Y)<1.02 &&
   Floor<CryptWorld::PoolSurface-35.f && FeetZ<CryptWorld::PoolSurface+55.f;
- if(Position.ContainsNaN() || Position.Z < -1000.f ||
+ const double CR=CryptWorld::CastleRadius(Position.X,Position.Y);
+ const bool bMoat=CR>CryptWorld::MoatInner && CR<CryptWorld::MoatOuter && FeetZ<CryptWorld::MoatSurface+55;
+ if(Position.ContainsNaN() || Position.Z < -1000.f || bMoat ||
     CryptDungeons::ChartDungeon(Position)!=INDEX_NONE ||
     bSwimmingPool || bSea || bPool || SailingShip.IsValid() ||
     !GetCharacterMovement()->IsMovingOnGround())
@@ -968,7 +998,7 @@ void ACryptHero::SaveProgress()
  Save->HeroRotation=GetActorRotation();
  Save->ViewRotation=GetControlRotation();
  Save->Treasure=TreasureCount;
- Save->Version=5;
+ Save->Version=6;
  Save->ChartTiles=ChartTiles;
  Save->OpenSecrets=OpenSecrets;
  Save->EventLog=EventLog;
@@ -1007,14 +1037,14 @@ void ACryptHero::RestoreProgress()
   SaveStatus=TEXT("No readable save was found.");
   return;
  }
- if((Save->Version<1 || Save->Version>5) || Save->QuestStates.Num()!=CryptQuests::Count ||
+ if((Save->Version<1 || Save->Version>6) || Save->QuestStates.Num()!=CryptQuests::Count ||
     Save->QuestCounts.Num()!=CryptQuests::Count || Save->HeroLocation.ContainsNaN() ||
     Save->HeroRotation.ContainsNaN() || Save->ViewRotation.ContainsNaN())
  {
   SaveStatus=TEXT("This save cannot be restored.");
   return;
  }
- if(!TeleportTo(Save->Version<5?CryptDungeons::MigrateLocation(Save->HeroLocation,Save->Version):Save->HeroLocation,Save->HeroRotation,false,true))
+ if(!TeleportTo(Save->Version<6?FindInnBedroom(this):Save->HeroLocation,Save->HeroRotation,false,true))
  {
   SaveStatus=TEXT("Could not return to the saved location.");
   return;
@@ -1358,7 +1388,7 @@ void ACryptHero::ReceiveCombatHit(float Rating,float Dexterity,ECryptDamage Elem
  if(Health>0.f) return;
  EndBowAim(false);
  const int32 Dungeon=CryptDungeons::Current(GetActorLocation());
- FVector Safe=FVector(-2450,175,110);
+ FVector Safe=FindInnBedroom(this);
  if(Dungeon!=INDEX_NONE) Safe=CryptDungeons::SurfaceArrival(Dungeon);
  SetActorLocation(Safe,false,nullptr,ETeleportType::TeleportPhysics);
  GetCharacterMovement()->StopMovementImmediately();

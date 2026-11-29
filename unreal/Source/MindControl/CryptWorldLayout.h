@@ -13,6 +13,11 @@ namespace CryptWorld
  inline constexpr float South=-5500.f;
  inline constexpr float North=5500.f;
  inline const FVector2D Castle(4540+CastleOffsetX,0);
+ // Ravenshollow inn: upstairs room spawn, one-time relocation for old saves.
+ inline constexpr float InnX=-18400.f, InnY=2600.f, InnGround=-20.f;
+ inline FVector InnBedroom(double HalfHeight) { return FVector(InnX-730,InnY+205,InnGround+340+HalfHeight+4); }
+ inline constexpr float CastleWallRadius=1200.f, MoatInner=1380.f, MoatOuter=1940.f, MoatSurface=-125.f;
+ inline double CastleRadius(double X,double Y) { return FMath::Max(FMath::Abs(X-Castle.X),FMath::Abs(Y-Castle.Y)); }
  inline constexpr float TownNorth=4800.f;
  inline constexpr float TownRoadX=3650.f;
  inline constexpr float RuinOffsetX=5500.f;
