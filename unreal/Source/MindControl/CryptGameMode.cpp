@@ -1412,7 +1412,9 @@ void ACryptGameMode::BeginPlay()
   }
   if(auto* Light=GetWorld()->SpawnActor<APointLight>(CastleCenter+FVector(0,0,Z+245),FRotator::ZeroRotator))
   {
-   auto* L=Light->GetLightComponent();L->SetMobility(EComponentMobility::Movable);
+   auto* L=Cast<UPointLightComponent>(Light->GetLightComponent());
+   if(!L) continue;
+   L->SetMobility(EComponentMobility::Movable);
    L->SetLightColor(FLinearColor(1.f,.65f,.32f));L->SetIntensity(2600);
    L->SetAttenuationRadius(920);L->SetCastShadows(false);
   }
@@ -1456,7 +1458,7 @@ void ACryptGameMode::BeginPlay()
   FTimerHandle SecretTimer;
   GetWorldTimerManager().SetTimer(SecretTimer,FTimerDelegate::CreateWeakLambda(Bookcase,[this,Bookcase,CastleCenter]()
   {
-   auto* PC=GetWorld()->GetFirstPlayerController();auto* Pawn=PC?PC->GetPawn():nullptr;
+   auto* PC=GetWorld()->GetFirstPlayerController();APawn* Pawn=PC?PC->GetPawn():nullptr;
    const FVector Door=CastleCenter+FVector(-500,85,125);
    const bool Near=Pawn && FVector::DistSquared(Pawn->GetActorLocation(),Door)<FMath::Square(275.);
    const FVector Target=Door+FVector(Near?300:0,0,0);
@@ -1490,7 +1492,7 @@ void ACryptGameMode::BeginPlay()
   FTimerHandle BridgeTimer;
   GetWorldTimerManager().SetTimer(BridgeTimer,FTimerDelegate::CreateWeakLambda(Bridge,[this,Bridge,Hinge,Angle=82.f]() mutable
   {
-   auto* PC=GetWorld()->GetFirstPlayerController();auto* Pawn=PC?PC->GetPawn():nullptr;
+   auto* PC=GetWorld()->GetFirstPlayerController();APawn* Pawn=PC?PC->GetPawn():nullptr;
    const FVector P=Pawn?Pawn->GetActorLocation():FVector::ZeroVector;
    const bool Near=Pawn && FMath::Abs(P.X-Hinge.X)<1250 && FMath::Abs(P.Y)<420 && P.Z>-220 && P.Z<360;
    Angle=FMath::FInterpConstantTo(Angle,Near?0.f:82.f,.05f,32.f);

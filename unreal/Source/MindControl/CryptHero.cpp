@@ -1,6 +1,6 @@
+#include "CryptHero.h"
 #include "Sound/SoundBase.h"
 #include "Components/AudioComponent.h"
-#include "CryptHero.h"
 #include "Misc/ConfigCacheIni.h"
 #include "CryptMonster.h"
 #include "CryptDungeons.h"
