@@ -7,6 +7,8 @@
 #include "CryptWorldLayout.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
+#include "Misc/CoreDelegates.h"
+#include "TimerManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "CryptTownActor.h"
 #include "CryptSaveGame.h"
@@ -226,6 +228,26 @@ void ACryptHero::BeginPlay()
    GetMesh()->AddWorldOffset(FVector(0,0,Adjustment));
   }
  }
+ // Restore only after the world and its quest/enemy actors have finished spawning.
+ GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this,[this]()
+ {
+  if(!IsLocallyControlled()) return;
+  if(UGameplayStatics::DoesSaveGameExist(TEXT("MindControl_Adventure"),0))
+   RestoreProgress();
+  FCoreDelegates::ApplicationWillEnterBackgroundDelegate.AddWeakLambda(this,[this]()
+  {
+   if(IsLocallyControlled() && Health>0.f) SaveProgress();
+  });
+  FCoreDelegates::ApplicationWillDeactivateDelegate.AddWeakLambda(this,[this]()
+  {
+   if(IsLocallyControlled() && Health>0.f) SaveProgress();
+  });
+  FTimerHandle AutosaveTimer;
+  GetWorldTimerManager().SetTimer(AutosaveTimer,FTimerDelegate::CreateWeakLambda(this,[this]()
+  {
+   if(IsLocallyControlled() && Health>0.f) SaveProgress();
+  }),30.f,true);
+ }));
 }
 void ACryptHero::Tick(float DeltaSeconds)
 {
@@ -922,9 +944,9 @@ namespace
 
 void ACryptHero::SaveProgress()
 {
- if(GetActorLocation().Z < -1000)
+ if(GetActorLocation().ContainsNaN())
  {
-  SaveStatus=TEXT("Move back onto solid ground before saving.");
+  SaveStatus=TEXT("Cannot save an invalid location.");
   return;
  }
  auto* Save=Cast<UCryptSaveGame>(UGameplayStatics::CreateSaveGameObject(UCryptSaveGame::StaticClass()));
