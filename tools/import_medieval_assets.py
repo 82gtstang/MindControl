@@ -5,6 +5,7 @@ if not root or not os.path.isdir(root):
     raise RuntimeError("MEDIEVAL_ASSET_DIR must point to generated GLB assets")
 dest="/Game/Environment/MindControl/Medieval"
 names=["H5_Cottage","H5_Cottage_OneStory","H5_Cottage_TwoStory","A2_ArmorStand","A2_Shelves","A2_Armory","A2_Shield","Blacksmith_Sword","Blacksmith_Anvil","Sorcerer_Potion","Blacksmith_Shop","Sorcerer_Shop"]+["Herb_"+n for n in ("Lavender","Chamomile","Bloodleaf","Mint","Silverleaf","BlueSage","Firebloom","Moonflower","LemonBalm","Yarrow")]
+names += ["Stag_Inn","Market_Fountain","Market_Stall_Red","Market_Stall_Green","General_Store","Guild_Hall","Town_Temple"]
 for name in names:
     source=os.path.join(root,name+".glb")
     if not os.path.isfile(source):
@@ -45,7 +46,7 @@ for name in names:
                 unreal.MaterialEditingLibrary.set_material_usage(parent,unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
                 if parent.get_path_name().startswith("/Game/"):
                     unreal.EditorAssetLibrary.save_loaded_asset(parent)
-        if name in ("H5_Cottage","H5_Cottage_OneStory","H5_Cottage_TwoStory","A2_Armory","Blacksmith_Shop","Sorcerer_Shop"):
+        if name in ("H5_Cottage","H5_Cottage_OneStory","H5_Cottage_TwoStory","A2_Armory","Blacksmith_Shop","Sorcerer_Shop","Stag_Inn","Market_Fountain","Market_Stall_Red","Market_Stall_Green","General_Store","Guild_Hall","Town_Temple"):
             body=asset.get_editor_property("body_setup")
             if body is None:
                 raise RuntimeError("Missing collision body for "+name)
@@ -54,6 +55,11 @@ for name in names:
         unreal.EditorAssetLibrary.save_loaded_asset(asset)
     unreal.EditorAssetLibrary.save_directory(target,only_if_is_dirty=False,recursive=True)
     mesh=meshes[0]
+    canonical=target+"/"+name
+    if mesh.get_path_name().split(".")[0]!=canonical:
+        if not unreal.EditorAssetLibrary.rename_asset(mesh.get_path_name(),canonical):
+            raise RuntimeError("Cannot normalize mesh path: "+name)
+        mesh=unreal.EditorAssetLibrary.load_asset(canonical)
     unreal.EditorAssetLibrary.save_loaded_asset(mesh)
     unreal.log("MEDIEVAL_IMPORTED "+name)
 unreal.log("MEDIEVAL_IMPORT_COMPLETE "+str(len(names)))

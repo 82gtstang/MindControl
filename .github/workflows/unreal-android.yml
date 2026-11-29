@@ -265,7 +265,7 @@ jobs:
           )
           Remove-Item $log -Force -ErrorAction SilentlyContinue
           $process = Start-Process -FilePath $editor -ArgumentList $arguments -Wait -PassThru
-          if ($process.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'MEDIEVAL_IMPORT_COMPLETE 22' -Quiet)) {
+          if ($process.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'MEDIEVAL_IMPORT_COMPLETE 29' -Quiet)) {
             if (Test-Path $log) { Get-Content $log -Tail 120 }
             throw "Medieval import failed: $($process.ExitCode)"
           }

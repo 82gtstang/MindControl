@@ -74,9 +74,18 @@ def output(source, outlet, target):
 
 def grass_material(color, normal):
     asset = material("M_Grass")
-    uv = node(asset, unreal.MaterialExpressionTextureCoordinate)
-    uv.set_editor_property("u_tiling", 44.0)
-    uv.set_editor_property("v_tiling", 28.0)
+    position = node(asset, unreal.MaterialExpressionWorldPosition)
+    xy = node(asset, unreal.MaterialExpressionComponentMask)
+    xy.set_editor_property("r",True)
+    xy.set_editor_property("g",True)
+    xy.set_editor_property("b",False)
+    xy.set_editor_property("a",False)
+    connect(position,"",xy,"Input")
+    uv = node(asset, unreal.MaterialExpressionDivide)
+    size = node(asset, unreal.MaterialExpressionConstant)
+    size.set_editor_property("r",250.0)
+    connect(xy,"",uv,"A")
+    connect(size,"",uv,"B")
     for image, sampler, property_name in (
         (color, unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, unreal.MaterialProperty.MP_BASE_COLOR),
         (normal, unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL, unreal.MaterialProperty.MP_NORMAL),
@@ -86,6 +95,7 @@ def grass_material(color, normal):
         sample.set_editor_property("sampler_type", sampler)
         connect(uv, "", sample, "")
         output(sample, "RGB", property_name)
+    MATERIALS.set_material_usage(asset, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
     MATERIALS.recompile_material(asset)
 
 
@@ -114,6 +124,7 @@ return Texture2DSample(Stone, StoneSampler, coordinates.yz).rgb * weights.x
     for expression, input_name in ((position, "P"), (normal, "N"), (photo, "Stone")):
         connect(expression, "", projection, input_name)
     output(projection, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    MATERIALS.set_material_usage(asset, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
     MATERIALS.recompile_material(asset)
 
 
@@ -141,6 +152,7 @@ return lerp(body, float3(0.72, 0.87, 0.85), saturate(foam * 0.82 + edge * 0.65))
     connect(uv, "", waves, "UV")
     connect(time, "", waves, "Clock")
     output(waves, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    MATERIALS.set_material_usage(asset, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
     MATERIALS.recompile_material(asset)
 
 

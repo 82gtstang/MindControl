@@ -28,7 +28,21 @@ def mat(name,color,rough=.8,metal=0):
 wood=mat("Weathered oak",(.16,.075,.035)); plaster=mat("Lime plaster",(.68,.56,.39)); stone=mat("Limestone",(.32,.31,.28)); clay=[mat("Terracotta %d"%i,(.30+i*.035,.105+i*.012,.045)) for i in range(5)]
 iron=mat("Forged iron",(.24,.26,.28),.38,.8); glass=mat("Amber glass",(.55,.33,.08),.3); leather=mat("Leather",(.22,.09,.04))
 def box(n,p,d,m,rot=(0,0,0),bevel=.012):
- bpy.ops.mesh.primitive_cube_add(size=1,location=p); o=bpy.context.object;o.name=n;o.dimensions=d;bpy.ops.object.transform_apply(location=False,rotation=False,scale=True);o.rotation_euler=rot;o.data.materials.append(m)
+ # Direct mesh creation avoids thousands of context-changing bpy operators.
+ import bmesh
+ mesh=bpy.data.meshes.new(n); bm=bmesh.new()
+ bmesh.ops.create_cube(bm,size=1)
+ for v in bm.verts:
+  v.co.x*=d[0];v.co.y*=d[1];v.co.z*=d[2]
+ bm.to_mesh(mesh);bm.free()
+ uv=mesh.uv_layers.new(name="UVMap")
+ for poly in mesh.polygons:
+  axis=max(range(3),key=lambda i:abs(poly.normal[i]))
+  u,v=[i for i in range(3) if i!=axis]
+  for li in poly.loop_indices:
+   co=mesh.vertices[mesh.loops[li].vertex_index].co
+   uv.data[li].uv=(co[u],co[v])
+ o=bpy.data.objects.new(n,mesh);bpy.context.collection.objects.link(o);o.location=p;o.rotation_euler=rot;o.data.materials.append(m)
  if bevel:
   b=o.modifiers.new("Rounded edges","BEVEL");b.width=bevel;b.segments=2
   o.modifiers.new("Weighted normals","WEIGHTED_NORMAL")
@@ -38,7 +52,7 @@ def beam(n,a,b,w,m):
 def reset(): bpy.ops.object.select_all(action="SELECT");bpy.ops.object.delete(use_global=False)
 def cached(n):
  resume=os.environ.get("MEDIEVAL_RESUME")=="1"
- signature=hashlib.sha256(open(__file__,"rb").read()).hexdigest()
+ signature=hashlib.sha256(open(__file__,"rb").read()+open(os.path.join(os.path.dirname(__file__),"ravenshollow_assets.py"),"rb").read()).hexdigest()
  extensions=[".blend",".glb",".fbx"]
  if os.environ.get("MEDIEVAL_SKIP_PREVIEWS")!="1":
   extensions.append(".png")
@@ -55,7 +69,7 @@ def cached(n):
  return False
 def export(n):
  resume=os.environ.get("MEDIEVAL_RESUME")=="1"
- signature=hashlib.sha256(open(__file__,"rb").read()).hexdigest()
+ signature=hashlib.sha256(open(__file__,"rb").read()+open(os.path.join(os.path.dirname(__file__),"ravenshollow_assets.py"),"rb").read()).hexdigest()
  extensions=[".blend",".glb",".fbx"]
  if os.environ.get("MEDIEVAL_SKIP_PREVIEWS")!="1":
   extensions.append(".png")
@@ -326,11 +340,35 @@ def building(name,w,d,h,rise,stories=3,dormers=0):
   box("Stone forge",(w*.3,d*.3,.65),(2,1.8,1.3),stone)
   box("Anvil stand",(-1,0,.5),(.8,.8,1),wood)
   box("Anvil",(-1,0,1.1),(1.1,.45,.25),iron)
+ if name=="Town_Temple":
+  # Distinct bell tower and steep spire, with carved stone cornices.
+  for side in (-1,1):
+   box("Belfry side",(side*1.7,d*.27,h+1.4),(.30,3.5,3.2),stone)
+   box("Belfry jamb",(side*1.4,d*.27-1.7,h+1.4),(.45,.35,3.2),stone)
+   box("Belfry jamb",(side*1.4,d*.27+1.7,h+1.4),(.45,.35,3.2),stone)
+  box("Belfry cornice",(0,d*.27,h+3.1),(3.9,3.9,.35),stone)
+  for side in (-1,1):
+   box("Steep spire",(side*.95,d*.27,h+4.65),(3.6,4,.22),clay[2],(0,-side*.95,0))
+  beam("Temple finial",(0,d*.27,h+6),(0,d*.27,h+7),.12,iron)
+ if name=="General_Store":
+  for x in (-3,-1,1,3):
+   for row in range(3):
+    for j in range(3):
+     box("Merchandise crate",(x+j*.45-.45,d/2-.70,.63+row*.60),(.39,.38,.32),wood)
+ if name=="Guild_Hall":
+  for x in (-3,0,3):
+   box("Council table",(x,.6,.86),(2.2,1.05,.16),wood)
+   for dx in (-.9,.9):
+    for dy in (-.4,.4): box("Council table leg",(x+dx,.6+dy,.39),(.14,.14,.78),wood)
  if cottage or name=="Blacksmith_Shop":
   for side in (-1,1):
    box("Hollow chimney side",(w*.25+side*.6,d*.15,h+rise),(.2,1.4,2.6),stone)
    box("Hollow chimney end",(w*.25,d*.15+side*.6,h+rise),(1,.2,2.6),stone)
  export(name)
+
+exec(compile(open(os.path.join(os.path.dirname(__file__),"ravenshollow_assets.py"),encoding="utf-8").read(),"ravenshollow_assets.py","exec"))
+if os.environ.get("RAVENSHOLLOW_ONLY")=="1":
+ raise SystemExit(0)
 
 building("H5_Cottage",10,12,9.6,4.2,dormers=2)
 building("H5_Cottage_OneStory",9,11,3.2,3.8,stories=1,dormers=1)

@@ -142,6 +142,30 @@ namespace CryptSettlements
    Batch->AddInstance(FTransform(Rotation, At, Size / 100.));
   };
 
+  // Canonical names produced by the import script. Keep legacy path as a migration fallback.
+  TMap<FString,UInstancedStaticMeshComponent*> MedievalBatches;
+  const auto MedievalMesh = [&](const TCHAR* Name, FVector Base, float Yaw=0.f) -> bool
+  {
+   const FString Key(Name);
+   auto* Component=MedievalBatches.FindRef(Key);
+   if(!Component)
+   {
+    const FString Path=FString::Printf(TEXT("/Game/Environment/MindControl/Medieval/%s/%s.%s"),Name,Name,Name);
+    auto* Mesh=LoadObject<UStaticMesh>(nullptr,*Path);
+    if(!Mesh)
+    {
+     const FString Legacy=FString::Printf(TEXT("/Game/Environment/MindControl/Medieval/%s/%s/StaticMeshes/%s.%s"),Name,Name,Name,Name);
+     Mesh=LoadObject<UStaticMesh>(nullptr,*Legacy);
+    }
+    if(!Mesh) { UE_LOG(LogTemp,Error,TEXT("Ravenshollow missing mesh: %s"),Name); return false; }
+    Component=Batch(Mesh,nullptr,true);
+    MedievalBatches.Add(Key,Component);
+   }
+   const auto Bounds=Component->GetStaticMesh()->GetBounds();
+   const FRotator Rotation(0,Yaw,0);
+   Component->AddInstance(FTransform(Rotation,Base-Rotation.RotateVector(FVector(Bounds.Origin.X,Bounds.Origin.Y,Bounds.Origin.Z-Bounds.BoxExtent.Z))));
+   return true;
+  };
   constexpr float Spacing = 6500;
   constexpr float EntryX = -6600;
   constexpr float StartX = -8850;
@@ -157,6 +181,13 @@ namespace CryptSettlements
    const float Length=Delta.Size();
    const FRotator Facing=Delta.Rotation();
    Box(Fortification,(A+B)*.5+FVector(0,0,350),FVector(Length,145,700),Facing);
+   Box(Sill,(A+B)*.5+FVector(0,0,690),FVector(Length,185,28),Facing);
+   for(float D=450;D<Length-200;D+=900)
+   {
+    const FVector At=A+Delta.GetSafeNormal()*D;
+    Box(Fortification,At+FVector(0,0,290),FVector(120,225,580),Facing);
+    Box(Sill,At+FVector(0,0,585),FVector(155,255,35),Facing);
+   }
    for(float D=120;D<Length-80;D+=240)
     Box(Fortification,A+Delta.GetSafeNormal()*D+FVector(0,0,760),FVector(115,155,120),Facing);
   };
@@ -164,6 +195,11 @@ namespace CryptSettlements
   {
    Box(Fortification,FVector(X,Y,Ground+490),FVector(520,520,980));
    Box(Fortification,FVector(X,Y,Ground+985),FVector(620,620,90));
+   for(float Z:{120.f,470.f,790.f,945.f})
+    Box(Sill,FVector(X,Y,Ground+Z),FVector(550,550,22));
+   for(float DX:{-1.f,1.f})
+    for(float DY:{-1.f,1.f})
+     Box(Fortification,FVector(X+DX*245,Y+DY*245,Ground+485),FVector(88,88,970));
    for(float DX:{-250.f,0.f,250.f})
     for(float DY:{-250.f,0.f,250.f})
      if(DX!=0.f || DY!=0.f)
@@ -188,7 +224,8 @@ namespace CryptSettlements
   auto* FountainWater=Batch(Cube,Color(FLinearColor(.025f,.36f,.48f)),false);
   // Round, tiered stone fountain in the center of the unobstructed plaza.
   auto* Cylinder=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-  if(Cylinder)
+  const bool bDetailedFountain=MedievalMesh(TEXT("Market_Fountain"),FVector(MarketX,0,Ground+12));
+  if(!bDetailedFountain && Cylinder)
   {
    auto* Basin=Batch(Cylinder,Stone,true);
    auto* Pool=Batch(Cylinder,Color(FLinearColor(.025f,.36f,.48f)),false);
@@ -206,16 +243,34 @@ namespace CryptSettlements
    Box(Pool,FVector(MarketX,0,Ground+234),FVector(208,208,8));
    Box(Basin,FVector(MarketX,0,Ground+270),FVector(46,46,90));
   }
-  else
+  else if(!bDetailedFountain)
   {
    Box(Wall,FVector(MarketX,0,Ground+35),FVector(480,480,70));
    Box(FountainWater,FVector(MarketX,0,Ground+75),FVector(390,390,12));
+  }
+  if(bDetailedFountain)
+  {
+   auto* Drops=Batch(Sphere,Color(FLinearColor(.42f,.76f,.84f)),false,true);
+   for(int32 I=0;I<48;++I) Drops->AddInstance(FTransform::Identity);
+   FTimerHandle FlowTimer;
+   World->GetTimerManager().SetTimer(FlowTimer,FTimerDelegate::CreateWeakLambda(District,[World,Drops,MarketX,Ground]()
+   {
+    const float T=World->GetTimeSeconds();
+    for(int32 I=0;I<48;++I)
+    {
+     const float A=(I%12)*PI/6;
+     const float P=FMath::Fmod(T*.85f+(I/12)*.25f,1.f);
+     const float R=128+70*P;
+     Drops->UpdateInstanceTransform(I,FTransform(FRotator::ZeroRotator,FVector(MarketX+R*FMath::Cos(A),R*FMath::Sin(A),Ground+275-200*P*P),FVector(.045,.045,.12)),false,I==47,true);
+    }
+   }),.05f,true);
   }
   for(float Side:{-1.f,1.f})
    for(int32 Stall=0;Stall<4;++Stall)
    {
     const float SX=MarketX-1350+Stall*900;
     const float SY=Side*1250;
+    if(MedievalMesh(Stall%2?TEXT("Market_Stall_Red"):TEXT("Market_Stall_Green"),FVector(SX,SY,Ground+12),Side>0?0.f:180.f)) continue;
     Box(Timber,FVector(SX,SY,Ground+55),FVector(240,130,110));
     for(float DX:{-105.f,105.f})
      Box(Timber,FVector(SX+DX,SY,Ground+145),FVector(15,15,290));
@@ -492,20 +547,41 @@ namespace CryptSettlements
    Label->RegisterComponent();
   };
   // Inn northeast of square, general store southwest, guild hall farther east.
-  struct FLandmarkPlot { const TCHAR* Name; float X,Y,W,D; int32 Style; };
+  struct FLandmarkPlot { const TCHAR* Name; float X,Y,W,D; int32 Style; const TCHAR* Asset; };
   const FLandmarkPlot Landmarks[]={
-   {TEXT("The Stag Inn"),-18400,2600,1050,850,2},
-   {TEXT("General Store"),-24600,-2450,1100,820,0},
-   {TEXT("Guild Hall"),-13900,1400,1200,920,1}
+   {TEXT("The Stag Inn"),-18400,2600,1800,1200,2,TEXT("Stag_Inn")},
+   {TEXT("General Store"),-24600,-2450,1200,900,0,TEXT("General_Store")},
+   {TEXT("Guild Hall"),-13900,1400,1500,1100,1,TEXT("Guild_Hall")}
   };
   for(const auto& L:Landmarks)
   {
-   Building(FVector(L.X,L.Y,Ground),L.W,L.D,L.Style,true);
-   LandmarkLabel(L.Name,FVector(L.X,L.Y-L.D/2-45,Ground+335));
+   const bool bDetailed=MedievalMesh(L.Asset,FVector(L.X,L.Y,Ground));
+   if(!bDetailed) Building(FVector(L.X,L.Y,Ground),L.W,L.D,L.Style,true);
+   if(bDetailed && L.Style==2)
+   {
+    // Warm local interior lighting, limited radius and no dynamic shadows for mobile.
+    for(float Z:{240.f,575.f})
+     for(float X:{-500.f,0.f,500.f})
+     {
+      auto* Light=NewObject<UPointLightComponent>(District);
+      District->AddInstanceComponent(Light);
+      Light->SetupAttachment(Root);
+      Light->SetMobility(EComponentMobility::Movable);
+      Light->SetRelativeLocation(FVector(L.X+X,L.Y-100,Ground+Z));
+      Light->SetLightColor(FLinearColor(1.f,.67f,.37f));
+      Light->SetIntensity(1100);
+      Light->SetAttenuationRadius(480);
+      Light->SetCastShadows(false);
+      Light->RegisterComponent();
+     }
+   }
+   LandmarkLabel(L.Name,FVector(L.X,L.Y-L.D/2-45,Ground+275));
    Box(Road,FVector(L.X,L.Y-L.D/2-155,Ground+8),FVector(L.W+180,280,16));
   }
   // Temple on the eastern side: nave, transepts, belfry and pitched spire.
   const FVector Temple(-7900,2300,Ground);
+  if(!MedievalMesh(TEXT("Town_Temple"),Temple))
+  {
   Building(Temple,820,1150,1,false);
   Building(Temple+FVector(-430,150,0),400,560,1,false,90.f);
   Building(Temple+FVector(430,150,0),400,560,1,false,90.f);
@@ -518,6 +594,7 @@ namespace CryptSettlements
   }
   Box(Metal,Temple+FVector(0,340,1140),FVector(20,20,170));
   Box(Metal,Temple+FVector(0,340,1170),FVector(100,20,20));
+  }
   LandmarkLabel(TEXT("Temple"),Temple+FVector(0,-620,340));
   Box(Road,Temple+FVector(0,-800,9),FVector(480,450,18));
   // Main hub cottages use the same furnished house kits and face the square.
@@ -584,17 +661,6 @@ namespace CryptSettlements
     ++Planted;
    }
   }
-  // Imported Interchange GLB meshes retain their authored dimensions.
-  const auto MedievalMesh = [&](const TCHAR* Name, FVector Base) -> bool
-  {
-   const FString Path=FString::Printf(TEXT("/Game/Environment/MindControl/Medieval/%s/%s/StaticMeshes/%s.%s"),Name,Name,Name,Name);
-   auto* Mesh=LoadObject<UStaticMesh>(nullptr,*Path);
-   if(!Mesh) return false;
-   auto* Component=Batch(Mesh,nullptr,true);
-   const auto Bounds=Mesh->GetBounds();
-   Component->AddInstance(FTransform(FRotator::ZeroRotator,Base-FVector(Bounds.Origin.X,Bounds.Origin.Y,Bounds.Origin.Z-Bounds.BoxExtent.Z)));
-   return true;
-  };
   // Curved stone lanes connect the residential clusters to the market.
   const auto StoneLane=[&](FVector A,FVector B,float Width)
   {
