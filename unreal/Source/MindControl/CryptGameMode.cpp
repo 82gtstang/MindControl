@@ -83,12 +83,11 @@ namespace
     }
    }
   }
-  if(X<-6600.f)
-  {
-   const float ByTown=(1.f-FMath::SmoothStep(24900.f,27600.f,-X))*
-      (1.f-FMath::SmoothStep(5850.f,8400.f,FMath::Abs(Y-CryptSettlements::DistrictNorth)));
-   Height=FMath::Lerp(Height,-33.f,ByTown);
-  }
+  // Blend the entire expanded Ravenshollow footprint into the surrounding hills.
+  const float TownOutsideX=FMath::Max3(0.f,-39000.f-X,X+6600.f);
+  const float TownOutsideY=FMath::Max(0.f,FMath::Abs(Y-CryptSettlements::DistrictNorth)-9200.f);
+  const float TownBlend=1.f-FMath::SmoothStep(0.f,4200.f,FMath::Sqrt(TownOutsideX*TownOutsideX+TownOutsideY*TownOutsideY));
+  Height=FMath::Lerp(Height,-20.f,TownBlend);
   for(const auto& River : CryptWorld::Rivers)
   {
    if(Y<River.Start || Y>River.End) continue;
@@ -198,9 +197,12 @@ namespace
   for(float Y=-CryptWorld::OceanLimit;Y<=CryptWorld::OceanLimit;Y+=1500.f) Northings.Add(Y);
   for(float X=-6600;X<=CryptWorld::East;X+=100) Eastings.AddUnique(X);
   for(float Y=-6000;Y<=CryptWorld::TownNorth+3600.f;Y+=100) Northings.AddUnique(Y);
-  Eastings.AddUnique(-24900);
-  Northings.AddUnique(CryptSettlements::DistrictNorth-5850.f);
-  Northings.AddUnique(CryptSettlements::DistrictNorth+5850.f);
+  for(float X=-43200.f;X<=-2400.f;X+=600.f) Eastings.AddUnique(X);
+  for(float Y=-13400.f;Y<=13400.f;Y+=600.f) Northings.AddUnique(Y);
+  Eastings.AddUnique(-39000.f);
+  Eastings.AddUnique(-6600.f);
+  Northings.AddUnique(CryptSettlements::DistrictNorth-9200.f);
+  Northings.AddUnique(CryptSettlements::DistrictNorth+9200.f);
   for(const auto& P : CryptDungeons::EntrancePoints)
   {
    for(float X=P.X-300;X<=P.X+300;X+=100) Eastings.AddUnique(X);
@@ -279,7 +281,7 @@ namespace
      {
       const float TileX=(X+Eastings[Column+1])*.5f;
       const float TileY=(Y+Northings[Row+1])*.5f;
-      if((TileX>-24900 && TileX<-6600 && FMath::Abs(TileY-CryptSettlements::DistrictNorth)<5850) ||
+      if((TileX>-39000 && TileX<-6600 && FMath::Abs(TileY-CryptSettlements::DistrictNorth)<9200) ||
          CryptDungeons::IsRampCell(TileX,TileY)) continue;
       const int32 A=(Row-FirstRow)*Stride+Column;
       const int32 B=A+1;
@@ -359,7 +361,7 @@ namespace
   const auto Plant=[&](float X,float Y)
   {
    if((X>-6800.f && X<CryptWorld::MainRoadEnd+400.f && FMath::Abs(Y)<590.f) ||
-      (X>-25200.f && X<-6300.f && FMath::Abs(Y-CryptSettlements::DistrictNorth)<6200.f) ||
+      (X>-39300.f && X<-6300.f && FMath::Abs(Y-CryptSettlements::DistrictNorth)<9500.f) ||
       (X>510.f && X<4280.f && Y>CryptWorld::TownNorth-1770.f && Y<CryptWorld::TownNorth+1700.f) ||
       (FMath::Abs(X-CryptWorld::TownRoadX)<550.f && Y>0 && Y<CryptWorld::TownNorth) ||
       (FMath::Abs(X-CryptWorld::Castle.X)<1460. && FMath::Abs(Y)<1750.f) ||
