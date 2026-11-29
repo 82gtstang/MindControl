@@ -162,13 +162,18 @@ def building(name,w,d,h,rise,stories=3,dormers=0):
   for side in (-1,1):
    box("Front wall",(side*(W+opening)/4,-D/2,z+story/2),((W-opening)/2,.32,story),stone if level==0 else plaster)
   if level==0: box("Door header",(0,-D/2,(story+2.5)/2),(door,.32,story-2.5),wood)
-  for j in range(int(D/.28)):
-   yy=-D/2+.14+j*.28
-   # Reserve stairwell in upper decks.
-   if level and -D*.35<yy<D*.35:
-    box("Floor plank left",(-W*.12,yy,z+.08),(W*.76,.275,.16),wood)
-    box("Stairwell outer edge",(W*.47,yy,z+.08),(W*.06,.275,.16),wood)
-   else: box("Floor plank",(0,yy,z+.08),(W,.275,.16),wood)
+  # Two fixed parallel flights with full-height shafts and 1.8 m landings.
+  shaft_left=basew/2-3.6
+  shaft_right=W/2
+  run=based*.62
+  if level:
+   main_left=-W/2
+   box("Continuous upper deck",((main_left+shaft_left)/2,0,z+.08),(shaft_left-main_left,D,.16),wood)
+   for side in (-1,1):
+    landing=(D-run)/2
+    box("Full width stair landing",((shaft_left+shaft_right)/2,side*(run/2+landing/2),z+.08),(shaft_right-shaft_left,landing,.16),wood)
+  else:
+   box("Continuous ground deck",(0,0,z+.08),(W,D,.16),wood)
   for side in (-1,1):
    y=side*(D/2+.19)
    beam("Story sill",(-W/2,y,z+.18),(W/2,y,z+.18),.24,wood) if level else None
@@ -198,11 +203,23 @@ def building(name,w,d,h,rise,stories=3,dormers=0):
     for dz in (-.17,.17):
      box("Lantern cap",(xx-side*.18,yy,zz+dz),(.23,.25,.05),iron)
   if level<stories-1:
-   steps=math.ceil(story/.18); run=D*.65
-   for k in range(steps):
-    yy=-run/2+(k+.5)*run/steps if level==0 else run/2-(k+.5)*run/steps
-    box("Stair tread",(W*.38,yy,z+(k+1)*story/steps),(1.25,run/steps+.04,.14),wood)
-   beam("Stair handrail",(W*.30,-run/2,z+(.9 if level==0 else story+.9)),(W*.30,run/2,z+(story+.9 if level==0 else .9)),.09,wood)
+   count=math.ceil(story/.16)
+   direction=1 if level%2==0 else -1
+   lane=basew/2-(2.72 if level%2==0 else .97)
+   run=based*.62
+   tread=run/count
+   for k in range(count):
+    yy=direction*(-run/2+(k+.5)*tread)
+    top=z+.16+(k+1)*story/count
+    height=top-(z+.16)
+    box("Stair solid tread",(lane,yy,z+.16+height/2),(1.52,tread+.012,height),wood,bevel=.003)
+   # Handrail resides outside both clear passenger lanes.
+   if level%2==0:
+    rail=shaft_left-.06
+    beam("Stair handrail",(rail,-run/2,z+1.12),(rail,run/2,z+story+1.12),.065,wood)
+   else:
+    rail=basew/2-.14
+    beam("Stair handrail",(rail,run/2,z+1.12),(rail,-run/2,z+story+1.12),.065,wood)
   if level:
    for x in (-W*.32,-W*.08):
     if level==2 or cottage:
@@ -220,9 +237,9 @@ def building(name,w,d,h,rise,stories=3,dormers=0):
     for dy in (-.29,.29):
      box("Table leg",(-W*.30+dx,-D*.28+dy,z+.4),(.11,.11,.8),wood)
    for j in range(9):
-    yy=-D*.35+j*D*.7/8
-    beam("Baluster",(W*.26,yy,z+.16),(W*.26,yy,z+.95),.055,wood)
-   beam("Landing railing",(W*.26,-D*.35,z+.95),(W*.26,D*.35,z+.95),.09,wood)
+    yy=-run/2+j*run/8
+    beam("Baluster",(shaft_left-.08,yy,z+.16),(shaft_left-.08,yy,z+.95),.055,wood)
+   beam("Landing railing",(shaft_left-.08,-run/2,z+.95),(shaft_left-.08,run/2,z+.95),.09,wood)
   elif cottage:
    box("Dining tabletop",(-W*.18,0,.82),(2.2,1.1,.13),wood)
    for x in (-W*.18-.9,-W*.18+.9):
@@ -293,15 +310,15 @@ def building(name,w,d,h,rise,stories=3,dormers=0):
    for j in range(int(d/.65)):
     yy=-d/2+.33+j*.65+(row%2)*.16
     box("Interior stone course",(side*(w/2-.19),yy,.14+row*.28),(.10,.63,.265),stone,bevel=.014)
-  for yy in (-d*.32,0,d*.32):
+  for yy in (() if side==1 and stories>1 else (-d*.32,0,d*.32)):
    box("Interior oak pillar",(side*(w/2-.38),yy,h/2),(.35,.35,h),wood)
    box("Lantern frame",(side*(w/2-.65),yy,2.4),(.23,.23,.35),iron)
    box("Lantern amber pane",(side*(w/2-.78),yy,2.4),(.035,.17,.25),glass)
  if not cottage:
-  for x in (-w*.32,w*.32):
+  for x in (-w*.32,0):
    for z in (.45,1.05,1.65,2.25): box("Display shelf",(x,d/2-.6,z),(w*.28,.65,.09),wood)
    for dx in (-w*.13,w*.13): box("Shelf upright",(x+dx,d/2-.6,1.35),(.1,.65,2.7),wood)
-  box("Merchant counter",(w*.22,-.6,.55),(w*.35,.85,1.1),wood)
+  box("Merchant counter",(-w*.10,-.6,.55),(w*.25,.85,1.1),wood)
  if cottage:
   foliage=mat("Ivy green",(.08,.24,.035))
   blossom=mat("Rose blossom",(.65,.12,.18))
@@ -315,7 +332,7 @@ def building(name,w,d,h,rise,stories=3,dormers=0):
     z=.3+j*.095
     sphere("Ivy leaf",(x+math.sin(j*.7)*.23,-d/2-.24,z),(.16,.06,.12),foliage)
  if name=="A2_Armory":
-  for x in (-w*.34,0,w*.34):
+  for x in (-w*.34,-w*.15,0):
    yy=d*.22
    box("Armor display pedestal",(x,yy,.14),(.85,.75,.28),wood)
    box("Armor support",(x,yy,.95),(.12,.12,1.5),wood)
@@ -332,12 +349,12 @@ def building(name,w,d,h,rise,stories=3,dormers=0):
   for side in (-1,1):
    for row in range(4):
     for j in range(9):
-     x=side*w*.32-w*.12+j*w*.03
+     x=(-w*.32 if side<0 else 0)-w*.12+j*w*.03
      z=.57+row*.6
      sphere("Potion bottle",(x,d/2-.6,z),(.15,.15,.22),glass)
      box("Potion cork",(x,d/2-.6,z+.14),(.055,.055,.07),wood)
  if name=="Blacksmith_Shop":
-  box("Stone forge",(w*.3,d*.3,.65),(2,1.8,1.3),stone)
+  box("Stone forge",(-w*.25,d*.3,.65),(2,1.8,1.3),stone)
   box("Anvil stand",(-1,0,.5),(.8,.8,1),wood)
   box("Anvil",(-1,0,1.1),(1.1,.45,.25),iron)
  if name=="Town_Temple":
@@ -351,7 +368,7 @@ def building(name,w,d,h,rise,stories=3,dormers=0):
    box("Steep spire",(side*.95,d*.27,h+4.65),(3.6,4,.22),clay[2],(0,-side*.95,0))
   beam("Temple finial",(0,d*.27,h+6),(0,d*.27,h+7),.12,iron)
  if name=="General_Store":
-  for x in (-3,-1,1,3):
+  for x in (-4.5,-3,-1.5,0):
    for row in range(3):
     for j in range(3):
      box("Merchandise crate",(x+j*.45-.45,d/2-.70,.63+row*.60),(.39,.38,.32),wood)

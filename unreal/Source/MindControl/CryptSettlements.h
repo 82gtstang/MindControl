@@ -661,8 +661,8 @@ namespace CryptSettlements
       Light->SetMobility(EComponentMobility::Movable);
       Light->SetRelativeLocation(FVector(L.X+X,L.Y-100,Ground+Z));
       Light->SetLightColor(FLinearColor(1.f,.67f,.37f));
-      Light->SetIntensity(1100);
-      Light->SetAttenuationRadius(480);
+      Light->SetIntensity(4600);
+      Light->SetAttenuationRadius(750);
       Light->SetCastShadows(false);
       Light->RegisterComponent();
      }
@@ -789,17 +789,16 @@ namespace CryptSettlements
     const int32 Town = Column;
     const float Y = 0.f;
     const float Street = Y - 480;
-    SpawnMerchant(World,FVector(X+490,Street+118,Ground+16),Town);
-    Box(Timber,FVector(X+870,Street+210,Ground+81),FVector(13,13,162));
-    auto* Sign = NewObject<UTextRenderComponent>(District);
-    District->AddInstanceComponent(Sign);
-    Sign->SetupAttachment(Root);
-    Sign->SetRelativeLocation(FVector(X+870,Street+199,Ground+142));
-    Sign->SetRelativeRotation(FRotator(0,-90,0));
-    Sign->SetHorizontalAlignment(EHTA_Center);
-    Sign->SetWorldSize(28);
-    Sign->SetText(FText::FromString(TownNames[Town]));
-    Sign->RegisterComponent();
+    // Old district marker coordinates predated the castle relocation.
+    // Merchants now stand at the edge of the marketplace; no poles in the keep.
+    SpawnMerchant(World,FVector(MarketX-2200+Town*260,-1850,Ground+16),Town);
+    const FVector SignAt(MarketX-2200+Town*260,-2190,Ground);
+    Box(Trim,SignAt+FVector(0,0,81),FVector(13,13,162));
+    auto* Sign=NewObject<UTextRenderComponent>(District);
+    District->AddInstanceComponent(Sign);Sign->SetupAttachment(Root);
+    Sign->SetRelativeLocation(SignAt+FVector(0,-10,142));
+    Sign->SetRelativeRotation(FRotator(0,-90,0));Sign->SetHorizontalAlignment(EHTA_Center);
+    Sign->SetWorldSize(28);Sign->SetText(FText::FromString(TownNames[Town]));Sign->RegisterComponent();
 
     const float WorkDepth = 490 + 35 * (Town % 4);
     for (int32 Shop = 0; Shop < (Town==0 ? 3 : 0); ++Shop)

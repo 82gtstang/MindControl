@@ -47,21 +47,24 @@ def inn():
         if z>2: box("Upper front center",(0,-D/2,z),(2.4,.28,3.4),material)
         else: box("Entry lintel",(0,-D/2,2.95),(2.4,.30,.9),wood)
     box("Ground floor",(0,0,.08),(W,D,.16),wood)
-    # Stair at right of building: deck opening extends to the upper landing.
+    # Ascend toward the front hall, so the upper landing never faces a bedroom partition.
     box("Upper floor main",(-1.25,0,3.32),(15.5,D,.16),wood)
-    box("Stair landing",(7.75,4.25,3.32),(2.5,3.5,.16),wood)
-    box("Stair front deck",(7.75,-5.25,3.32),(2.5,1.5,.16),wood)
-    for i in range(20):
-        y=-4.35+(i+.5)*.33
-        box("Stair solid tread",(7.75,y,(i+1)*.17/2),(1.65,.35,(i+1)*.17),wood)
-    beam("Stair handrail",(6.83,-4.4,1),(6.83,2.25,4.35),.10,wood)
+    box("Stair rear landing",(7.75,5.0,3.32),(2.5,2.0,.16),wood)
+    box("Stair front landing",(7.75,-4.75,3.32),(2.5,2.5,.16),wood)
+    count=22
+    run=7.5
+    for i in range(count):
+        y=4.0-(i+.5)*run/count
+        top=.16+(i+1)*3.24/count
+        box("Stair solid tread",(7.75,y,top-.09),(1.92,run/count+.012,.18),wood,bevel=.003)
+    beam("Stair handrail",(6.62,4.0,1.12),(6.62,-3.5,4.36),.065,wood)
     # Five private rooms along the back, each with a doorway facing the hall.
     left=-8.8; room=3.02
     for i in range(5):
         a=left+i*room;b=a+room;x=(a+b)/2
         box("Room partition",(a,3.35,5.0),(.13,5.1,3.2),plaster)
-        for side in (-1,1): box("Room door jamb wall",(x+side*.99,.8,5.0),(.97,.15,3.2),plaster)
-        box("Room doorway lintel",(x,.8,6.30),(1.05,.16,.6),wood)
+        for side in (-1,1): box("Room door jamb wall",(x+side*1.065,.8,5.0),(.85,.15,3.2),plaster)
+        box("Room doorway lintel",(x,.8,6.30),(1.28,.16,.6),wood)
         box("Bed frame",(x+.45,3.9,3.65),(1.5,2.1,.40),wood)
         box("Mattress",(x+.45,3.9,3.94),(1.43,2.04,.19),linen)
         box("Quilt",(x+.45,3.65,4.06),(1.45,1.40,.10),red if i%2 else green)

@@ -102,7 +102,34 @@ def footstep():
     peak = max(abs(x) for x in buf)
     write("Footstep", [x * .19 / max(peak, .001) for x in buf])
 
+def gate_taunts():
+    import os, subprocess
+    if os.name != "nt":
+        return
+    lines = [
+        "Halt! Your boots look more important than your title!",
+        "A knight, are you? A newt would announce itself more politely!",
+        "Welcome! Mind the drawbridge. It has standards!",
+    ]
+    for index, line in enumerate(lines):
+        target = OUT / ("GateTaunt%d.wav" % index)
+        env = dict(os.environ, MC_VOICE_LINE=line, MC_VOICE_PATH=str(target), MC_VOICE_RATE=str((-1,2,0)[index]))
+        script = """Add-Type -AssemblyName System.Speech
+$voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
+try {
+  $voice.Rate = [int]$env:MC_VOICE_RATE
+  $voice.Volume = 85
+  $voice.SetOutputToWaveFile($env:MC_VOICE_PATH)
+  $voice.Speak($env:MC_VOICE_LINE)
+} finally { $voice.Dispose() }"""
+        try:
+            subprocess.run(["powershell.exe","-NoProfile","-NonInteractive","-Command",script],env=env,check=True,timeout=30)
+        except (OSError, subprocess.SubprocessError) as exc:
+            print("Optional gate warden voice unavailable:",exc)
+            if target.exists(): target.unlink()
+
 if __name__ == "__main__":
+    gate_taunts()
     music()
     battle_music()
     footstep()

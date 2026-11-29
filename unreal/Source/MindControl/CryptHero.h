@@ -51,6 +51,7 @@ public:
  int32 GetChartIndex() const { return ChartIndex; }
  const TSet<int32>& GetChartTiles() const { return ChartTiles; }
  const TArray<FString>& GetEventLog() const { return EventLog; }
+ void ReportGateTaunt(const FString& Line) { AppendEvent(FString(TEXT("Gate warden: "))+Line); }
  int32 GetLogOffset() const { return LogOffset; }
  FString GetRelicSummary() const;
  FString GetGearSelection() const;

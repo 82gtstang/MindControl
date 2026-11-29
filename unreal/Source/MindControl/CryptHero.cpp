@@ -76,6 +76,8 @@ ACryptHero::ACryptHero()
 {
  PrimaryActorTick.bCanEverTick = true;
  GetCharacterMovement()->MaxWalkSpeed = 520;
+ GetCharacterMovement()->MaxStepHeight = 45.f;
+ GetCharacterMovement()->SetWalkableFloorAngle(48.f);
  GetCharacterMovement()->JumpZVelocity = 650;
  GetCharacterMovement()->AirControl = .45f;
  // Keep the orbit camera independent while turning the hero toward travel.

@@ -32,6 +32,8 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "TimerManager.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 namespace
 {
  constexpr float CastleApronCenterX=4450.f;
@@ -1414,6 +1416,35 @@ void ACryptGameMode::BeginPlay()
  }
  // Open courtyard with access from gate to keep.
  Masonry(FVector(-980,0,-3),FVector(400,540,34));
+ // Visible stone steps have independent smooth walkable collision. Alternating
+ // parallel flights never cross each other at head height.
+ auto* StairCube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
+ const auto StairPiece=[&](FVector Center,FVector Size,FRotator Rot,bool bRamp)
+ {
+  auto* A=GetWorld()->SpawnActor<AStaticMeshActor>(CastleCenter+Center,Rot);
+  if(!A || !StairCube) return;
+  auto* C=A->GetStaticMeshComponent();C->SetMobility(EComponentMobility::Movable);
+  C->SetStaticMesh(StairCube);C->SetMaterial(0,Stone);
+  C->SetCollisionEnabled(bRamp?ECollisionEnabled::QueryAndPhysics:ECollisionEnabled::NoCollision);
+  if(bRamp) { C->SetCollisionProfileName(TEXT("BlockAll")); A->SetActorHiddenInGame(true);C->SetCastShadow(false); }
+  A->SetActorScale3D(Size/100.);C->SetMobility(EComponentMobility::Static);
+ };
+ const auto StairFlight=[&](FVector Bottom,FVector Top,float Width,int32 Steps)
+ {
+  const FVector Delta=Top-Bottom;
+  const FVector Horizontal(Delta.X,Delta.Y,0);
+  const float Tread=Horizontal.Size()/Steps;
+  const float Rise=Delta.Z/Steps;
+  for(int32 I=0;I<Steps;++I)
+  {
+   const float Height=(I+1)*Rise;
+   const FVector At=Bottom+Horizontal*((I+.5)/Steps)+FVector(0,0,Height*.5f);
+   StairPiece(At,FVector(Tread+1.f,Width,Height),Horizontal.Rotation(),false);
+  }
+  const FRotator Angle=Delta.Rotation();
+  const FVector Normal=FRotationMatrix(Angle).GetUnitAxis(EAxis::Z);
+  StairPiece((Bottom+Top)*.5-Normal*6,FVector(Delta.Size(),Width,12),Angle,true);
+ };
  // Real five floors with accessible switchback stairs; no solid block filling the keep.
  constexpr float Storey=360.f;
  for(int32 Level=0;Level<5;++Level)
@@ -1455,15 +1486,14 @@ void ACryptGameMode::BeginPlay()
   {
    Masonry(FVector(-190,0,Z-10),FVector(1120,1400,20));
    for(float Side:{-1.f,1.f}) Masonry(FVector(560,Side*600,Z-10),FVector(380,200,20));
+   Masonry(FVector(365,0,Z+50),FVector(12,890,100));
   }
   if(Level<4)
   {
-   const float Direction=Level%2==0?1.f:-1.f;
-   for(int32 Step=0;Step<20;++Step)
-   {
-    const float Y=Direction*(-500.f+(Step+.5f)*50.f);
-    Masonry(FVector(560,Y,Z+(Step+1)*18.f-9),FVector(255,52,18));
-   }
+   const bool bAscendingNorth=Level%2==0;
+   const float Direction=bAscendingNorth?1.f:-1.f;
+   const float Lane=bAscendingNorth?460.f:635.f;
+   StairFlight(FVector(Lane,-Direction*500,Z),FVector(Lane,Direction*500,Z+Storey),162,22);
   }
   // Distinct room furnishings on each level, keeping all landings and corridors open.
   for(float Y:{-330.f,330.f})
@@ -1499,8 +1529,7 @@ void ACryptGameMode::BeginPlay()
   Masonry(FVector(Side*750,0,-190),FVector(45,1400,380));
   Masonry(FVector(0,Side*700,-190),FVector(1500,45,380));
  }
- for(int32 Step=0;Step<20;++Step)
-  Masonry(FVector(-500,100+(Step+.5f)*25,-(Step+1)*18.f-9),FVector(255,27,18));
+ StairFlight(FVector(-500,600,-360),FVector(-500,100,0),255,22);
  auto* Shape=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
  auto* ShapeMat=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
  const auto MovingPiece=[&](FVector At,FVector Size,FLinearColor Tint)->AStaticMeshActor*
@@ -1521,7 +1550,8 @@ void ACryptGameMode::BeginPlay()
   {
    auto* PC=GetWorld()->GetFirstPlayerController();APawn* Pawn=PC?PC->GetPawn():nullptr;
    const FVector Door=CastleCenter+FVector(-500,85,125);
-   const bool Near=Pawn && FVector::DistSquared(Pawn->GetActorLocation(),Door)<FMath::Square(275.);
+   const FVector P=Pawn?Pawn->GetActorLocation()-CastleCenter:FVector::ZeroVector;
+   const bool Near=Pawn && ((FMath::Abs(P.X+500)<300 && P.Y>-195 && P.Y<720 && P.Z>-420 && P.Z<300) || FVector::DistSquared(Pawn->GetActorLocation(),Door)<FMath::Square(300.));
    const FVector Target=Door+FVector(Near?300:0,0,0);
    Bookcase->SetActorLocation(FMath::VInterpConstantTo(Bookcase->GetActorLocation(),Target,.05f,200.f));
   }),.05f,true);
@@ -1560,6 +1590,64 @@ void ACryptGameMode::BeginPlay()
    const float R=FMath::DegreesToRadians(Angle);
    Bridge->SetActorLocationAndRotation(Hinge+FVector(-370*FMath::Cos(R),0,370*FMath::Sin(R)),FRotator(-Angle,0,0));
   }),.05f,true);
+ }
+ // Three original comic gate wardens above the drawbridge, looking down toward arrivals.
+ Masonry(FVector(-1190,0,690),FVector(330,920,20));
+ TArray<AStaticMeshActor*> Wardens;
+ TArray<UTextRenderComponent*> WardenLines;
+ const TCHAR* WardenModels[]={TEXT("Villager0"),TEXT("Artisan0"),TEXT("Wizard0")};
+ for(int32 I=0;I<3;++I)
+ {
+  const FString Path=FString::Printf(TEXT("/Game/Characters/Town/Settlers/%s.%s"),WardenModels[I],WardenModels[I]);
+  auto* Mesh=LoadObject<UStaticMesh>(nullptr,*Path);
+  if(!Mesh) Mesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Characters/Town/Townsperson.Townsperson"));
+  if(!Mesh) continue;
+  const auto Bounds=Mesh->GetBounds();const double Scale=170./FMath::Max(1.,Bounds.BoxExtent.Z*2.);
+  const FVector Feet=CastleCenter+FVector(-1260,(I-1)*230,700);
+  auto* Guard=GetWorld()->SpawnActor<AStaticMeshActor>(Feet,FRotator(0,90,0));
+  if(!Guard) continue;
+  auto* Body=Guard->GetStaticMeshComponent();Body->SetMobility(EComponentMobility::Movable);
+  Body->SetStaticMesh(Mesh);Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+  Guard->SetActorScale3D(FVector(Scale));
+  Guard->AddActorWorldOffset(FVector(0,0,(Bounds.BoxExtent.Z-Bounds.Origin.Z)*Scale));
+  auto* Label=NewObject<UTextRenderComponent>(Guard);
+  Guard->AddInstanceComponent(Label);Label->SetupAttachment(Body);
+  Label->SetRelativeLocation(FVector(0,0,205./Scale));Label->SetHorizontalAlignment(EHTA_Center);
+  Label->SetWorldSize(32./Scale);Label->SetTextRenderColor(FColor(255,224,140));
+  Label->SetText(FText::GetEmpty());Label->RegisterComponent();
+  Wardens.Add(Guard);WardenLines.Add(Label);
+ }
+ if(!Wardens.IsEmpty())
+ {
+  FTimerHandle WardenTimer;
+  GetWorldTimerManager().SetTimer(WardenTimer,FTimerDelegate::CreateWeakLambda(this,[this,CastleCenter,Wardens,WardenLines,Next=0,Last=-100.f]() mutable
+  {
+   auto* PC=GetWorld()->GetFirstPlayerController();auto* Hero=PC?Cast<ACryptHero>(PC->GetPawn()):nullptr;
+   if(!Hero) return;
+   const FVector P=Hero->GetActorLocation(),Local=P-CastleCenter;
+   const bool Approaching=Local.X>-2550 && Local.X<-850 && FMath::Abs(Local.Y)<650 && Local.Z<300;
+   const float Now=GetWorld()->GetTimeSeconds();
+   for(int32 I=0;I<Wardens.Num();++I)
+   {
+    if(!IsValid(Wardens[I]) || !IsValid(WardenLines[I])) continue;
+    const FVector Look=P-Wardens[I]->GetActorLocation();
+    Wardens[I]->SetActorRotation(FRotator(0,Look.Rotation().Yaw-90,0));
+    WardenLines[I]->SetWorldRotation(Look.Rotation());
+    if(!Approaching || Now-Last>4.f) WardenLines[I]->SetText(FText::GetEmpty());
+   }
+   if(Approaching && Now-Last>=5.f)
+   {
+    static const TCHAR* Lines[]={TEXT("Halt! Your boots look more important than your title!"),TEXT("A knight, are you? A newt would announce itself more politely!"),TEXT("Welcome! Mind the drawbridge. It has standards!")};
+    const int32 I=Next%Wardens.Num(),Line=Next%3;
+    if(IsValid(WardenLines[I])) WardenLines[I]->SetText(FText::FromString(Lines[Line]));
+    Hero->ReportGateTaunt(Lines[Line]);
+    const FString SoundPath=FString::Printf(TEXT("/Game/Environment/MindControl/Audio/GateTaunt%d.GateTaunt%d"),Line,Line);
+    if(IsValid(Wardens[I]))
+     if(auto* Voice=LoadObject<USoundBase>(nullptr,*SoundPath))
+      UGameplayStatics::PlaySoundAtLocation(this,Voice,Wardens[I]->GetActorLocation(),Hero->GetAudioSetting(0)*Hero->GetAudioSetting(4));
+    ++Next;Last=Now;
+   }
+  }),.2f,true);
  }
  // Three monsters stand between the starting point and the town.
  for(int32 i=0;i<3;++i)
