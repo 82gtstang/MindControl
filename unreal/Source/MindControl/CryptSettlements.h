@@ -531,6 +531,24 @@ namespace CryptSettlements
    Component->AddInstance(FTransform(FRotator::ZeroRotator,Base-FVector(Bounds.Origin.X,Bounds.Origin.Y,Bounds.Origin.Z-Bounds.BoxExtent.Z)));
    return true;
   };
+  // Curved stone lanes connect the residential clusters to the market.
+  const auto StoneLane=[&](FVector A,FVector B,float Width)
+  {
+   const FVector Delta=B-A;
+   Box(Road,(A+B)*.5+FVector(0,0,9),FVector(Delta.Size()+Width*.22f,Width,18),Delta.Rotation());
+  };
+  const auto LaneCurve=[&](FVector A,FVector B,float Bend,float Width)
+  {
+   FVector Previous=A;
+   for(int32 I=1;I<=12;++I)
+   {
+    const float T=I/12.f;
+    FVector Next=FMath::Lerp(A,B,T);
+    Next.X+=Bend*FMath::Sin(PI*T);
+    StoneLane(Previous,Next,Width);
+    Previous=Next;
+   }
+  };
   const TCHAR* TownNames[] = {
    TEXT("Alderbrook"), TEXT("Briar Glen"), TEXT("Copper Hollow"), TEXT("Dunmere"),
    TEXT("Elder Ford"), TEXT("Fernwick"), TEXT("Greybank"), TEXT("Hawthorn"),
@@ -542,7 +560,8 @@ namespace CryptSettlements
   for (int32 Column = 0; Column < 5; ++Column)
   {
    const float X = StartX - Column * Spacing;
-   Box(Road, FVector(X+1100,0,Ground+4), FVector(520,HalfY*2,16));
+   LaneCurve(FVector(X+1100,-8200,Ground),FVector(X+1100,0,Ground),-420,520);
+   LaneCurve(FVector(X+1100,0,Ground),FVector(X+1100,8200,Ground),420,520);
    for (int32 Row = 0; Row < 1; ++Row)
    {
     const int32 Town = Column;
@@ -605,14 +624,15 @@ namespace CryptSettlements
     for (int32 Home = 0; Home < 5; ++Home)
     {
      constexpr float HouseWidth=420.f, Depth=420.f, Gap=457.2f;
-     const float HomeX=X-650.f+((Home%2)==0?-260.f:260.f);
-     const float HomeY=(Home-2)*(1400.f+Gap);
+     const float HomeX=X-650.f+((Home%2)==0?-650.f:350.f);
+     const float HomeY=(Home-2)*(1400.f+Gap)+((Town%2)==0?0.f:420.f);
      const int32 Plot=Town*5+Home;
      const TCHAR* HouseAsset=Plot<8?TEXT("H5_Cottage_OneStory"):Plot<18?TEXT("H5_Cottage_TwoStory"):TEXT("H5_Cottage");
      const bool bDungeonHouse=Plot==0;
      if(bDungeonHouse || !MedievalMesh(HouseAsset,FVector(HomeX,HomeY,Ground)))
       Building(FVector(HomeX, HomeY, Ground),HouseWidth,Depth,Town+Home,false,0.f,false,bDungeonHouse);
-     Box(Road, FVector(HomeX,Street+276,Ground+7),FVector(120,260,22));
+     const float PathFront=HomeY-(bDungeonHouse?Depth/2+80:780.f);
+     StoneLane(FVector(HomeX,PathFront,Ground),FVector(X+1100,PathFront,Ground),220);
      for (int32 Member = 0; Member < 4; ++Member)
      {
       const float JobY = Y-2400+(Member%3)*2400-1050;
