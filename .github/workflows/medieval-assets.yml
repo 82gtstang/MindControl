@@ -30,9 +30,34 @@ jobs:
               if (!(Test-Path $file) -or (Get-Item $file).Length -lt 1024) { throw "Missing asset $file" }
             }
           }
-      - uses: actions/upload-artifact@v4
-        if: always()
+      - name: Upload model previews
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Medieval-Previews
+          path: ${{ env.MEDIEVAL_OUTPUT }}/*.png
+          if-no-files-found: error
+      - name: Upload editable models
+        if: success()
+        id: upload_models
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
         with:
           name: Medieval-Blender-Assets
-          path: ${{ env.MEDIEVAL_OUTPUT }}/
+          path: |
+            ${{ env.MEDIEVAL_OUTPUT }}/*.blend
+            ${{ env.MEDIEVAL_OUTPUT }}/*.glb
+            ${{ env.MEDIEVAL_OUTPUT }}/*.fbx
+          compression-level: 0
+          if-no-files-found: error
+      - name: Retry editable model upload
+        if: steps.upload_models.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Medieval-Blender-Assets-Retry
+          path: |
+            ${{ env.MEDIEVAL_OUTPUT }}/*.blend
+            ${{ env.MEDIEVAL_OUTPUT }}/*.glb
+            ${{ env.MEDIEVAL_OUTPUT }}/*.fbx
+          compression-level: 0
           if-no-files-found: error
