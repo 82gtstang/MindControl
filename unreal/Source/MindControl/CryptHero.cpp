@@ -944,9 +944,18 @@ namespace
 
 void ACryptHero::SaveProgress()
 {
- if(GetActorLocation().ContainsNaN())
+ const FVector Position=GetActorLocation();
+ const double FeetZ=Position.Z-GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+ const double Floor=CryptDungeons::GetGroundHeight(Position.X,Position.Y);
+ const bool bSea=Floor<CryptWorld::SeaLevel-55.f && FeetZ<CryptWorld::SeaLevel+55.f;
+ const bool bPool=CryptWorld::PoolRadius(Position.X,Position.Y)<1.02 &&
+  Floor<CryptWorld::PoolSurface-35.f && FeetZ<CryptWorld::PoolSurface+55.f;
+ if(Position.ContainsNaN() || Position.Z < -1000.f ||
+    CryptDungeons::ChartDungeon(Position)!=INDEX_NONE ||
+    bSwimmingPool || bSea || bPool || SailingShip.IsValid() ||
+    !GetCharacterMovement()->IsMovingOnGround())
  {
-  SaveStatus=TEXT("Cannot save an invalid location.");
+  SaveStatus=TEXT("Save on dry surface ground. Previous save retained.");
   return;
  }
  auto* Save=Cast<UCryptSaveGame>(UGameplayStatics::CreateSaveGameObject(UCryptSaveGame::StaticClass()));
