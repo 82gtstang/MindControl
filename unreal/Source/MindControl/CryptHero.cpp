@@ -1001,6 +1001,10 @@ void ACryptHero::SaveProgress()
  Save->HeroRotation=GetActorRotation();
  Save->ViewRotation=GetControlRotation();
  Save->Treasure=TreasureCount;
+ Save->BombCount=BombCount;
+ Save->bCastlePassageOpen=bCastlePassageOpen;
+ Save->bBookshelfOpen=bBookshelfOpen;
+ Save->bBookshelfGoldClaimed=bBookshelfGoldClaimed;
  Save->Version=7;
  Save->ChartTiles=ChartTiles;
  Save->OpenSecrets=OpenSecrets;
@@ -1059,6 +1063,10 @@ void ACryptHero::RestoreProgress()
  OceanActionTime=0.f;
  if(AController* PC=GetController()) PC->SetControlRotation(Save->ViewRotation);
  TreasureCount=FMath::Max(0,Save->Treasure);
+ BombCount=FMath::Clamp(Save->BombCount,0,999);
+ bCastlePassageOpen=Save->bCastlePassageOpen;
+ bBookshelfOpen=Save->bBookshelfOpen;
+ bBookshelfGoldClaimed=Save->bBookshelfGoldClaimed;
  ChartTiles=Save->ChartTiles;
  OpenSecrets=Save->OpenSecrets;
  EventLog=Save->EventLog;
@@ -1173,6 +1181,7 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
    ArrowType=(ArrowType+1)%3;
    return;
   }
+  if(bGearPage && MerchantId!=INDEX_NONE && Layout.HitGear(TouchPoint,Layout.InSatchel(.59f,.79f))) { BuyBomb(); return; }
   if(bGearPage && MerchantId!=INDEX_NONE && Layout.HitGear(TouchPoint,Layout.InSatchel(.79f,.79f)))
   {
    BuyArrows();
@@ -1262,7 +1271,7 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
  }
  if(FVector2D::Distance(TouchPoint,Layout.RightThumbCenter)<=Layout.RightThumbRadius)
  {
-  if(EquippedWeapon==ECryptWeapon::Bow)
+  if(EquippedWeapon==ECryptWeapon::Bow && ThumbAction!=ECryptThumbAction::Bomb)
   {
    BeginBowAim(int32(FingerIndex));
    return;
@@ -1294,6 +1303,7 @@ void ACryptHero::SetAudioSetting(int32 Index,float Value)
 }
 void ACryptHero::SetThumbAction(ECryptThumbAction Action)
 {
+ if(Action==ECryptThumbAction::Bomb && BombCount<=0) { InspectedItem=TEXT("No bombs in backpack."); return; }
  ThumbAction=Action;
  InspectedItem=FString::Printf(TEXT("Right thumb: %s"),CryptThumbActionLabels[int32(Action)]);
  if(GConfig)
@@ -1335,6 +1345,7 @@ void ACryptHero::TouchReleased(ETouchIndex::Type FingerIndex,FVector Location)
   case ECryptThumbAction::Spin: SpinAttack(); break;
   case ECryptThumbAction::Fire: CastFire(); break;
   case ECryptThumbAction::Storm: CastStorm(); break;
+  case ECryptThumbAction::Bomb: UseBomb(); break;
   default: break;
  }
 }
@@ -2030,4 +2041,30 @@ void ACryptHero::UpdateFlames(float DeltaSeconds)
    Part->SetActorScale3D(FVector(Width,Width,Length)/100.);
   }
  }
+}
+
+void ACryptHero::AddBomb()
+{
+ if(BombCount<999) { ++BombCount; AppendEvent(TEXT("Found a bomb.")); }
+}
+void ACryptHero::BuyBomb()
+{
+ if(MerchantId==INDEX_NONE || FindMerchant()!=MerchantId) return;
+ if(TreasureCount<10 || BombCount>=999) { InspectedItem=TEXT("Cannot purchase bomb."); return; }
+ TreasureCount-=10; AddBomb(); InspectedItem=TEXT("Bomb purchased (10 gold).");
+}
+void ACryptHero::UseBomb()
+{
+ if(bInventoryOpen || BombCount<=0) { AppendEvent(TEXT("No bombs in backpack.")); return; }
+ --BombCount;
+ for(TActorIterator<AStaticMeshActor> It(GetWorld());It;++It)
+ {
+  if(!It->ActorHasTag(TEXT("CastleHiddenFloor")) || bCastlePassageOpen) continue;
+  if(FVector::DistSquared2D(GetActorLocation(),It->GetActorLocation())>FMath::Square(300.) || FMath::Abs(GetActorLocation().Z-It->GetActorLocation().Z)>220.) continue;
+  bCastlePassageOpen=true;
+  It->SetActorHiddenInGame(true); It->SetActorEnableCollision(false);
+  AppendEvent(TEXT("A hidden passage has opened."));
+  return;
+ }
+ AppendEvent(TEXT("Bomb used."));
 }

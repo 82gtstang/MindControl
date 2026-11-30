@@ -1541,19 +1541,56 @@ void ACryptGameMode::BeginPlay()
   if(ShapeMat) { auto* M=UMaterialInstanceDynamic::Create(ShapeMat,A);M->SetVectorParameterValue(TEXT("Color"),Tint);C->SetMaterial(0,M); }
   return A;
  };
- auto* Bookcase=MovingPiece(FVector(-500,85,125),FVector(285,32,250),FLinearColor(.20f,.09f,.035f));
- // The bookcase slides aside on approach from either direction and exposes the actual stairs.
+ // Normal stone slab conceals the basement stair until discovered.
+ auto* HiddenFloor=MovingPiece(FVector(-500,350,-10),FVector(300,500,20),FLinearColor::White);
+ if(HiddenFloor)
+ {
+  HiddenFloor->GetStaticMeshComponent()->SetMaterial(0,Stone);
+  HiddenFloor->Tags.Add(TEXT("CastleHiddenFloor"));
+  FTimerHandle FloorTimer;
+  GetWorldTimerManager().SetTimer(FloorTimer,FTimerDelegate::CreateWeakLambda(HiddenFloor,[this,HiddenFloor]()
+  {
+   auto* PC=GetWorld()->GetFirstPlayerController();
+   auto* Hero=PC?Cast<ACryptHero>(PC->GetPawn()):nullptr;
+   if(!Hero) return;
+   HiddenFloor->SetActorHiddenInGame(Hero->bCastlePassageOpen);
+   HiddenFloor->SetActorEnableCollision(!Hero->bCastlePassageOpen);
+  }),.1f,true);
+ }
+ // Fifth-storey concealed chamber: divide the west side with a doorway.
+ const float TopZ=4*Storey;
+ Masonry(FVector(-380,-490,TopZ+170),FVector(40,420,340));
+ Masonry(FVector(-380,390,TopZ+170),FVector(40,620,340));
+ Masonry(FVector(-380,-100,TopZ+300),FVector(40,360,80));
+ auto* Bookcase=MovingPiece(FVector(-380,-100,TopZ+130),FVector(42,360,260),FLinearColor(.20f,.09f,.035f));
  if(Bookcase)
  {
-  FTimerHandle SecretTimer;
-  GetWorldTimerManager().SetTimer(SecretTimer,FTimerDelegate::CreateWeakLambda(Bookcase,[this,Bookcase,CastleCenter]()
+  for(int32 Row=0;Row<4;++Row)
+   for(int32 Col=0;Col<8;++Col)
+   {
+    auto* Book=MovingPiece(FVector(-350,-250+Col*40,TopZ+35+Row*60),FVector(24,25,40),FLinearColor(.22f+.07f*(Col%3),.12f+.04f*(Row%3),.06f));
+    if(Book) { Book->AttachToActor(Bookcase,FAttachmentTransformRules::KeepWorldTransform); Book->SetActorEnableCollision(false); }
+   }
+  auto* GoldChest=MovingPiece(FVector(-600,-100,TopZ+36),FVector(95,80,72),FLinearColor(.85f,.55f,.10f));
+  FTimerHandle ShelfTimer;
+  GetWorldTimerManager().SetTimer(ShelfTimer,FTimerDelegate::CreateWeakLambda(Bookcase,[this,Bookcase,GoldChest,CastleCenter,TopZ,PushTime=0.f]() mutable
   {
-   auto* PC=GetWorld()->GetFirstPlayerController();APawn* Pawn=PC?PC->GetPawn():nullptr;
-   const FVector Door=CastleCenter+FVector(-500,85,125);
-   const FVector P=Pawn?Pawn->GetActorLocation()-CastleCenter:FVector::ZeroVector;
-   const bool Near=Pawn && ((FMath::Abs(P.X+500)<300 && P.Y>-195 && P.Y<720 && P.Z>-420 && P.Z<300) || FVector::DistSquared(Pawn->GetActorLocation(),Door)<FMath::Square(300.));
-   const FVector Target=Door+FVector(Near?300:0,0,0);
-   Bookcase->SetActorLocation(FMath::VInterpConstantTo(Bookcase->GetActorLocation(),Target,.05f,200.f));
+   auto* PC=GetWorld()->GetFirstPlayerController();
+   auto* Hero=PC?Cast<ACryptHero>(PC->GetPawn()):nullptr;
+   if(!Hero) return;
+   const FVector P=Hero->GetActorLocation()-CastleCenter;
+   const bool bPushing=!Hero->bInventoryOpen && P.X>-380 && P.X<-265 && FMath::Abs(P.Y+100)<170 && FMath::Abs(P.Z-TopZ-90)<120 && Hero->GetLastMovementInputVector().X<-.35;
+   PushTime=bPushing?PushTime+.05f:0.f;
+   if(!Hero->bBookshelfOpen && PushTime>=3.f) { Hero->bBookshelfOpen=true; Hero->SecretNotice(TEXT("A concealed room opens.")); }
+   const FVector Target=CastleCenter+FVector(-380,Hero->bBookshelfOpen?275:-100,TopZ+130);
+   Bookcase->SetActorLocation(FMath::VInterpConstantTo(Bookcase->GetActorLocation(),Target,.05f,180.f));
+   if(GoldChest)
+   {
+    if(Hero->bBookshelfOpen && !Hero->bBookshelfGoldClaimed && FVector::DistSquared(P,FVector(-600,-100,TopZ+90))<FMath::Square(125.))
+    { Hero->bBookshelfGoldClaimed=true; Hero->AddTreasure(500); Hero->SecretNotice(TEXT("Found 500 gold!")); }
+    GoldChest->SetActorHiddenInGame(Hero->bBookshelfGoldClaimed);
+    GoldChest->SetActorEnableCollision(!Hero->bBookshelfGoldClaimed);
+   }
   }),.05f,true);
  }
  // The moat is composed of four noncolliding animated water surfaces.

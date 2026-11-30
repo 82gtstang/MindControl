@@ -21,7 +21,7 @@ void ACryptMobileHUD::DrawHUD()
  const FLinearColor Gold(.96f,.79f,.44f);
  const FLinearColor Bronze(.53f,.37f,.21f,.95f);
  const FLinearColor Ink(.061f,.083f,.099f,.97f);
- enum class EIcon { Fist, Sword, Axe, Spear, Jump, Swim, Spin, Bag, Talk, Save, Restore, Castle, Town, Fire, Storm, Bow };
+ enum class EIcon { Fist, Sword, Axe, Spear, Jump, Swim, Spin, Bag, Talk, Save, Restore, Castle, Town, Fire, Storm, Bow, Bomb };
  const auto Stroke=[&](FVector2D A,FVector2D B,FLinearColor Color,float Width=1.6f)
  {
   DrawLine(A.X,A.Y,B.X,B.Y,Color,Width*S);
@@ -49,6 +49,9 @@ void ACryptMobileHUD::DrawHUD()
   };
   switch(Shape)
   {
+   case EIcon::Bomb:
+    Path({{-.55,-.45},{.38,-.45},{.73,-.05},{.65,.55},{0,.82},{-.65,.55},{-.73,-.05},{-.55,-.45}});
+    Path({{-.15,-.45},{-.15,-.75},{.42,-.75},{.55,-.95}}); break;
    case EIcon::Bow:
     Path({{-.38,-.83},{.14,-.66},{.45,-.25},{.52,0},{.45,.25},{.14,.66},{-.38,.83},{-.38,-.83}});
     Path({{-.75,0},{.80,0},{.54,-.24},{.80,0},{.54,.24}});
@@ -210,8 +213,8 @@ void ACryptMobileHUD::DrawHUD()
  Button(Layout.Bag,EIcon::Bag,TEXT("BAG"),Hero->bInventoryOpen);
  if(!Hero->bInventoryOpen)
  {
-  const EIcon ThumbIcons[]={bSwimming?EIcon::Swim:EIcon::Jump,WeaponIcon(Hero->EquippedWeapon),EIcon::Spin,EIcon::Fire,EIcon::Storm};
-  Icon(bBow?EIcon::Bow:ThumbIcons[int32(Hero->GetThumbAction())],Layout.RightThumbCenter,17*S,Gold);
+  const EIcon ThumbIcons[]={bSwimming?EIcon::Swim:EIcon::Jump,WeaponIcon(Hero->EquippedWeapon),EIcon::Spin,EIcon::Fire,EIcon::Storm,EIcon::Bomb};
+  Icon(bBow && Hero->GetThumbAction()!=ECryptThumbAction::Bomb?EIcon::Bow:ThumbIcons[int32(Hero->GetThumbAction())],Layout.RightThumbCenter,17*S,Gold);
   if(bBow)
   {
    const TCHAR* BowHint=Hero->IsBowAiming()?TEXT("RELEASE TO SHOOT"):TEXT("HOLD TO AIM");
@@ -511,7 +514,7 @@ void ACryptMobileHUD::DrawHUD()
     if(Hero->MerchantId!=INDEX_NONE) GearControl(Layout.GearButton(3),TEXT("Sell"));
     GearControl(Layout.InSatchel(.19f,.79f),TEXT("Equip bow"),Hero->EquippedWeapon==ECryptWeapon::Bow);
     GearControl(Layout.InSatchel(.39f,.79f),Hero->GetArrowLabel());
-    if(Hero->MerchantId!=INDEX_NONE) GearControl(Layout.InSatchel(.79f,.79f),TEXT("Buy arrows"));
+    if(Hero->MerchantId!=INDEX_NONE) { GearControl(Layout.InSatchel(.59f,.79f),TEXT("Bomb 10g")); GearControl(Layout.InSatchel(.79f,.79f),TEXT("Buy arrows")); }
    }
    else if(Hero->bSatchelJournal)
    {
@@ -556,8 +559,8 @@ void ACryptMobileHUD::DrawHUD()
    if(!Hero->bAudioSettings && !Hero->bSatchelJournal && !Hero->bGearPage)
    {
     const FVector2D Heading=Layout.InSatchel(.12f,.722f);
-    DrawText(TEXT("Right thumb tap"),Gold,Heading.X,Heading.Y,nullptr,1.08f*S,false);
-    const float HalfWidth=Layout.SatchelSize.X*.075f;
+    DrawText(FString::Printf(TEXT("Right thumb tap | Bombs: %d"),Hero->BombCount),Gold,Heading.X,Heading.Y,nullptr,1.08f*S,false);
+    const float HalfWidth=Layout.SatchelSize.X*.069f;
     const float HalfHeight=Layout.SatchelSize.Y*.040f;
     for(int32 Index=0;Index<int32(ECryptThumbAction::Count);++Index)
     {

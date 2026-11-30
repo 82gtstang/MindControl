@@ -6,10 +6,10 @@
 #include "CryptHero.generated.h"
 enum class ECryptThumbAction : uint8
 {
- Jump, Attack, Spin, Fire, Storm, Count
+ Jump, Attack, Spin, Fire, Storm, Bomb, Count
 };
 
-inline constexpr const TCHAR* CryptThumbActionLabels[]={TEXT("Jump"),TEXT("Attack"),TEXT("Spin"),TEXT("Fire"),TEXT("Storm")};
+inline constexpr const TCHAR* CryptThumbActionLabels[]={TEXT("Jump"),TEXT("Attack"),TEXT("Spin"),TEXT("Fire"),TEXT("Storm"),TEXT("Bomb")};
 static_assert(UE_ARRAY_COUNT(CryptThumbActionLabels)==int32(ECryptThumbAction::Count));
 
 struct FCryptQuestMarker
@@ -32,6 +32,14 @@ public:
  UFUNCTION(BlueprintCallable) void Interact();
  UFUNCTION(BlueprintCallable) void EquipSword(bool bEquip);
  void DefeatedRoadRaider();
+ int32 BombCount=0;
+ bool bCastlePassageOpen=false;
+ bool bBookshelfOpen=false;
+ bool bBookshelfGoldClaimed=false;
+ void AddBomb();
+ void BuyBomb();
+ void UseBomb();
+ void SecretNotice(const FString& Message) { AppendEvent(Message); }
  void ReceiveCombatHit(float Rating,float Dexterity,ECryptDamage Element);
  void CheckDungeonClear(int32 Dungeon);
  void ShowSpell(FVector From,FVector To,ECryptDamage Element,FLinearColor Color);

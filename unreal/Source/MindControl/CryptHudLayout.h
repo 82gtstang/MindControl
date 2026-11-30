@@ -57,13 +57,13 @@ struct FCryptHudLayout
 
  FVector2D ThumbActionOption(int32 Index) const
  {
-  return InSatchel(.18f+.16f*Index,.80f);
+  return InSatchel(.12f+.15f*Index,.80f);
  }
 
  bool HitThumbAction(const FVector2D& Point,int32 Index) const
  {
   const FVector2D Delta=Point-ThumbActionOption(Index);
-  return FMath::Abs(Delta.X)<=SatchelSize.X*.075 &&
+  return FMath::Abs(Delta.X)<=SatchelSize.X*.069 &&
    FMath::Abs(Delta.Y)<=SatchelSize.Y*.040;
  }
 

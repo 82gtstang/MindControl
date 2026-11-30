@@ -138,6 +138,7 @@ bool ACryptMonster::TakeHit(float Rating,float Dexterity,ECryptDamage Element)
  if(auto* Hero=Cast<ACryptHero>(UGameplayStatics::GetPlayerPawn(this,0)))
   Hero->ReportEnemyHit(this,Before-Health);
  if(Health>0.f) return true;
+ if(Creature==2) if(auto* Hero=Cast<ACryptHero>(UGameplayStatics::GetPlayerPawn(this,0))) Hero->AddBomb();
  if(bRoadRaider)
   if(auto* Hero=Cast<ACryptHero>(UGameplayStatics::GetPlayerPawn(this,0))) Hero->DefeatedRoadRaider();
  RestoreState(0.f,GetActorLocation());

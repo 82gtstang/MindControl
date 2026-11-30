@@ -15,6 +15,10 @@ public:
  UPROPERTY(SaveGame) FRotator HeroRotation=FRotator::ZeroRotator;
  UPROPERTY(SaveGame) FRotator ViewRotation=FRotator::ZeroRotator;
  UPROPERTY(SaveGame) int32 Treasure=0;
+ UPROPERTY(SaveGame) int32 BombCount=0;
+ UPROPERTY(SaveGame) bool bCastlePassageOpen=false;
+ UPROPERTY(SaveGame) bool bBookshelfOpen=false;
+ UPROPERTY(SaveGame) bool bBookshelfGoldClaimed=false;
  UPROPERTY(SaveGame) float HeroHealth=100.f;
  UPROPERTY(SaveGame) float HeroStamina=100.f;
  UPROPERTY(SaveGame) float HeroMana=75.f;
