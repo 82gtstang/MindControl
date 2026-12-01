@@ -8,6 +8,7 @@ struct FCryptHudLayout
  static FVector2D RightStickAnchor() { return FVector2D(.875f,.82f); }
  FCryptHudLayout(float W,float H)
  {
+  ScreenWidth=W; ScreenHeight=H;
   Scale=FMath::Max(.7f,FMath::Min(W/1600.f,H/900.f));
   Radius=FMath::Min(56.f*Scale,H*.075f);
   MapSize=FVector2D(FMath::Min(332.f*Scale,W*.32f),FMath::Min(214.f*Scale,H*.33f));
@@ -34,6 +35,19 @@ struct FCryptHudLayout
   LogOlder=LogOrigin+FVector2D(LogSize.X-46.f*Scale,13.f*Scale);
   LogNewer=LogOrigin+FVector2D(LogSize.X-18.f*Scale,13.f*Scale);
  }
+
+ FVector2D PokerButtonOrigin(int32 I) const { return FVector2D(ScreenWidth*(.025+.192*I),ScreenHeight*.79); }
+ FVector2D PokerButtonSize() const { return FVector2D(ScreenWidth*.182,ScreenHeight*.17); }
+ int32 PokerChoice(const FVector2D& Point) const
+ {
+  for(int32 I=0;I<5;++I)
+  {
+   const FVector2D A=PokerButtonOrigin(I),B=A+PokerButtonSize();
+   if(Point.X>=A.X && Point.X<=B.X && Point.Y>=A.Y && Point.Y<=B.Y) return I;
+  }
+  return INDEX_NONE;
+ }
+ double ScreenWidth=0,ScreenHeight=0;
 
  bool Hit(const FVector2D& Point,const FVector2D& Center) const
  {
