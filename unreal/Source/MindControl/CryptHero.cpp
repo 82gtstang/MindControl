@@ -337,7 +337,7 @@ void ACryptHero::Tick(float DeltaSeconds)
  bool bLoop=true;
  if (bSwimmingPool && (OceanSwim || OceanTreadWater))
  {
-  Desired=(FMath::Abs(SwimDepthInput)>.12f || Speed>(ActiveOceanAnimation==OceanSwim?22.f:42.f))
+  Desired=(FMath::Abs(SwimDepthInput)>.12f || Velocity.Size()>(ActiveOceanAnimation==OceanSwim?22.f:42.f))
    ?(OceanSwim?OceanSwim:OceanTreadWater):(OceanTreadWater?OceanTreadWater:OceanSwim);
  }
  else if (OceanActionTime > 0.f && ActiveOceanAnimation)
@@ -399,7 +399,7 @@ void ACryptHero::Tick(float DeltaSeconds)
  {
   const bool bRunning=Desired && (Desired==OceanRun || Desired==OceanRunDiagonal);
   const float ReferenceSpeed=bRunning?290.f:105.f;
-  const float Rate=Desired==OceanSwim?FMath::Clamp(Speed/230.f,.72f,1.8f):IsGait(Desired)?FMath::Clamp(Speed/ReferenceSpeed,.50f,1.85f):1.f;
+  const float Rate=Desired==OceanSwim?FMath::Clamp(Velocity.Size()/230.f,.72f,1.8f):IsGait(Desired)?FMath::Clamp(Speed/ReferenceSpeed,.50f,1.85f):1.f;
   if (auto* Player=GetMesh()->GetSingleNodeInstance()) Player->SetPlayRate(Rate);
  }
 }
