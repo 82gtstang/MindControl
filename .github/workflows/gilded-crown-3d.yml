@@ -73,6 +73,35 @@ jobs:
           functional.grid_sample = sample_on_input_device
           runpy.run_path(sys.argv[0], run_name="__main__")
           '@ | Set-Content -LiteralPath $launcher -Encoding utf8
+          $converter = Join-Path $output 'pack_textured_glb.py'
+          @'
+          from io import BytesIO
+          from pathlib import Path
+          import sys
+
+          from PIL import Image
+          import trimesh
+
+          source, target = map(Path, sys.argv[1:])
+          scene = trimesh.load(source, force="scene", process=False)
+          with Image.open(source.with_name("texture.png")) as atlas:
+              atlas = atlas.convert("RGB")
+          material = trimesh.visual.material.PBRMaterial(
+              baseColorTexture=atlas, metallicFactor=0, roughnessFactor=0.85
+          )
+          for mesh in scene.geometry.values():
+              if not len(mesh.faces) or getattr(mesh.visual, "uv", None) is None:
+                  raise ValueError(f"Missing mesh faces or UV coordinates in {source}")
+              mesh.visual = trimesh.visual.TextureVisuals(uv=mesh.visual.uv, material=material)
+          if not scene.geometry:
+              raise ValueError(f"Empty mesh in {source}")
+          payload = scene.export(file_type="glb")
+          result = trimesh.load(BytesIO(payload), file_type="glb", force="scene")
+          if not any(len(mesh.faces) and getattr(mesh.visual.material, "baseColorTexture", None)
+                     is not None for mesh in result.geometry.values()):
+              raise ValueError("GLB round trip lost the baked texture")
+          target.write_bytes(payload)
+          '@ | Set-Content -LiteralPath $converter -Encoding utf8
           $failed = @()
           foreach ($person in $refs.PSObject.Properties) {
             $folder = Join-Path $output $person.Name
@@ -80,12 +109,12 @@ jobs:
             $image = Join-Path $folder 'reference.jpg'
             [IO.File]::WriteAllBytes($image, [Convert]::FromBase64String($person.Value))
             # Match the UV baker grid to the model tensor device inside this process.
-            & $python $launcher $cli $image --device cuda:0 --chunk-size 4096 --mc-resolution 256 --bake-texture --texture-resolution 1024 --output-dir $folder --model-save-format glb
-            $mesh = Join-Path $folder '0\mesh.glb'
+            & $python $launcher $cli $image --device cuda:0 --chunk-size 4096 --mc-resolution 256 --bake-texture --texture-resolution 1024 --output-dir $folder --model-save-format obj
+            $mesh = Join-Path $folder '0\mesh.obj'
             if ($LASTEXITCODE -ne 0 -or !(Test-Path $mesh)) { $failed += $person.Name; continue }
-            & $python -c "import sys,trimesh; s=trimesh.load(sys.argv[1],force='scene'); assert any(len(m.faces) and getattr(m.visual.material,'baseColorTexture',None) is not None for m in s.geometry.values()), 'No textured mesh found'" $mesh
-            if ($LASTEXITCODE -ne 0) { $failed += $person.Name; continue }
-            Copy-Item -LiteralPath $mesh -Destination (Join-Path $folder ($person.Name + '.glb')) -Force
+            $target = Join-Path $folder ($person.Name + '.glb')
+            & $python $converter $mesh $target
+            if ($LASTEXITCODE -ne 0 -or !(Test-Path $target)) { $failed += $person.Name; continue }
           }
           if ($failed.Count) { throw "Reconstruction failed for: $($failed -join ', ')" }
       - name: Upload any completed character meshes
