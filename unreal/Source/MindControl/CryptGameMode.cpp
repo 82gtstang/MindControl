@@ -747,6 +747,7 @@ namespace
 
   FReply OnTouchStarted(const FGeometry& Geometry,const FPointerEvent& Event) override
   {
+   if(auto* Hero=GetHero();Hero && Hero->bPokerOpen) return FReply::Unhandled();
    if(auto* Hero=GetHero();Hero && !Hero->bInventoryOpen)
    {
     FVector2D Point,Size;
