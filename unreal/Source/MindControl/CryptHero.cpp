@@ -547,7 +547,7 @@ void ACryptHero::JumpOrSwim()
 
 void ACryptHero::MoveForward(float V)
 {
- if(bPokerOpen)return;
+ if(bPokerOpen || (bSpinStrike && StrikeDuration>0.f)) return;
  if(bSwimmingPool)
  {
   SwimDepthInput=FMath::Abs(V)>.12f?FMath::Clamp(V,-1.f,1.f):0.f;
@@ -574,7 +574,7 @@ void ACryptHero::MoveForward(float V)
 
 void ACryptHero::MoveRight(float V)
 {
- if(bPokerOpen)return;
+ if(bPokerOpen || (bSpinStrike && StrikeDuration>0.f)) return;
  if(SailingShip.IsValid())
  {
   HelmInput=V;
@@ -687,7 +687,8 @@ void ACryptHero::SpinAttack()
 
 void ACryptHero::StartStrike(bool bSpin)
 {
- if(AttackCooldown>0.f || bInventoryOpen || bBowAiming) return;
+ if(AttackCooldown>0.f || bInventoryOpen || (!bSpin && bBowAiming)) return;
+ if(bSpin && (bSwimmingPool || SailingShip.IsValid())) return;
  if(EquippedWeapon==ECryptWeapon::Bow && !bSpin)
  {
   FireBow();
@@ -696,6 +697,13 @@ void ACryptHero::StartStrike(bool bSpin)
  const float Cost=bSpin?25.f:(EquippedWeapon==ECryptWeapon::Axe?16.f:10.f);
  if(Stamina<Cost) return;
  Stamina-=Cost;
+ if(bSpin)
+ {
+  EndBowAim(false);
+  ThumbFinger=INDEX_NONE;
+  ConsumeMovementInputVector();
+  GetCharacterMovement()->StopMovementImmediately();
+ }
  bSpinStrike=bSpin;
  bStrikeResolved=false;
  StrikeWeapon=EquippedWeapon;
@@ -741,9 +749,26 @@ void ACryptHero::ResolveStrike()
 
 void ACryptHero::UpdateStrike(float DeltaSeconds)
 {
- if(StrikeDuration<=0.f) return;
+ if(StrikeDuration<=0.f)
+ {
+  if(bSpinStrike)
+  {
+   GetMesh()->SetMorphTarget(TEXT("OceanSpinSkirtFlare"),0.f);
+   bSpinStrike=false;
+  }
+  return;
+ }
+ const float PreviousPhase=FMath::Clamp(StrikeAge/StrikeDuration,0.f,1.f);
  StrikeAge+=DeltaSeconds;
- const float Phase=StrikeAge/StrikeDuration;
+ const float Phase=FMath::Clamp(StrikeAge/StrikeDuration,0.f,1.f);
+ if(bSpinStrike)
+ {
+  const float Turn=FMath::SmoothStep(.12f,.88f,Phase);
+  const float PreviousTurn=FMath::SmoothStep(.12f,.88f,PreviousPhase);
+  AddActorWorldRotation(FRotator(0.f,360.f*(Turn-PreviousTurn),0.f));
+  const float Flare=FMath::SmoothStep(.13f,.42f,Phase)*(1.f-FMath::SmoothStep(.64f,.96f,Phase));
+  GetMesh()->SetMorphTarget(TEXT("OceanSpinSkirtFlare"),Flare);
+ }
  if(!bStrikeResolved && Phase>=(bSpinStrike?.46f:.42f))
  {
   bStrikeResolved=true;
@@ -1234,6 +1259,7 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
  const FCryptHudLayout Layout(W,H);
  const FVector2D TouchPoint(Location.X,Location.Y);
  if(bPokerOpen){const int32 Choice=Layout.PokerChoice(TouchPoint); if(Choice!=INDEX_NONE) PokerAction(Choice); return;}
+ if(!bInventoryOpen && Layout.Hit(TouchPoint,Layout.Spin)) { SpinAttack(); return; }
  if(bBowAiming && !Layout.Hit(TouchPoint,Layout.Bag)) return;
  if(Layout.Hit(TouchPoint,Layout.Bag))
  {
@@ -1366,7 +1392,6 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
  }
  if(Layout.Hit(TouchPoint,Layout.Jump)) JumpOrSwim();
  else if(EquippedWeapon!=ECryptWeapon::Bow && Layout.Hit(TouchPoint,Layout.Attack)) Attack();
- else if(Layout.Hit(TouchPoint,Layout.Spin)) SpinAttack();
 }
 
 
