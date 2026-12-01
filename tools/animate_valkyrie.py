@@ -411,14 +411,21 @@ def make_clips(scene, rig, source):
         length = 90 if name == "Swim" else gait_lengths[name] if walking else round(2 * (original.frame_range[1] - original.frame_range[0]))
         idle_source_length = length
         if name == "Idle":
-            length = max(length, 480)
+            length = 5 * FPS  # One armor check per five seconds of uninterrupted idle.
         poses = []
         if not walking and name not in ("Swim", "Jump", "Attack"):
             # Preserve the established action choreography, now evaluated at 60 Hz.
             action_data.action = original
             start = float(original.frame_range[0])
             for sample in range(length + 1):
-                time = start + (sample % max(1, idle_source_length) if name == "Idle" else sample) / 2
+                if name == "Idle":
+                    # Fit whole breathing cycles into the five-second loop, avoiding a seam.
+                    source_cycle = max(1, idle_source_length)
+                    repeats = max(1, round(length / source_cycle))
+                    source_sample = (sample * repeats / length % 1.0) * source_cycle
+                    time = start + source_sample / 2
+                else:
+                    time = start + sample / 2
                 scene.frame_set(int(time), subframe=time % 1)
                 poses.append({b.name: b.matrix_basis.copy() for b in rig.pose.bones})
         action_data.action = bpy.data.actions.new("Ocean_" + name)
@@ -450,8 +457,8 @@ def make_clips(scene, rig, source):
                 chest.rotation_quaternion = chest.rotation_quaternion @ Quaternion(local @ X, bounce)
             if name == "Idle":
                 seconds = sample / FPS
-                gesture = smooth(3.0, 3.65, seconds) * (1 - smooth(4.35, 5.15, seconds))
-                tug = smooth(3.65, 3.95, seconds) * (1 - smooth(4.05, 4.35, seconds))
+                gesture = smooth(2.85, 3.55, seconds) * (1 - smooth(4.15, 4.85, seconds))
+                tug = smooth(3.55, 3.80, seconds) * (1 - smooth(3.95, 4.15, seconds))
                 upper = rig.pose.bones["upperarm_R"]
                 fore = rig.pose.bones["forearm_R"]
                 for bone, pitch in ((upper, -.52 - .12 * tug), (fore, -1.65 - .15 * tug)):
