@@ -67,16 +67,29 @@ jobs:
           "ANDROID_SDK_ROOT=$sdk" | Out-File -FilePath $env:GITHUB_ENV -Append
           Write-Host "Unreal Engine: $engine"
           Write-Host "Android SDK: $sdk"
-      - name: Clear previous APK output while retaining incremental compilation
+      - name: Reclaim disposable Android packaging outputs and check disk space
         shell: powershell
         run: |
+          $ErrorActionPreference = 'Stop'
           $projectRoot = Join-Path $env:GITHUB_WORKSPACE 'unreal'
-          foreach ($folder in @('PackagedAndroid')) {
+          $driveRoot = [IO.Path]::GetPathRoot($projectRoot)
+          $before = [IO.DriveInfo]::new($driveRoot).AvailableFreeSpace
+          Write-Host ("Build drive {0}: {1:N2} GiB free before cleanup" -f $driveRoot, ($before / 1GB))
+          # Only project-local, reproducible outputs. Never remove source, Content,
+          # saved player data, the SDK, signing keys, or Windows editor objects.
+          foreach ($folder in @('PackagedAndroid','Saved\StagedBuilds','Saved\Cooked\Android','Saved\Cooked\Android_ASTC','Saved\Cooked\Android_ETC2','Saved\Cooked\Android_Multi','Intermediate\Android')) {
             $target = Join-Path $projectRoot $folder
-            if (Test-Path $target) {
-              Write-Host "Removing generated project folder: $target"
+            if (Test-Path -LiteralPath $target) {
+              $item = Get-Item -LiteralPath $target -Force
+              if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Refusing to clean linked output: $target" }
+              Write-Host "Removing generated Android output: $target"
               Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction Stop
             }
+          }
+          $after = [IO.DriveInfo]::new($driveRoot).AvailableFreeSpace
+          Write-Host ("Build drive {0}: {1:N2} GiB free after cleanup; recovered {2:N2} GiB" -f $driveRoot, ($after / 1GB), (($after-$before) / 1GB))
+          if ($after -lt 8GB) {
+            throw "Insufficient free space on $driveRoot after project cleanup. Free at least 8 GiB on the MSI build drive before retrying."
           }
       - name: Build Windows editor target for cooking
         shell: powershell
