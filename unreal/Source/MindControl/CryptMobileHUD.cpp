@@ -5,6 +5,7 @@
 #include "CryptHudLayout.h"
 #include "CryptWorldLayout.h"
 #include "Engine/Canvas.h"
+#include "Engine/Engine.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -181,19 +182,95 @@ void ACryptMobileHUD::DrawHUD()
  if(Hero->bPokerOpen)
  {
   const auto& T=Hero->Poker;const auto& R=T.round;
-  auto Card=[](int C){const TCHAR* ranks[]={TEXT("2"),TEXT("3"),TEXT("4"),TEXT("5"),TEXT("6"),TEXT("7"),TEXT("8"),TEXT("9"),TEXT("10"),TEXT("J"),TEXT("Q"),TEXT("K"),TEXT("A")};const TCHAR* suits[]={TEXT("C"),TEXT("D"),TEXT("H"),TEXT("S")};return FString(ranks[C%13])+suits[C/13];};
-  DrawRect(FLinearColor(.025f,.015f,.01f,.87f),0,0,W,H*.22f);
-  DrawText(TEXT("THE GILDED CROWN | Texas Hold'em"),Gold,W*.04f,H*.025f,nullptr,1.5f*S,false);
-  int Pot=0;for(auto& Seat:R.seats)Pot+=Seat.total;
-  DrawText(FString::Printf(TEXT("Pot: %d gold | %s"),Pot,T.complete?TEXT("Hand complete"):R.actor==0?TEXT("Your turn"):TEXT("NPC thinking")),Gold,W*.04f,H*.105f,nullptr,1.1f*S,false);
-  FString Board=TEXT("Board: ");for(int i=0;i<T.VisibleCards();++i)Board+=Card(T.board[i])+TEXT("  ");
-  DrawText(Board,FLinearColor::White,W*.52f,H*.105f,nullptr,1.2f*S,false);
-  for(int i=0;i<6;++i){const auto& Seat=R.seats[i];float X=W*(.02f+.16f*i);
-   Frame(X,H*.23f,W*.15f,H*.15f,Ink,R.actor==i&&!T.complete?Gold:Bronze);
-   DrawText(i==0?TEXT("You"):FString::Printf(TEXT("NPC %d"),i),Gold,X+5*S,H*.24f,nullptr,S,false);
-   DrawText(FString::Printf(TEXT("%d g  %s"),Seat.stack,Seat.folded?TEXT("Fold"):TEXT("")),FLinearColor::White,X+5*S,H*.28f,nullptr,S,false);
-   if(i==0||T.complete)DrawText(Card(T.hole[i][0])+TEXT(" ")+Card(T.hole[i][1]),FLinearColor::White,X+5*S,H*.32f,nullptr,S,false);
+  const FLinearColor Felt(.025f,.20f,.12f,.98f);
+  const FLinearColor Paper(.96f,.92f,.80f,1);
+  const FLinearColor DarkInk(.06f,.045f,.035f,1);
+  UFont* Font=GEngine?GEngine->GetMediumFont():nullptr;
+  const auto CenterText=[&](const FString& Text,FLinearColor Color,float X,float Y,float Scale)
+  {
+   float Width=0,Height=0;
+   GetTextSize(Text,Width,Height,Font,Scale);
+   DrawText(Text,Color,X-Width*.5f,Y-Height*.5f,Font,Scale,false);
+  };
+  const float CardH=FMath::Min(H*.24f,W*.115f);
+  const float CardW=CardH*.70f;
+  const auto Suit=[&](int32 Type,float X,float Y,float Size,FLinearColor Color)
+  {
+   // Scanline silhouettes keep the four suits legible even on fonts without card glyphs.
+   for(int32 Row=0;Row<25;++Row)
+   {
+    const float V=Row/12.f-1.f;
+    float Half=0;
+    if(Type==1) Half=1.f-FMath::Abs(V);
+    else if(Type==2 || Type==3)
+    {
+     const float T=Type==2?V:-V;
+     if(T<-.18f)
+     {
+      const float Arc=.53f*FMath::Sqrt(FMath::Max(0.f,1.f-FMath::Square((T+.43f)/.57f)));
+      for(float Sign : {-1.f,1.f})
+       DrawLine(X+(Sign*.41f-Arc)*Size,Y+V*Size,X+(Sign*.41f+Arc)*Size,Y+V*Size,Color,FMath::Max(1.f,Size*.11f));
+      continue;
+     }
+     Half=.91f*(1.f-T)/1.18f;
+     if(Type==3 && V>.48f) Half=FMath::Max(Half,.22f+(V-.48f)*.36f);
+    }
+    else
+    {
+     const float Crown=.48f*FMath::Sqrt(FMath::Max(0.f,1.f-FMath::Square((V+.49f)/.5f)));
+     const float Sides=.48f*FMath::Sqrt(FMath::Max(0.f,1.f-FMath::Square((V-.12f)/.53f)));
+     Half=FMath::Max(Crown,Sides>0?.43f+Sides:0.f);
+     if(V>.15f) Half=FMath::Max(Half,.19f+(V-.15f)*.22f);
+    }
+    if(Half>0) DrawLine(X-Half*Size,Y+V*Size,X+Half*Size,Y+V*Size,Color,FMath::Max(1.f,Size*.11f));
+   }
+  };
+  const auto CardFace=[&](int32 Card,float X,float Y,float Width,float Height)
+  {
+   const bool bDealt=Card>=0 && Card<52;
+   Frame(X,Y,Width,Height,bDealt?Paper:FLinearColor(.14f,.075f,.05f,1),Bronze);
+   if(!bDealt)
+   {
+    Suit(1,X+Width*.5f,Y+Height*.5f,Width*.23f,Gold);
+    return;
+   }
+   const TCHAR* Ranks[]={TEXT("2"),TEXT("3"),TEXT("4"),TEXT("5"),TEXT("6"),TEXT("7"),TEXT("8"),TEXT("9"),TEXT("10"),TEXT("J"),TEXT("Q"),TEXT("K"),TEXT("A")};
+   const int32 Type=Card/13;
+   const FLinearColor Color=(Type==1||Type==2)?FLinearColor(.66f,.055f,.075f,1):DarkInk;
+   CenterText(Ranks[Card%13],Color,X+Width*.5f,Y+Height*.27f,Height/50.f);
+   Suit(Type,X+Width*.5f,Y+Height*.66f,Width*.26f,Color);
+  };
+  Frame(W*.025f,H*.022f,W*.95f,H*.742f,Felt,Bronze);
+  CenterText(TEXT("THE GILDED CROWN  /  TEXAS HOLD'EM"),Gold,W*.5f,H*.065f,1.25f*S);
+  int32 Pot=0;
+  for(const auto& Seat:R.seats) Pot+=Seat.total;
+  for(int32 I=1;I<6;++I)
+  {
+   const float X=W*(.12f+.19f*(I-1));
+   const auto& Seat=R.seats[I];
+   Frame(X-W*.083f,H*.108f,W*.166f,H*.115f,Ink,R.actor==I&&!T.complete?Gold:Bronze);
+   CenterText(FString::Printf(TEXT("NPC %d"),I),Gold,X,H*.137f,.86f*S);
+   CenterText(FString::Printf(TEXT("%d gold%s"),Seat.stack,Seat.folded?TEXT("  /  Folded"):TEXT("")),FLinearColor::White,X,H*.187f,.78f*S);
+   if(T.complete && !Seat.folded)
+   {
+    CardFace(T.hole[I][0],X-W*.071f,H*.234f,CardW*.38f,CardH*.38f);
+    CardFace(T.hole[I][1],X+W*.071f-CardW*.38f,H*.234f,CardW*.38f,CardH*.38f);
+   }
   }
+  const float BoardW=CardW*.82f, BoardH=CardH*.80f;
+  const float BoardStep=BoardW+8*S;
+  for(int32 I=0;I<5;++I)
+   CardFace(I<T.VisibleCards()?T.board[I]:INDEX_NONE,W*.56f+(I-2)*BoardStep-BoardW*.5f,H*.339f,BoardW,BoardH);
+  CenterText(TEXT("YOUR HAND"),Gold,W*.22f,H*.448f,1.18f*S);
+  const float Gap=8*S;
+  for(int32 I=0;I<2;++I)
+   CardFace(T.hole[0][I],W*.22f+(I==0?-CardW-Gap*.5f:Gap*.5f),H*.494f,CardW,CardH);
+  const float InfoX=W*.66f;
+  CenterText(FString::Printf(TEXT("POT  %d GOLD"),Pot),Gold,InfoX,H*.574f,1.35f*S);
+  const FString Hint=T.complete?FString::Printf(TEXT("Hand complete  /  Your payout: %d gold"),T.payout[0]):
+   R.actor==0?TEXT("Your turn"):TEXT("Waiting for opponent");
+  CenterText(Hint,FLinearColor::White,InfoX,H*.633f,S);
+  CenterText(FString::Printf(TEXT("Your stack: %d gold"),R.seats[0].stack),Gold,InfoX,H*.688f,.95f*S);
   const TCHAR* Buttons[]={TEXT("FOLD"),R.current>R.seats[0].street?TEXT("CALL"):TEXT("CHECK"),TEXT("RAISE"),TEXT("NEXT HAND"),TEXT("LEAVE")};
   for(int i=0;i<5;++i)
   {
@@ -206,7 +283,6 @@ void ACryptMobileHUD::DrawHUD()
    GetTextSize(Buttons[i],TW,TH,nullptr,FontScale);
    DrawText(Buttons[i],Label,A.X+(Size.X-TW)*.5,A.Y+(Size.Y-TH)*.5,nullptr,FontScale,false);
   }
-  if(T.complete)DrawText(FString::Printf(TEXT("Your payout: %d gold"),T.payout[0]),Gold,W*.35f,H*.67f,nullptr,1.4f*S,false);
   return;
  }
 
