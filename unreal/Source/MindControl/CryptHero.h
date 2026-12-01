@@ -3,6 +3,7 @@
 #include "GameFramework/Character.h"
 #include "CryptQuestData.h"
 #include "CryptCombat.h"
+#include "GildedCrownTable.h"
 #include "CryptHero.generated.h"
 enum class ECryptThumbAction : uint8
 {
@@ -32,6 +33,15 @@ public:
  UFUNCTION(BlueprintCallable) void Interact();
  UFUNCTION(BlueprintCallable) void EquipSword(bool bEquip);
  void DefeatedRoadRaider();
+ bool bPokerOpen=false;
+ GildedCrown::Table Poker;
+ FVector PokerExit=FVector::ZeroVector;
+ float PokerDelay=0;
+ int32 PokerButton=0;
+ void StartPoker();
+ void PokerAction(int32 Choice);
+ void LeavePoker();
+ AActor* FindPokerSeat() const;
  int32 BombCount=0;
  bool bCastlePassageOpen=false;
  bool bBookshelfOpen=false;
