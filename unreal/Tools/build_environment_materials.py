@@ -4,6 +4,7 @@ Source photographs: Poly Haven, CC0 (polyhaven.com/a/sparse_grass and
 polyhaven.com/a/stone_wall). Keep the downloads out of the shipped game.
 """
 import hashlib
+import base64
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.request import urlopen
@@ -178,6 +179,38 @@ with TemporaryDirectory() as directory:
     if not isinstance(satchel, unreal.Texture2D):
         raise RuntimeError("Could not import the satchel art")
     satchel.set_editor_property("never_stream", True)
+    # Import the approved original fantasy-control sheet and split thumbstick art.
+    ui_source = Path(__file__).resolve().parents[1] / "Art" / "FantasyControls"
+    ui_checksums = {
+        "T_ActionKnob": "115da0f0416094513b420415c43d389f2f084180799b9bd8663a68cfaca8ac8b",
+        "T_ActionRing": "deaa4747c4f7b1b1c88e89b41195547eeff18db51d8a6ab2e994a1c06582cfe5",
+        "T_FantasyControls": "5c5f88bfb50b53940b0c907914ec23d1d6f8bf74872afbc277fc7b48d639b02e",
+        "T_MovementKnob": "86b36fb697ae52b876736090d024df8f7ba7d070c1b72efdf432697cb31404ee",
+        "T_MovementRing": "56fedcaebafa8b2db2de480013e1c7a87694014b7db8a641c18cb59f991f1b4c"
+    }
+    for ui_name, checksum in ui_checksums.items():
+        chunks = sorted(ui_source.glob(ui_name + ".*.b64"))
+        if not chunks:
+            raise RuntimeError("Missing approved UI source: " + ui_name)
+        payload = base64.b64decode("".join(chunk.read_text(encoding="ascii").strip() for chunk in chunks), validate=True)
+        if hashlib.sha256(payload).hexdigest() != checksum:
+            raise RuntimeError("Approved UI texture checksum mismatch: " + ui_name)
+        ui_file = Path(directory) / (ui_name + ".png")
+        ui_file.write_bytes(payload)
+        ui_task = unreal.AssetImportTask()
+        ui_task.filename = str(ui_file)
+        ui_task.destination_path = DESTINATION
+        ui_task.factory = unreal.TextureFactory()
+        ui_task.automated = True
+        ui_task.replace_existing = True
+        ui_task.save = False
+        TOOLS.import_asset_tasks([ui_task])
+        imported_ui = ASSETS.load_asset(f"{DESTINATION}/{ui_name}")
+        if not isinstance(imported_ui, unreal.Texture2D):
+            raise RuntimeError("Could not import fantasy UI texture: " + ui_name)
+        imported_ui.set_editor_property("never_stream", True)
+        imported_ui.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_USER_INTERFACE2D)
+    print("FANTASY_CONTROLS_IMPORT_SUCCESS", len(ui_checksums))
     if not ASSETS.save_directory(DESTINATION, only_if_is_dirty=False, recursive=True):
         raise RuntimeError("Could not save the environment materials")
 
