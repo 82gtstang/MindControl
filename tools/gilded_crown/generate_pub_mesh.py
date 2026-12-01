@@ -5,9 +5,9 @@ import math
 out=Path(__file__).resolve().parent/'generated'
 out.mkdir(exist_ok=True)
 v=[]; f=[]
-def box(name,x,y,z,w,d,h,mat):
+def box(name,x,y,z,w,d,h,mat,angle=0):
     i=len(v)+1
-    v.extend((x+a*w/2,y+b*d/2,z+c*h/2) for a,b,c in [(-1,-1,-1),(1,-1,-1),(1,1,-1),(-1,1,-1),(-1,-1,1),(1,-1,1),(1,1,1),(-1,1,1)])
+    v.extend((x+(a*w/2)*math.cos(angle)-(b*d/2)*math.sin(angle),y+(a*w/2)*math.sin(angle)+(b*d/2)*math.cos(angle),z+c*h/2) for a,b,c in [(-1,-1,-1),(1,-1,-1),(1,1,-1),(-1,1,-1),(-1,-1,1),(1,-1,1),(1,1,1),(-1,1,1)])
     for q in [(0,3,2,1),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)]:
         f.append((name,mat,[i+k for k in q]))
 def cylinder(name,x,y,z,rx,ry,h,mat,n=48):
@@ -28,9 +28,9 @@ cylinder('table_foot',0,0,.06,.55,.35,.12,'oak')
 for k in range(6):
     a=2*math.pi*k/6
     x,y=1.85*math.cos(a),1.32*math.sin(a)
-    box('chair_seat',x,y,.46,.48,.48,.09,'oak')
+    box('chair_seat',x,y,.46,.48,.48,.09,'oak',a)
     for dx in (-.18,.18):
-        for dy in (-.18,.18):box('chair_leg',x+dx,y+dy,.22,.07,.07,.44,'oak')
+        for dy in (-.18,.18):box('chair_leg',x+dx*math.cos(a)-dy*math.sin(a),y+dx*math.sin(a)+dy*math.cos(a),.22,.07,.07,.44,'oak',a)
     # radial back posts and slats
     bx,by=x+.22*math.cos(a),y+.22*math.sin(a)
     for s in (-.18,.18):
@@ -64,4 +64,4 @@ with (out/'pub.obj').open('w') as o:
 materials={'oak':(.24,.12,.055,.65,0),'stone':(.45,.42,.38,.9,0),'brass':(.72,.49,.15,.28,1),'felt':(.35,.025,.04,.95,0),'iron':(.15,.15,.16,.45,1),'paper':(.85,.8,.65,.85,0)}
 with (out/'pub.mtl').open('w') as o:
     for name,(r,g,b,rough,metal) in materials.items():
-        o.write(f'newmtl {name}\nKd {r} {g} {b}\nPr {rough}\nPm {metal}\n\n')
+        o.write(f'newmtl {name}\nKd {r} {g} {b}\nPr {rough}\nPm {metal}\nmap_Kd {name}_basecolor.png\nmap_Bump {name}_normal.png\nmap_Pr {name}_roughness.png\nmap_Pm {name}_metallic.png\n\n')
