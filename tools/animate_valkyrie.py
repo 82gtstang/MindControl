@@ -408,6 +408,7 @@ def add_spin_skirt_flare(body, rig):
     flare = body.shape_key_add(name="OceanSpinSkirtFlare", from_mix=False)
     eligible = {group.index for group in body.vertex_groups
                 if group.name in {"pelvis", "spine", "thigh_L", "thigh_R"}}
+    waist_height = pelvis.z + .085
     moved = 0
     for vertex in body.data.vertices:
         offset = vertex.co - pelvis
@@ -416,13 +417,16 @@ def add_spin_skirt_flare(body, rig):
             continue
         hip_weight = sum(item.weight for item in vertex.groups if item.group in eligible)
         # The skirt lies below the pelvis on the outer hip silhouette.
-        height = smooth(-.33, -.25, offset.z) * (1 - smooth(-.075, .015, offset.z))
-        outer = smooth(.105, .175, radial.length)
+        height = smooth(-.37, -.285, offset.z) * (1 - smooth(-.115, -.015, offset.z))
+        outer = smooth(.105, .165, radial.length)
         weight = height * outer * smooth(.45, .85, hip_weight)
         if weight < .005:
             continue
-        flare.data[vertex.index].co += (radial.normalized() * .11 + Vector((0, 0, .075))) * weight
+        lift_to_waist = max(0.0, waist_height - vertex.co.z)
+        flare.data[vertex.index].co += (radial.normalized() * .19 + Vector((0, 0, lift_to_waist))) * weight
         moved += 1
+    if moved == 0:
+        raise RuntimeError("No armor skirt vertices matched the spin morph")
     print("SPIN_SKIRT_FLARE_VERTICES", moved)
 
 
