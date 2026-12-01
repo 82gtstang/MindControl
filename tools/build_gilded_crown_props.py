@@ -123,6 +123,11 @@ for x in (-1.45, 0, 1.45):
             cylinder("Bottle neck", (bottle[0],bottle[1],z+.285), .018,.078, (blue,wine,felt)[i%3])
             cylinder("Bottle stopper", (bottle[0],bottle[1],z+.327), .02,.023, cream)
 
+for x in (-2.25, 2.25):
+    cylinder("Floor candlestick foot", (x,1.25,.055), .155,.11,brass)
+    cylinder("Floor candlestick stem", (x,1.25,.61), .034,1.14,brass)
+    cylinder("Floor candlestick dish", (x,1.25,1.20), .115,.08,brass)
+
 for x,y,z in [(-1.1,.16,.87),(1.1,.16,.87),(-1.95,3.13,1.2),(1.95,3.13,1.2),(-2.25,1.25,1.24),(2.25,1.25,1.24)]:
     cylinder("Candlestick base", (x,y,z+.024), .072,.048,brass)
     cylinder("Beeswax candle", (x,y,z+.122), .027,.155,wax)
