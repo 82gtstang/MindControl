@@ -755,6 +755,11 @@ namespace
     if(ViewportPoint(Geometry,Event,Point,Size))
     {
      const FCryptHudLayout Layout(Size.X,Size.Y);
+     if(Layout.Hit(Point,Layout.Spin))
+     {
+      Hero->SpinAttack();
+      return FReply::Handled();
+     }
      if(FVector2D::Distance(Point,Layout.RightThumbCenter)<=Layout.RightThumbRadius)
       Hero->TouchPressed(Finger(Event),FVector(Point.X,Point.Y,0));
     }
