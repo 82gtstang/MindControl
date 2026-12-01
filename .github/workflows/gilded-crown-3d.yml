@@ -1,0 +1,69 @@
+name: Gilded Crown 3D assets
+on:
+  workflow_dispatch:
+  push:
+    branches: [diagnostic/android-landscape-startup]
+    paths:
+      - 'assets/pub3d/**'
+      - 'tools/build_gilded_crown_props.py'
+      - '.github/workflows/gilded-crown-3d.yml'
+permissions:
+  contents: read
+concurrency:
+  group: gilded-crown-assets
+  cancel-in-progress: false
+jobs:
+  generate:
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate editable pub props
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $blender = Get-ChildItem 'C:\Program Files\Blender Foundation' -Filter blender.exe -Recurse | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$blender) { throw 'Blender not found' }
+          & $blender.FullName -b -t 2 --python-exit-code 1 --python tools/build_gilded_crown_props.py -- pub3d-output/props
+          if ($LASTEXITCODE -ne 0) { throw 'Pub prop generation failed' }
+          if (!(Test-Path pub3d-output/props/Gilded_Crown_Props.glb)) { throw 'Missing prop GLB' }
+      - name: Upload editable pub props
+        uses: actions/upload-artifact@v4
+        with:
+          name: Gilded-Crown-Props
+          path: pub3d-output/props/
+          if-no-files-found: error
+          compression-level: 0
+      - name: Reconstruct five seated players and bartender
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:LOCALAPPDATA 'Ocean3D'
+          $python = Join-Path $root 'venv\Scripts\python.exe'
+          $cli = Join-Path $root 'TripoSR-main\run.py'
+          if (!(Test-Path $python) -or !(Test-Path $cli)) { throw 'TripoSR installation is missing on this runner' }
+          $refs = Get-Content assets/pub3d/character-references.json -Raw | ConvertFrom-Json
+          $output = Join-Path $env:GITHUB_WORKSPACE 'pub3d-output\characters'
+          New-Item -ItemType Directory -Force $output | Out-Null
+          $failed = @()
+          foreach ($person in $refs.PSObject.Properties) {
+            $folder = Join-Path $output $person.Name
+            New-Item -ItemType Directory -Force $folder | Out-Null
+            $image = Join-Path $folder 'reference.jpg'
+            [IO.File]::WriteAllBytes($image, [Convert]::FromBase64String($person.Value))
+            & $python $cli $image --device cuda:0 --chunk-size 4096 --mc-resolution 256 --bake-texture --texture-resolution 1024 --output-dir $folder --model-save-format glb
+            $mesh = Join-Path $folder '0\mesh.glb'
+            if ($LASTEXITCODE -ne 0 -or !(Test-Path $mesh)) { $failed += $person.Name; continue }
+            & $python -c "import sys,trimesh; s=trimesh.load(sys.argv[1],force='scene'); assert any(len(m.faces) for m in s.geometry.values())" $mesh
+            if ($LASTEXITCODE -ne 0) { $failed += $person.Name; continue }
+            Copy-Item -LiteralPath $mesh -Destination (Join-Path $folder ($person.Name + '.glb')) -Force
+          }
+          if ($failed.Count) { throw "Reconstruction failed for: $($failed -join ', ')" }
+      - name: Upload any completed character meshes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Gilded-Crown-Character-Reconstruction
+          path: pub3d-output/characters/*/*.glb
+          if-no-files-found: warn
+          compression-level: 0
