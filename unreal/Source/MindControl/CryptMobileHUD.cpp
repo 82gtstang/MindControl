@@ -143,6 +143,27 @@ void ACryptMobileHUD::DrawHUD()
  };
  const ACryptHero* Hero=Cast<ACryptHero>(GetOwningPawn());
  if(!Hero) return;
+ if(Hero->bPokerOpen)
+ {
+  const auto& T=Hero->Poker;const auto& R=T.round;
+  auto Card=[](int C){const TCHAR* ranks[]={TEXT("2"),TEXT("3"),TEXT("4"),TEXT("5"),TEXT("6"),TEXT("7"),TEXT("8"),TEXT("9"),TEXT("10"),TEXT("J"),TEXT("Q"),TEXT("K"),TEXT("A")};const TCHAR* suits[]={TEXT("C"),TEXT("D"),TEXT("H"),TEXT("S")};return FString(ranks[C%13])+suits[C/13];};
+  DrawRect(FLinearColor(.025f,.015f,.01f,.87f),0,0,W,H*.22f);
+  DrawText(TEXT("THE GILDED CROWN | Texas Hold'em"),Gold,W*.04f,H*.025f,nullptr,1.5f*S,false);
+  int Pot=0;for(auto& Seat:R.seats)Pot+=Seat.total;
+  DrawText(FString::Printf(TEXT("Pot: %d gold | %s"),Pot,T.complete?TEXT("Hand complete"):R.actor==0?TEXT("Your turn"):TEXT("NPC thinking")),Gold,W*.04f,H*.105f,nullptr,1.1f*S,false);
+  FString Board=TEXT("Board: ");for(int i=0;i<T.VisibleCards();++i)Board+=Card(T.board[i])+TEXT("  ");
+  DrawText(Board,FLinearColor::White,W*.52f,H*.105f,nullptr,1.2f*S,false);
+  for(int i=0;i<6;++i){const auto& Seat=R.seats[i];float X=W*(.02f+.16f*i);
+   Frame(X,H*.23f,W*.15f,H*.15f,Ink,R.actor==i&&!T.complete?Gold:Bronze);
+   DrawText(i==0?TEXT("You"):FString::Printf(TEXT("NPC %d"),i),Gold,X+5*S,H*.24f,nullptr,S,false);
+   DrawText(FString::Printf(TEXT("%d g  %s"),Seat.stack,Seat.folded?TEXT("Fold"):TEXT("")),FLinearColor::White,X+5*S,H*.28f,nullptr,S,false);
+   if(i==0||T.complete)DrawText(Card(T.hole[i][0])+TEXT(" ")+Card(T.hole[i][1]),FLinearColor::White,X+5*S,H*.32f,nullptr,S,false);
+  }
+  const TCHAR* Buttons[]={TEXT("FOLD"),R.current>R.seats[0].street?TEXT("CALL"):TEXT("CHECK"),TEXT("RAISE"),TEXT("NEXT HAND"),TEXT("LEAVE")};
+  for(int i=0;i<5;++i){float X=W*i/5;Frame(X,H*.78f,W/5-2,H*.21f,Ink,Gold);DrawText(Buttons[i],Gold,X+W*.025f,H*.85f,nullptr,1.15f*S,false);}
+  if(T.complete)DrawText(FString::Printf(TEXT("Your payout: %d gold"),T.payout[0]),Gold,W*.35f,H*.67f,nullptr,1.4f*S,false);
+  return;
+ }
 
  const auto& Trail=Hero->GetStrikeTrail();
  const float Strength=Hero->GetStrikeStrength();
