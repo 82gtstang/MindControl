@@ -1300,7 +1300,7 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
  }
  if(FVector2D::Distance(TouchPoint,Layout.RightThumbCenter)<=Layout.RightThumbRadius)
  {
-  if(EquippedWeapon==ECryptWeapon::Bow && ThumbAction!=ECryptThumbAction::Bomb)
+  if(!FindPokerSeat() && EquippedWeapon==ECryptWeapon::Bow && ThumbAction!=ECryptThumbAction::Bomb)
   {
    BeginBowAim(int32(FingerIndex));
    return;
@@ -1367,6 +1367,7 @@ void ACryptHero::TouchReleased(ETouchIndex::Type FingerIndex,FVector Location)
  GEngine->GameViewport->GetViewportSize(Size);
  const FCryptHudLayout Layout(Size.X,Size.Y);
  if(FVector2D::Distance(ThumbStart,FVector2D(Location.X,Location.Y))>24.f*Layout.Scale) return;
+ if(FindPokerSeat()){Interact();return;}
  switch(ThumbAction)
  {
   case ECryptThumbAction::Jump: JumpOrSwim(); break;
@@ -2101,12 +2102,15 @@ void ACryptHero::UseBomb()
 AActor* ACryptHero::FindPokerSeat() const
 {
  for(TActorIterator<AActor> It(GetWorld());It;++It)
-  if(It->ActorHasTag(TEXT("GildedCrownSeat"))&&FVector::DistSquared(GetActorLocation(),It->GetActorLocation())<FMath::Square(220.))return *It;
+  if(It->ActorHasTag(TEXT("GildedCrownSeat")) && It->GetRootComponent() &&
+     FVector::DistSquared2D(GetActorLocation(),It->GetActorLocation())<FMath::Square(310.) &&
+     FMath::Abs(GetActorLocation().Z-It->GetActorLocation().Z)<180.) return *It;
  return nullptr;
 }
 void ACryptHero::StartPoker()
 {
- auto* Seat=FindPokerSeat();if(!Seat||TreasureCount<50){AppendEvent(TEXT("Poker buy-in requires 50 gold."));return;}
+ auto* Seat=FindPokerSeat();if(!Seat)return;
+ if(TreasureCount<50){AppendEvent(TEXT("Poker buy-in requires 50 gold."));return;}
  EndBowAim(false);bInventoryOpen=false;PokerExit=GetActorLocation();TreasureCount-=50;
  Poker.Start([](int n){return FMath::RandRange(0,n-1);},PokerButton++,50);
  bPokerOpen=true;PokerDelay=0;
