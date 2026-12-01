@@ -11,6 +11,8 @@ public:
 
 private:
  UPROPERTY() class UTexture2D* SatchelTexture=nullptr;
+ UPROPERTY() class UTexture2D* FantasyControls=nullptr;
+ bool bFantasyControlsChecked=false;
  bool bSatchelTextureChecked=false;
  float SatchelOpen=0.f;
 };
