@@ -51,7 +51,8 @@ jobs:
             New-Item -ItemType Directory -Force $folder | Out-Null
             $image = Join-Path $folder 'reference.jpg'
             [IO.File]::WriteAllBytes($image, [Convert]::FromBase64String($person.Value))
-            & $python $cli $image --device cuda:0 --chunk-size 4096 --mc-resolution 256 --bake-texture --texture-resolution 1024 --output-dir $folder --model-save-format glb
+            # Match the UV baker grid to the model tensor device inside this process.
+            & $python -c "import os,runpy,sys,torch.nn.functional as f; original=f.grid_sample; f.grid_sample=lambda image,grid,*args,**kwargs: original(image,grid.to(device=image.device,dtype=image.dtype),*args,**kwargs); sys.argv=sys.argv[1:]; sys.path.insert(0,os.path.dirname(sys.argv[0])); runpy.run_path(sys.argv[0],run_name='__main__')" $cli $image --device cuda:0 --chunk-size 4096 --mc-resolution 256 --bake-texture --texture-resolution 1024 --output-dir $folder --model-save-format glb
             $mesh = Join-Path $folder '0\mesh.glb'
             if ($LASTEXITCODE -ne 0 -or !(Test-Path $mesh)) { $failed += $person.Name; continue }
             & $python -c "import sys,trimesh; s=trimesh.load(sys.argv[1],force='scene'); assert any(len(m.faces) for m in s.geometry.values())" $mesh
