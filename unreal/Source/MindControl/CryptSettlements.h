@@ -670,6 +670,53 @@ namespace CryptSettlements
    LandmarkLabel(L.Name,Doors.Last().Outside+FVector(0,0,275));
 
   }
+  // Gilded Crown: dedicated walk-in pub with unobstructed central poker room.
+  const FVector Pub(-26000,2500,Ground);
+  RecordDoor(Pub,FVector2D(650,480),FVector(0,-1,0),Pub+FVector(0,-480,0));
+  auto PubPart=[&](auto* B,FVector P,FVector Size,FRotator Rot=FRotator::ZeroRotator){Box(B,Pub+P,Size,Rot);};
+  PubPart(Timber,FVector(0,0,5),FVector(1300,960,10));
+  PubPart(Wall,FVector(0,480,190),FVector(1300,30,380));
+  for(float Side:{-1.f,1.f}){
+   PubPart(Wall,FVector(Side*650,0,190),FVector(30,960,380));
+   PubPart(Wall,FVector(Side*390,-480,190),FVector(520,30,380));
+   PubPart(RoofPanels[1],FVector(0,Side*240,455),FVector(1370,545,25),FRotator(0,0,Side*18));
+  }
+  PubPart(Wall,FVector(0,-480,330),FVector(260,30,100));
+  LandmarkLabel(TEXT("The Gilded Crown Pub"),Pub+FVector(0,-510,330));
+  auto* Brass=Batch(Cube,Color(FLinearColor(.7f,.46f,.13f)),false);
+  const FVector TableAt(0,100,0);
+  auto* Cylinder=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+  auto* TableWood=Batch(Cylinder,Oak,true);
+  auto* TableFelt=Batch(Cylinder,Color(FLinearColor(.035f,.22f,.09f)),false);
+  PubPart(TableWood,TableAt+FVector(0,0,40),FVector(55,55,80));
+  PubPart(TableWood,TableAt+FVector(0,0,82),FVector(235,235,14));
+  PubPart(TableFelt,TableAt+FVector(0,0,91),FVector(207,207,4));
+  auto* NPCMesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Characters/Town/Townsperson.Townsperson"));
+  for(int32 Seat=0;Seat<6;++Seat){
+   const float Angle=Seat*PI/3.f-PI/2.f;
+   const FVector Dir(FMath::Cos(Angle),FMath::Sin(Angle),0);
+   const FVector Chair=TableAt+Dir*158;
+   const FRotator Face=(-Dir).Rotation();
+   PubPart(Trim,Chair+FVector(0,0,43),FVector(58,58,9),Face);
+   PubPart(Trim,Chair+Dir*28+FVector(0,0,77),FVector(9,58,65),Face);
+   for(float X:{-1.f,1.f})for(float Y:{-1.f,1.f})PubPart(Trim,Chair+Face.RotateVector(FVector(X*23,Y*23,22)),FVector(7,7,44),Face);
+   if(Seat==0){
+    auto* Marker=World->SpawnActor<AActor>(Pub+Chair+FVector(0,0,90),Face);
+    if(Marker)Marker->Tags.Add(TEXT("GildedCrownSeat"));
+   }else if(NPCMesh){
+    auto* NPC=World->SpawnActor<AStaticMeshActor>(Pub+Chair+FVector(0,0,47),Face);
+    if(NPC){auto* Body=NPC->GetStaticMeshComponent();Body->SetMobility(EComponentMobility::Movable);Body->SetStaticMesh(NPCMesh);Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+     const auto B=NPCMesh->GetBounds();const double Scale=135./FMath::Max(1.,2.*B.BoxExtent.Z);NPC->SetActorScale3D(FVector(Scale,Scale,Scale*.72));NPC->AddActorWorldOffset(FVector(0,0,(B.BoxExtent.Z-B.Origin.Z)*Scale*.72));}
+   }
+   for(int32 Card=0;Card<2;++Card)PubPart(Sill,TableAt+Dir*86+FVector(-Dir.Y,Dir.X,0)*(Card*16-8)+FVector(0,0,95),FVector(15,22,1),Face);
+   for(int32 Coin=0;Coin<4;++Coin)PubPart(Brass,TableAt+Dir*65+FVector(-Dir.Y,Dir.X,0)*(Coin*8-12)+FVector(0,0,95),FVector(7,7,3));
+  }
+  PubPart(Timber,FVector(-490,130,54),FVector(100,550,108));
+  for(int32 I=0;I<5;++I)PubPart(Timber,FVector(-510,-90+I*100,140),FVector(45,45,65));
+  for(float X:{-400.f,0.f,400.f}){
+   auto* Light=NewObject<UPointLightComponent>(District);District->AddInstanceComponent(Light);Light->SetupAttachment(Root);Light->SetMobility(EComponentMobility::Movable);
+   Light->SetRelativeLocation(Pub+FVector(X,100,300));Light->SetLightColor(FLinearColor(1,.66f,.32f));Light->SetIntensity(4500);Light->SetAttenuationRadius(700);Light->SetCastShadows(false);Light->RegisterComponent();
+  }
   // Temple on the eastern side: nave, transepts, belfry and pitched spire.
   const FVector Temple(-21000,7350,Ground);
   if(!MedievalMesh(TEXT("Town_Temple"),Temple))
