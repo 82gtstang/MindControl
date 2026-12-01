@@ -400,6 +400,53 @@ def hair_pose(rig, name, phase):
         bone.rotation_quaternion = Quaternion(local @ X, pitch) @ Quaternion(local @ Vector((0, 1, 0)), sway)
 
 
+def add_spin_skirt_flare(body, rig):
+    """Lift the outer skirt hem radially while the waistband stays fixed."""
+    pelvis = body.matrix_world.inverted() @ (rig.matrix_world @ rig.data.bones["pelvis"].head_local)
+    if body.data.shape_keys is None:
+        body.shape_key_add(name="Basis")
+    flare = body.shape_key_add(name="OceanSpinSkirtFlare", from_mix=False)
+    eligible = {group.index for group in body.vertex_groups
+                if group.name in {"pelvis", "spine", "thigh_L", "thigh_R"}}
+    moved = 0
+    for vertex in body.data.vertices:
+        offset = vertex.co - pelvis
+        radial = Vector((offset.x, offset.y, 0))
+        if radial.length < .001:
+            continue
+        hip_weight = sum(item.weight for item in vertex.groups if item.group in eligible)
+        # The skirt lies below the pelvis on the outer hip silhouette.
+        height = smooth(-.33, -.25, offset.z) * (1 - smooth(-.075, .015, offset.z))
+        outer = smooth(.105, .175, radial.length)
+        weight = height * outer * smooth(.45, .85, hip_weight)
+        if weight < .005:
+            continue
+        flare.data[vertex.index].co += (radial.normalized() * .11 + Vector((0, 0, .075))) * weight
+        moved += 1
+    print("SPIN_SKIRT_FLARE_VERTICES", moved)
+
+
+def spin_pose(rig, phase):
+    # Gameplay supplies the full yaw turn. The clip supplies the weight shift,
+    # stepping feet, arm extension and recovery without adding a second turn.
+    sweep = smooth(.12, .38, phase) * (1 - smooth(.70, .97, phase))
+    dip = math.sin(math.pi * phase) ** 2
+    step = math.sin(math.tau * phase)
+    pelvis = rig.pose.bones["pelvis"]
+    pelvis.location = pelvis.bone.matrix_local.to_3x3().inverted() @ Vector((.025 * step * dip, 0, -.055 * dip))
+    rotate(rig.pose.bones["spine"], X, .12 * dip)
+    rotate(rig.pose.bones["chest"], Z, -.27 * sweep)
+    for side, sign in (("L", 1), ("R", -1)):
+        lift = max(0, sign * step) * dip
+        rotate(rig.pose.bones[f"thigh_{side}"], X, -.36 * lift - .10 * dip)
+        rotate(rig.pose.bones[f"shin_{side}"], X, .63 * lift + .12 * dip)
+        rotate(rig.pose.bones[f"foot_{side}"], X, -.24 * lift)
+        arm = rig.pose.bones[f"upperarm_{side}"]
+        outward = math.copysign(.76 * sweep, arm.bone.head_local.x)
+        rotate(arm, Vector((0, 1, 0)), outward)
+        rotate(rig.pose.bones[f"forearm_{side}"], X, -.38 * sweep)
+
+
 def make_clips(scene, rig, source):
     rig.animation_data_clear()
     action_data = rig.animation_data_create()
@@ -408,12 +455,12 @@ def make_clips(scene, rig, source):
     for name in CLIPS:
         original = source.get(name)
         walking = name.startswith(("Walk", "Run"))
-        length = 90 if name == "Swim" else gait_lengths[name] if walking else round(2 * (original.frame_range[1] - original.frame_range[0]))
+        length = 67 if name == "Spin" else 90 if name == "Swim" else gait_lengths[name] if walking else round(2 * (original.frame_range[1] - original.frame_range[0]))
         idle_source_length = length
         if name == "Idle":
             length = 5 * FPS  # One armor check per five seconds of uninterrupted idle.
         poses = []
-        if not walking and name not in ("Swim", "Jump", "Attack"):
+        if not walking and name not in ("Swim", "Jump", "Attack", "Spin"):
             # Preserve the established action choreography, now evaluated at 60 Hz.
             action_data.action = original
             start = float(original.frame_range[0])
@@ -445,6 +492,8 @@ def make_clips(scene, rig, source):
                 swim_pose(rig, phase)
             if name.endswith("Attack"):
                 side_punch(rig, phase)
+            if name == "Spin":
+                spin_pose(rig, phase)
             if name == "Jump":
                 # The movement component supplies the jump arc.
                 jump_pose(rig, phase)
@@ -674,13 +723,14 @@ def main():
     missing = sorted(required - set(rig.data.bones.keys()))
     if missing:
         raise RuntimeError("Incompatible Ocean Serenity skeleton; missing bones: " + ", ".join(missing))
-    missing_clips = sorted((set(CLIPS) - {"Swim", "WalkAttack", "RunAttack"}) - set(originals))
+    missing_clips = sorted((set(CLIPS) - {"Swim", "Spin", "WalkAttack", "RunAttack"}) - set(originals))
     if missing_clips:
         raise RuntimeError("Input FBX missing required source clips: " + ", ".join(missing_clips))
     separate_hand_hip_geometry(body)
     clean_arm_fragments(body)
     repair_cross_weighted_arm_regions(body, rig)
     add_hair_rig(body, rig)
+    add_spin_skirt_flare(body, rig)
     scene.render.fps = FPS
     make_clips(scene, rig, originals)
     audit_arm_deformation(scene, body, rig, target_path)
