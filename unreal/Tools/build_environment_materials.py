@@ -209,7 +209,16 @@ with TemporaryDirectory() as directory:
         if not isinstance(imported_ui, unreal.Texture2D):
             raise RuntimeError("Could not import fantasy UI texture: " + ui_name)
         imported_ui.set_editor_property("never_stream", True)
-        imported_ui.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_USER_INTERFACE2D)
+        # UE Python enum spelling differs across engine releases. Prefer the
+        # UI compression mode when exposed; default texture compression preserves
+        # the alpha channel and is a valid fallback for mobile.
+        ui_compression = next((getattr(unreal.TextureCompressionSettings, name)
+                               for name in dir(unreal.TextureCompressionSettings)
+                               if name.replace("_", "").upper() == "TCUSERINTERFACE2D"), None)
+        if ui_compression is not None:
+            imported_ui.set_editor_property("compression_settings", ui_compression)
+        else:
+            unreal.log_warning("UI-specific compression unavailable; using imported texture default")
     print("FANTASY_CONTROLS_IMPORT_SUCCESS", len(ui_checksums))
     if not ASSETS.save_directory(DESTINATION, only_if_is_dirty=False, recursive=True):
         raise RuntimeError("Could not save the environment materials")
