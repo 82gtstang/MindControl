@@ -1,0 +1,68 @@
+name: MindControl runner dispatcher
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+    inputs:
+      retry_failed:
+        description: Retry a failed build for the current commit (otherwise wait for a new commit)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: mindcontrol-runner-dispatch
+  cancel-in-progress: false
+jobs:
+  check-and-dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TARGET_BRANCH: diagnostic/android-landscape-startup
+      RETRY_FAILED: ${{ inputs.retry_failed || false }}
+    steps:
+      - name: Check current runner queue and dispatch only missing stages
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          sha=$(gh api "repos/$repo/branches/$TARGET_BRANCH" --jq '.commit.sha')
+          echo "Target commit: $sha"
+          # Check every nonterminal run in the repository, apart from this
+          # lightweight dispatcher. Do not occupy or cancel the MSI runner.
+          for status in queued in_progress waiting requested pending; do
+            active=$(gh api --paginate "repos/$repo/actions/runs?status=$status&per_page=100" --jq '.workflow_runs[] | select(.name != "MindControl runner dispatcher") | .id' )
+            if [[ -n "$active" ]]; then
+              echo "Existing work is $status; no dispatch: $active"
+              exit 0
+            fi
+          done
+          latest() {
+            gh api "repos/$repo/actions/workflows/$1/runs?head_sha=$sha&per_page=30" --jq '.workflow_runs[0] // {}'
+          }
+          rig=$(latest ocean-serenity-rig.yml)
+          apk=$(latest unreal-android.yml)
+          rig_result=$(jq -r '.conclusion // "missing"' <<<"$rig")
+          apk_result=$(jq -r '.conclusion // "missing"' <<<"$apk")
+          echo "Rig: $rig_result; APK: $apk_result"
+          if [[ "$apk_result" == success ]]; then
+            echo "Successful build already exists for this commit; no dispatch."
+            exit 0
+          fi
+          if [[ "$rig_result" != success ]]; then
+            if [[ "$rig_result" == missing || "$RETRY_FAILED" == true ]]; then
+              gh workflow run ocean-serenity-rig.yml --repo "$repo" --ref "$TARGET_BRANCH"
+              echo "Requested rig workflow."
+            else
+              echo "Rig failed on unchanged code; waiting for a repair commit or explicit manual retry."
+            fi
+            exit 0
+          fi
+          if [[ "$apk_result" == missing || "$RETRY_FAILED" == true ]]; then
+            gh workflow run unreal-android.yml --repo "$repo" --ref "$TARGET_BRANCH" -f play_bundle=false
+            echo "Requested Android APK workflow."
+          else
+            echo "APK failed on unchanged code; waiting for a repair commit or explicit manual retry."
+          fi
