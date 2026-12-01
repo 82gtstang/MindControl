@@ -666,8 +666,25 @@ void ACryptHero::ResolveStrike()
  {
   if(It->GetRemainingHealth()<=0.f) continue;
   const FVector Offset=It->GetActorLocation()-GetActorLocation();
-  if(Offset.SizeSquared()>=FMath::Square(Reach)) continue;
-  if((bSpinStrike || FVector::DotProduct(GetActorForwardVector(),Offset.GetSafeNormal())>.25f) && CombatVisible(this,*It))
+  if(!bSpinStrike && StrikeWeapon==ECryptWeapon::Unarmed && !GripBone.IsNone())
+  {
+   // Match the contact point used by the animated fist trail, not a wide attack cone.
+   const FVector Wrist=GetMesh()->GetSocketLocation(GripBone);
+   FVector Fist=Wrist;
+   if(GetMesh()->DoesSocketExist(TEXT("forearm_R")))
+    Fist+=(Wrist-GetMesh()->GetSocketLocation(TEXT("forearm_R"))).GetSafeNormal()*12.f;
+   const FVector Previous=StrikeTrail.IsEmpty()?Fist:StrikeTrail.Last();
+   FVector Center,Extent;
+   It->GetActorBounds(false,Center,Extent);
+   const FBox Target(Center-Extent-FVector(12.f),Center+Extent+FVector(12.f));
+   if(!FMath::LineBoxIntersection(Target,Previous,Fist,Fist-Previous) && !Target.IsInsideOrOn(Fist)) continue;
+  }
+  else
+  {
+   if(Offset.SizeSquared()>=FMath::Square(Reach)) continue;
+   if(!bSpinStrike && FVector::DotProduct(GetActorForwardVector(),Offset.GetSafeNormal())<=.25f) continue;
+  }
+  if(CombatVisible(this,*It))
    It->TakeHit(WeaponDamage()*(bSpinStrike?1.20f:1.f),GetDexterity(),ECryptDamage::Physical);
  }
 }
