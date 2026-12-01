@@ -685,9 +685,8 @@ namespace CryptSettlements
   LandmarkLabel(TEXT("The Gilded Crown Pub"),Pub+FVector(0,-510,330));
   auto* Brass=Batch(Cube,Color(FLinearColor(.7f,.46f,.13f)),false);
   const FVector TableAt(0,100,0);
-  auto* Cylinder=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-  auto* TableWood=Batch(Cylinder,Oak,true);
-  auto* TableFelt=Batch(Cylinder,Color(FLinearColor(.035f,.22f,.09f)),false);
+  auto* TableWood=Batch(Cylinder?Cylinder:Cube,Oak,true);
+  auto* TableFelt=Batch(Cylinder?Cylinder:Cube,Color(FLinearColor(.035f,.22f,.09f)),false);
   PubPart(TableWood,TableAt+FVector(0,0,40),FVector(55,55,80));
   PubPart(TableWood,TableAt+FVector(0,0,82),FVector(235,235,14));
   PubPart(TableFelt,TableAt+FVector(0,0,91),FVector(207,207,4));
