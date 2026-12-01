@@ -160,7 +160,17 @@ void ACryptMobileHUD::DrawHUD()
    if(i==0||T.complete)DrawText(Card(T.hole[i][0])+TEXT(" ")+Card(T.hole[i][1]),FLinearColor::White,X+5*S,H*.32f,nullptr,S,false);
   }
   const TCHAR* Buttons[]={TEXT("FOLD"),R.current>R.seats[0].street?TEXT("CALL"):TEXT("CHECK"),TEXT("RAISE"),TEXT("NEXT HAND"),TEXT("LEAVE")};
-  for(int i=0;i<5;++i){float X=W*i/5;Frame(X,H*.78f,W/5-2,H*.21f,Ink,Gold);DrawText(Buttons[i],Gold,X+W*.025f,H*.85f,nullptr,1.15f*S,false);}
+  for(int i=0;i<5;++i)
+  {
+   const FVector2D A=Layout.PokerButtonOrigin(i),Size=Layout.PokerButtonSize();
+   const bool Enabled=i==4?T.complete:i==3?T.complete&&R.seats[0].stack>0:!T.complete&&R.actor==0;
+   const FLinearColor Label=Enabled?Gold:Bronze;
+   Frame(A.X,A.Y,Size.X,Size.Y,Ink,Label);
+   float TW=0,TH=0;GetTextSize(Buttons[i],TW,TH,nullptr,S);
+   const float FontScale=S*FMath::Min(1.f,float((Size.X-10*S)/FMath::Max(1.f,TW)));
+   GetTextSize(Buttons[i],TW,TH,nullptr,FontScale);
+   DrawText(Buttons[i],Label,A.X+(Size.X-TW)*.5,A.Y+(Size.Y-TH)*.5,nullptr,FontScale,false);
+  }
   if(T.complete)DrawText(FString::Printf(TEXT("Your payout: %d gold"),T.payout[0]),Gold,W*.35f,H*.67f,nullptr,1.4f*S,false);
   return;
  }
