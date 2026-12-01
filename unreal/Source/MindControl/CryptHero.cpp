@@ -989,10 +989,11 @@ bool ACryptHero::OwnsWeapon(ECryptWeapon Weapon) const
 
 void ACryptHero::EquipWeapon(ECryptWeapon Weapon)
 {
- if(!OwnsWeapon(Weapon) || StrikeDuration>0.f) return;
+ if(!OwnsWeapon(Weapon) || (StrikeDuration>0.f && !(EquippedWeapon==ECryptWeapon::Bow && Weapon==ECryptWeapon::Unarmed))) return;
  EndBowAim(false);
  LootWeapon=INDEX_NONE;
  EquippedWeapon=Weapon;
+ if(Weapon!=ECryptWeapon::Bow) { if(BowVisual) BowVisual->SetVisibility(false); if(QuiverVisual) QuiverVisual->SetVisibility(false); }
  bSwordEquipped=Weapon==ECryptWeapon::Sword;
  const bool bArmed=Weapon!=ECryptWeapon::Unarmed && Weapon!=ECryptWeapon::Bow;
  for(UStaticMeshComponent* Part : {SwordVisual,WeaponHead,WeaponGrip})
@@ -1253,8 +1254,9 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
   }
   if(bGearPage && Layout.HitGear(TouchPoint,Layout.InSatchel(.19f,.79f)))
   {
-   EquipWeapon(ECryptWeapon::Bow);
-   InspectedItem=TEXT("Bow equipped.");
+   const bool bRemoving=EquippedWeapon==ECryptWeapon::Bow;
+   EquipWeapon(bRemoving?ECryptWeapon::Unarmed:ECryptWeapon::Bow);
+   InspectedItem=EquippedWeapon==ECryptWeapon::Bow?TEXT("Bow equipped."):bRemoving?TEXT("Bow unequipped; saved in backpack."):TEXT("Bow unavailable.");
    return;
   }
   if(bGearPage && Layout.HitGear(TouchPoint,Layout.InSatchel(.39f,.79f)))
