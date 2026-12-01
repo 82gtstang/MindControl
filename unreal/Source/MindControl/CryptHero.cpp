@@ -18,6 +18,7 @@
 #include "Camera/CameraComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "GameFramework/Controller.h"
+#include "GameFramework/PlayerController.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/InputComponent.h"
 #include "InputCoreTypes.h"
@@ -55,6 +56,34 @@ namespace
     return FVector(Room.X,Room.Y,Hit.ImpactPoint.Z+Half+4);
   }
   return CryptWorld::InnBedroom(Half);
+ }
+ bool ClearHeroCapsule(const ACryptHero* Hero,const FVector& P)
+ {
+  if(!Hero || !Hero->GetWorld() || P.ContainsNaN()) return false;
+  const auto* Capsule=Hero->GetCapsuleComponent();
+  FCollisionQueryParams Query(SCENE_QUERY_STAT(HeroSpawnClearance),false,Hero);
+  const FCollisionShape Shape=FCollisionShape::MakeCapsule(FMath::Max(1.f,Capsule->GetScaledCapsuleRadius()-2.f),FMath::Max(1.f,Capsule->GetScaledCapsuleHalfHeight()-3.f));
+  return !Hero->GetWorld()->OverlapBlockingTestByProfile(P,FQuat::Identity,Capsule->GetCollisionProfileName(),Shape,Query);
+ }
+ FVector SafeInnSpawn(const ACryptHero* Hero)
+ {
+  const FVector Bedroom=FindInnBedroom(Hero);
+  if(ClearHeroCapsule(Hero,Bedroom)) return Bedroom;
+  const double Half=Hero->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+  const FVector Center(CryptWorld::InnX,CryptWorld::InnY,CryptWorld::InnGround);
+  FCollisionQueryParams Query(SCENE_QUERY_STAT(HeroSpawnFloor),false,Hero);
+  for(const FVector Direction:{FVector(0,-1,0),FVector(0,1,0),FVector(-1,0,0),FVector(1,0,0)})
+   for(const double Distance:{1100.,1500.,1900.})
+   {
+    const FVector Point=Center+Direction*Distance;
+    FHitResult Hit;
+    if(Hero->GetWorld()->LineTraceSingleByChannel(Hit,Point+FVector(0,0,250),Point-FVector(0,0,250),ECC_Visibility,Query) && Hit.ImpactNormal.Z>.7)
+    {
+     const FVector Candidate=Hit.ImpactPoint+FVector(0,0,Half+5);
+     if(ClearHeroCapsule(Hero,Candidate)) return Candidate;
+    }
+   }
+  return Bedroom;
  }
  int32 GearGrade(int32 Id) { return Id>=0?1+Id/256:0; }
  int32 CompletedDungeonCount(uint32 Mask)
@@ -258,7 +287,8 @@ void ACryptHero::BeginPlay()
  GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this,[this]()
  {
   if(!IsLocallyControlled()) return;
-  SetActorLocation(FindInnBedroom(this),false,nullptr,ETeleportType::TeleportPhysics);
+  SetActorLocation(SafeInnSpawn(this),false,nullptr,ETeleportType::TeleportPhysics);
+   if(auto* PC=Cast<APlayerController>(GetController())) { PC->SetViewTarget(this); PC->SetControlRotation(FRotator(-15.f,GetActorRotation().Yaw,0.f)); PC->SetVirtualJoystickVisibility(true); }
   if(UGameplayStatics::DoesSaveGameExist(TEXT("MindControl_Adventure"),0))
    RestoreProgress();
   FCoreDelegates::ApplicationWillEnterBackgroundDelegate.AddWeakLambda(this,[this]()
@@ -585,7 +615,27 @@ FVector ACryptHero::GetBowAimOrigin() const
 void ACryptHero::CalcCamera(float DeltaTime,FMinimalViewInfo& OutResult)
 {
  Super::CalcCamera(DeltaTime,OutResult);
- if(!bBowAiming) return;
+ if(bPokerOpen)
+ {
+  const FVector Target=GetActorLocation()+GetActorForwardVector()*155.f+FVector(0,0,45);
+  const FVector Desired=GetActorLocation()-GetActorForwardVector()*110.f+FVector(0,0,135);
+  FHitResult Hit;
+  FCollisionQueryParams Query(SCENE_QUERY_STAT(PokerCamera),false,this);
+  OutResult.Location=GetWorld()->LineTraceSingleByChannel(Hit,GetActorLocation()+FVector(0,0,115),Desired,ECC_Camera,Query)?Hit.Location+Hit.ImpactNormal*12.f:Desired;
+  OutResult.Rotation=(Target-OutResult.Location).Rotation();
+  OutResult.FOV=80.f;
+  return;
+ }
+ if(!bBowAiming)
+ {
+  if(FVector::DistSquared(OutResult.Location,GetActorLocation())<FMath::Square(55.))
+  {
+   OutResult.Location=GetActorLocation()+FVector(0,0,60);
+   OutResult.Rotation=GetControlRotation();
+   OutResult.Rotation.Pitch=FMath::ClampAngle(OutResult.Rotation.Pitch,-55.,55.);
+  }
+  return;
+ }
  OutResult.Location=GetBowAimOrigin();
  OutResult.Rotation=GetControlRotation();
  OutResult.FOV*=.78f;
@@ -1079,17 +1129,19 @@ void ACryptHero::RestoreProgress()
   SaveStatus=TEXT("This save cannot be restored.");
   return;
  }
- if(!TeleportTo(Save->Version<7?FindInnBedroom(this):Save->HeroLocation,Save->HeroRotation,false,true))
+ const FVector Requested=Save->Version<7?SafeInnSpawn(this):Save->HeroLocation;
+ const bool bRecovered=!ClearHeroCapsule(this,Requested) || !TeleportTo(Requested,Save->HeroRotation,false,false);
+ if(bRecovered)
  {
-  SaveStatus=TEXT("Could not return to the saved location.");
-  return;
+  SetActorLocationAndRotation(SafeInnSpawn(this),FRotator::ZeroRotator,false,nullptr,ETeleportType::TeleportPhysics);
+  UE_LOG(LogTemp,Warning,TEXT("MindControl: obstructed save position recovered at inn; inventory retained"));
  }
  GetCharacterMovement()->StopMovementImmediately();
  StrikeDuration=0.f;
  StrikeTrail.Reset();
  AttackCooldown=0.f;
  OceanActionTime=0.f;
- if(AController* PC=GetController()) PC->SetControlRotation(Save->ViewRotation);
+ if(AController* PC=GetController()) { FRotator View=bRecovered?FRotator(-15.f,GetActorRotation().Yaw,0.f):Save->ViewRotation.GetNormalized(); View.Pitch=FMath::ClampAngle(View.Pitch,-65.,65.); View.Roll=0; PC->SetControlRotation(View); }
  TreasureCount=FMath::Max(0,Save->Treasure);
  BombCount=FMath::Clamp(Save->BombCount,0,999);
  bCastlePassageOpen=Save->bCastlePassageOpen;
@@ -1180,7 +1232,7 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
  const float W=ViewSize.X,H=ViewSize.Y;
  const FCryptHudLayout Layout(W,H);
  const FVector2D TouchPoint(Location.X,Location.Y);
- if(bPokerOpen){if(Location.Y>H*.78f) PokerAction(FMath::Clamp(int(Location.X/W*5),0,4));return;}
+ if(bPokerOpen){const int32 Choice=Layout.PokerChoice(TouchPoint); if(Choice!=INDEX_NONE) PokerAction(Choice); return;}
  if(bBowAiming && !Layout.Hit(TouchPoint,Layout.Bag)) return;
  if(Layout.Hit(TouchPoint,Layout.Bag))
  {
@@ -1354,6 +1406,7 @@ void ACryptHero::TouchMoved(ETouchIndex::Type FingerIndex,FVector Location)
 
 void ACryptHero::TouchReleased(ETouchIndex::Type FingerIndex,FVector Location)
 {
+ if(bPokerOpen){ThumbFinger=INDEX_NONE;return;}
  if(bBowAiming && BowAimFinger==int32(FingerIndex))
  {
   EndBowAim(true);
@@ -2113,7 +2166,9 @@ void ACryptHero::StartPoker()
  if(TreasureCount<50){AppendEvent(TEXT("Poker buy-in requires 50 gold."));return;}
  EndBowAim(false);bInventoryOpen=false;PokerExit=GetActorLocation();TreasureCount-=50;
  Poker.Start([](int n){return FMath::RandRange(0,n-1);},PokerButton++,50);
- bPokerOpen=true;PokerDelay=0;
+ bPokerOpen=true;PokerDelay=0;ThumbFinger=INDEX_NONE;
+ ConsumeMovementInputVector();
+ if(auto* PC=Cast<APlayerController>(GetController())) { PC->FlushPressedKeys(); PC->SetVirtualJoystickVisibility(false); }
  GetCharacterMovement()->StopMovementImmediately();GetCharacterMovement()->DisableMovement();
  SetActorLocationAndRotation(Seat->GetActorLocation(),Seat->GetActorRotation(),false,nullptr,ETeleportType::TeleportPhysics);
 }
@@ -2132,7 +2187,8 @@ void ACryptHero::LeavePoker()
 {
  if(!bPokerOpen)return;
  if(!Poker.complete){AppendEvent(TEXT("Finish the current hand before leaving."));return;}
- TreasureCount+=Poker.round.seats[0].stack;bPokerOpen=false;
+ TreasureCount+=Poker.round.seats[0].stack;bPokerOpen=false;ThumbFinger=INDEX_NONE;
+ if(auto* PC=Cast<APlayerController>(GetController())) { PC->FlushPressedKeys(); PC->SetVirtualJoystickVisibility(true); }
  SetActorLocation(PokerExit,false,nullptr,ETeleportType::TeleportPhysics);
  GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 }
