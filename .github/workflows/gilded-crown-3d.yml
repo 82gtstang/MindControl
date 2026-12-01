@@ -45,6 +45,34 @@ jobs:
           $refs = Get-Content assets/pub3d/character-references.json -Raw | ConvertFrom-Json
           $output = Join-Path $env:GITHUB_WORKSPACE 'pub3d-output\characters'
           New-Item -ItemType Directory -Force $output | Out-Null
+          $launcher = Join-Path $output 'launch_textured_reconstruction.py'
+          @'
+          import inspect
+          import os
+          import runpy
+          import sys
+
+          import torch.nn.functional as functional
+
+          sys.argv = sys.argv[1:]
+          sys.path.insert(0, os.path.dirname(sys.argv[0]))
+
+          import tsr.bake_texture as baker
+
+          source = inspect.getsource(baker.positions_to_colors)
+          original = 'queried_grid["color"].numpy()'
+          if original in source:
+              source = source.replace(original, 'queried_grid["color"].detach().cpu().numpy()')
+              exec(compile(source, baker.__file__, "exec"), vars(baker))
+
+          grid_sample = functional.grid_sample
+
+          def sample_on_input_device(image, grid, *args, **kwargs):
+              return grid_sample(image, grid.to(device=image.device, dtype=image.dtype), *args, **kwargs)
+
+          functional.grid_sample = sample_on_input_device
+          runpy.run_path(sys.argv[0], run_name="__main__")
+          '@ | Set-Content -LiteralPath $launcher -Encoding utf8
           $failed = @()
           foreach ($person in $refs.PSObject.Properties) {
             $folder = Join-Path $output $person.Name
@@ -52,10 +80,10 @@ jobs:
             $image = Join-Path $folder 'reference.jpg'
             [IO.File]::WriteAllBytes($image, [Convert]::FromBase64String($person.Value))
             # Match the UV baker grid to the model tensor device inside this process.
-            & $python -c "import os,runpy,sys,torch.nn.functional as f; original=f.grid_sample; f.grid_sample=lambda image,grid,*args,**kwargs: original(image,grid.to(device=image.device,dtype=image.dtype),*args,**kwargs); sys.argv=sys.argv[1:]; sys.path.insert(0,os.path.dirname(sys.argv[0])); runpy.run_path(sys.argv[0],run_name='__main__')" $cli $image --device cuda:0 --chunk-size 4096 --mc-resolution 256 --bake-texture --texture-resolution 1024 --output-dir $folder --model-save-format glb
+            & $python $launcher $cli $image --device cuda:0 --chunk-size 4096 --mc-resolution 256 --bake-texture --texture-resolution 1024 --output-dir $folder --model-save-format glb
             $mesh = Join-Path $folder '0\mesh.glb'
             if ($LASTEXITCODE -ne 0 -or !(Test-Path $mesh)) { $failed += $person.Name; continue }
-            & $python -c "import sys,trimesh; s=trimesh.load(sys.argv[1],force='scene'); assert any(len(m.faces) for m in s.geometry.values())" $mesh
+            & $python -c "import sys,trimesh; s=trimesh.load(sys.argv[1],force='scene'); assert any(len(m.faces) and getattr(m.visual.material,'baseColorTexture',None) is not None for m in s.geometry.values()), 'No textured mesh found'" $mesh
             if ($LASTEXITCODE -ne 0) { $failed += $person.Name; continue }
             Copy-Item -LiteralPath $mesh -Destination (Join-Path $folder ($person.Name + '.glb')) -Force
           }
