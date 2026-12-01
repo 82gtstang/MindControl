@@ -22,6 +22,40 @@ void ACryptMobileHUD::DrawHUD()
  const FLinearColor Bronze(.53f,.37f,.21f,.95f);
  const FLinearColor Ink(.061f,.083f,.099f,.97f);
  enum class EIcon { Fist, Sword, Axe, Spear, Jump, Swim, Spin, Bag, Talk, Save, Restore, Castle, Town, Fire, Storm, Bow, Bomb };
+ if(!bFantasyControlsChecked)
+ {
+  bFantasyControlsChecked=true;
+  FantasyControls=LoadObject<UTexture2D>(nullptr,TEXT("/Game/Environment/MindControl/T_FantasyControls.T_FantasyControls"));
+ }
+ const auto ArtCell=[](EIcon Shape)->int32
+ {
+  switch(Shape)
+  {
+   case EIcon::Fist:return 0;
+   case EIcon::Sword:case EIcon::Axe:case EIcon::Spear:return 1;
+   case EIcon::Jump:return 2;
+   case EIcon::Spin:return 3;
+   case EIcon::Bag:return 4;
+   case EIcon::Talk:return 5;
+   case EIcon::Fire:return 6;
+   case EIcon::Storm:return 7;
+   case EIcon::Bow:return 8;
+   case EIcon::Bomb:return 9;
+   case EIcon::Swim:return 10;
+   case EIcon::Save:case EIcon::Restore:return 13;
+   case EIcon::Castle:case EIcon::Town:return 12;
+   default:return INDEX_NONE;
+  }
+ };
+ const auto Art=[&](EIcon Shape,FVector2D Center,float Side,bool Selected=false)->bool
+ {
+  const int32 Cell=ArtCell(Shape);
+  if(!FantasyControls || Cell==INDEX_NONE) return false;
+  const float U=(Cell%4)*.25f,V=(Cell/4)*.25f;
+  const FLinearColor Tint=Selected?FLinearColor(1.18f,1.08f,.85f,1):FLinearColor::White;
+  DrawTexture(FantasyControls,Center.X-Side*.5f,Center.Y-Side*.5f,Side,Side,U,V,.25f,.25f,Tint,BLEND_Translucent);
+  return true;
+ };
  const auto Stroke=[&](FVector2D A,FVector2D B,FLinearColor Color,float Width=1.6f)
  {
   DrawLine(A.X,A.Y,B.X,B.Y,Color,Width*S);
@@ -37,6 +71,7 @@ void ACryptMobileHUD::DrawHUD()
  };
  const auto Icon=[&](EIcon Shape,FVector2D Center,float Size,FLinearColor Color)
  {
+  if(Art(Shape,Center,Size*2.f)) return;
   const auto Segment=[&](float X1,float Y1,float X2,float Y2)
   {
    Stroke(Center+FVector2D(X1,Y1)*Size,Center+FVector2D(X2,Y2)*Size,Color,1.85f);
@@ -206,13 +241,19 @@ void ACryptMobileHUD::DrawHUD()
  const auto Button=[&](const FVector2D& Center,EIcon Shape,const TCHAR* Label,bool bSelected=false)
  {
   const float R=Layout.Radius;
-  Frame(Center.X-R,Center.Y-R,2*R,2*R,bSelected?FLinearColor(.24f,.16f,.085f,.96f):Ink,bSelected?Gold:Bronze);
-  if(Shape==EIcon::Bag && SatchelTexture)
-   Sprite(bSelected?1:0,Center-FVector2D(0,R*.18f),FVector2D(R*1.08f,R*1.08f));
-  else Icon(Shape,Center-FVector2D(0,R*.17f),R*.33f,Gold);
+  const bool bArt=Art(Shape,Center-FVector2D(0,R*.10f),R*1.72f,bSelected);
+  if(!bArt)
+  {
+   Frame(Center.X-R,Center.Y-R,2*R,2*R,bSelected?FLinearColor(.24f,.16f,.085f,.96f):Ink,bSelected?Gold:Bronze);
+   if(Shape==EIcon::Bag && SatchelTexture)
+    Sprite(bSelected?1:0,Center-FVector2D(0,R*.18f),FVector2D(R*1.08f,R*1.08f));
+   else Icon(Shape,Center-FVector2D(0,R*.17f),R*.33f,Gold);
+  }
   float Width=0,Height=0;
-  GetTextSize(Label,Width,Height,nullptr,.90f*S);
-  DrawText(Label,FLinearColor::White,Center.X-Width*.5,Center.Y+R*.43f-Height*.5,nullptr,.90f*S,false);
+  GetTextSize(Label,Width,Height,nullptr,.82f*S);
+  const float TextScale=.82f*S*FMath::Min(1.f,(2.f*R-4.f)/FMath::Max(1.f,Width));
+  GetTextSize(Label,Width,Height,nullptr,TextScale);
+  DrawText(Label,Gold,Center.X-Width*.5,Center.Y+R*.78f-Height*.5,nullptr,TextScale,false);
  };
  const bool bSwimming=Hero && Hero->IsSwimmingInPool();
  Button(Layout.Jump,bSwimming?EIcon::Swim:EIcon::Jump,bSwimming?TEXT("SWIM FAST"):TEXT("JUMP"));
@@ -543,7 +584,7 @@ void ACryptMobileHUD::DrawHUD()
     GearControl(Layout.GearButton(1),TEXT("Next"));
     GearControl(Layout.GearButton(2),Hero->GetGearAction(),true);
     if(Hero->MerchantId!=INDEX_NONE) GearControl(Layout.GearButton(3),TEXT("Sell"));
-    GearControl(Layout.InSatchel(.19f,.79f),TEXT("Equip bow"),Hero->EquippedWeapon==ECryptWeapon::Bow);
+    GearControl(Layout.InSatchel(.19f,.79f),Hero->EquippedWeapon==ECryptWeapon::Bow?TEXT("Unequip bow"):TEXT("Equip bow"),Hero->EquippedWeapon==ECryptWeapon::Bow);
     GearControl(Layout.InSatchel(.39f,.79f),Hero->GetArrowLabel());
     if(Hero->MerchantId!=INDEX_NONE) { GearControl(Layout.InSatchel(.59f,.79f),TEXT("Bomb 10g")); GearControl(Layout.InSatchel(.79f,.79f),TEXT("Buy arrows")); }
    }
