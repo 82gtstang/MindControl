@@ -4,6 +4,7 @@
 #include "Engine/GameViewportClient.h"
 #include "Widgets/Input/SVirtualJoystick.h"
 #include "GameFramework/TouchInterface.h"
+#include "Engine/Texture2D.h"
 #include "CryptHero.h"
 #include "CryptMonster.h"
 #include "CryptMobileHUD.h"
@@ -809,6 +810,13 @@ void ACryptPlayerController::CreateTouchInterface()
  Fixed->bPreventRecenter=true;
  Fixed->Controls[0].Center=FCryptHudLayout::LeftStickAnchor();
  Fixed->Controls[1].Center=FCryptHudLayout::RightStickAnchor();
+ const TCHAR* Rings[]={TEXT("/Game/Environment/MindControl/T_MovementRing.T_MovementRing"),TEXT("/Game/Environment/MindControl/T_ActionRing.T_ActionRing")};
+ const TCHAR* Knobs[]={TEXT("/Game/Environment/MindControl/T_MovementKnob.T_MovementKnob"),TEXT("/Game/Environment/MindControl/T_ActionKnob.T_ActionKnob")};
+ for(int32 I=0;I<2;++I)
+ {
+  if(auto* Ring=LoadObject<UTexture2D>(nullptr,Rings[I])) Fixed->Controls[I].Image2=Ring;
+  if(auto* Knob=LoadObject<UTexture2D>(nullptr,Knobs[I])) Fixed->Controls[I].Image1=Knob;
+ }
  ActivateTouchInterface(Fixed);
 }
 
