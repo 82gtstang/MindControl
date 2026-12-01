@@ -279,6 +279,7 @@ void ACryptHero::BeginPlay()
 void ACryptHero::Tick(float DeltaSeconds)
 {
  Super::Tick(DeltaSeconds);
+ if(bPokerOpen){PokerDelay+=DeltaSeconds;if(PokerDelay>.65f){PokerDelay=0;Poker.NPC([](int n){return FMath::RandRange(0,n-1);});}return;}
  UpdateSailing(DeltaSeconds);
  UpdateSwimming(DeltaSeconds);
  if(IsLocallyControlled())
@@ -499,6 +500,7 @@ void ACryptHero::UpdateSwimming(float DeltaSeconds)
 
 void ACryptHero::JumpOrSwim()
 {
+ if(bPokerOpen)return;
  if(SailingShip.IsValid()) return;
  if(!bSwimmingPool)
  {
@@ -515,6 +517,7 @@ void ACryptHero::JumpOrSwim()
 
 void ACryptHero::MoveForward(float V)
 {
+ if(bPokerOpen)return;
  if(bSwimmingPool)
  {
   SwimDepthInput=FMath::Abs(V)>.12f?FMath::Clamp(V,-1.f,1.f):0.f;
@@ -541,6 +544,7 @@ void ACryptHero::MoveForward(float V)
 
 void ACryptHero::MoveRight(float V)
 {
+ if(bPokerOpen)return;
  if(SailingShip.IsValid())
  {
   HelmInput=V;
@@ -621,11 +625,13 @@ void ACryptHero::EndBowAim(bool bShoot)
 
 void ACryptHero::Attack()
 {
+ if(bPokerOpen)return;
  StartStrike(false);
 }
 
 void ACryptHero::SpinAttack()
 {
+ if(bPokerOpen)return;
  StartStrike(true);
 }
 
@@ -731,6 +737,8 @@ ACryptTownActor* ACryptHero::GetInteractionTarget() const
 
 FString ACryptHero::GetInteractionLabel() const
 {
+ if(bPokerOpen) return TEXT("Leave poker");
+ if(FindPokerSeat()) return TEXT("Sit at poker table (50 gold)");
  if(SailingShip.IsValid()) return TEXT("Dock near a pier | left stick sails and steers");
  if(FindBoardableShip()) return TEXT("Board sailing ship");
  if(FindSecret()) return TEXT("Inspect loose stone");
@@ -848,6 +856,8 @@ void ACryptHero::UpdateSailing(float DeltaSeconds)
 
 void ACryptHero::Interact()
 {
+ if(bPokerOpen){LeavePoker();return;}
+ if(FindPokerSeat()){StartPoker();return;}
  if(InteractWithShip()) return;
  if(AActor* Secret=FindSecret())
  {
@@ -975,6 +985,7 @@ namespace
 
 void ACryptHero::SaveProgress()
 {
+ if(bPokerOpen)return;
  const FVector Position=GetActorLocation();
  const double FeetZ=Position.Z-GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
  const double Floor=CryptDungeons::GetGroundHeight(Position.X,Position.Y);
@@ -1152,6 +1163,7 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
  const float W=ViewSize.X,H=ViewSize.Y;
  const FCryptHudLayout Layout(W,H);
  const FVector2D TouchPoint(Location.X,Location.Y);
+ if(bPokerOpen){if(Location.Y>H*.78f) PokerAction(FMath::Clamp(int(Location.X/W*5),0,4));return;}
  if(bBowAiming && !Layout.Hit(TouchPoint,Layout.Bag)) return;
  if(Layout.Hit(TouchPoint,Layout.Bag))
  {
@@ -2067,4 +2079,39 @@ void ACryptHero::UseBomb()
   return;
  }
  AppendEvent(TEXT("Bomb used."));
+}
+
+AActor* ACryptHero::FindPokerSeat() const
+{
+ for(TActorIterator<AActor> It(GetWorld());It;++It)
+  if(It->ActorHasTag(TEXT("GildedCrownSeat"))&&FVector::DistSquared(GetActorLocation(),It->GetActorLocation())<FMath::Square(220.))return *It;
+ return nullptr;
+}
+void ACryptHero::StartPoker()
+{
+ auto* Seat=FindPokerSeat();if(!Seat||TreasureCount<50){AppendEvent(TEXT("Poker buy-in requires 50 gold."));return;}
+ EndBowAim(false);bInventoryOpen=false;PokerExit=GetActorLocation();TreasureCount-=50;
+ Poker.Start([](int n){return FMath::RandRange(0,n-1);},PokerButton++,50);
+ bPokerOpen=true;PokerDelay=0;
+ GetCharacterMovement()->StopMovementImmediately();GetCharacterMovement()->DisableMovement();
+ SetActorLocationAndRotation(Seat->GetActorLocation(),Seat->GetActorRotation(),false,nullptr,ETeleportType::TeleportPhysics);
+}
+void ACryptHero::PokerAction(int32 Choice)
+{
+ using namespace GildedCrown;
+ if(Choice==4){LeavePoker();return;}
+ if(Poker.complete){if(Choice==3&&Poker.round.seats[0].stack>0){int stack=Poker.round.seats[0].stack;Poker.Start([](int n){return FMath::RandRange(0,n-1);},PokerButton++,stack);}return;}
+ if(Poker.round.actor!=0)return;
+ auto& r=Poker.round;int due=r.current-r.seats[0].street;
+ if(Choice==0)Poker.Act(0,Action::Fold);
+ if(Choice==1)Poker.Act(0,due?Action::Call:Action::Check);
+ if(Choice==2)Poker.Act(0,Action::RaiseTo,FMath::Min(r.current+r.minRaise,r.seats[0].street+r.seats[0].stack));
+}
+void ACryptHero::LeavePoker()
+{
+ if(!bPokerOpen)return;
+ if(!Poker.complete){AppendEvent(TEXT("Finish the current hand before leaving."));return;}
+ TreasureCount+=Poker.round.seats[0].stack;bPokerOpen=false;
+ SetActorLocation(PokerExit,false,nullptr,ETeleportType::TeleportPhysics);
+ GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 }
