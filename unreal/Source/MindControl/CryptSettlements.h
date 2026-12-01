@@ -16,6 +16,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Engine/World.h"
 #include "Engine/StaticMeshActor.h"
+#include "Engine/TargetPoint.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "TimerManager.h"
 
@@ -700,7 +701,7 @@ namespace CryptSettlements
    PubPart(Trim,Chair+Dir*28+FVector(0,0,77),FVector(9,58,65),Face);
    for(float X:{-1.f,1.f})for(float Y:{-1.f,1.f})PubPart(Trim,Chair+Face.RotateVector(FVector(X*23,Y*23,22)),FVector(7,7,44),Face);
    if(Seat==0){
-    auto* Marker=World->SpawnActor<AActor>(Pub+Chair+FVector(0,0,90),Face);
+    auto* Marker=World->SpawnActor<ATargetPoint>(Pub+Chair+FVector(0,0,90),Face);
     if(Marker)Marker->Tags.Add(TEXT("GildedCrownSeat"));
    }else if(NPCMesh){
     auto* NPC=World->SpawnActor<AStaticMeshActor>(Pub+Chair+FVector(0,0,47),Face);
