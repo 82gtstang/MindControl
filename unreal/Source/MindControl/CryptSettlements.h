@@ -706,7 +706,7 @@ namespace CryptSettlements
     Actor->SetActorScale3D(Scale);
    }
   };
-  auto SpawnPubCharacter=[&](const TCHAR* Name,FVector Location,FRotator Rotation,double Height)
+  auto SpawnPubCharacter=[&](const TCHAR* Name,FVector FloorAt,FRotator Rotation,double Height,double MaxWidth)
   {
    const FString Folder=FString::Printf(TEXT("/Game/Environment/GildedCrown/Runtime/%s/"),Name);
    const FString MeshPath=Folder+FString::Printf(TEXT("%s.%s"),Name,Name);
@@ -714,14 +714,19 @@ namespace CryptSettlements
    auto* Mesh=LoadObject<USkeletalMesh>(nullptr,*MeshPath);
    auto* Loop=LoadObject<UAnimSequence>(nullptr,*AnimationPath);
    if(!Mesh||!Loop) return false;
+   const auto Bounds=Mesh->GetBounds();
+   if(Bounds.BoxExtent.Z<=0.) return false;
+   const double Scale=FMath::Min(Height/(2.*Bounds.BoxExtent.Z),
+    MaxWidth/FMath::Max(1.,2.*FMath::Max(Bounds.BoxExtent.X,Bounds.BoxExtent.Y)));
+   const FVector Location=FloorAt+FVector(0,0,(Bounds.BoxExtent.Z-Bounds.Origin.Z)*Scale);
    auto* Actor=World->SpawnActor<ASkeletalMeshActor>(Location,Rotation);
    if(!Actor) return false;
    Actor->Tags.Add(FName(Name));
    auto* Body=Actor->GetSkeletalMeshComponent();
    Body->SetSkeletalMesh(Mesh);
    Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+   Actor->SetActorScale3D(FVector(Scale));
    Body->PlayAnimation(Loop,true);
-   Actor->SetActorScale3D(FVector(Height/FMath::Max(1.,2.*Mesh->GetBounds().BoxExtent.Z)));
    return true;
   };
   constexpr double LayoutScale=.8;
@@ -732,7 +737,7 @@ namespace CryptSettlements
   {
    PubPart(TableWood,TableAt+FVector(0,0,68),FVector(212,118,12));
    TableWood->SetVisibility(false);
-   SpawnPubCharacter(TEXT("Bartender"),Pub+TableAt+FVector(202,278,12),FRotator(0,-180,0),175.);
+   SpawnPubCharacter(TEXT("Bartender"),Pub+TableAt+FVector(202,278,12),FRotator(0,-180,0),175.,175.);
   }
   else
   {
@@ -761,7 +766,8 @@ namespace CryptSettlements
     if(Marker) Marker->Tags.Add(TEXT("GildedCrownSeat"));
     continue;
    }
-   if(SpawnPubCharacter(CryptWorld::GildedCrownPlayers[Seat-1],Pub+Chair+FVector(0,0,12),FRotator(0,Face.Yaw-90,0),123.))
+   const FVector ChairFloor=Pub+Chair+Dir*(PubInterior?5.:0.)+FVector(0,0,12);
+   if(SpawnPubCharacter(CryptWorld::GildedCrownPlayers[Seat-1],ChairFloor,FRotator(0,Face.Yaw-90,0),123.,67.))
     continue;
    if(auto* Fallback=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Characters/Town/Townsperson.Townsperson")))
    {

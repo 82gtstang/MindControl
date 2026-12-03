@@ -1,5 +1,6 @@
-"""Bake the pub layout and reconstructed NPCs into mobile static-mesh inputs."""
+"""Bake the pub layout and reconstructed NPCs into mobile mesh inputs."""
 from pathlib import Path
+from statistics import median
 import math
 import sys
 
@@ -15,7 +16,7 @@ def smoothstep(low, high, value):
 def rig_character(mesh, name):
     """Skin the original posed reconstruction and bake a seamless pub motion."""
     height = mesh.dimensions.z
-    half_width = mesh.dimensions.y / 2
+    half_width = max(abs(vertex.co.y) for vertex in mesh.data.vertices)
     bartender = name == "Bartender"
     armature = bpy.data.armatures.new(name + "Skeleton")
     rig = bpy.data.objects.new(name + "Rig", armature)
@@ -121,7 +122,21 @@ for name in ("Gilded_Crown_Props", "Bartender", "Borin", "Elira", "Kellan", "Rav
         vertices = [vertex.co for vertex in mesh.data.vertices]
         low = Vector(min(vertex[axis] for vertex in vertices) for axis in range(3))
         high = Vector(max(vertex[axis] for vertex in vertices) for axis in range(3))
-        mesh.data.transform(Matrix.Translation(Vector((-(low.x + high.x) / 2, -(low.y + high.y) / 2, -low.z))))
+        height = high.z - low.z
+        width = high.y - low.y
+        if name == "Bartender":
+            center_x = (low.x + high.x) / 2
+            center_y = (low.y + high.y) / 2
+        else:
+            if height <= 0 or not 0.25 < width / height < 0.75:
+                raise RuntimeError(f"{name}: expected a full seated figure, got width {width:.3f}, height {height:.3f}")
+            # Put the torso over the chair, with the knees extending forward.
+            torso = [point for point in vertices if low.z + .59 * height < point.z < low.z + .74 * height]
+            if not torso:
+                raise RuntimeError(f"{name}: missing seated torso geometry")
+            center_x = (min(point.x for point in torso) + max(point.x for point in torso)) / 2
+            center_y = median(point.y for point in torso)
+        mesh.data.transform(Matrix.Translation(Vector((-center_x, -center_y, -low.z))))
         bpy.context.view_layer.update()
         rig_character(mesh, name)
 

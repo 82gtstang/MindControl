@@ -47,7 +47,7 @@ jobs:
     needs: wait-for-rig
     environment: ${{ inputs.play_bundle && 'MindControl' || '' }}
     runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
-    timeout-minutes: 240
+    timeout-minutes: 360
     permissions:
       contents: read
       actions: read
@@ -292,7 +292,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: Gilded-Crown-Character-Reconstruction
-          run-id: 46765543880
+          run-id: 47114738603
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/GildedCrown-${{ github.run_id }}-${{ github.run_attempt }}/characters
       - name: Import and validate the Gilded Crown meshes
@@ -339,7 +339,7 @@ jobs:
           $bmp.Dispose()
 
       - name: Build and package Android APK
-        timeout-minutes: 35
+        timeout-minutes: 70
         if: inputs.play_bundle != true
         shell: powershell
         run: |

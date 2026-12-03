@@ -35,7 +35,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: Gilded-Crown-Character-Reconstruction
-          run-id: 46765543880
+          run-id: 47114738603
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/GildedCrown-${{ github.run_id }}-${{ github.run_attempt }}/characters
       - name: Build MindControlEditor
@@ -44,7 +44,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $build = Join-Path $env:UE_ROOT 'Engine\Build\BatchFiles\Build.bat'
           $project = Join-Path $env:GITHUB_WORKSPACE 'unreal\MindControl.uproject'
-          & $build MindControlEditor Win64 Development "-Project=$project" -WaitMutex
+          & $build MindControlEditor Win64 Development "-Project=$project" -WaitMutex -NoHotReload -NoXGE -MaxParallelActions=1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Import and validate the Gilded Crown meshes
         shell: powershell
