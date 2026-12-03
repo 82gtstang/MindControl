@@ -684,35 +684,81 @@ namespace CryptSettlements
   }
   PubPart(Wall,FVector(0,-480,330),FVector(260,30,100));
   LandmarkLabel(TEXT("The Gilded Crown Pub"),Pub+FVector(0,-510,330));
-  auto* Brass=Batch(Cube,Color(FLinearColor(.7f,.46f,.13f)),false);
   const FVector TableAt(0,100,0);
+  auto LoadPubMesh=[](const TCHAR* Name)
+  {
+   const FString Path=FString::Printf(TEXT("/Game/Environment/GildedCrown/Runtime/%s/%s.%s"),Name,Name,Name);
+   return LoadObject<UStaticMesh>(nullptr,*Path);
+  };
+  auto SpawnPubMesh=[&](UStaticMesh* Mesh,FVector Location,FRotator Rotation,FVector Scale)
+  {
+   if(!Mesh) return;
+   if(auto* Actor=World->SpawnActor<AStaticMeshActor>(Location,Rotation))
+   {
+    auto* Component=Actor->GetStaticMeshComponent();
+    Component->SetMobility(EComponentMobility::Movable);
+    Component->SetStaticMesh(Mesh);
+    Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Actor->SetActorScale3D(Scale);
+   }
+  };
+  constexpr double LayoutScale=.8;
+  auto* PubInterior=LoadPubMesh(TEXT("Gilded_Crown_Props"));
+  SpawnPubMesh(PubInterior,Pub+TableAt+FVector(0,0,12),FRotator(0,-90,0),FVector(LayoutScale));
   auto* TableWood=Batch(Cylinder?Cylinder:Cube,Oak,true);
-  auto* TableFelt=Batch(Cylinder?Cylinder:Cube,Color(FLinearColor(.035f,.22f,.09f)),false);
-  PubPart(TableWood,TableAt+FVector(0,0,40),FVector(55,55,80));
-  PubPart(TableWood,TableAt+FVector(0,0,82),FVector(235,235,14));
-  PubPart(TableFelt,TableAt+FVector(0,0,91),FVector(207,207,4));
-  auto* NPCMesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Characters/Town/Townsperson.Townsperson"));
-  for(int32 Seat=0;Seat<6;++Seat){
+  if(PubInterior)
+  {
+   PubPart(TableWood,TableAt+FVector(0,0,68),FVector(212,118,12));
+   TableWood->SetVisibility(false);
+   auto* Bartender=LoadPubMesh(TEXT("Bartender"));
+   if(Bartender)
+   {
+    const double Scale=175./FMath::Max(1.,2.*Bartender->GetBounds().BoxExtent.Z);
+    SpawnPubMesh(Bartender,Pub+TableAt+FVector(202,278,12),FRotator(0,-180,0),FVector(Scale));
+   }
+  }
+  else
+  {
+   auto* TableFelt=Batch(Cylinder?Cylinder:Cube,Color(FLinearColor(.035f,.22f,.09f)),false);
+   PubPart(TableWood,TableAt+FVector(0,0,40),FVector(55,55,80));
+   PubPart(TableWood,TableAt+FVector(0,0,82),FVector(235,235,14));
+   PubPart(TableFelt,TableAt+FVector(0,0,91),FVector(207,207,4));
+   PubPart(Timber,FVector(-490,130,54),FVector(100,550,108));
+  }
+  const TCHAR* PokerPlayers[]={TEXT("Borin"),TEXT("Elira"),TEXT("Kellan"),TEXT("Raven"),TEXT("Thorn")};
+  for(int32 Seat=0;Seat<6;++Seat)
+  {
    const float Angle=Seat*PI/3.f-PI/2.f;
    const FVector Dir(FMath::Cos(Angle),FMath::Sin(Angle),0);
-   const FVector Chair=TableAt+Dir*158;
-   const FRotator Face=(-Dir).Rotation();
-   PubPart(Trim,Chair+FVector(0,0,43),FVector(58,58,9),Face);
-   PubPart(Trim,Chair+Dir*28+FVector(0,0,77),FVector(9,58,65),Face);
-   for(float X:{-1.f,1.f})for(float Y:{-1.f,1.f})PubPart(Trim,Chair+Face.RotateVector(FVector(X*23,Y*23,22)),FVector(7,7,44),Face);
-   if(Seat==0){
-    auto* Marker=World->SpawnActor<ATargetPoint>(Pub+Chair+FVector(0,0,90),Face);
-    if(Marker)Marker->Tags.Add(TEXT("GildedCrownSeat"));
-   }else if(NPCMesh){
-    auto* NPC=World->SpawnActor<AStaticMeshActor>(Pub+Chair+FVector(0,0,47),Face);
-    if(NPC){auto* Body=NPC->GetStaticMeshComponent();Body->SetMobility(EComponentMobility::Movable);Body->SetStaticMesh(NPCMesh);Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-     const auto B=NPCMesh->GetBounds();const double Scale=135./FMath::Max(1.,2.*B.BoxExtent.Z);NPC->SetActorScale3D(FVector(Scale,Scale,Scale*.72));NPC->AddActorWorldOffset(FVector(0,0,(B.BoxExtent.Z-B.Origin.Z)*Scale*.72));}
+   const FVector Chair=TableAt+(PubInterior?FVector(148*Dir.X,118*Dir.Y,0)*LayoutScale:Dir*158);
+   const FRotator Face=(TableAt-Chair).Rotation();
+   if(!PubInterior)
+   {
+    PubPart(Trim,Chair+FVector(0,0,43),FVector(58,58,9),Face);
+    PubPart(Trim,Chair+Dir*28+FVector(0,0,77),FVector(9,58,65),Face);
+    for(float X:{-1.f,1.f}) for(float Y:{-1.f,1.f})
+     PubPart(Trim,Chair+Face.RotateVector(FVector(X*23,Y*23,22)),FVector(7,7,44),Face);
    }
-   for(int32 Card=0;Card<2;++Card)PubPart(Sill,TableAt+Dir*86+FVector(-Dir.Y,Dir.X,0)*(Card*16-8)+FVector(0,0,95),FVector(15,22,1),Face);
-   for(int32 Coin=0;Coin<4;++Coin)PubPart(Brass,TableAt+Dir*65+FVector(-Dir.Y,Dir.X,0)*(Coin*8-12)+FVector(0,0,95),FVector(7,7,3));
+   if(Seat==0)
+   {
+    auto* Marker=World->SpawnActor<ATargetPoint>(Pub+Chair+FVector(0,0,90),Face);
+    if(Marker) Marker->Tags.Add(TEXT("GildedCrownSeat"));
+    continue;
+   }
+   auto* PlayerMesh=LoadPubMesh(PokerPlayers[Seat-1]);
+   if(PlayerMesh)
+   {
+    const double Scale=123./FMath::Max(1.,2.*PlayerMesh->GetBounds().BoxExtent.Z);
+    SpawnPubMesh(PlayerMesh,Pub+Chair+FVector(0,0,12),FRotator(0,Face.Yaw-90,0),FVector(Scale));
+   }
+   else if(auto* Fallback=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Characters/Town/Townsperson.Townsperson")))
+   {
+    const auto Bounds=Fallback->GetBounds();
+    const double Scale=135./FMath::Max(1.,2.*Bounds.BoxExtent.Z);
+    const double Height=47+(Bounds.BoxExtent.Z-Bounds.Origin.Z)*Scale*.72;
+    SpawnPubMesh(Fallback,Pub+Chair+FVector(0,0,Height),Face,FVector(Scale,Scale,Scale*.72));
+   }
   }
-  PubPart(Timber,FVector(-490,130,54),FVector(100,550,108));
-  for(int32 I=0;I<5;++I)PubPart(Timber,FVector(-510,-90+I*100,140),FVector(45,45,65));
   for(float X:{-400.f,0.f,400.f}){
    auto* Light=NewObject<UPointLightComponent>(District);District->AddInstanceComponent(Light);Light->SetupAttachment(Root);Light->SetMobility(EComponentMobility::Movable);
    Light->SetRelativeLocation(Pub+FVector(X,100,300));Light->SetLightColor(FLinearColor(1,.66f,.32f));Light->SetIntensity(4500);Light->SetAttenuationRadius(700);Light->SetCastShadows(false);Light->RegisterComponent();

@@ -6,6 +6,9 @@ on:
     paths:
       - '.github/workflows/gilded-crown-import.yml'
       - 'tools/import_gilded_crown.py'
+      - 'tools/import_gilded_crown.ps1'
+      - 'tools/prepare_gilded_crown.py'
+      - 'tools/gltf_mobile_materials.py'
 permissions:
   contents: read
   actions: read
@@ -27,13 +30,13 @@ jobs:
           name: Gilded-Crown-Props
           run-id: 46765543880
           github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/GildedCrown/props
+          path: ${{ runner.temp }}/GildedCrown-${{ github.run_id }}-${{ github.run_attempt }}/props
       - uses: actions/download-artifact@v4
         with:
           name: Gilded-Crown-Character-Reconstruction
           run-id: 46765543880
           github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/GildedCrown/characters
+          path: ${{ runner.temp }}/GildedCrown-${{ github.run_id }}-${{ github.run_attempt }}/characters
       - name: Build MindControlEditor
         shell: powershell
         run: |
@@ -42,24 +45,13 @@ jobs:
           $project = Join-Path $env:GITHUB_WORKSPACE 'unreal\MindControl.uproject'
           & $build MindControlEditor Win64 Development "-Project=$project" -WaitMutex
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Import and validate textured meshes
+      - name: Import and validate the Gilded Crown meshes
         shell: powershell
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $env:GILDED_CROWN_ASSET_DIR = Join-Path $env:RUNNER_TEMP 'GildedCrown'
-          $editor = Join-Path $env:UE_ROOT 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
-          $project = Join-Path $env:GITHUB_WORKSPACE 'unreal\MindControl.uproject'
-          $script = Join-Path $env:GITHUB_WORKSPACE 'tools\import_gilded_crown.py'
-          $log = Join-Path $env:RUNNER_TEMP 'GildedCrownImport.log'
-          Remove-Item $log -Force -ErrorAction SilentlyContinue
-          $args = @(('"{0}"' -f $project), ('-ExecutePythonScript="{0}"' -f $script), '-unattended', '-nop4', '-nosplash', '-nullrhi', ('-abslog="{0}"' -f $log))
-          $p = Start-Process -FilePath $editor -ArgumentList $args -Wait -PassThru
-          if (Test-Path $log) { Get-Content $log -Tail 120 }
-          if ($p.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'GILDED_CROWN_IMPORT_COMPLETE 7' -Quiet)) { throw 'Gilded Crown import failed validation' }
+        run: ./tools/import_gilded_crown.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: Gilded-Crown-Unreal-Assets
-          path: unreal/Content/Environment/GildedCrown/
+          path: unreal/Content/Environment/GildedCrown/Runtime/
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()

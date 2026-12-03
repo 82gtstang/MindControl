@@ -1,34 +1,52 @@
-"""Import extracted Gilded Crown GLBs into Unreal Editor; run before cook."""
+"""Import the prepared Gilded Crown assets into the mobile project."""
 import os
 from pathlib import Path
+import sys
+
 import unreal
 
-root = Path(os.environ["GILDED_CROWN_ASSET_DIR"])
-destination = "/Game/Environment/GildedCrown"
-props = list(root.rglob("Gilded_Crown_Props.glb"))
-characters = sorted(p for p in root.rglob("*.glb") if p.name != "Gilded_Crown_Props.glb")
-if len(props) != 1 or len(characters) != 6:
-    raise RuntimeError(f"Expected one prop scene and six characters; found {len(props)}, {len(characters)}")
-tools = unreal.AssetToolsHelpers.get_asset_tools()
-for source in props + characters:
-    folder = destination + "/" + source.stem
-    task = unreal.AssetImportTask()
-    task.set_editor_property("filename", str(source))
-    task.set_editor_property("destination_path", folder)
-    task.set_editor_property("automated", True)
-    task.set_editor_property("replace_existing", True)
-    task.set_editor_property("save", True)
-    tools.import_asset_tasks([task])
-    paths = task.get_editor_property("imported_object_paths")
-    meshes = []
-    for path in paths:
-        asset = unreal.load_asset(path)
-        if isinstance(asset, unreal.StaticMesh):
-            meshes.append(asset)
-    if not meshes:
-        raise RuntimeError(f"No static meshes imported from {source}")
-    if not any(any(slot.material_interface for slot in mesh.get_editor_property("static_materials")) for mesh in meshes):
-        raise RuntimeError(f"No material assignments imported from {source}")
-    unreal.EditorAssetLibrary.save_directory(folder, only_if_is_dirty=False, recursive=True)
-    unreal.log(f"GILDED_CROWN_IMPORTED {source.name}: {len(meshes)} meshes")
-unreal.log("GILDED_CROWN_IMPORT_COMPLETE 7")
+sys.path.insert(0, os.path.dirname(__file__))
+from gltf_mobile_materials import assign_materials, read_glb
+
+
+root = Path(os.environ["GILDED_CROWN_PREPARED_DIR"])
+destination = "/Game/Environment/GildedCrown/Runtime"
+assets = unreal.EditorAssetLibrary
+manager = unreal.InterchangeManager.get_interchange_manager_scripted()
+names = ("Gilded_Crown_Props", "Bartender", "Borin", "Elira", "Kellan", "Raven", "Thorn")
+
+if assets.does_directory_exist(destination) and not assets.delete_directory(destination):
+    raise RuntimeError(f"Cannot replace previously generated pub assets in {destination}")
+
+for name in names:
+    source = root / (name + ".glb")
+    if not source.is_file():
+        raise RuntimeError(f"Missing prepared pub mesh: {source}")
+    target = f"{destination}/{name}"
+    params = unreal.ImportAssetParameters()
+    params.is_automated = True
+    data = unreal.InterchangeManager.create_source_data(str(source))
+    if not manager.import_asset(target, data, params):
+        raise RuntimeError(f"Interchange import failed: {source}")
+    meshes = [
+        asset for path in assets.list_assets(target, recursive=True)
+        if isinstance(asset := assets.load_asset(path), unreal.StaticMesh)
+    ]
+    if len(meshes) != 1:
+        raise RuntimeError(f"Expected one prepared mesh for {name}, found {len(meshes)}")
+    mesh = meshes[0]
+    nanite = mesh.get_editor_property("nanite_settings")
+    nanite.set_editor_property("enabled", False)
+    mesh.set_editor_property("nanite_settings", nanite)
+    doc, binary = read_glb(str(source))
+    assign_materials(mesh, mesh.get_editor_property("static_materials"), doc, binary, destination + "/MobileMaterials")
+    canonical = f"{target}/{name}"
+    if mesh.get_path_name().split(".")[0] != canonical:
+        if not assets.rename_asset(mesh.get_path_name(), canonical):
+            raise RuntimeError(f"Cannot normalize mesh path: {name}")
+        mesh = assets.load_asset(canonical)
+    if not assets.save_loaded_asset(mesh, only_if_is_dirty=False):
+        raise RuntimeError(f"Cannot save {canonical}")
+    unreal.log(f"GILDED_CROWN_IMPORTED {name}")
+
+unreal.log(f"GILDED_CROWN_IMPORT_COMPLETE {len(names)}")

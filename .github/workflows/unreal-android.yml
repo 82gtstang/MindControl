@@ -282,6 +282,21 @@ jobs:
             if (Test-Path $log) { Get-Content $log -Tail 120 }
             throw "Medieval import failed: $($process.ExitCode)"
           }
+      - uses: actions/download-artifact@v4
+        with:
+          name: Gilded-Crown-Props
+          run-id: 46765543880
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/GildedCrown-${{ github.run_id }}-${{ github.run_attempt }}/props
+      - uses: actions/download-artifact@v4
+        with:
+          name: Gilded-Crown-Character-Reconstruction
+          run-id: 46765543880
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/GildedCrown-${{ github.run_id }}-${{ github.run_attempt }}/characters
+      - name: Import and validate the Gilded Crown meshes
+        shell: powershell
+        run: ./tools/import_gilded_crown.ps1
       - name: Generate MindControl Android launch artwork
         shell: powershell
         run: |
@@ -415,7 +430,7 @@ jobs:
             }
           }
           # Preserve UnrealEditor-Cmd logs that are outside AutomationTool's log tree.
-          foreach ($fileName in @('Townsperson-UnrealImport.log', 'MindControl-EnvironmentImport.log', 'MedievalImport.log')) {
+          foreach ($fileName in @('Townsperson-UnrealImport.log', 'MindControl-EnvironmentImport.log', 'MedievalImport.log', 'GildedCrownImport.log')) {
             $source = Join-Path $env:RUNNER_TEMP $fileName
             if (Test-Path $source) {
               Copy-Item -LiteralPath $source -Destination (Join-Path $diagnostics $fileName) -Force
