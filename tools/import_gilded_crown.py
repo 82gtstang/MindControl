@@ -62,4 +62,27 @@ for name in names:
         unreal.log(f"GILDED_CROWN_ANIMATED {name}")
     unreal.log(f"GILDED_CROWN_IMPORTED {name}")
 
+voice_source = Path(__file__).resolve().parents[1] / "assets" / "gilded-crown" / "voices"
+voice_target = destination + "/Dialogue"
+voice_names = ["Bartender_Greeting", "Bartender_Offer"] + [
+    f"{actor}_{cue}" for actor in names[2:] for cue in ("Greeting", "Accept", "Decline")
+]
+voice_tasks = []
+for name in voice_names:
+    recording = voice_source / (name + ".wav")
+    if not recording.is_file():
+        raise RuntimeError(f"Missing licensed voice recording: {recording}")
+    task = unreal.AssetImportTask()
+    task.set_editor_property("filename", str(recording))
+    task.set_editor_property("destination_path", voice_target)
+    task.set_editor_property("automated", True)
+    task.set_editor_property("replace_existing", True)
+    task.set_editor_property("save", True)
+    voice_tasks.append(task)
+unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(voice_tasks)
+for name in voice_names:
+    if not isinstance(assets.load_asset(f"{voice_target}/{name}"), unreal.SoundWave):
+        raise RuntimeError(f"Voice recording did not import: {name}")
+unreal.log(f"GILDED_CROWN_VOICES {len(voice_names)}")
+
 unreal.log(f"GILDED_CROWN_IMPORT_COMPLETE {len(names)}")

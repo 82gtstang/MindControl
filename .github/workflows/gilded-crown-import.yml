@@ -4,6 +4,7 @@ on:
   push:
     branches: [diagnostic/android-landscape-startup]
     paths:
+      - 'assets/gilded-crown/voices/**'
       - '.github/workflows/gilded-crown-import.yml'
       - 'tools/import_gilded_crown.py'
       - 'tools/import_gilded_crown.ps1'

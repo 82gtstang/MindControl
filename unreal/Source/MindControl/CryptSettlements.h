@@ -676,7 +676,7 @@ namespace CryptSettlements
 
   }
   // Gilded Crown: dedicated walk-in pub with unobstructed central poker room.
-  const FVector Pub(-26000,2500,Ground);
+  const FVector Pub(CryptWorld::GildedCrownX,CryptWorld::GildedCrownY,Ground);
   RecordDoor(Pub,FVector2D(650,480),FVector(0,-1,0),Pub+FVector(0,-480,0));
   auto PubPart=[&](auto* B,FVector P,FVector Size,FRotator Rot=FRotator::ZeroRotator){Box(B,Pub+P,Size,Rot);};
   PubPart(Timber,FVector(0,0,5),FVector(1300,960,10));
@@ -716,6 +716,7 @@ namespace CryptSettlements
    if(!Mesh||!Loop) return false;
    auto* Actor=World->SpawnActor<ASkeletalMeshActor>(Location,Rotation);
    if(!Actor) return false;
+   Actor->Tags.Add(FName(Name));
    auto* Body=Actor->GetSkeletalMeshComponent();
    Body->SetSkeletalMesh(Mesh);
    Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -741,7 +742,6 @@ namespace CryptSettlements
    PubPart(TableFelt,TableAt+FVector(0,0,91),FVector(207,207,4));
    PubPart(Timber,FVector(-490,130,54),FVector(100,550,108));
   }
-  const TCHAR* PokerPlayers[]={TEXT("Borin"),TEXT("Elira"),TEXT("Kellan"),TEXT("Raven"),TEXT("Thorn")};
   for(int32 Seat=0;Seat<6;++Seat)
   {
    const float Angle=Seat*PI/3.f-PI/2.f;
@@ -761,7 +761,7 @@ namespace CryptSettlements
     if(Marker) Marker->Tags.Add(TEXT("GildedCrownSeat"));
     continue;
    }
-   if(SpawnPubCharacter(PokerPlayers[Seat-1],Pub+Chair+FVector(0,0,12),FRotator(0,Face.Yaw-90,0),123.))
+   if(SpawnPubCharacter(CryptWorld::GildedCrownPlayers[Seat-1],Pub+Chair+FVector(0,0,12),FRotator(0,Face.Yaw-90,0),123.))
     continue;
    if(auto* Fallback=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Characters/Town/Townsperson.Townsperson")))
    {

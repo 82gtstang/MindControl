@@ -37,6 +37,12 @@ public:
  GildedCrown::Table Poker;
  FVector PokerExit=FVector::ZeroVector;
  float PokerDelay=0;
+ float PokerTurnInterval=.65f;
+ bool bHeardPubWelcome=false;
+ uint8 PubPlayerGreetings=0;
+ float PlayPubVoice(const TCHAR* Speaker,const TCHAR* Cue);
+ void TickPoker(float DeltaSeconds);
+ void TryPubWelcome();
  int32 PokerButton=0;
  void StartPoker();
  void PokerAction(int32 Choice);

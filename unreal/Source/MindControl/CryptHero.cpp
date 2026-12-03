@@ -30,6 +30,7 @@
 #include "Engine/SkeletalMesh.h"
 #include "Components/CapsuleComponent.h"
 #include "Animation/AnimSequence.h"
+#include "Animation/SkeletalMeshActor.h"
 #include "Animation/AnimSingleNodeInstance.h"
 namespace
 {
@@ -309,7 +310,8 @@ void ACryptHero::BeginPlay()
 void ACryptHero::Tick(float DeltaSeconds)
 {
  Super::Tick(DeltaSeconds);
- if(bPokerOpen){PokerDelay+=DeltaSeconds;if(PokerDelay>.65f){PokerDelay=0;Poker.NPC([](int n){return FMath::RandRange(0,n-1);});}return;}
+ if(bPokerOpen){TickPoker(DeltaSeconds);return;}
+ if(!bHeardPubWelcome && IsLocallyControlled()) TryPubWelcome();
  UpdateSailing(DeltaSeconds);
  UpdateSwimming(DeltaSeconds);
  if(IsLocallyControlled())
@@ -2179,6 +2181,63 @@ void ACryptHero::UseBomb()
  AppendEvent(TEXT("Bomb used."));
 }
 
+float ACryptHero::PlayPubVoice(const TCHAR* Speaker,const TCHAR* Cue)
+{
+ const FString Name=FString::Printf(TEXT("%s_%s"),Speaker,Cue);
+ const FString Path=FString::Printf(TEXT("/Game/Environment/GildedCrown/Runtime/Dialogue/%s.%s"),*Name,*Name);
+ auto* Voice=LoadObject<USoundBase>(nullptr,*Path);
+ if(!Voice) return 0.f;
+ const FName SpeakerTag(Speaker);
+ for(TActorIterator<ASkeletalMeshActor> It(GetWorld());It;++It)
+ {
+  if(!It->ActorHasTag(SpeakerTag)) continue;
+  UGameplayStatics::PlaySoundAtLocation(this,Voice,It->GetActorLocation()+FVector(0,0,105),
+     MasterVolume*EffectsVolume);
+  return Voice->GetDuration();
+ }
+ return 0.f;
+}
+void ACryptHero::TryPubWelcome()
+{
+ const FVector Location=GetActorLocation();
+ if(FMath::Abs(Location.X-CryptWorld::GildedCrownX)>535 ||
+    FMath::Abs(Location.Y-CryptWorld::GildedCrownY)>345 ||
+    FMath::Abs(Location.Z)>215) return;
+ bHeardPubWelcome=true;
+ PlayPubVoice(TEXT("Bartender"),TEXT("Greeting"));
+ AppendEvent(TEXT("Gilded Crown voices: Dillon Becker and Alba MacKenna (CC BY 4.0)."));
+ AppendEvent(TEXT("Voice license: creativecommons.org/licenses/by/4.0/. Clips resampled and leveled."));
+}
+void ACryptHero::TickPoker(float DeltaSeconds)
+{
+ const int32 Seat=Poker.round.actor;
+ if(Poker.complete||Seat<=0) return;
+ PokerDelay+=DeltaSeconds;
+ if(PokerDelay<PokerTurnInterval) return;
+ PokerDelay=0.f;
+ PokerTurnInterval=.65f;
+ const auto Before=Poker.round.seats[Seat];
+ const int32 ToCall=FMath::Max(0,Poker.round.current-Before.street);
+ Poker.NPC([](int n){return FMath::RandRange(0,n-1);});
+ const auto& After=Poker.round.seats[Seat];
+ const TCHAR* Cue=nullptr;
+ const uint8 Mask=1u<<(Seat-1);
+ if(!(PubPlayerGreetings&Mask))
+ {
+  PubPlayerGreetings|=Mask;
+  Cue=TEXT("Greeting");
+ }
+ else if(FMath::RandRange(0,2)==0)
+ {
+  if(After.folded) Cue=TEXT("Decline");
+  else if(After.total-Before.total>ToCall) Cue=TEXT("Accept");
+ }
+ if(Cue)
+ {
+  const float Duration=PlayPubVoice(CryptWorld::GildedCrownPlayers[Seat-1],Cue);
+  PokerTurnInterval=FMath::Max(PokerTurnInterval,Duration+.12f);
+ }
+}
 AActor* ACryptHero::FindPokerSeat() const
 {
  for(TActorIterator<AActor> It(GetWorld());It;++It)
@@ -2194,6 +2253,7 @@ void ACryptHero::StartPoker()
  EndBowAim(false);bInventoryOpen=false;PokerExit=GetActorLocation();TreasureCount-=50;
  Poker.Start([](int n){return FMath::RandRange(0,n-1);},PokerButton++,50);
  bPokerOpen=true;PokerDelay=0;ThumbFinger=INDEX_NONE;
+ PokerTurnInterval=FMath::Max(.65f,PlayPubVoice(TEXT("Bartender"),TEXT("Offer"))+.12f);
  ConsumeMovementInputVector();
  if(auto* PC=Cast<APlayerController>(GetController())) { PC->FlushPressedKeys(); PC->SetVirtualJoystickVisibility(false); }
  GetCharacterMovement()->StopMovementImmediately();GetCharacterMovement()->DisableMovement();

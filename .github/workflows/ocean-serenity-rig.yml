@@ -4,6 +4,7 @@ on:
   push:
     branches: [diagnostic/android-landscape-startup]
     paths:
+      - 'assets/gilded-crown/voices/**'
       - 'assets/ocean3d/OceanSerenity.fbx'
       - 'tools/rig_ocean_serenity.py'
       - 'tools/animate_valkyrie.py'
