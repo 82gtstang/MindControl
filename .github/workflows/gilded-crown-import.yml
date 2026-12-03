@@ -16,6 +16,8 @@ jobs:
   import:
     runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
     timeout-minutes: 90
+    env:
+      UE_ROOT: 'C:\Users\82gts\Epic Games\UE_5.7'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,12 +34,20 @@ jobs:
           run-id: 46765543880
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/GildedCrown/characters
+      - name: Build MindControlEditor
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $build = Join-Path $env:UE_ROOT 'Engine\Build\BatchFiles\Build.bat'
+          $project = Join-Path $env:GITHUB_WORKSPACE 'unreal\MindControl.uproject'
+          & $build MindControlEditor Win64 Development "-Project=$project" -WaitMutex
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Import and validate textured meshes
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
           $env:GILDED_CROWN_ASSET_DIR = Join-Path $env:RUNNER_TEMP 'GildedCrown'
-          $editor = 'C:\Users\82gts\Epic Games\UE_5.7\Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
+          $editor = Join-Path $env:UE_ROOT 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
           $project = Join-Path $env:GITHUB_WORKSPACE 'unreal\MindControl.uproject'
           $script = Join-Path $env:GITHUB_WORKSPACE 'tools\import_gilded_crown.py'
           $log = Join-Path $env:RUNNER_TEMP 'GildedCrownImport.log'
