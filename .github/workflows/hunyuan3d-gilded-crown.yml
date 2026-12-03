@@ -1,0 +1,130 @@
+name: Hunyuan3D Gilded Crown characters
+on:
+  workflow_dispatch:
+  push:
+    branches: [diagnostic/android-landscape-startup]
+    paths:
+      - '.github/workflows/hunyuan3d-gilded-crown.yml'
+permissions:
+  contents: read
+concurrency:
+  group: mindcontrol-hunyuan3d
+  cancel-in-progress: false
+jobs:
+  generate:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 120
+    env:
+      HUNYUAN3D_URL: ${{ vars.HUNYUAN3D_URL || 'http://192.168.1.34:8080' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+          persist-credentials: false
+      - name: Generate textured character GLBs
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $python = Join-Path $env:LOCALAPPDATA 'Ocean3D\venv\Scripts\python.exe'
+          $work = Join-Path $env:RUNNER_TEMP "Hunyuan3D-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          New-Item -ItemType Directory -Force $work | Out-Null
+          $env:HUNYUAN3D_WORK = $work
+          @'
+          import base64
+          import json
+          import os
+          from pathlib import Path
+          import struct
+          import subprocess
+          import sys
+          from urllib.error import HTTPError
+          from urllib.request import ProxyHandler, Request, build_opener
+
+          url = os.environ["HUNYUAN3D_URL"].rstrip("/")
+          work = Path(os.environ["HUNYUAN3D_WORK"])
+          refs = json.loads(Path("assets/pub3d/character-references.json").read_text(encoding="utf-8"))
+          opener = build_opener(ProxyHandler({}))
+
+          def call(path, payload=None, timeout=10):
+              body = json.dumps(payload).encode() if payload is not None else None
+              request = Request(url + path, data=body, headers={"Content-Type": "application/json"})
+              with opener.open(request, timeout=timeout) as response:
+                  return response.read()
+
+          def validate_textured_glb(data):
+              magic, version, length, json_size, json_type = struct.unpack_from("<4sIIII", data)
+              if (magic, version, length, json_type) != (b"glTF", 2, len(data), 0x4E4F534A):
+                  raise ValueError("Invalid GLB header")
+              scene = json.loads(data[20:20 + json_size])
+              if not scene.get("meshes") or not any(
+                  "bufferView" in image or image.get("uri", "").startswith("data:")
+                  for image in scene.get("images", [])
+              ):
+                  raise ValueError("GLB must include a mesh and embedded textures")
+              if not any(
+                  "baseColorTexture" in material.get("pbrMetallicRoughness", {})
+                  for material in scene.get("materials", [])
+              ):
+                  raise ValueError("GLB has no base color texture")
+
+          try:
+              api_schema = json.loads(call("/openapi.json"))
+          except (HTTPError, ValueError):
+              api_schema = {}
+
+          if "post" in api_schema.get("paths", {}).get("/generate", {}):
+              print("Using Hunyuan3D REST API", flush=True)
+
+              def generate(encoded, folder):
+                  return call("/generate", {"image": encoded, "texture": True, "type": "glb",
+                                            "face_count": 40000}, timeout=900)
+          else:
+              config = json.loads(call("/config"))
+              if not any(dep.get("api_name") == "generation_all" for dep in config.get("dependencies", [])):
+                  raise RuntimeError("The server has no Hunyuan3D Generate Shape and Texture endpoint")
+              print("Using Hunyuan3D Gradio API", flush=True)
+              packages = work / "packages"
+              subprocess.run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check",
+                              "--target", str(packages), "gradio_client>=1,<2"], check=True)
+              sys.path.insert(0, str(packages))
+              from gradio_client import Client, handle_file
+
+              client = Client(url, download_files=work / "downloads", verbose=False)
+              endpoint = client.view_api(print_info=False, return_format="dict")["named_endpoints"]["/generation_all"]
+              image_input = next(
+                  parameter["parameter_name"] for parameter in endpoint["parameters"]
+                  if parameter["parameter_name"] in ("image", "mv_image_front")
+              )
+
+              def generate(encoded, folder):
+                  image = folder / "reference.jpg"
+                  image.write_bytes(base64.b64decode(encoded))
+                  result = client.submit(api_name="/generation_all",
+                                         **{image_input: handle_file(str(image))}).result(timeout=900)
+                  return Path(result[1]).read_bytes()
+
+          failed = []
+          for name, encoded in refs.items():
+              folder = work / "characters" / name
+              folder.mkdir(parents=True, exist_ok=True)
+              print(f"Generating {name}", flush=True)
+              try:
+                  data = generate(encoded, folder)
+                  validate_textured_glb(data)
+                  (folder / f"{name}.glb").write_bytes(data)
+                  print(f"Verified {name}: {len(data):,} bytes", flush=True)
+              except Exception as error:
+                  print(f"::error::{name}: {type(error).__name__}: {error}", flush=True)
+                  failed.append(name)
+          if failed:
+              sys.exit("Generation failed for " + ", ".join(failed))
+          '@ | Set-Content -LiteralPath (Join-Path $work 'generate.py') -Encoding UTF8
+          & $python (Join-Path $work 'generate.py')
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Hunyuan3D-Gilded-Crown-Characters
+          path: ${{ runner.temp }}/Hunyuan3D-${{ github.run_id }}-${{ github.run_attempt }}/characters/*/*.glb
+          if-no-files-found: warn
+          compression-level: 0
