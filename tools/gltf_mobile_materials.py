@@ -121,6 +121,7 @@ def assign_materials(asset,slots,doc,binary,material_dest):
     if len(slots)!=len(order):
         raise RuntimeError("Material/primitive count mismatch for "+asset.get_name())
     used=set()
+    skeletal=isinstance(asset,unreal.SkeletalMesh)
     for k,slot in enumerate(slots):
         original=slot.get_editor_property("material_interface")
         candidates=[normalized(slot.get_editor_property("material_slot_name")), normalized(slot.get_editor_property("imported_material_slot_name"))]
@@ -133,5 +134,14 @@ def assign_materials(asset,slots,doc,binary,material_dest):
             unreal.log_warning("GLTF_SLOT_ORDER_FALLBACK "+asset.get_name()+" "+str(k))
         used.add(index)
         mat=material_for(doc,binary,index,material_dest)
-        asset.set_material(k,mat)
+        if skeletal:
+            MEL.set_material_usage(mat,unreal.MaterialUsage.MATUSAGE_SKELETAL_MESH)
+            MEL.recompile_material(mat)
+            ASSETS.save_loaded_asset(mat)
+            slot.set_editor_property("material_interface",mat)
+            slots[k]=slot
+        else:
+            asset.set_material(k,mat)
         unreal.log("GLTF_MOBILE_MATERIAL "+asset.get_name()+" "+str(k)+" "+doc["materials"][index].get("name","")+" "+mat.get_path_name())
+    if skeletal:
+        asset.set_editor_property("materials",slots)

@@ -32,14 +32,75 @@ struct Table {
  }
  bool Act(int seat,Action action,int target=0){if(complete||!round.Apply(seat,action,target))return false;Advance();return true;}
  int VisibleCards()const{return street==0?0:street+2;}
+ template<class Random> double Equity(int seat,int opponents,Random& random) const {
+  const int visible=VisibleCards();
+  std::array<bool,52> known{};
+  for(int card:hole[seat]) known[card]=true;
+  for(int i=0;i<visible;++i) known[board[i]]=true;
+  std::array<int,52> pool{};
+  int available=0;
+  for(int card=0;card<52;++card) if(!known[card]) pool[available++]=card;
+
+  constexpr int samples=72;
+  double share=0.;
+  for(int sample=0;sample<samples;++sample){
+   auto remaining=pool;
+   int next=0;
+   auto draw=[&](){
+    const int pick=next+random(available-next);
+    std::swap(remaining[next],remaining[pick]);
+    return remaining[next++];
+   };
+   std::array<int,7> cards{hole[seat][0],hole[seat][1]};
+   for(int i=0;i<5;++i) cards[i+2]=i<visible?board[i]:draw();
+   const auto ours=Seven(cards);
+   int tied=1;
+   for(int opponent=0;opponent<opponents;++opponent){
+    cards[0]=draw();
+    cards[1]=draw();
+    const auto theirs=Seven(cards);
+    if(theirs>ours){tied=0;break;}
+    if(theirs==ours) ++tied;
+   }
+   if(tied) share+=1./tied;
+  }
+  return share/samples;
+ }
  template<class Random> void NPC(Random random){
-  int i=round.actor;if(complete||i<=0)return;
-  auto& s=round.seats[i];int due=round.current-s.street;
-  bool strong=hole[i][0]%13==hole[i][1]%13||hole[i][0]%13+hole[i][1]%13>17;
-  if(street>0){std::array<int,5> hand{hole[i][0],hole[i][1],board[0],board[1],board[2]};strong=Five(hand)[0]>=1;}
-  if(strong&&random(5)==0&&Act(i,Action::RaiseTo,round.current+round.minRaise))return;
-  if(due>0&&due>4&&!strong&&random(3)==0){Act(i,Action::Fold);return;}
-  Act(i,due>0?Action::Call:Action::Check);
+  const int seat=round.actor;
+  if(complete||seat<=0) return;
+  const auto& player=round.seats[seat];
+  const int due=std::min(player.stack,std::max(0,round.current-player.street));
+  const int maximumContribution=player.total+player.stack;
+  int opponents=0,pot=0,opponentsWithChips=0;
+  for(int i=0;i<6;++i){
+   const auto& other=round.seats[i];
+   pot+=std::min(other.total,maximumContribution);
+   if(i==seat||other.folded) continue;
+   ++opponents;
+   if(other.stack>0) ++opponentsWithChips;
+  }
+  if(!opponents) return;
+  const int first=(dealer+(street==0?3:1))%6;
+  const int position=(seat-first+6)%6;
+  const double equity=Equity(seat,opponents,random);
+  const double odds=due?double(due)/(pot+due):0.;
+  // Tight seats value a margin over pot odds. Late position permits closer calls.
+  constexpr std::array<double,6> caution{0.,.07,.045,.085,.035,.06};
+  const double margin=caution[seat]-.006*position;
+  const double fairShare=1./(opponents+1);
+  const double callThreshold=std::max(odds+margin,fairShare*(street==0?.55:.42));
+  if(due>0&&equity<callThreshold){Act(seat,Action::Fold);return;}
+
+  const bool value=equity>std::max(fairShare+.19,odds+.19);
+  const bool bluff=street>0&&due==0&&position>=3&&opponentsWithChips<=2&&
+   equity>=fairShare*.52&&random(100)<(seat==4?13:6);
+  if((value||bluff)&&opponentsWithChips){
+   const int raise=std::max(round.minRaise,(pot+due)*(value?2:1)/3);
+   const int target=std::min(player.street+player.stack,round.current+raise);
+   if(Act(seat,Action::RaiseTo,target)) return;
+  }
+  Act(seat,due?Action::Call:Action::Check);
  }
 };
 }

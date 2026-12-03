@@ -18,6 +18,16 @@ names = ("Gilded_Crown_Props", "Bartender", "Borin", "Elira", "Kellan", "Raven",
 if assets.does_directory_exist(destination) and not assets.delete_directory(destination):
     raise RuntimeError(f"Cannot replace previously generated pub assets in {destination}")
 
+
+def save_at(asset, path):
+    if asset.get_path_name().split(".")[0] != path:
+        if not assets.rename_asset(asset.get_path_name(), path):
+            raise RuntimeError(f"Cannot rename asset to {path}")
+        asset = assets.load_asset(path)
+    if not assets.save_loaded_asset(asset, only_if_is_dirty=False):
+        raise RuntimeError(f"Cannot save {path}")
+
+
 for name in names:
     source = root / (name + ".glb")
     if not source.is_file():
@@ -28,10 +38,10 @@ for name in names:
     data = unreal.InterchangeManager.create_source_data(str(source))
     if not manager.import_asset(target, data, params):
         raise RuntimeError(f"Interchange import failed: {source}")
-    meshes = [
-        asset for path in assets.list_assets(target, recursive=True)
-        if isinstance(asset := assets.load_asset(path), unreal.StaticMesh)
-    ]
+    imported = [assets.load_asset(path) for path in assets.list_assets(target, recursive=True)]
+    skeletal = name != "Gilded_Crown_Props"
+    mesh_type = unreal.SkeletalMesh if skeletal else unreal.StaticMesh
+    meshes = [asset for asset in imported if isinstance(asset, mesh_type)]
     if len(meshes) != 1:
         raise RuntimeError(f"Expected one prepared mesh for {name}, found {len(meshes)}")
     mesh = meshes[0]
@@ -39,14 +49,17 @@ for name in names:
     nanite.set_editor_property("enabled", False)
     mesh.set_editor_property("nanite_settings", nanite)
     doc, binary = read_glb(str(source))
-    assign_materials(mesh, mesh.get_editor_property("static_materials"), doc, binary, destination + "/MobileMaterials")
-    canonical = f"{target}/{name}"
-    if mesh.get_path_name().split(".")[0] != canonical:
-        if not assets.rename_asset(mesh.get_path_name(), canonical):
-            raise RuntimeError(f"Cannot normalize mesh path: {name}")
-        mesh = assets.load_asset(canonical)
-    if not assets.save_loaded_asset(mesh, only_if_is_dirty=False):
-        raise RuntimeError(f"Cannot save {canonical}")
+    slots = mesh.get_editor_property("materials" if skeletal else "static_materials")
+    assign_materials(mesh, slots, doc, binary, destination + "/MobileMaterials")
+    save_at(mesh, f"{target}/{name}")
+    if skeletal:
+        sequences = [asset for asset in imported if isinstance(asset, unreal.AnimSequence)]
+        if len(sequences) != 1 or sequences[0].get_editor_property("sequence_length") < 5.9:
+            raise RuntimeError(f"Missing complete six-second loop for {name}")
+        save_at(sequences[0], f"{target}/{name}_PubLoop")
+        if not assets.save_directory(target, only_if_is_dirty=False, recursive=True):
+            raise RuntimeError(f"Cannot save {name} skeleton and animation")
+        unreal.log(f"GILDED_CROWN_ANIMATED {name}")
     unreal.log(f"GILDED_CROWN_IMPORTED {name}")
 
 unreal.log(f"GILDED_CROWN_IMPORT_COMPLETE {len(names)}")

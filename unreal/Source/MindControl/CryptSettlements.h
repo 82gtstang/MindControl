@@ -16,6 +16,10 @@
 #include "GameFramework/PlayerController.h"
 #include "Engine/World.h"
 #include "Engine/StaticMeshActor.h"
+#include "Animation/AnimSequence.h"
+#include "Animation/SkeletalMeshActor.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/TargetPoint.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "TimerManager.h"
@@ -702,6 +706,23 @@ namespace CryptSettlements
     Actor->SetActorScale3D(Scale);
    }
   };
+  auto SpawnPubCharacter=[&](const TCHAR* Name,FVector Location,FRotator Rotation,double Height)
+  {
+   const FString Folder=FString::Printf(TEXT("/Game/Environment/GildedCrown/Runtime/%s/"),Name);
+   const FString MeshPath=Folder+FString::Printf(TEXT("%s.%s"),Name,Name);
+   const FString AnimationPath=Folder+FString::Printf(TEXT("%s_PubLoop.%s_PubLoop"),Name,Name);
+   auto* Mesh=LoadObject<USkeletalMesh>(nullptr,*MeshPath);
+   auto* Loop=LoadObject<UAnimSequence>(nullptr,*AnimationPath);
+   if(!Mesh||!Loop) return false;
+   auto* Actor=World->SpawnActor<ASkeletalMeshActor>(Location,Rotation);
+   if(!Actor) return false;
+   auto* Body=Actor->GetSkeletalMeshComponent();
+   Body->SetSkeletalMesh(Mesh);
+   Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+   Body->PlayAnimation(Loop,true);
+   Actor->SetActorScale3D(FVector(Height/FMath::Max(1.,2.*Mesh->GetBounds().BoxExtent.Z)));
+   return true;
+  };
   constexpr double LayoutScale=.8;
   auto* PubInterior=LoadPubMesh(TEXT("Gilded_Crown_Props"));
   SpawnPubMesh(PubInterior,Pub+TableAt+FVector(0,0,12),FRotator(0,-90,0),FVector(LayoutScale));
@@ -710,12 +731,7 @@ namespace CryptSettlements
   {
    PubPart(TableWood,TableAt+FVector(0,0,68),FVector(212,118,12));
    TableWood->SetVisibility(false);
-   auto* Bartender=LoadPubMesh(TEXT("Bartender"));
-   if(Bartender)
-   {
-    const double Scale=175./FMath::Max(1.,2.*Bartender->GetBounds().BoxExtent.Z);
-    SpawnPubMesh(Bartender,Pub+TableAt+FVector(202,278,12),FRotator(0,-180,0),FVector(Scale));
-   }
+   SpawnPubCharacter(TEXT("Bartender"),Pub+TableAt+FVector(202,278,12),FRotator(0,-180,0),175.);
   }
   else
   {
@@ -745,13 +761,9 @@ namespace CryptSettlements
     if(Marker) Marker->Tags.Add(TEXT("GildedCrownSeat"));
     continue;
    }
-   auto* PlayerMesh=LoadPubMesh(PokerPlayers[Seat-1]);
-   if(PlayerMesh)
-   {
-    const double Scale=123./FMath::Max(1.,2.*PlayerMesh->GetBounds().BoxExtent.Z);
-    SpawnPubMesh(PlayerMesh,Pub+Chair+FVector(0,0,12),FRotator(0,Face.Yaw-90,0),FVector(Scale));
-   }
-   else if(auto* Fallback=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Characters/Town/Townsperson.Townsperson")))
+   if(SpawnPubCharacter(PokerPlayers[Seat-1],Pub+Chair+FVector(0,0,12),FRotator(0,Face.Yaw-90,0),123.))
+    continue;
+   if(auto* Fallback=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Characters/Town/Townsperson.Townsperson")))
    {
     const auto Bounds=Fallback->GetBounds();
     const double Scale=135./FMath::Max(1.,2.*Bounds.BoxExtent.Z);

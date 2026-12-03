@@ -12,16 +12,23 @@ inline Score Five(const std::array<int,5>& cards) {
  bool flush=false; for(int s:suits) flush|=s==5;
  int straight=0;
  for(int h=14;h>=5;--h){bool ok=true;for(int k=0;k<5;++k)ok &= n[h-k==1?14:h-k]>0;if(ok){straight=h;break;}}
- int four=0,three=0;std::vector<int> pairs,singles;
- for(int r=14;r>=2;--r){if(n[r]==4)four=r;else if(n[r]==3)three=r;else if(n[r]==2)pairs.push_back(r);else if(n[r]==1)singles.push_back(r);}
+ int four=0,three=0,pairCount=0,singleCount=0;
+ std::array<int,2> pairs{};
+ std::array<int,5> singles{};
+ for(int r=14;r>=2;--r){
+  if(n[r]==4) four=r;
+  else if(n[r]==3) three=r;
+  else if(n[r]==2) pairs[pairCount++]=r;
+  else if(n[r]==1) singles[singleCount++]=r;
+ }
  if(flush&&straight)return {8,straight,0,0,0,0};
  if(four)return {7,four,singles[0],0,0,0};
- if(three&&!pairs.empty())return {6,three,pairs[0],0,0,0};
+ if(three&&pairCount)return {6,three,pairs[0],0,0,0};
  if(flush)return {5,singles[0],singles[1],singles[2],singles[3],singles[4]};
  if(straight)return {4,straight,0,0,0,0};
  if(three)return {3,three,singles[0],singles[1],0,0};
- if(pairs.size()==2)return {2,pairs[0],pairs[1],singles[0],0,0};
- if(pairs.size()==1)return {1,pairs[0],singles[0],singles[1],singles[2],0};
+ if(pairCount==2)return {2,pairs[0],pairs[1],singles[0],0,0};
+ if(pairCount==1)return {1,pairs[0],singles[0],singles[1],singles[2],0};
  return {0,singles[0],singles[1],singles[2],singles[3],singles[4]};
 }
 inline Score Seven(const std::array<int,7>& cards){

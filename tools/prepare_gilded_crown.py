@@ -7,6 +7,86 @@ import bpy
 from mathutils import Matrix, Vector
 
 
+def smoothstep(low, high, value):
+    fraction = min(1.0, max(0.0, (value - low) / (high - low)))
+    return fraction * fraction * (3.0 - 2.0 * fraction)
+
+
+def rig_character(mesh, name):
+    """Skin the original posed reconstruction and bake a seamless pub motion."""
+    height = mesh.dimensions.z
+    half_width = mesh.dimensions.y / 2
+    bartender = name == "Bartender"
+    armature = bpy.data.armatures.new(name + "Skeleton")
+    rig = bpy.data.objects.new(name + "Rig", armature)
+    bpy.context.collection.objects.link(rig)
+    rig.select_set(True)
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.object.mode_set(mode="EDIT")
+
+    def bone(label, head, tail, parent=None):
+        joint = armature.edit_bones.new(label)
+        joint.head = head
+        joint.tail = tail
+        joint.parent = parent
+        return joint
+
+    root = bone("pelvis", (0, 0, 0), (0, 0, .32 * height))
+    chest = bone("chest", (0, 0, .47 * height), (0, 0, .72 * height), root)
+    bone("head", (0, 0, .76 * height), (0, 0, height), chest)
+    for label, side in (("hand_l", 1), ("hand_r", -1)):
+        bone(label, (0, side * .64 * half_width, .55 * height),
+             (.12 * height, side * .64 * half_width, .55 * height), chest)
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+    modifier = mesh.modifiers.new("Gilded Crown rig", "ARMATURE")
+    modifier.object = rig
+    mesh.parent = rig
+    groups = {joint.name: mesh.vertex_groups.new(name=joint.name) for joint in armature.bones}
+    for vertex in mesh.data.vertices:
+        _, y, z = vertex.co
+        z /= height
+        side = y / half_width
+        torso = smoothstep(.32, .62, z)
+        head = smoothstep(.69, .85, z)
+        hand = .72 * smoothstep(.43, .82, abs(side)) * smoothstep(.30, .52, z) * (1 - smoothstep(.61, .76, z))
+        weights = {"pelvis": (1 - torso) * (1 - hand),
+                   "chest": torso * (1 - head) * (1 - hand),
+                   "head": torso * head * (1 - hand),
+                   "hand_l" if side >= 0 else "hand_r": hand}
+        for label, weight in weights.items():
+            if weight > 0:
+                groups[label].add([vertex.index], weight, "REPLACE")
+
+    duration = 6.0
+    frames = round(duration * 60)
+    scene = bpy.context.scene
+    scene.render.fps = 60
+    scene.frame_end = frames + 1
+    rig.animation_data_create()
+    rig.animation_data.action = bpy.data.actions.new(name + "_PubLoop")
+    offset = ("Bartender", "Borin", "Elira", "Kellan", "Raven", "Thorn").index(name) * .86
+    for i in range(frames + 1):
+        phase = (2 * math.pi * (i % frames)) / frames + offset
+        reaction = max(0., math.sin(phase)) ** 6
+        breath = math.sin(2 * phase)
+        tracks = {
+            "chest": (.016 * breath, .027 * math.sin(phase), .033 * reaction),
+            "head": (-.054 * reaction, .10 * math.sin(phase), -.026 * breath),
+            "hand_l": (.028 * breath, .018 * reaction, .080 * reaction),
+            "hand_r": (-.023 * breath, -.035 * reaction, -.064 * reaction),
+        }
+        if bartender:
+            tracks["hand_l"] = (.07 * math.sin(3 * phase), .02 * breath, .09 * reaction)
+            tracks["hand_r"] = (-.06 * math.cos(3 * phase), -.04 * breath, -.08 * reaction)
+        for label, rotation in tracks.items():
+            joint = rig.pose.bones[label]
+            joint.rotation_mode = "XYZ"
+            joint.rotation_euler = rotation
+            joint.keyframe_insert(data_path="rotation_euler", frame=i + 1)
+    scene.frame_set(1)
+
+
 root = Path(sys.argv[sys.argv.index("--") + 1])
 output = Path(sys.argv[sys.argv.index("--") + 2])
 output.mkdir(parents=True, exist_ok=True)
@@ -42,5 +122,8 @@ for name in ("Gilded_Crown_Props", "Bartender", "Borin", "Elira", "Kellan", "Rav
         low = Vector(min(vertex[axis] for vertex in vertices) for axis in range(3))
         high = Vector(max(vertex[axis] for vertex in vertices) for axis in range(3))
         mesh.data.transform(Matrix.Translation(Vector((-(low.x + high.x) / 2, -(low.y + high.y) / 2, -low.z))))
+        bpy.context.view_layer.update()
+        rig_character(mesh, name)
 
-    bpy.ops.export_scene.gltf(filepath=str(output / (name + ".glb")), export_format="GLB", use_selection=True)
+    bpy.ops.export_scene.gltf(filepath=str(output / (name + ".glb")), export_format="GLB", use_selection=True,
+                             export_animation_mode="ACTIVE_ACTIONS", export_frame_step=1)
