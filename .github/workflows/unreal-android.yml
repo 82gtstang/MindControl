@@ -150,7 +150,9 @@ jobs:
             '-nullrhi'
             "-abslog=`"$log`""
           )
-          $process = Start-Process -FilePath $editor -ArgumentList $arguments -Wait -PassThru
+          $process = Start-Process -FilePath $editor -ArgumentList $arguments -PassThru
+          # Wait for Unreal itself; Android tooling can leave a child process running.
+          $process.WaitForExit()
           Write-Host "Unreal Editor exit code: $($process.ExitCode)"
           if (Test-Path $log) {
             Write-Host '=== Unreal FBX import diagnostic lines ==='
@@ -202,7 +204,9 @@ jobs:
             '-nullrhi'
             "-abslog=`"$log`""
           )
-          $process = Start-Process -FilePath $editor -ArgumentList $arguments -Wait -PassThru
+          $process = Start-Process -FilePath $editor -ArgumentList $arguments -PassThru
+          # Wait for Unreal itself; Android tooling can leave a child process running.
+          $process.WaitForExit()
           $mesh = Join-Path $env:GITHUB_WORKSPACE 'unreal\Content\Characters\Town\Townsperson.uasset'
           $raw = if (Test-Path $log) { Get-Content $log -Raw } else { '' }
           $imported = $process.ExitCode -eq 0 -and $raw.Contains('TOWNSPERSON_IMPORT_SUCCESS')
@@ -244,7 +248,9 @@ jobs:
             '-AllowCommandletAudio'
             ('-abslog="{0}"' -f $log)
           )
-          $process = Start-Process -FilePath $editor -ArgumentList $arguments -Wait -PassThru
+          $process = Start-Process -FilePath $editor -ArgumentList $arguments -PassThru
+          # Wait for Unreal itself; Android tooling can leave a child process running.
+          $process.WaitForExit()
           $missing = @('M_Grass','M_CastleStone','M_Cobblestone','M_Dirt','M_River','M_Waterfall','T_Satchel','T_FantasyControls','T_MovementRing','T_MovementKnob','T_ActionRing','T_ActionKnob','M_MobileAtmosphereSky') | Where-Object {
             !(Test-Path (Join-Path $materials "$_.uasset"))
           }
@@ -278,7 +284,9 @@ jobs:
             ('-abslog="{0}"' -f $log)
           )
           Remove-Item $log -Force -ErrorAction SilentlyContinue
-          $process = Start-Process -FilePath $editor -ArgumentList $arguments -Wait -PassThru
+          $process = Start-Process -FilePath $editor -ArgumentList $arguments -PassThru
+          # Wait for Unreal itself; Android tooling can leave a child process running.
+          $process.WaitForExit()
           if ($process.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'MEDIEVAL_IMPORT_COMPLETE 29' -Quiet)) {
             if (Test-Path $log) { Get-Content $log -Tail 120 }
             throw "Medieval import failed: $($process.ExitCode)"

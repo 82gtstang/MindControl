@@ -15,7 +15,9 @@ $script = Join-Path $env:GITHUB_WORKSPACE 'tools\import_gilded_crown.py'
 $log = Join-Path $env:RUNNER_TEMP 'GildedCrownImport.log'
 Remove-Item $log -Force -ErrorAction SilentlyContinue
 $arguments = @(('"{0}"' -f $project), ('-ExecutePythonScript="{0}"' -f $script), '-unattended', '-nop4', '-nosplash', '-nullrhi', ('-abslog="{0}"' -f $log))
-$process = Start-Process -FilePath $editor -ArgumentList $arguments -Wait -PassThru
+$process = Start-Process -FilePath $editor -ArgumentList $arguments -PassThru
+# Wait for Unreal itself; Android tooling can leave a child process running.
+$process.WaitForExit()
 if (Test-Path $log) {
   Get-Content $log | Where-Object { $_ -match 'GILDED_CROWN|LogPython: Error|Assertion failed' } | Select-Object -Last 80
 }
