@@ -52,7 +52,7 @@ jobs:
           $script = Join-Path $env:GITHUB_WORKSPACE 'tools\import_gilded_crown.py'
           $log = Join-Path $env:RUNNER_TEMP 'GildedCrownImport.log'
           Remove-Item $log -Force -ErrorAction SilentlyContinue
-          $args = @(('"{0}"' -f $project), '-run=pythonscript', ('-script="{0}"' -f $script), '-unattended', '-nop4', '-nosplash', '-nullrhi', ('-abslog="{0}"' -f $log))
+          $args = @(('"{0}"' -f $project), ('-ExecutePythonScript="{0}"' -f $script), '-unattended', '-nop4', '-nosplash', '-nullrhi', ('-abslog="{0}"' -f $log))
           $p = Start-Process -FilePath $editor -ArgumentList $args -Wait -PassThru
           if (Test-Path $log) { Get-Content $log -Tail 120 }
           if ($p.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'GILDED_CROWN_IMPORT_COMPLETE 7' -Quiet)) { throw 'Gilded Crown import failed validation' }
