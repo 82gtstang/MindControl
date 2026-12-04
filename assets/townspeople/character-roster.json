@@ -37,19 +37,19 @@
       "id": "town_female_04",
       "gender": "female",
       "race": "Human",
-      "role": "Guard",
+      "role": "Warrior",
       "appearance": "Adult, tan skin, cropped brown hair, steel mail and blue tabard",
-      "reference_prompt": "Photorealistic medieval fantasy Human adult female Guard. Adult, tan skin, cropped brown hair, steel mail and blue tabard. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
+      "reference_prompt": "Photorealistic medieval fantasy Human adult female Warrior. Adult, tan skin, cropped brown hair, steel mail and blue tabard. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
       "reference_status": "needed",
       "model_status": "not_generated"
     },
     {
       "id": "town_female_05",
       "gender": "female",
-      "race": "Human",
-      "role": "Weaver",
-      "appearance": "Adult, East Asian features, long black braid, ochre linen tunic",
-      "reference_prompt": "Photorealistic medieval fantasy Human adult female Weaver. Adult, East Asian features, long black braid, ochre linen tunic. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
+      "race": "Half-elf",
+      "role": "Thief",
+      "appearance": "Adult, East Asian features, subtly pointed ears, long black braid, layered charcoal leather clothing",
+      "reference_prompt": "Photorealistic medieval fantasy Half-elf adult female Thief. Adult, East Asian features, subtly pointed ears, long black braid, layered charcoal leather clothing. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
       "reference_status": "needed",
       "model_status": "not_generated"
     },
@@ -57,9 +57,9 @@
       "id": "town_female_06",
       "gender": "female",
       "race": "Elf",
-      "role": "Scholar",
-      "appearance": "Adult, copper skin, pointed ears, silver bob, indigo robe",
-      "reference_prompt": "Photorealistic medieval fantasy Elf adult female Scholar. Adult, copper skin, pointed ears, silver bob, indigo robe. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
+      "role": "Sorcerer",
+      "appearance": "Adult, copper skin, pointed ears, silver bob, indigo embroidered robe",
+      "reference_prompt": "Photorealistic medieval fantasy Elf adult female Sorcerer. Adult, copper skin, pointed ears, silver bob, indigo embroidered robe. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
       "reference_status": "needed",
       "model_status": "not_generated"
     },
@@ -147,9 +147,9 @@
       "id": "town_female_15",
       "gender": "female",
       "race": "Halfling",
-      "role": "Courier",
-      "appearance": "Adult, fair skin, copper curls, short build, teal traveling coat",
-      "reference_prompt": "Photorealistic medieval fantasy Halfling adult female Courier. Adult, fair skin, copper curls, short build, teal traveling coat. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
+      "role": "Thief",
+      "appearance": "Adult, fair skin, copper curls, short build, dark teal traveling coat",
+      "reference_prompt": "Photorealistic medieval fantasy Halfling adult female Thief. Adult, fair skin, copper curls, short build, dark teal traveling coat. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
       "reference_status": "needed",
       "model_status": "not_generated"
     },
@@ -187,19 +187,19 @@
       "id": "town_male_04",
       "gender": "male",
       "race": "Human",
-      "role": "Guard",
+      "role": "Warrior",
       "appearance": "Adult, pale skin, brown beard, mail and red tabard",
-      "reference_prompt": "Photorealistic medieval fantasy Human adult male Guard. Adult, pale skin, brown beard, mail and red tabard. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
+      "reference_prompt": "Photorealistic medieval fantasy Human adult male Warrior. Adult, pale skin, brown beard, mail and red tabard. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
       "reference_status": "needed",
       "model_status": "not_generated"
     },
     {
       "id": "town_male_05",
       "gender": "male",
-      "race": "Human",
-      "role": "Merchant",
-      "appearance": "Adult, East Asian features, black hair, plum brocade coat",
-      "reference_prompt": "Photorealistic medieval fantasy Human adult male Merchant. Adult, East Asian features, black hair, plum brocade coat. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
+      "race": "Half-elf",
+      "role": "Sorcerer",
+      "appearance": "Adult, East Asian features, subtle pointed ears, black hair, plum brocade robes",
+      "reference_prompt": "Photorealistic medieval fantasy Half-elf adult male Sorcerer. Adult, East Asian features, subtle pointed ears, black hair, plum brocade robes. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
       "reference_status": "needed",
       "model_status": "not_generated"
     },
@@ -226,10 +226,10 @@
     {
       "id": "town_male_08",
       "gender": "male",
-      "race": "Elf",
-      "role": "Hunter",
-      "appearance": "Adult, pale skin, blond hair, layered forest clothing",
-      "reference_prompt": "Photorealistic medieval fantasy Elf adult male Hunter. Adult, pale skin, blond hair, layered forest clothing. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
+      "race": "Half-elf",
+      "role": "Thief",
+      "appearance": "Adult, pale skin, blond hair, subtle pointed ears, layered forest clothing",
+      "reference_prompt": "Photorealistic medieval fantasy Half-elf adult male Thief. Adult, pale skin, blond hair, subtle pointed ears, layered forest clothing. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
       "reference_status": "needed",
       "model_status": "not_generated"
     },
@@ -267,9 +267,9 @@
       "id": "town_male_12",
       "gender": "male",
       "race": "Orc",
-      "role": "Guard",
+      "role": "Warrior",
       "appearance": "Adult, moss-green skin, tusks, muscular, steel and leather armor",
-      "reference_prompt": "Photorealistic medieval fantasy Orc adult male Guard. Adult, moss-green skin, tusks, muscular, steel and leather armor. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
+      "reference_prompt": "Photorealistic medieval fantasy Orc adult male Warrior. Adult, moss-green skin, tusks, muscular, steel and leather armor. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
       "reference_status": "needed",
       "model_status": "not_generated"
     },
@@ -312,6 +312,13 @@
     ],
     "generation": "Separate textured GLB for each character; sequential GPU batches, do not overlap current pub run",
     "quality": "Distinct meshes, faces, hair and garments; validate embedded base color textures; inspect front and back; rig and test walk, idle, talk and work animations",
-    "mobile": "Retarget common skeleton where proportions allow; use LODs and compressed textures; preserve existing NPC roles and schedules; test Android performance"
+    "mobile": "Retarget common skeleton where proportions allow; use LODs and compressed textures; preserve existing NPC roles and schedules; test Android performance",
+    "release_gate": [
+      "Exactly 30 unique model IDs, 15 female and 15 male; six fantasy races and required occupations represented",
+      "30 unique textured GLBs validated for embedded color textures and valid mesh data; no silent fallback or duplicates",
+      "30 corresponding skeletal meshes, materials, and textures successfully imported and saved in Unreal; validate references and animation compatibility",
+      "All 30 variants reachable by NPC spawner with existing role and schedule logic intact; no static mannequin substitution",
+      "Cook and package Android APK successfully; verify actual artifacts and smoke test NPC appearance, movement, collisions and performance on Android before declaring complete"
+    ]
   }
 }
