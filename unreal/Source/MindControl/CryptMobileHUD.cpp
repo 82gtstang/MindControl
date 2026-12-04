@@ -348,7 +348,7 @@ void ACryptMobileHUD::DrawHUD()
   const int32 Due=FMath::Min(Round.seats[0].stack,FMath::Max(0,Round.current-Round.seats[0].street));
   const bool Turn=!Table.complete && Round.actor==0;
   const bool Enabled[]={Turn,Turn && Due==0,Turn && Due>0,
-   Turn && Round.seats[0].street+Round.seats[0].stack>Round.current};
+   Hero->CanPokerRaise()};
   const FString Buttons[]={TEXT("FOLD"),TEXT("CHECK"),FString::Printf(TEXT("CALL %d"),Due),TEXT("RAISE")};
   const FLinearColor BetColors[]={FLinearColor(.42f,.035f,.025f),FLinearColor(.045f,.14f,.39f),
    FLinearColor(.035f,.25f,.105f),FLinearColor(.48f,.26f,.055f)};
@@ -384,6 +384,38 @@ void ACryptMobileHUD::DrawHUD()
     // Fail-safe controls if an editor session has not imported the texture yet.
     Plaque(X,Y,BW,BH,Enabled[I]?BetColors[I]:Surface,Enabled[I]?Gold:Bronze);
     CenterText(Buttons[I],Enabled[I]?White:Muted,X+BW*.5f,Y+BH*.5f,1.05f*S);
+   }
+  }
+  if(Hero->CanPokerRaise())
+  {
+   const FString Amounts[]={TEXT("-"),FString::Printf(TEXT("%d G"),Hero->GetPokerRaiseTarget()),TEXT("+")};
+   CenterText(TEXT("RAISE TO (GOLD)"),Gold,W*.86f,H*.735f,.65f*S);
+   for(int32 I=0;I<3;++I)
+   {
+    const FVector2D O=Layout.PokerRaiseOrigin(I),Z=Layout.PokerRaiseSize(I);
+    Plaque(O.X,O.Y,Z.X,Z.Y,Surface,Gold);
+    if(I==0 || I==2)
+    {
+     const float X=O.X+Z.X*.5f,Y=O.Y+Z.Y*.5f,D=Z.Y*.19f;
+     const float Sign=I==0?1.f:-1.f;
+     DrawLine(X-D,Y-Sign*D*.5f,X,Y+Sign*D*.5f,Gold,2.5f*S);
+     DrawLine(X,Y+Sign*D*.5f,X+D,Y-Sign*D*.5f,Gold,2.5f*S);
+    }
+    else CenterText(Amounts[I],White,O.X+Z.X*.5f,O.Y+Z.Y*.5f,.9f*S);
+   }
+   if(Hero->bPokerRaiseEntry)
+   {
+    DrawRect(FLinearColor(0,0,0,.72f),0,0,W,H);
+    Plaque(W*.345f,H*.135f,W*.315f,H*.59f,Surface,Gold);
+    CenterText(FString::Printf(TEXT("Raise to: %s G"),Hero->PokerRaiseDigits.IsEmpty()?TEXT("0"):*Hero->PokerRaiseDigits),White,W*.5f,H*.18f,1.05f*S);
+    CenterText(FString::Printf(TEXT("Allowed: %d - %d G"),Hero->PokerMinRaiseTarget(),Hero->PokerMaxRaiseTarget()),Muted,W*.5f,H*.24f,.82f*S);
+    for(int32 I=0;I<12;++I)
+    {
+     const FVector2D O=Layout.PokerKeyOrigin(I),Z=Layout.PokerKeySize();
+     const FString Key=I==9?TEXT("DEL"):I==10?TEXT("0"):I==11?TEXT("OK"):FString::FromInt(I+1);
+     Plaque(O.X,O.Y,Z.X,Z.Y,SeatColor,Gold);
+     CenterText(Key,White,O.X+Z.X*.5f,O.Y+Z.Y*.5f,.9f*S);
+    }
    }
   }
   if(Table.complete)

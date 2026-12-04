@@ -50,6 +50,14 @@ public:
  int32 PokerButton=0;
  void StartPoker();
  void PokerAction(int32 Choice);
+ int32 PokerRaiseTarget=0;
+ bool bPokerRaiseEntry=false;
+ FString PokerRaiseDigits;
+ bool CanPokerRaise() const;
+ int32 PokerMinRaiseTarget() const;
+ int32 PokerMaxRaiseTarget() const;
+ int32 GetPokerRaiseTarget() const;
+ void PokerRaiseInput(int32 Choice);
  void LeavePoker();
  AActor* FindPokerSeat() const;
  int32 BombCount=0;

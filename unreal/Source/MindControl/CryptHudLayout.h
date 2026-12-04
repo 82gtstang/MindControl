@@ -47,6 +47,31 @@ struct FCryptHudLayout
   if(I<4) return FVector2D(ScreenWidth*(.025+.24*I),ScreenHeight*.985-PokerButtonSize(I).Y);
   return FVector2D(ScreenWidth*(.34+.17*(I-4)),ScreenHeight*.745);
  }
+ // Independent amount controls: down, entry field, up.
+ FVector2D PokerRaiseOrigin(int32 I) const
+ {
+  return FVector2D(ScreenWidth*(I==0?.745:I==1?.795:.925),ScreenHeight*.755);
+ }
+ FVector2D PokerRaiseSize(int32 I) const
+ {
+  return FVector2D(ScreenWidth*(I==1?.13:.05),ScreenHeight*.072);
+ }
+ FVector2D PokerKeyOrigin(int32 I) const
+ {
+  return FVector2D(ScreenWidth*(.36+.095*(I%3)),ScreenHeight*(.30+.105*(I/3)));
+ }
+ FVector2D PokerKeySize() const { return FVector2D(ScreenWidth*.09,ScreenHeight*.095); }
+ int32 PokerRaiseChoice(const FVector2D& P,bool bEntry) const
+ {
+  const int32 Count=bEntry?12:3;
+  for(int32 I=0;I<Count;++I)
+  {
+   const FVector2D A=bEntry?PokerKeyOrigin(I):PokerRaiseOrigin(I);
+   const FVector2D B=A+(bEntry?PokerKeySize():PokerRaiseSize(I));
+   if(P.X>=A.X && P.X<=B.X && P.Y>=A.Y && P.Y<=B.Y) return I;
+  }
+  return INDEX_NONE;
+ }
  int32 PokerChoice(const FVector2D& Point) const
  {
   for(int32 I=0;I<6;++I)

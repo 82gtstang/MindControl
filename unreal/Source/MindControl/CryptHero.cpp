@@ -1287,7 +1287,18 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
  const float W=ViewSize.X,H=ViewSize.Y;
  const FCryptHudLayout Layout(W,H);
  const FVector2D TouchPoint(Location.X,Location.Y);
- if(bPokerOpen){const int32 Choice=Layout.PokerChoice(TouchPoint); if(Choice!=INDEX_NONE) PokerAction(Choice); return;}
+ if(bPokerOpen)
+ {
+  const int32 AmountChoice=Layout.PokerRaiseChoice(TouchPoint,bPokerRaiseEntry);
+  if(bPokerRaiseEntry || (CanPokerRaise() && AmountChoice!=INDEX_NONE))
+  {
+   if(AmountChoice!=INDEX_NONE) PokerRaiseInput(AmountChoice);
+   return;
+  }
+  const int32 Choice=Layout.PokerChoice(TouchPoint);
+  if(Choice!=INDEX_NONE) PokerAction(Choice);
+  return;
+ }
  if(!bInventoryOpen && Layout.Hit(TouchPoint,Layout.Spin)) { SpinAttack(); return; }
  if(bBowAiming && !Layout.Hit(TouchPoint,Layout.Bag)) return;
  if(Layout.Hit(TouchPoint,Layout.Bag))
@@ -2280,6 +2291,7 @@ void ACryptHero::StartPoker()
  EndBowAim(false);bInventoryOpen=false;PokerExit=GetActorLocation();TreasureCount-=50;
  Poker.Start([](int n){return FMath::RandRange(0,n-1);},PokerButton++,50);
  bPokerOpen=true;PokerDelay=0;ThumbFinger=INDEX_NONE;
+ PokerRaiseTarget=0;bPokerRaiseEntry=false;PokerRaiseDigits.Reset();
  PokerTurnInterval=FMath::Max(.65f,PlayPubVoice(TEXT("Bartender"),TEXT("Offer"))+.12f);
  ConsumeMovementInputVector();
  if(auto* PC=Cast<APlayerController>(GetController())) { PC->FlushPressedKeys(); PC->SetVirtualJoystickVisibility(false); }
@@ -2291,13 +2303,54 @@ void ACryptHero::StartPoker()
  bPokerFurnished=Seat->ActorHasTag(TEXT("GildedCrownFurnished"));
  const double FeltAboveFloor=CryptWorld::GildedCrownFeltHeight(bPokerFurnished);
  const double CapsuleHalfHeight=GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
- const FVector SeatedLocation=SeatLocation+FVector(0,0,10.+CapsuleHalfHeight-FeltAboveFloor);
+ const FVector SeatedLocation=SeatLocation+Seat->GetActorRightVector()*5.+FVector(0,0,10.+CapsuleHalfHeight-FeltAboveFloor);
  SetActorLocationAndRotation(SeatedLocation,Seat->GetActorRotation(),false,nullptr,ETeleportType::TeleportPhysics);
  if(OceanPokerSit && GetMesh()->GetSkeletalMeshAsset() &&
     GetMesh()->GetSkeletalMeshAsset()->GetSkeleton()==OceanPokerSit->GetSkeleton())
   GetMesh()->PlayAnimation(OceanPokerSit,true);
  else
   SetActorHiddenInGame(true);
+}
+bool ACryptHero::CanPokerRaise() const
+{
+ const auto& R=Poker.round;
+ const auto& S=R.seats[0];
+ if(Poker.complete || R.actor!=0 || S.folded || S.stack<=0 || S.street+S.stack<=R.current) return false;
+ if(S.lastActedBet>=0 && R.current-S.lastActedBet<R.minRaise) return false;
+ for(int32 I=1;I<6;++I) if(R.Active(I)) return true;
+ return false;
+}
+int32 ACryptHero::PokerMaxRaiseTarget() const
+{
+ return Poker.round.seats[0].street+Poker.round.seats[0].stack;
+}
+int32 ACryptHero::PokerMinRaiseTarget() const
+{
+ return FMath::Min(PokerMaxRaiseTarget(),Poker.round.current+Poker.round.minRaise);
+}
+int32 ACryptHero::GetPokerRaiseTarget() const
+{
+ return FMath::Clamp(PokerRaiseTarget,PokerMinRaiseTarget(),PokerMaxRaiseTarget());
+}
+void ACryptHero::PokerRaiseInput(int32 Choice)
+{
+ if(!CanPokerRaise()){bPokerRaiseEntry=false;return;}
+ if(bPokerRaiseEntry)
+ {
+  if(Choice==11)
+  {
+   if(!PokerRaiseDigits.IsEmpty())
+    PokerRaiseTarget=FMath::Clamp(FCString::Atoi(*PokerRaiseDigits),PokerMinRaiseTarget(),PokerMaxRaiseTarget());
+   bPokerRaiseEntry=false;
+  }
+  else if(Choice==9) { if(!PokerRaiseDigits.IsEmpty()) PokerRaiseDigits.LeftChopInline(1); }
+  else if(PokerRaiseDigits.Len()<9 && Choice>=0 && Choice<=10)
+   PokerRaiseDigits.AppendChar(TCHAR('0'+(Choice==10?0:Choice+1)));
+  return;
+ }
+ if(Choice==1){PokerRaiseDigits.Reset();bPokerRaiseEntry=true;return;}
+ if(Choice==0 || Choice==2)
+  PokerRaiseTarget=FMath::Clamp(GetPokerRaiseTarget()+(Choice==0?-1:1),PokerMinRaiseTarget(),PokerMaxRaiseTarget());
 }
 void ACryptHero::PokerAction(int32 Choice)
 {
@@ -2313,7 +2366,8 @@ void ACryptHero::PokerAction(int32 Choice)
  if(Choice==0)Poker.Act(0,Action::Fold);
  if(Choice==1&&due<=0)Poker.Act(0,Action::Check);
  if(Choice==2&&due>0&&r.seats[0].stack>0)Poker.Act(0,Action::Call);
- if(Choice==3&&r.seats[0].street+r.seats[0].stack>r.current)Poker.Act(0,Action::RaiseTo,FMath::Min(r.current+r.minRaise,r.seats[0].street+r.seats[0].stack));
+ if(Choice==3&&CanPokerRaise()) Poker.Act(0,Action::RaiseTo,GetPokerRaiseTarget());
+ PokerRaiseTarget=0;bPokerRaiseEntry=false;PokerRaiseDigits.Reset();
 }
 void ACryptHero::LeavePoker()
 {

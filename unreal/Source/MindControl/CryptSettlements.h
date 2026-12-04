@@ -718,7 +718,14 @@ namespace CryptSettlements
    if(Bounds.BoxExtent.Z<=0.) return false;
    const double Scale=FMath::Min(Height/(2.*Bounds.BoxExtent.Z),
     MaxWidth/FMath::Max(1.,2.*FMath::Max(Bounds.BoxExtent.X,Bounds.BoxExtent.Y)));
-   const FVector Location=FloorAt+FVector(0,0,(Bounds.BoxExtent.Z-Bounds.Origin.Z)*Scale);
+   FVector Location=FloorAt+FVector(0,0,(Bounds.BoxExtent.Z-Bounds.Origin.Z)*Scale);
+   // Center the seated character laterally on the cushion even when its imported root is offset.
+   if(FCString::Strcmp(Name,TEXT("Bartender"))!=0)
+   {
+    const FVector Side=Rotation.RotateVector(FVector::ForwardVector);
+    const FVector Center=Rotation.RotateVector(Bounds.Origin*Scale);
+    Location-=Side*FVector::DotProduct(Center,Side);
+   }
    auto* Actor=World->SpawnActor<ASkeletalMeshActor>(Location,Rotation);
    if(!Actor) return false;
    Actor->Tags.Add(FName(Name));
@@ -796,7 +803,7 @@ namespace CryptSettlements
     }
     continue;
    }
-   const FVector ChairFloor=Pub+Chair+Dir*(PubInterior?5.:0.)+FVector(0,0,12);
+   const FVector ChairFloor=Pub+Chair+FVector(0,0,12);
    // The imported seated meshes look along local -Y.
    if(SpawnPubCharacter(CryptWorld::GildedCrownPlayers[Seat-1],ChairFloor,FRotator(0,Face.Yaw+90,0),123.,67.))
     continue;
