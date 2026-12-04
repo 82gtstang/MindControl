@@ -764,11 +764,7 @@ void ACryptHero::UpdateStrike(float DeltaSeconds)
 {
  if(StrikeDuration<=0.f)
  {
-  if(bSpinStrike)
-  {
-   GetMesh()->SetMorphTarget(TEXT("OceanSpinSkirtFlare"),0.f);
-   bSpinStrike=false;
-  }
+  bSpinStrike=false;
   return;
  }
  const float PreviousPhase=FMath::Clamp(StrikeAge/StrikeDuration,0.f,1.f);
@@ -779,8 +775,6 @@ void ACryptHero::UpdateStrike(float DeltaSeconds)
   const float Turn=FMath::SmoothStep(.12f,.88f,Phase);
   const float PreviousTurn=FMath::SmoothStep(.12f,.88f,PreviousPhase);
   AddActorWorldRotation(FRotator(0.f,360.f*(Turn-PreviousTurn),0.f));
-  const float Flare=FMath::SmoothStep(.13f,.42f,Phase)*(1.f-FMath::SmoothStep(.64f,.96f,Phase));
-  GetMesh()->SetMorphTarget(TEXT("OceanSpinSkirtFlare"),Flare);
  }
  if(!bStrikeResolved && Phase>=(bSpinStrike?.46f:.42f))
  {
