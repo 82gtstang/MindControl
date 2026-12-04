@@ -2295,13 +2295,18 @@ void ACryptHero::StartPoker()
 void ACryptHero::PokerAction(int32 Choice)
 {
  using namespace GildedCrown;
- if(Choice==4){LeavePoker();return;}
- if(Poker.complete){if(Choice==3&&Poker.round.seats[0].stack>0){int stack=Poker.round.seats[0].stack;Poker.Start([](int n){return FMath::RandRange(0,n-1);},PokerButton++,stack);}return;}
+ if(Poker.complete)
+ {
+  if(Choice==5){LeavePoker();return;}
+  if(Choice==4&&Poker.round.seats[0].stack>0){int stack=Poker.round.seats[0].stack;Poker.Start([](int n){return FMath::RandRange(0,n-1);},PokerButton++,stack);}
+  return;
+ }
  if(Poker.round.actor!=0)return;
  auto& r=Poker.round;int due=r.current-r.seats[0].street;
  if(Choice==0)Poker.Act(0,Action::Fold);
- if(Choice==1)Poker.Act(0,due?Action::Call:Action::Check);
- if(Choice==2)Poker.Act(0,Action::RaiseTo,FMath::Min(r.current+r.minRaise,r.seats[0].street+r.seats[0].stack));
+ if(Choice==1&&due<=0)Poker.Act(0,Action::Check);
+ if(Choice==2&&due>0&&r.seats[0].stack>0)Poker.Act(0,Action::Call);
+ if(Choice==3&&r.seats[0].street+r.seats[0].stack>r.current)Poker.Act(0,Action::RaiseTo,FMath::Min(r.current+r.minRaise,r.seats[0].street+r.seats[0].stack));
 }
 void ACryptHero::LeavePoker()
 {

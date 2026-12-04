@@ -188,11 +188,15 @@ with TemporaryDirectory() as directory:
         "T_MovementKnob": "86b36fb697ae52b876736090d024df8f7ba7d070c1b72efdf432697cb31404ee",
         "T_MovementRing": "56fedcaebafa8b2db2de480013e1c7a87694014b7db8a641c18cb59f991f1b4c"
     }
+    ui_checksums["T_PokerReference"] = "19e8366f7fe0c30230192dcb3195dc774ab3e404ac5a52a7c6f99f9d70476c5c"
     for ui_name, checksum in ui_checksums.items():
-        chunks = sorted(ui_source.glob(ui_name + ".*.b64"))
-        if not chunks:
-            raise RuntimeError("Missing approved UI source: " + ui_name)
-        payload = base64.b64decode("".join(chunk.read_text(encoding="ascii").strip() for chunk in chunks), validate=True)
+        if ui_name == "T_PokerReference":
+            payload = (ui_source / "T_PokerReference.png").read_bytes()
+        else:
+            chunks = sorted(ui_source.glob(ui_name + ".*.b64"))
+            if not chunks:
+                raise RuntimeError("Missing approved UI source: " + ui_name)
+            payload = base64.b64decode("".join(chunk.read_text(encoding="ascii").strip() for chunk in chunks), validate=True)
         if hashlib.sha256(payload).hexdigest() != checksum:
             raise RuntimeError("Approved UI texture checksum mismatch: " + ui_name)
         ui_file = Path(directory) / (ui_name + ".png")

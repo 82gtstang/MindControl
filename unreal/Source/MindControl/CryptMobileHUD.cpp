@@ -320,7 +320,7 @@ void ACryptMobileHUD::DrawHUD()
    Plaque(PotPoint.X-W*.045f,PotPoint.Y-H*.021f,W*.09f,H*.042f,Surface,Bronze);
    CenterText(FString::Printf(TEXT("Pot %dG"),Pot),Gold,PotPoint.X,PotPoint.Y,.9f*S);
   }
-  CenterText(Status,Gold,W*.648f,H*.828f,.96f*S);
+  CenterText(Status,Gold,W*.5f,H*(Table.complete?.715f:.81f),.96f*S);
 
   for(int32 I=1;I<6;++I)
   {
@@ -346,28 +346,55 @@ void ACryptMobileHUD::DrawHUD()
   }
 
   const int32 Due=FMath::Min(Round.seats[0].stack,FMath::Max(0,Round.current-Round.seats[0].street));
-  const FString Buttons[]={TEXT("Fold"),Due>0?FString::Printf(TEXT("Call %dG"),Due):FString(TEXT("Check")),
-   TEXT("Raise"),TEXT("Next hand"),TEXT("Leave")};
-  const FLinearColor BetColors[]={FLinearColor(.42f,.035f,.025f),Due>0?FLinearColor(.035f,.25f,.105f):FLinearColor(.045f,.14f,.39f),
-   FLinearColor(.48f,.26f,.055f),FLinearColor(.12f,.26f,.16f),SeatColor};
-  for(int32 I=0;I<5;++I)
+  const bool Turn=!Table.complete && Round.actor==0;
+  const bool Enabled[]={Turn,Turn && Due==0,Turn && Due>0,
+   Turn && Round.seats[0].street+Round.seats[0].stack>Round.current};
+  const FString Buttons[]={TEXT("FOLD"),TEXT("CHECK"),FString::Printf(TEXT("CALL %d"),Due),TEXT("RAISE")};
+  const FLinearColor BetColors[]={FLinearColor(.42f,.035f,.025f),FLinearColor(.045f,.14f,.39f),
+   FLinearColor(.035f,.25f,.105f),FLinearColor(.48f,.26f,.055f)};
+  if(!bPokerReferenceChecked)
   {
-   const FVector2D Origin=Layout.PokerButtonOrigin(I),Size=Layout.PokerButtonSize();
-   const bool Enabled=I==4?Table.complete:I==3?Table.complete&&Round.seats[0].stack>0:!Table.complete&&Round.actor==0;
+   bPokerReferenceChecked=true;
+   PokerReference=LoadObject<UTexture2D>(nullptr,TEXT("/Game/Environment/MindControl/T_PokerReference.T_PokerReference"));
+  }
+  for(int32 I=0;I<4;++I)
+  {
+   const FVector2D Origin=Layout.PokerButtonOrigin(I),Size=Layout.PokerButtonSize(I);
    const float X=Origin.X,Y=Origin.Y,BW=Size.X,BH=Size.Y;
-   const float Edge=FMath::Max(2.f,BH*.065f),R=BH*.19f;
-   const FLinearColor Rim=Enabled?FLinearColor(.76f,.49f,.16f):Bronze;
-   const FLinearColor Face=Enabled?BetColors[I]:Surface;
-   Rounded(X,Y+Edge*.6f,BW,BH,R,FLinearColor(.012f,.008f,.005f,.85f));
-   Rounded(X,Y,BW,BH,R,Rim);
-   Rounded(X+Edge,Y+Edge,BW-2*Edge,BH-2*Edge,R*.80f,FLinearColor(.13f,.064f,.022f,1));
-   Rounded(X+2*Edge,Y+2*Edge,BW-4*Edge,BH-4*Edge,R*.60f,Face);
-   Rounded(X+3*Edge,Y+3*Edge,BW-6*Edge,BH*.30f,R*.35f,FLinearColor(Face.R*.72f+.11f,Face.G*.72f+.095f,Face.B*.72f+.055f,1));
-   DrawRect(Enabled?Gold:Bronze,X+R,Y+Edge*.6f,BW-2*R,FMath::Max(1.f,Edge*.25f));
-   for(float SX:{X+Edge*1.1f,X+BW-Edge*2.1f})
-    for(float SY:{Y+Edge*1.1f,Y+BH-Edge*2.1f})
-     Rounded(SX,SY,Edge,Edge,Edge*.5f,Rim);
-   CenterText(Buttons[I],Enabled?White:Muted,X+BW*.5f,Y+BH*.5f,1.05f*S);
+   if(PokerReference)
+   {
+    // Source pixels traced from the approved screenshot; no synthetic border.
+    const bool OriginalDisabledCheck=I==1 && !Enabled[I];
+    const float V=OriginalDisabledCheck?.5f:0.f;
+    const FLinearColor Tint=Enabled[I] || OriginalDisabledCheck?FLinearColor::White:FLinearColor(.48f,.48f,.48f,1.f);
+    DrawTexture(PokerReference,X,Y,BW,BH,I*.25f,V,400.f/2048.f,.5f,Tint,BLEND_Translucent);
+    if(I==2)
+    {
+     // The original CALL lettering stays in the image. Only the wager is live.
+     const FString Amount=FString::FromInt(Due);
+     float TW=0,TH=0;
+     GetTextSize(Amount,TW,TH,Font,1.f);
+     const float TS=FMath::Min(BH*.32f/FMath::Max(1.f,TH),BW*.23f/FMath::Max(1.f,TW));
+     CenterText(Amount,FLinearColor(.02f,.04f,.015f),X+BW*.73f+S,Y+BH*.48f+S,TS);
+     CenterText(Amount,Enabled[I]?FLinearColor(.96f,.90f,.72f):Muted,X+BW*.73f,Y+BH*.48f,TS);
+    }
+   }
+   else
+   {
+    // Fail-safe controls if an editor session has not imported the texture yet.
+    Plaque(X,Y,BW,BH,Enabled[I]?BetColors[I]:Surface,Enabled[I]?Gold:Bronze);
+    CenterText(Buttons[I],Enabled[I]?White:Muted,X+BW*.5f,Y+BH*.5f,1.05f*S);
+   }
+  }
+  if(Table.complete)
+  {
+   for(int32 I=4;I<6;++I)
+   {
+    const FVector2D O=Layout.PokerButtonOrigin(I),Z=Layout.PokerButtonSize(I);
+    const bool bEnabled=I==5 || Round.seats[0].stack>0;
+    Plaque(O.X,O.Y,Z.X,Z.Y,Surface,bEnabled?Gold:Bronze);
+    CenterText(I==4?TEXT("NEXT HAND"):TEXT("LEAVE"),bEnabled?White:Muted,O.X+Z.X*.5f,O.Y+Z.Y*.5f,.9f*S);
+   }
   }
   return;
  }

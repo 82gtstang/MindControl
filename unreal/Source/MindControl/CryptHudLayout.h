@@ -36,13 +36,22 @@ struct FCryptHudLayout
   LogNewer=LogOrigin+FVector2D(LogSize.X-18.f*Scale,13.f*Scale);
  }
 
- FVector2D PokerButtonOrigin(int32 I) const { return FVector2D(ScreenWidth*(.33+.127*I),ScreenHeight*.865); }
- FVector2D PokerButtonSize() const { return FVector2D(ScreenWidth*.119,ScreenHeight*.087); }
+ // Four reference-image actions, plus separate end-of-hand utilities.
+ FVector2D PokerButtonSize(int32 I) const
+ {
+  return I<4 ? FVector2D(ScreenWidth*.232, FMath::Min(ScreenWidth*.232*128./400.,ScreenHeight*.145))
+             : FVector2D(ScreenWidth*.15,ScreenHeight*.068);
+ }
+ FVector2D PokerButtonOrigin(int32 I) const
+ {
+  if(I<4) return FVector2D(ScreenWidth*(.025+.24*I),ScreenHeight*.985-PokerButtonSize(I).Y);
+  return FVector2D(ScreenWidth*(.34+.17*(I-4)),ScreenHeight*.745);
+ }
  int32 PokerChoice(const FVector2D& Point) const
  {
-  for(int32 I=0;I<5;++I)
+  for(int32 I=0;I<6;++I)
   {
-   const FVector2D A=PokerButtonOrigin(I),B=A+PokerButtonSize();
+   const FVector2D A=PokerButtonOrigin(I),B=A+PokerButtonSize(I);
    if(Point.X>=A.X && Point.X<=B.X && Point.Y>=A.Y && Point.Y<=B.Y) return I;
   }
   return INDEX_NONE;
