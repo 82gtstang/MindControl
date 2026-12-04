@@ -11,7 +11,59 @@
       "appearance": "Middle-aged, dark skin, braided black hair, flour-dusted blue linen apron",
       "reference_prompt": "Photorealistic medieval fantasy Human adult female Baker. Middle-aged, dark skin, braided black hair, flour-dusted blue linen apron. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
       "reference_status": "needed",
-      "model_status": "not_generated"
+      "model_status": "not_generated",
+      "reference_views": {
+        "front": {
+          "file": "references/town_female_01.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Baker. Middle-aged, dark skin, braided black hair, flour-dusted blue linen apron. Full-body front view, relaxed A-pose, feet and fingers visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "back": {
+          "file": "references/town_female_01/back.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Baker. Middle-aged, dark skin, braided black hair, flour-dusted blue linen apron. Full-body rear view, same pose, hair and garment seams visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_front": {
+          "file": "references/town_female_01/head_front.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Baker. Middle-aged, dark skin, braided black hair, flour-dusted blue linen apron. Head and shoulders front close-up, sharp facial features, ears and hairline. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_back": {
+          "file": "references/town_female_01/head_back.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Baker. Middle-aged, dark skin, braided black hair, flour-dusted blue linen apron. Head and shoulders rear close-up, hair strands, back of head, ears, neck and collar. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_front": {
+          "file": "references/town_female_01/upper_front.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Baker. Middle-aged, dark skin, braided black hair, flour-dusted blue linen apron. Upper body front close-up, fabric weave, seams, hands and accessories. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_back": {
+          "file": "references/town_female_01/upper_back.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Baker. Middle-aged, dark skin, braided black hair, flour-dusted blue linen apron. Upper body rear close-up, shoulders, hair overlap, garment seams and belts. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_front": {
+          "file": "references/town_female_01/lower_front.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Baker. Middle-aged, dark skin, braided black hair, flour-dusted blue linen apron. Waist to boots front close-up, garment layers, knees, shoes and stitching. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_back": {
+          "file": "references/town_female_01/lower_back.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Baker. Middle-aged, dark skin, braided black hair, flour-dusted blue linen apron. Waist to boots rear close-up, rear garment folds, seams, heels and soles. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_left": {
+          "file": "references/town_female_01/head_left.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Baker. Middle-aged, dark skin, braided black hair, flour-dusted blue linen apron. Left profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_right": {
+          "file": "references/town_female_01/head_right.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Baker. Middle-aged, dark skin, braided black hair, flour-dusted blue linen apron. Right profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        }
+      }
     },
     {
       "id": "town_female_02",
@@ -21,7 +73,59 @@
       "appearance": "Older, pale freckled skin, silver hair, moss-green wool dress",
       "reference_prompt": "Photorealistic medieval fantasy Human adult female Herbalist. Older, pale freckled skin, silver hair, moss-green wool dress. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
       "reference_status": "needed",
-      "model_status": "not_generated"
+      "model_status": "not_generated",
+      "reference_views": {
+        "front": {
+          "file": "references/town_female_02.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Herbalist. Older, pale freckled skin, silver hair, moss-green wool dress. Full-body front view, relaxed A-pose, feet and fingers visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "back": {
+          "file": "references/town_female_02/back.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Herbalist. Older, pale freckled skin, silver hair, moss-green wool dress. Full-body rear view, same pose, hair and garment seams visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_front": {
+          "file": "references/town_female_02/head_front.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Herbalist. Older, pale freckled skin, silver hair, moss-green wool dress. Head and shoulders front close-up, sharp facial features, ears and hairline. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_back": {
+          "file": "references/town_female_02/head_back.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Herbalist. Older, pale freckled skin, silver hair, moss-green wool dress. Head and shoulders rear close-up, hair strands, back of head, ears, neck and collar. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_front": {
+          "file": "references/town_female_02/upper_front.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Herbalist. Older, pale freckled skin, silver hair, moss-green wool dress. Upper body front close-up, fabric weave, seams, hands and accessories. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_back": {
+          "file": "references/town_female_02/upper_back.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Herbalist. Older, pale freckled skin, silver hair, moss-green wool dress. Upper body rear close-up, shoulders, hair overlap, garment seams and belts. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_front": {
+          "file": "references/town_female_02/lower_front.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Herbalist. Older, pale freckled skin, silver hair, moss-green wool dress. Waist to boots front close-up, garment layers, knees, shoes and stitching. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_back": {
+          "file": "references/town_female_02/lower_back.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Herbalist. Older, pale freckled skin, silver hair, moss-green wool dress. Waist to boots rear close-up, rear garment folds, seams, heels and soles. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_left": {
+          "file": "references/town_female_02/head_left.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Herbalist. Older, pale freckled skin, silver hair, moss-green wool dress. Left profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_right": {
+          "file": "references/town_female_02/head_right.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Herbalist. Older, pale freckled skin, silver hair, moss-green wool dress. Right profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        }
+      }
     },
     {
       "id": "town_female_03",
@@ -31,7 +135,59 @@
       "appearance": "Young adult, olive skin, dark curls, burgundy embroidered coat",
       "reference_prompt": "Photorealistic medieval fantasy Human adult female Merchant. Young adult, olive skin, dark curls, burgundy embroidered coat. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
       "reference_status": "needed",
-      "model_status": "not_generated"
+      "model_status": "not_generated",
+      "reference_views": {
+        "front": {
+          "file": "references/town_female_03.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Merchant. Young adult, olive skin, dark curls, burgundy embroidered coat. Full-body front view, relaxed A-pose, feet and fingers visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "back": {
+          "file": "references/town_female_03/back.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Merchant. Young adult, olive skin, dark curls, burgundy embroidered coat. Full-body rear view, same pose, hair and garment seams visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_front": {
+          "file": "references/town_female_03/head_front.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Merchant. Young adult, olive skin, dark curls, burgundy embroidered coat. Head and shoulders front close-up, sharp facial features, ears and hairline. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_back": {
+          "file": "references/town_female_03/head_back.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Merchant. Young adult, olive skin, dark curls, burgundy embroidered coat. Head and shoulders rear close-up, hair strands, back of head, ears, neck and collar. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_front": {
+          "file": "references/town_female_03/upper_front.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Merchant. Young adult, olive skin, dark curls, burgundy embroidered coat. Upper body front close-up, fabric weave, seams, hands and accessories. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_back": {
+          "file": "references/town_female_03/upper_back.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Merchant. Young adult, olive skin, dark curls, burgundy embroidered coat. Upper body rear close-up, shoulders, hair overlap, garment seams and belts. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_front": {
+          "file": "references/town_female_03/lower_front.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Merchant. Young adult, olive skin, dark curls, burgundy embroidered coat. Waist to boots front close-up, garment layers, knees, shoes and stitching. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_back": {
+          "file": "references/town_female_03/lower_back.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Merchant. Young adult, olive skin, dark curls, burgundy embroidered coat. Waist to boots rear close-up, rear garment folds, seams, heels and soles. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_left": {
+          "file": "references/town_female_03/head_left.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Merchant. Young adult, olive skin, dark curls, burgundy embroidered coat. Left profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_right": {
+          "file": "references/town_female_03/head_right.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Merchant. Young adult, olive skin, dark curls, burgundy embroidered coat. Right profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        }
+      }
     },
     {
       "id": "town_female_04",
@@ -41,7 +197,59 @@
       "appearance": "Adult, tan skin, cropped brown hair, steel mail and blue tabard",
       "reference_prompt": "Photorealistic medieval fantasy Human adult female Warrior. Adult, tan skin, cropped brown hair, steel mail and blue tabard. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
       "reference_status": "needed",
-      "model_status": "not_generated"
+      "model_status": "not_generated",
+      "reference_views": {
+        "front": {
+          "file": "references/town_female_04.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Warrior. Adult, tan skin, cropped brown hair, steel mail and blue tabard. Full-body front view, relaxed A-pose, feet and fingers visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "back": {
+          "file": "references/town_female_04/back.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Warrior. Adult, tan skin, cropped brown hair, steel mail and blue tabard. Full-body rear view, same pose, hair and garment seams visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_front": {
+          "file": "references/town_female_04/head_front.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Warrior. Adult, tan skin, cropped brown hair, steel mail and blue tabard. Head and shoulders front close-up, sharp facial features, ears and hairline. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_back": {
+          "file": "references/town_female_04/head_back.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Warrior. Adult, tan skin, cropped brown hair, steel mail and blue tabard. Head and shoulders rear close-up, hair strands, back of head, ears, neck and collar. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_front": {
+          "file": "references/town_female_04/upper_front.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Warrior. Adult, tan skin, cropped brown hair, steel mail and blue tabard. Upper body front close-up, fabric weave, seams, hands and accessories. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_back": {
+          "file": "references/town_female_04/upper_back.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Warrior. Adult, tan skin, cropped brown hair, steel mail and blue tabard. Upper body rear close-up, shoulders, hair overlap, garment seams and belts. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_front": {
+          "file": "references/town_female_04/lower_front.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Warrior. Adult, tan skin, cropped brown hair, steel mail and blue tabard. Waist to boots front close-up, garment layers, knees, shoes and stitching. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_back": {
+          "file": "references/town_female_04/lower_back.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Warrior. Adult, tan skin, cropped brown hair, steel mail and blue tabard. Waist to boots rear close-up, rear garment folds, seams, heels and soles. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_left": {
+          "file": "references/town_female_04/head_left.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Warrior. Adult, tan skin, cropped brown hair, steel mail and blue tabard. Left profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_right": {
+          "file": "references/town_female_04/head_right.png",
+          "prompt": "Photorealistic medieval fantasy Human adult female Warrior. Adult, tan skin, cropped brown hair, steel mail and blue tabard. Right profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        }
+      }
     },
     {
       "id": "town_female_05",
@@ -51,7 +259,59 @@
       "appearance": "Adult, East Asian features, subtly pointed ears, long black braid, layered charcoal leather clothing",
       "reference_prompt": "Photorealistic medieval fantasy Half-elf adult female Thief. Adult, East Asian features, subtly pointed ears, long black braid, layered charcoal leather clothing. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
       "reference_status": "needed",
-      "model_status": "not_generated"
+      "model_status": "not_generated",
+      "reference_views": {
+        "front": {
+          "file": "references/town_female_05.png",
+          "prompt": "Photorealistic medieval fantasy Half-elf adult female Thief. Adult, East Asian features, subtly pointed ears, long black braid, layered charcoal leather clothing. Full-body front view, relaxed A-pose, feet and fingers visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "back": {
+          "file": "references/town_female_05/back.png",
+          "prompt": "Photorealistic medieval fantasy Half-elf adult female Thief. Adult, East Asian features, subtly pointed ears, long black braid, layered charcoal leather clothing. Full-body rear view, same pose, hair and garment seams visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_front": {
+          "file": "references/town_female_05/head_front.png",
+          "prompt": "Photorealistic medieval fantasy Half-elf adult female Thief. Adult, East Asian features, subtly pointed ears, long black braid, layered charcoal leather clothing. Head and shoulders front close-up, sharp facial features, ears and hairline. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_back": {
+          "file": "references/town_female_05/head_back.png",
+          "prompt": "Photorealistic medieval fantasy Half-elf adult female Thief. Adult, East Asian features, subtly pointed ears, long black braid, layered charcoal leather clothing. Head and shoulders rear close-up, hair strands, back of head, ears, neck and collar. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_front": {
+          "file": "references/town_female_05/upper_front.png",
+          "prompt": "Photorealistic medieval fantasy Half-elf adult female Thief. Adult, East Asian features, subtly pointed ears, long black braid, layered charcoal leather clothing. Upper body front close-up, fabric weave, seams, hands and accessories. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_back": {
+          "file": "references/town_female_05/upper_back.png",
+          "prompt": "Photorealistic medieval fantasy Half-elf adult female Thief. Adult, East Asian features, subtly pointed ears, long black braid, layered charcoal leather clothing. Upper body rear close-up, shoulders, hair overlap, garment seams and belts. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_front": {
+          "file": "references/town_female_05/lower_front.png",
+          "prompt": "Photorealistic medieval fantasy Half-elf adult female Thief. Adult, East Asian features, subtly pointed ears, long black braid, layered charcoal leather clothing. Waist to boots front close-up, garment layers, knees, shoes and stitching. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_back": {
+          "file": "references/town_female_05/lower_back.png",
+          "prompt": "Photorealistic medieval fantasy Half-elf adult female Thief. Adult, East Asian features, subtly pointed ears, long black braid, layered charcoal leather clothing. Waist to boots rear close-up, rear garment folds, seams, heels and soles. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_left": {
+          "file": "references/town_female_05/head_left.png",
+          "prompt": "Photorealistic medieval fantasy Half-elf adult female Thief. Adult, East Asian features, subtly pointed ears, long black braid, layered charcoal leather clothing. Left profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_right": {
+          "file": "references/town_female_05/head_right.png",
+          "prompt": "Photorealistic medieval fantasy Half-elf adult female Thief. Adult, East Asian features, subtly pointed ears, long black braid, layered charcoal leather clothing. Right profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        }
+      }
     },
     {
       "id": "town_female_06",
@@ -61,7 +321,59 @@
       "appearance": "Adult, copper skin, pointed ears, silver bob, indigo embroidered robe",
       "reference_prompt": "Photorealistic medieval fantasy Elf adult female Sorcerer. Adult, copper skin, pointed ears, silver bob, indigo embroidered robe. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
       "reference_status": "needed",
-      "model_status": "not_generated"
+      "model_status": "not_generated",
+      "reference_views": {
+        "front": {
+          "file": "references/town_female_06.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult female Sorcerer. Adult, copper skin, pointed ears, silver bob, indigo embroidered robe. Full-body front view, relaxed A-pose, feet and fingers visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "back": {
+          "file": "references/town_female_06/back.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult female Sorcerer. Adult, copper skin, pointed ears, silver bob, indigo embroidered robe. Full-body rear view, same pose, hair and garment seams visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_front": {
+          "file": "references/town_female_06/head_front.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult female Sorcerer. Adult, copper skin, pointed ears, silver bob, indigo embroidered robe. Head and shoulders front close-up, sharp facial features, ears and hairline. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_back": {
+          "file": "references/town_female_06/head_back.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult female Sorcerer. Adult, copper skin, pointed ears, silver bob, indigo embroidered robe. Head and shoulders rear close-up, hair strands, back of head, ears, neck and collar. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_front": {
+          "file": "references/town_female_06/upper_front.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult female Sorcerer. Adult, copper skin, pointed ears, silver bob, indigo embroidered robe. Upper body front close-up, fabric weave, seams, hands and accessories. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_back": {
+          "file": "references/town_female_06/upper_back.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult female Sorcerer. Adult, copper skin, pointed ears, silver bob, indigo embroidered robe. Upper body rear close-up, shoulders, hair overlap, garment seams and belts. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_front": {
+          "file": "references/town_female_06/lower_front.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult female Sorcerer. Adult, copper skin, pointed ears, silver bob, indigo embroidered robe. Waist to boots front close-up, garment layers, knees, shoes and stitching. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_back": {
+          "file": "references/town_female_06/lower_back.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult female Sorcerer. Adult, copper skin, pointed ears, silver bob, indigo embroidered robe. Waist to boots rear close-up, rear garment folds, seams, heels and soles. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_left": {
+          "file": "references/town_female_06/head_left.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult female Sorcerer. Adult, copper skin, pointed ears, silver bob, indigo embroidered robe. Left profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_right": {
+          "file": "references/town_female_06/head_right.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult female Sorcerer. Adult, copper skin, pointed ears, silver bob, indigo embroidered robe. Right profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        }
+      }
     },
     {
       "id": "town_female_07",
@@ -71,7 +383,59 @@
       "appearance": "Adult, deep brown skin, pointed ears, dark green cloak",
       "reference_prompt": "Photorealistic medieval fantasy Elf adult female Gardener. Adult, deep brown skin, pointed ears, dark green cloak. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
       "reference_status": "needed",
-      "model_status": "not_generated"
+      "model_status": "not_generated",
+      "reference_views": {
+        "front": {
+          "file": "references/town_female_07.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult female Gardener. Adult, deep brown skin, pointed ears, dark green cloak. Full-body front view, relaxed A-pose, feet and fingers visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "back": {
+          "file": "references/town_female_07/back.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult female Gardener. Adult, deep brown skin, pointed ears, dark green cloak. Full-body rear view, same pose, hair and garment seams visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_front": {
+          "file": "references/town_female_07/head_front.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult female Gardener. Adult, deep brown skin, pointed ears, dark green cloak. Head and shoulders front close-up, sharp facial features, ears and hairline. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_back": {
+          "file": "references/town_female_07/head_back.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult female Gardener. Adult, deep brown skin, pointed ears, dark green cloak. Head and shoulders rear close-up, hair strands, back of head, ears, neck and collar. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_front": {
+          "file": "references/town_female_07/upper_front.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult female Gardener. Adult, deep brown skin, pointed ears, dark green cloak. Upper body front close-up, fabric weave, seams, hands and accessories. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_back": {
+          "file": "references/town_female_07/upper_back.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult female Gardener. Adult, deep brown skin, pointed ears, dark green cloak. Upper body rear close-up, shoulders, hair overlap, garment seams and belts. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_front": {
+          "file": "references/town_female_07/lower_front.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult female Gardener. Adult, deep brown skin, pointed ears, dark green cloak. Waist to boots front close-up, garment layers, knees, shoes and stitching. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_back": {
+          "file": "references/town_female_07/lower_back.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult female Gardener. Adult, deep brown skin, pointed ears, dark green cloak. Waist to boots rear close-up, rear garment folds, seams, heels and soles. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_left": {
+          "file": "references/town_female_07/head_left.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult female Gardener. Adult, deep brown skin, pointed ears, dark green cloak. Left profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_right": {
+          "file": "references/town_female_07/head_right.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult female Gardener. Adult, deep brown skin, pointed ears, dark green cloak. Right profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        }
+      }
     },
     {
       "id": "town_female_08",
@@ -81,7 +445,59 @@
       "appearance": "Adult, pale skin, auburn hair, amber silk vest",
       "reference_prompt": "Photorealistic medieval fantasy Elf adult female Jeweler. Adult, pale skin, auburn hair, amber silk vest. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
       "reference_status": "needed",
-      "model_status": "not_generated"
+      "model_status": "not_generated",
+      "reference_views": {
+        "front": {
+          "file": "references/town_female_08.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult female Jeweler. Adult, pale skin, auburn hair, amber silk vest. Full-body front view, relaxed A-pose, feet and fingers visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "back": {
+          "file": "references/town_female_08/back.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult female Jeweler. Adult, pale skin, auburn hair, amber silk vest. Full-body rear view, same pose, hair and garment seams visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_front": {
+          "file": "references/town_female_08/head_front.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult female Jeweler. Adult, pale skin, auburn hair, amber silk vest. Head and shoulders front close-up, sharp facial features, ears and hairline. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_back": {
+          "file": "references/town_female_08/head_back.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult female Jeweler. Adult, pale skin, auburn hair, amber silk vest. Head and shoulders rear close-up, hair strands, back of head, ears, neck and collar. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_front": {
+          "file": "references/town_female_08/upper_front.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult female Jeweler. Adult, pale skin, auburn hair, amber silk vest. Upper body front close-up, fabric weave, seams, hands and accessories. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_back": {
+          "file": "references/town_female_08/upper_back.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult female Jeweler. Adult, pale skin, auburn hair, amber silk vest. Upper body rear close-up, shoulders, hair overlap, garment seams and belts. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_front": {
+          "file": "references/town_female_08/lower_front.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult female Jeweler. Adult, pale skin, auburn hair, amber silk vest. Waist to boots front close-up, garment layers, knees, shoes and stitching. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_back": {
+          "file": "references/town_female_08/lower_back.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult female Jeweler. Adult, pale skin, auburn hair, amber silk vest. Waist to boots rear close-up, rear garment folds, seams, heels and soles. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_left": {
+          "file": "references/town_female_08/head_left.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult female Jeweler. Adult, pale skin, auburn hair, amber silk vest. Left profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_right": {
+          "file": "references/town_female_08/head_right.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult female Jeweler. Adult, pale skin, auburn hair, amber silk vest. Right profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        }
+      }
     },
     {
       "id": "town_female_09",
@@ -91,7 +507,59 @@
       "appearance": "Adult, broad stocky build, brown skin, braided auburn hair, leather apron",
       "reference_prompt": "Photorealistic medieval fantasy Dwarf adult female Blacksmith. Adult, broad stocky build, brown skin, braided auburn hair, leather apron. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
       "reference_status": "needed",
-      "model_status": "not_generated"
+      "model_status": "not_generated",
+      "reference_views": {
+        "front": {
+          "file": "references/town_female_09.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult female Blacksmith. Adult, broad stocky build, brown skin, braided auburn hair, leather apron. Full-body front view, relaxed A-pose, feet and fingers visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "back": {
+          "file": "references/town_female_09/back.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult female Blacksmith. Adult, broad stocky build, brown skin, braided auburn hair, leather apron. Full-body rear view, same pose, hair and garment seams visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_front": {
+          "file": "references/town_female_09/head_front.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult female Blacksmith. Adult, broad stocky build, brown skin, braided auburn hair, leather apron. Head and shoulders front close-up, sharp facial features, ears and hairline. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_back": {
+          "file": "references/town_female_09/head_back.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult female Blacksmith. Adult, broad stocky build, brown skin, braided auburn hair, leather apron. Head and shoulders rear close-up, hair strands, back of head, ears, neck and collar. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_front": {
+          "file": "references/town_female_09/upper_front.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult female Blacksmith. Adult, broad stocky build, brown skin, braided auburn hair, leather apron. Upper body front close-up, fabric weave, seams, hands and accessories. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_back": {
+          "file": "references/town_female_09/upper_back.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult female Blacksmith. Adult, broad stocky build, brown skin, braided auburn hair, leather apron. Upper body rear close-up, shoulders, hair overlap, garment seams and belts. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_front": {
+          "file": "references/town_female_09/lower_front.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult female Blacksmith. Adult, broad stocky build, brown skin, braided auburn hair, leather apron. Waist to boots front close-up, garment layers, knees, shoes and stitching. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_back": {
+          "file": "references/town_female_09/lower_back.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult female Blacksmith. Adult, broad stocky build, brown skin, braided auburn hair, leather apron. Waist to boots rear close-up, rear garment folds, seams, heels and soles. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_left": {
+          "file": "references/town_female_09/head_left.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult female Blacksmith. Adult, broad stocky build, brown skin, braided auburn hair, leather apron. Left profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_right": {
+          "file": "references/town_female_09/head_right.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult female Blacksmith. Adult, broad stocky build, brown skin, braided auburn hair, leather apron. Right profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        }
+      }
     },
     {
       "id": "town_female_10",
@@ -101,7 +569,59 @@
       "appearance": "Older, fair skin, gray braids, ochre wool dress",
       "reference_prompt": "Photorealistic medieval fantasy Dwarf adult female Brewer. Older, fair skin, gray braids, ochre wool dress. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
       "reference_status": "needed",
-      "model_status": "not_generated"
+      "model_status": "not_generated",
+      "reference_views": {
+        "front": {
+          "file": "references/town_female_10.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult female Brewer. Older, fair skin, gray braids, ochre wool dress. Full-body front view, relaxed A-pose, feet and fingers visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "back": {
+          "file": "references/town_female_10/back.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult female Brewer. Older, fair skin, gray braids, ochre wool dress. Full-body rear view, same pose, hair and garment seams visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_front": {
+          "file": "references/town_female_10/head_front.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult female Brewer. Older, fair skin, gray braids, ochre wool dress. Head and shoulders front close-up, sharp facial features, ears and hairline. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_back": {
+          "file": "references/town_female_10/head_back.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult female Brewer. Older, fair skin, gray braids, ochre wool dress. Head and shoulders rear close-up, hair strands, back of head, ears, neck and collar. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_front": {
+          "file": "references/town_female_10/upper_front.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult female Brewer. Older, fair skin, gray braids, ochre wool dress. Upper body front close-up, fabric weave, seams, hands and accessories. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_back": {
+          "file": "references/town_female_10/upper_back.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult female Brewer. Older, fair skin, gray braids, ochre wool dress. Upper body rear close-up, shoulders, hair overlap, garment seams and belts. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_front": {
+          "file": "references/town_female_10/lower_front.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult female Brewer. Older, fair skin, gray braids, ochre wool dress. Waist to boots front close-up, garment layers, knees, shoes and stitching. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_back": {
+          "file": "references/town_female_10/lower_back.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult female Brewer. Older, fair skin, gray braids, ochre wool dress. Waist to boots rear close-up, rear garment folds, seams, heels and soles. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_left": {
+          "file": "references/town_female_10/head_left.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult female Brewer. Older, fair skin, gray braids, ochre wool dress. Left profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_right": {
+          "file": "references/town_female_10/head_right.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult female Brewer. Older, fair skin, gray braids, ochre wool dress. Right profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        }
+      }
     },
     {
       "id": "town_female_11",
@@ -111,7 +631,59 @@
       "appearance": "Adult, tan skin, cropped black hair, stone-dusted work clothes",
       "reference_prompt": "Photorealistic medieval fantasy Dwarf adult female Mason. Adult, tan skin, cropped black hair, stone-dusted work clothes. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
       "reference_status": "needed",
-      "model_status": "not_generated"
+      "model_status": "not_generated",
+      "reference_views": {
+        "front": {
+          "file": "references/town_female_11.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult female Mason. Adult, tan skin, cropped black hair, stone-dusted work clothes. Full-body front view, relaxed A-pose, feet and fingers visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "back": {
+          "file": "references/town_female_11/back.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult female Mason. Adult, tan skin, cropped black hair, stone-dusted work clothes. Full-body rear view, same pose, hair and garment seams visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_front": {
+          "file": "references/town_female_11/head_front.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult female Mason. Adult, tan skin, cropped black hair, stone-dusted work clothes. Head and shoulders front close-up, sharp facial features, ears and hairline. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_back": {
+          "file": "references/town_female_11/head_back.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult female Mason. Adult, tan skin, cropped black hair, stone-dusted work clothes. Head and shoulders rear close-up, hair strands, back of head, ears, neck and collar. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_front": {
+          "file": "references/town_female_11/upper_front.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult female Mason. Adult, tan skin, cropped black hair, stone-dusted work clothes. Upper body front close-up, fabric weave, seams, hands and accessories. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_back": {
+          "file": "references/town_female_11/upper_back.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult female Mason. Adult, tan skin, cropped black hair, stone-dusted work clothes. Upper body rear close-up, shoulders, hair overlap, garment seams and belts. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_front": {
+          "file": "references/town_female_11/lower_front.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult female Mason. Adult, tan skin, cropped black hair, stone-dusted work clothes. Waist to boots front close-up, garment layers, knees, shoes and stitching. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_back": {
+          "file": "references/town_female_11/lower_back.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult female Mason. Adult, tan skin, cropped black hair, stone-dusted work clothes. Waist to boots rear close-up, rear garment folds, seams, heels and soles. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_left": {
+          "file": "references/town_female_11/head_left.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult female Mason. Adult, tan skin, cropped black hair, stone-dusted work clothes. Left profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_right": {
+          "file": "references/town_female_11/head_right.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult female Mason. Adult, tan skin, cropped black hair, stone-dusted work clothes. Right profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        }
+      }
     },
     {
       "id": "town_female_12",
@@ -121,7 +693,59 @@
       "appearance": "Adult, olive-green skin, small tusks, strong build, leather tool belt",
       "reference_prompt": "Photorealistic medieval fantasy Orc adult female Carpenter. Adult, olive-green skin, small tusks, strong build, leather tool belt. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
       "reference_status": "needed",
-      "model_status": "not_generated"
+      "model_status": "not_generated",
+      "reference_views": {
+        "front": {
+          "file": "references/town_female_12.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult female Carpenter. Adult, olive-green skin, small tusks, strong build, leather tool belt. Full-body front view, relaxed A-pose, feet and fingers visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "back": {
+          "file": "references/town_female_12/back.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult female Carpenter. Adult, olive-green skin, small tusks, strong build, leather tool belt. Full-body rear view, same pose, hair and garment seams visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_front": {
+          "file": "references/town_female_12/head_front.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult female Carpenter. Adult, olive-green skin, small tusks, strong build, leather tool belt. Head and shoulders front close-up, sharp facial features, ears and hairline. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_back": {
+          "file": "references/town_female_12/head_back.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult female Carpenter. Adult, olive-green skin, small tusks, strong build, leather tool belt. Head and shoulders rear close-up, hair strands, back of head, ears, neck and collar. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_front": {
+          "file": "references/town_female_12/upper_front.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult female Carpenter. Adult, olive-green skin, small tusks, strong build, leather tool belt. Upper body front close-up, fabric weave, seams, hands and accessories. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_back": {
+          "file": "references/town_female_12/upper_back.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult female Carpenter. Adult, olive-green skin, small tusks, strong build, leather tool belt. Upper body rear close-up, shoulders, hair overlap, garment seams and belts. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_front": {
+          "file": "references/town_female_12/lower_front.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult female Carpenter. Adult, olive-green skin, small tusks, strong build, leather tool belt. Waist to boots front close-up, garment layers, knees, shoes and stitching. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_back": {
+          "file": "references/town_female_12/lower_back.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult female Carpenter. Adult, olive-green skin, small tusks, strong build, leather tool belt. Waist to boots rear close-up, rear garment folds, seams, heels and soles. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_left": {
+          "file": "references/town_female_12/head_left.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult female Carpenter. Adult, olive-green skin, small tusks, strong build, leather tool belt. Left profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_right": {
+          "file": "references/town_female_12/head_right.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult female Carpenter. Adult, olive-green skin, small tusks, strong build, leather tool belt. Right profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        }
+      }
     },
     {
       "id": "town_female_13",
@@ -131,7 +755,59 @@
       "appearance": "Middle-aged, gray-green skin, dark braid, maroon apron",
       "reference_prompt": "Photorealistic medieval fantasy Orc adult female Innkeeper. Middle-aged, gray-green skin, dark braid, maroon apron. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
       "reference_status": "needed",
-      "model_status": "not_generated"
+      "model_status": "not_generated",
+      "reference_views": {
+        "front": {
+          "file": "references/town_female_13.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult female Innkeeper. Middle-aged, gray-green skin, dark braid, maroon apron. Full-body front view, relaxed A-pose, feet and fingers visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "back": {
+          "file": "references/town_female_13/back.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult female Innkeeper. Middle-aged, gray-green skin, dark braid, maroon apron. Full-body rear view, same pose, hair and garment seams visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_front": {
+          "file": "references/town_female_13/head_front.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult female Innkeeper. Middle-aged, gray-green skin, dark braid, maroon apron. Head and shoulders front close-up, sharp facial features, ears and hairline. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_back": {
+          "file": "references/town_female_13/head_back.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult female Innkeeper. Middle-aged, gray-green skin, dark braid, maroon apron. Head and shoulders rear close-up, hair strands, back of head, ears, neck and collar. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_front": {
+          "file": "references/town_female_13/upper_front.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult female Innkeeper. Middle-aged, gray-green skin, dark braid, maroon apron. Upper body front close-up, fabric weave, seams, hands and accessories. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_back": {
+          "file": "references/town_female_13/upper_back.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult female Innkeeper. Middle-aged, gray-green skin, dark braid, maroon apron. Upper body rear close-up, shoulders, hair overlap, garment seams and belts. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_front": {
+          "file": "references/town_female_13/lower_front.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult female Innkeeper. Middle-aged, gray-green skin, dark braid, maroon apron. Waist to boots front close-up, garment layers, knees, shoes and stitching. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_back": {
+          "file": "references/town_female_13/lower_back.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult female Innkeeper. Middle-aged, gray-green skin, dark braid, maroon apron. Waist to boots rear close-up, rear garment folds, seams, heels and soles. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_left": {
+          "file": "references/town_female_13/head_left.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult female Innkeeper. Middle-aged, gray-green skin, dark braid, maroon apron. Left profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_right": {
+          "file": "references/town_female_13/head_right.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult female Innkeeper. Middle-aged, gray-green skin, dark braid, maroon apron. Right profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        }
+      }
     },
     {
       "id": "town_female_14",
@@ -141,7 +817,59 @@
       "appearance": "Adult, brown skin, curly hair, short sturdy build, checked apron",
       "reference_prompt": "Photorealistic medieval fantasy Halfling adult female Cook. Adult, brown skin, curly hair, short sturdy build, checked apron. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
       "reference_status": "needed",
-      "model_status": "not_generated"
+      "model_status": "not_generated",
+      "reference_views": {
+        "front": {
+          "file": "references/town_female_14.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult female Cook. Adult, brown skin, curly hair, short sturdy build, checked apron. Full-body front view, relaxed A-pose, feet and fingers visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "back": {
+          "file": "references/town_female_14/back.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult female Cook. Adult, brown skin, curly hair, short sturdy build, checked apron. Full-body rear view, same pose, hair and garment seams visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_front": {
+          "file": "references/town_female_14/head_front.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult female Cook. Adult, brown skin, curly hair, short sturdy build, checked apron. Head and shoulders front close-up, sharp facial features, ears and hairline. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_back": {
+          "file": "references/town_female_14/head_back.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult female Cook. Adult, brown skin, curly hair, short sturdy build, checked apron. Head and shoulders rear close-up, hair strands, back of head, ears, neck and collar. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_front": {
+          "file": "references/town_female_14/upper_front.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult female Cook. Adult, brown skin, curly hair, short sturdy build, checked apron. Upper body front close-up, fabric weave, seams, hands and accessories. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_back": {
+          "file": "references/town_female_14/upper_back.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult female Cook. Adult, brown skin, curly hair, short sturdy build, checked apron. Upper body rear close-up, shoulders, hair overlap, garment seams and belts. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_front": {
+          "file": "references/town_female_14/lower_front.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult female Cook. Adult, brown skin, curly hair, short sturdy build, checked apron. Waist to boots front close-up, garment layers, knees, shoes and stitching. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_back": {
+          "file": "references/town_female_14/lower_back.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult female Cook. Adult, brown skin, curly hair, short sturdy build, checked apron. Waist to boots rear close-up, rear garment folds, seams, heels and soles. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_left": {
+          "file": "references/town_female_14/head_left.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult female Cook. Adult, brown skin, curly hair, short sturdy build, checked apron. Left profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_right": {
+          "file": "references/town_female_14/head_right.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult female Cook. Adult, brown skin, curly hair, short sturdy build, checked apron. Right profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        }
+      }
     },
     {
       "id": "town_female_15",
@@ -151,7 +879,59 @@
       "appearance": "Adult, fair skin, copper curls, short build, dark teal traveling coat",
       "reference_prompt": "Photorealistic medieval fantasy Halfling adult female Thief. Adult, fair skin, copper curls, short build, dark teal traveling coat. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
       "reference_status": "needed",
-      "model_status": "not_generated"
+      "model_status": "not_generated",
+      "reference_views": {
+        "front": {
+          "file": "references/town_female_15.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult female Thief. Adult, fair skin, copper curls, short build, dark teal traveling coat. Full-body front view, relaxed A-pose, feet and fingers visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "back": {
+          "file": "references/town_female_15/back.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult female Thief. Adult, fair skin, copper curls, short build, dark teal traveling coat. Full-body rear view, same pose, hair and garment seams visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_front": {
+          "file": "references/town_female_15/head_front.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult female Thief. Adult, fair skin, copper curls, short build, dark teal traveling coat. Head and shoulders front close-up, sharp facial features, ears and hairline. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_back": {
+          "file": "references/town_female_15/head_back.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult female Thief. Adult, fair skin, copper curls, short build, dark teal traveling coat. Head and shoulders rear close-up, hair strands, back of head, ears, neck and collar. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_front": {
+          "file": "references/town_female_15/upper_front.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult female Thief. Adult, fair skin, copper curls, short build, dark teal traveling coat. Upper body front close-up, fabric weave, seams, hands and accessories. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_back": {
+          "file": "references/town_female_15/upper_back.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult female Thief. Adult, fair skin, copper curls, short build, dark teal traveling coat. Upper body rear close-up, shoulders, hair overlap, garment seams and belts. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_front": {
+          "file": "references/town_female_15/lower_front.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult female Thief. Adult, fair skin, copper curls, short build, dark teal traveling coat. Waist to boots front close-up, garment layers, knees, shoes and stitching. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_back": {
+          "file": "references/town_female_15/lower_back.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult female Thief. Adult, fair skin, copper curls, short build, dark teal traveling coat. Waist to boots rear close-up, rear garment folds, seams, heels and soles. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_left": {
+          "file": "references/town_female_15/head_left.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult female Thief. Adult, fair skin, copper curls, short build, dark teal traveling coat. Left profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_right": {
+          "file": "references/town_female_15/head_right.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult female Thief. Adult, fair skin, copper curls, short build, dark teal traveling coat. Right profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        }
+      }
     },
     {
       "id": "town_male_01",
@@ -161,7 +941,59 @@
       "appearance": "Older, tan weathered skin, gray beard, navy wool coat",
       "reference_prompt": "Photorealistic medieval fantasy Human adult male Fisherman. Older, tan weathered skin, gray beard, navy wool coat. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
       "reference_status": "needed",
-      "model_status": "not_generated"
+      "model_status": "not_generated",
+      "reference_views": {
+        "front": {
+          "file": "references/town_male_01.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Fisherman. Older, tan weathered skin, gray beard, navy wool coat. Full-body front view, relaxed A-pose, feet and fingers visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "back": {
+          "file": "references/town_male_01/back.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Fisherman. Older, tan weathered skin, gray beard, navy wool coat. Full-body rear view, same pose, hair and garment seams visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_front": {
+          "file": "references/town_male_01/head_front.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Fisherman. Older, tan weathered skin, gray beard, navy wool coat. Head and shoulders front close-up, sharp facial features, ears and hairline. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_back": {
+          "file": "references/town_male_01/head_back.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Fisherman. Older, tan weathered skin, gray beard, navy wool coat. Head and shoulders rear close-up, hair strands, back of head, ears, neck and collar. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_front": {
+          "file": "references/town_male_01/upper_front.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Fisherman. Older, tan weathered skin, gray beard, navy wool coat. Upper body front close-up, fabric weave, seams, hands and accessories. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_back": {
+          "file": "references/town_male_01/upper_back.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Fisherman. Older, tan weathered skin, gray beard, navy wool coat. Upper body rear close-up, shoulders, hair overlap, garment seams and belts. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_front": {
+          "file": "references/town_male_01/lower_front.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Fisherman. Older, tan weathered skin, gray beard, navy wool coat. Waist to boots front close-up, garment layers, knees, shoes and stitching. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_back": {
+          "file": "references/town_male_01/lower_back.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Fisherman. Older, tan weathered skin, gray beard, navy wool coat. Waist to boots rear close-up, rear garment folds, seams, heels and soles. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_left": {
+          "file": "references/town_male_01/head_left.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Fisherman. Older, tan weathered skin, gray beard, navy wool coat. Left profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_right": {
+          "file": "references/town_male_01/head_right.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Fisherman. Older, tan weathered skin, gray beard, navy wool coat. Right profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        }
+      }
     },
     {
       "id": "town_male_02",
@@ -171,7 +1003,59 @@
       "appearance": "Adult, dark skin, short curls, green embroidered vest",
       "reference_prompt": "Photorealistic medieval fantasy Human adult male Tailor. Adult, dark skin, short curls, green embroidered vest. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
       "reference_status": "needed",
-      "model_status": "not_generated"
+      "model_status": "not_generated",
+      "reference_views": {
+        "front": {
+          "file": "references/town_male_02.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Tailor. Adult, dark skin, short curls, green embroidered vest. Full-body front view, relaxed A-pose, feet and fingers visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "back": {
+          "file": "references/town_male_02/back.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Tailor. Adult, dark skin, short curls, green embroidered vest. Full-body rear view, same pose, hair and garment seams visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_front": {
+          "file": "references/town_male_02/head_front.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Tailor. Adult, dark skin, short curls, green embroidered vest. Head and shoulders front close-up, sharp facial features, ears and hairline. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_back": {
+          "file": "references/town_male_02/head_back.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Tailor. Adult, dark skin, short curls, green embroidered vest. Head and shoulders rear close-up, hair strands, back of head, ears, neck and collar. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_front": {
+          "file": "references/town_male_02/upper_front.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Tailor. Adult, dark skin, short curls, green embroidered vest. Upper body front close-up, fabric weave, seams, hands and accessories. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_back": {
+          "file": "references/town_male_02/upper_back.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Tailor. Adult, dark skin, short curls, green embroidered vest. Upper body rear close-up, shoulders, hair overlap, garment seams and belts. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_front": {
+          "file": "references/town_male_02/lower_front.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Tailor. Adult, dark skin, short curls, green embroidered vest. Waist to boots front close-up, garment layers, knees, shoes and stitching. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_back": {
+          "file": "references/town_male_02/lower_back.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Tailor. Adult, dark skin, short curls, green embroidered vest. Waist to boots rear close-up, rear garment folds, seams, heels and soles. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_left": {
+          "file": "references/town_male_02/head_left.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Tailor. Adult, dark skin, short curls, green embroidered vest. Left profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_right": {
+          "file": "references/town_male_02/head_right.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Tailor. Adult, dark skin, short curls, green embroidered vest. Right profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        }
+      }
     },
     {
       "id": "town_male_03",
@@ -181,7 +1065,59 @@
       "appearance": "Adult, light brown skin, shaved head, beige linen and boots",
       "reference_prompt": "Photorealistic medieval fantasy Human adult male Farmer. Adult, light brown skin, shaved head, beige linen and boots. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
       "reference_status": "needed",
-      "model_status": "not_generated"
+      "model_status": "not_generated",
+      "reference_views": {
+        "front": {
+          "file": "references/town_male_03.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Farmer. Adult, light brown skin, shaved head, beige linen and boots. Full-body front view, relaxed A-pose, feet and fingers visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "back": {
+          "file": "references/town_male_03/back.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Farmer. Adult, light brown skin, shaved head, beige linen and boots. Full-body rear view, same pose, hair and garment seams visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_front": {
+          "file": "references/town_male_03/head_front.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Farmer. Adult, light brown skin, shaved head, beige linen and boots. Head and shoulders front close-up, sharp facial features, ears and hairline. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_back": {
+          "file": "references/town_male_03/head_back.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Farmer. Adult, light brown skin, shaved head, beige linen and boots. Head and shoulders rear close-up, hair strands, back of head, ears, neck and collar. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_front": {
+          "file": "references/town_male_03/upper_front.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Farmer. Adult, light brown skin, shaved head, beige linen and boots. Upper body front close-up, fabric weave, seams, hands and accessories. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_back": {
+          "file": "references/town_male_03/upper_back.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Farmer. Adult, light brown skin, shaved head, beige linen and boots. Upper body rear close-up, shoulders, hair overlap, garment seams and belts. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_front": {
+          "file": "references/town_male_03/lower_front.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Farmer. Adult, light brown skin, shaved head, beige linen and boots. Waist to boots front close-up, garment layers, knees, shoes and stitching. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_back": {
+          "file": "references/town_male_03/lower_back.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Farmer. Adult, light brown skin, shaved head, beige linen and boots. Waist to boots rear close-up, rear garment folds, seams, heels and soles. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_left": {
+          "file": "references/town_male_03/head_left.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Farmer. Adult, light brown skin, shaved head, beige linen and boots. Left profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_right": {
+          "file": "references/town_male_03/head_right.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Farmer. Adult, light brown skin, shaved head, beige linen and boots. Right profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        }
+      }
     },
     {
       "id": "town_male_04",
@@ -191,7 +1127,59 @@
       "appearance": "Adult, pale skin, brown beard, mail and red tabard",
       "reference_prompt": "Photorealistic medieval fantasy Human adult male Warrior. Adult, pale skin, brown beard, mail and red tabard. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
       "reference_status": "needed",
-      "model_status": "not_generated"
+      "model_status": "not_generated",
+      "reference_views": {
+        "front": {
+          "file": "references/town_male_04.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Warrior. Adult, pale skin, brown beard, mail and red tabard. Full-body front view, relaxed A-pose, feet and fingers visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "back": {
+          "file": "references/town_male_04/back.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Warrior. Adult, pale skin, brown beard, mail and red tabard. Full-body rear view, same pose, hair and garment seams visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_front": {
+          "file": "references/town_male_04/head_front.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Warrior. Adult, pale skin, brown beard, mail and red tabard. Head and shoulders front close-up, sharp facial features, ears and hairline. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_back": {
+          "file": "references/town_male_04/head_back.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Warrior. Adult, pale skin, brown beard, mail and red tabard. Head and shoulders rear close-up, hair strands, back of head, ears, neck and collar. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_front": {
+          "file": "references/town_male_04/upper_front.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Warrior. Adult, pale skin, brown beard, mail and red tabard. Upper body front close-up, fabric weave, seams, hands and accessories. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_back": {
+          "file": "references/town_male_04/upper_back.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Warrior. Adult, pale skin, brown beard, mail and red tabard. Upper body rear close-up, shoulders, hair overlap, garment seams and belts. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_front": {
+          "file": "references/town_male_04/lower_front.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Warrior. Adult, pale skin, brown beard, mail and red tabard. Waist to boots front close-up, garment layers, knees, shoes and stitching. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_back": {
+          "file": "references/town_male_04/lower_back.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Warrior. Adult, pale skin, brown beard, mail and red tabard. Waist to boots rear close-up, rear garment folds, seams, heels and soles. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_left": {
+          "file": "references/town_male_04/head_left.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Warrior. Adult, pale skin, brown beard, mail and red tabard. Left profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_right": {
+          "file": "references/town_male_04/head_right.png",
+          "prompt": "Photorealistic medieval fantasy Human adult male Warrior. Adult, pale skin, brown beard, mail and red tabard. Right profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        }
+      }
     },
     {
       "id": "town_male_05",
@@ -201,7 +1189,59 @@
       "appearance": "Adult, East Asian features, subtle pointed ears, black hair, plum brocade robes",
       "reference_prompt": "Photorealistic medieval fantasy Half-elf adult male Sorcerer. Adult, East Asian features, subtle pointed ears, black hair, plum brocade robes. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
       "reference_status": "needed",
-      "model_status": "not_generated"
+      "model_status": "not_generated",
+      "reference_views": {
+        "front": {
+          "file": "references/town_male_05.png",
+          "prompt": "Photorealistic medieval fantasy Half-elf adult male Sorcerer. Adult, East Asian features, subtle pointed ears, black hair, plum brocade robes. Full-body front view, relaxed A-pose, feet and fingers visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "back": {
+          "file": "references/town_male_05/back.png",
+          "prompt": "Photorealistic medieval fantasy Half-elf adult male Sorcerer. Adult, East Asian features, subtle pointed ears, black hair, plum brocade robes. Full-body rear view, same pose, hair and garment seams visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_front": {
+          "file": "references/town_male_05/head_front.png",
+          "prompt": "Photorealistic medieval fantasy Half-elf adult male Sorcerer. Adult, East Asian features, subtle pointed ears, black hair, plum brocade robes. Head and shoulders front close-up, sharp facial features, ears and hairline. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_back": {
+          "file": "references/town_male_05/head_back.png",
+          "prompt": "Photorealistic medieval fantasy Half-elf adult male Sorcerer. Adult, East Asian features, subtle pointed ears, black hair, plum brocade robes. Head and shoulders rear close-up, hair strands, back of head, ears, neck and collar. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_front": {
+          "file": "references/town_male_05/upper_front.png",
+          "prompt": "Photorealistic medieval fantasy Half-elf adult male Sorcerer. Adult, East Asian features, subtle pointed ears, black hair, plum brocade robes. Upper body front close-up, fabric weave, seams, hands and accessories. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_back": {
+          "file": "references/town_male_05/upper_back.png",
+          "prompt": "Photorealistic medieval fantasy Half-elf adult male Sorcerer. Adult, East Asian features, subtle pointed ears, black hair, plum brocade robes. Upper body rear close-up, shoulders, hair overlap, garment seams and belts. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_front": {
+          "file": "references/town_male_05/lower_front.png",
+          "prompt": "Photorealistic medieval fantasy Half-elf adult male Sorcerer. Adult, East Asian features, subtle pointed ears, black hair, plum brocade robes. Waist to boots front close-up, garment layers, knees, shoes and stitching. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_back": {
+          "file": "references/town_male_05/lower_back.png",
+          "prompt": "Photorealistic medieval fantasy Half-elf adult male Sorcerer. Adult, East Asian features, subtle pointed ears, black hair, plum brocade robes. Waist to boots rear close-up, rear garment folds, seams, heels and soles. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_left": {
+          "file": "references/town_male_05/head_left.png",
+          "prompt": "Photorealistic medieval fantasy Half-elf adult male Sorcerer. Adult, East Asian features, subtle pointed ears, black hair, plum brocade robes. Left profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_right": {
+          "file": "references/town_male_05/head_right.png",
+          "prompt": "Photorealistic medieval fantasy Half-elf adult male Sorcerer. Adult, East Asian features, subtle pointed ears, black hair, plum brocade robes. Right profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        }
+      }
     },
     {
       "id": "town_male_06",
@@ -211,7 +1251,59 @@
       "appearance": "Adult, tan skin, pointed ears, long black hair, blue tunic",
       "reference_prompt": "Photorealistic medieval fantasy Elf adult male Musician. Adult, tan skin, pointed ears, long black hair, blue tunic. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
       "reference_status": "needed",
-      "model_status": "not_generated"
+      "model_status": "not_generated",
+      "reference_views": {
+        "front": {
+          "file": "references/town_male_06.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult male Musician. Adult, tan skin, pointed ears, long black hair, blue tunic. Full-body front view, relaxed A-pose, feet and fingers visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "back": {
+          "file": "references/town_male_06/back.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult male Musician. Adult, tan skin, pointed ears, long black hair, blue tunic. Full-body rear view, same pose, hair and garment seams visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_front": {
+          "file": "references/town_male_06/head_front.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult male Musician. Adult, tan skin, pointed ears, long black hair, blue tunic. Head and shoulders front close-up, sharp facial features, ears and hairline. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_back": {
+          "file": "references/town_male_06/head_back.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult male Musician. Adult, tan skin, pointed ears, long black hair, blue tunic. Head and shoulders rear close-up, hair strands, back of head, ears, neck and collar. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_front": {
+          "file": "references/town_male_06/upper_front.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult male Musician. Adult, tan skin, pointed ears, long black hair, blue tunic. Upper body front close-up, fabric weave, seams, hands and accessories. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_back": {
+          "file": "references/town_male_06/upper_back.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult male Musician. Adult, tan skin, pointed ears, long black hair, blue tunic. Upper body rear close-up, shoulders, hair overlap, garment seams and belts. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_front": {
+          "file": "references/town_male_06/lower_front.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult male Musician. Adult, tan skin, pointed ears, long black hair, blue tunic. Waist to boots front close-up, garment layers, knees, shoes and stitching. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_back": {
+          "file": "references/town_male_06/lower_back.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult male Musician. Adult, tan skin, pointed ears, long black hair, blue tunic. Waist to boots rear close-up, rear garment folds, seams, heels and soles. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_left": {
+          "file": "references/town_male_06/head_left.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult male Musician. Adult, tan skin, pointed ears, long black hair, blue tunic. Left profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_right": {
+          "file": "references/town_male_06/head_right.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult male Musician. Adult, tan skin, pointed ears, long black hair, blue tunic. Right profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        }
+      }
     },
     {
       "id": "town_male_07",
@@ -221,7 +1313,59 @@
       "appearance": "Older, dark skin, pointed ears, white hair, violet robe",
       "reference_prompt": "Photorealistic medieval fantasy Elf adult male Alchemist. Older, dark skin, pointed ears, white hair, violet robe. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
       "reference_status": "needed",
-      "model_status": "not_generated"
+      "model_status": "not_generated",
+      "reference_views": {
+        "front": {
+          "file": "references/town_male_07.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult male Alchemist. Older, dark skin, pointed ears, white hair, violet robe. Full-body front view, relaxed A-pose, feet and fingers visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "back": {
+          "file": "references/town_male_07/back.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult male Alchemist. Older, dark skin, pointed ears, white hair, violet robe. Full-body rear view, same pose, hair and garment seams visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_front": {
+          "file": "references/town_male_07/head_front.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult male Alchemist. Older, dark skin, pointed ears, white hair, violet robe. Head and shoulders front close-up, sharp facial features, ears and hairline. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_back": {
+          "file": "references/town_male_07/head_back.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult male Alchemist. Older, dark skin, pointed ears, white hair, violet robe. Head and shoulders rear close-up, hair strands, back of head, ears, neck and collar. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_front": {
+          "file": "references/town_male_07/upper_front.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult male Alchemist. Older, dark skin, pointed ears, white hair, violet robe. Upper body front close-up, fabric weave, seams, hands and accessories. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_back": {
+          "file": "references/town_male_07/upper_back.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult male Alchemist. Older, dark skin, pointed ears, white hair, violet robe. Upper body rear close-up, shoulders, hair overlap, garment seams and belts. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_front": {
+          "file": "references/town_male_07/lower_front.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult male Alchemist. Older, dark skin, pointed ears, white hair, violet robe. Waist to boots front close-up, garment layers, knees, shoes and stitching. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_back": {
+          "file": "references/town_male_07/lower_back.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult male Alchemist. Older, dark skin, pointed ears, white hair, violet robe. Waist to boots rear close-up, rear garment folds, seams, heels and soles. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_left": {
+          "file": "references/town_male_07/head_left.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult male Alchemist. Older, dark skin, pointed ears, white hair, violet robe. Left profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_right": {
+          "file": "references/town_male_07/head_right.png",
+          "prompt": "Photorealistic medieval fantasy Elf adult male Alchemist. Older, dark skin, pointed ears, white hair, violet robe. Right profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        }
+      }
     },
     {
       "id": "town_male_08",
@@ -231,7 +1375,59 @@
       "appearance": "Adult, pale skin, blond hair, subtle pointed ears, layered forest clothing",
       "reference_prompt": "Photorealistic medieval fantasy Half-elf adult male Thief. Adult, pale skin, blond hair, subtle pointed ears, layered forest clothing. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
       "reference_status": "needed",
-      "model_status": "not_generated"
+      "model_status": "not_generated",
+      "reference_views": {
+        "front": {
+          "file": "references/town_male_08.png",
+          "prompt": "Photorealistic medieval fantasy Half-elf adult male Thief. Adult, pale skin, blond hair, subtle pointed ears, layered forest clothing. Full-body front view, relaxed A-pose, feet and fingers visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "back": {
+          "file": "references/town_male_08/back.png",
+          "prompt": "Photorealistic medieval fantasy Half-elf adult male Thief. Adult, pale skin, blond hair, subtle pointed ears, layered forest clothing. Full-body rear view, same pose, hair and garment seams visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_front": {
+          "file": "references/town_male_08/head_front.png",
+          "prompt": "Photorealistic medieval fantasy Half-elf adult male Thief. Adult, pale skin, blond hair, subtle pointed ears, layered forest clothing. Head and shoulders front close-up, sharp facial features, ears and hairline. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_back": {
+          "file": "references/town_male_08/head_back.png",
+          "prompt": "Photorealistic medieval fantasy Half-elf adult male Thief. Adult, pale skin, blond hair, subtle pointed ears, layered forest clothing. Head and shoulders rear close-up, hair strands, back of head, ears, neck and collar. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_front": {
+          "file": "references/town_male_08/upper_front.png",
+          "prompt": "Photorealistic medieval fantasy Half-elf adult male Thief. Adult, pale skin, blond hair, subtle pointed ears, layered forest clothing. Upper body front close-up, fabric weave, seams, hands and accessories. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_back": {
+          "file": "references/town_male_08/upper_back.png",
+          "prompt": "Photorealistic medieval fantasy Half-elf adult male Thief. Adult, pale skin, blond hair, subtle pointed ears, layered forest clothing. Upper body rear close-up, shoulders, hair overlap, garment seams and belts. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_front": {
+          "file": "references/town_male_08/lower_front.png",
+          "prompt": "Photorealistic medieval fantasy Half-elf adult male Thief. Adult, pale skin, blond hair, subtle pointed ears, layered forest clothing. Waist to boots front close-up, garment layers, knees, shoes and stitching. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_back": {
+          "file": "references/town_male_08/lower_back.png",
+          "prompt": "Photorealistic medieval fantasy Half-elf adult male Thief. Adult, pale skin, blond hair, subtle pointed ears, layered forest clothing. Waist to boots rear close-up, rear garment folds, seams, heels and soles. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_left": {
+          "file": "references/town_male_08/head_left.png",
+          "prompt": "Photorealistic medieval fantasy Half-elf adult male Thief. Adult, pale skin, blond hair, subtle pointed ears, layered forest clothing. Left profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_right": {
+          "file": "references/town_male_08/head_right.png",
+          "prompt": "Photorealistic medieval fantasy Half-elf adult male Thief. Adult, pale skin, blond hair, subtle pointed ears, layered forest clothing. Right profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        }
+      }
     },
     {
       "id": "town_male_09",
@@ -241,7 +1437,59 @@
       "appearance": "Adult, stocky, dark skin, thick black beard, leather apron",
       "reference_prompt": "Photorealistic medieval fantasy Dwarf adult male Armorer. Adult, stocky, dark skin, thick black beard, leather apron. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
       "reference_status": "needed",
-      "model_status": "not_generated"
+      "model_status": "not_generated",
+      "reference_views": {
+        "front": {
+          "file": "references/town_male_09.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult male Armorer. Adult, stocky, dark skin, thick black beard, leather apron. Full-body front view, relaxed A-pose, feet and fingers visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "back": {
+          "file": "references/town_male_09/back.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult male Armorer. Adult, stocky, dark skin, thick black beard, leather apron. Full-body rear view, same pose, hair and garment seams visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_front": {
+          "file": "references/town_male_09/head_front.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult male Armorer. Adult, stocky, dark skin, thick black beard, leather apron. Head and shoulders front close-up, sharp facial features, ears and hairline. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_back": {
+          "file": "references/town_male_09/head_back.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult male Armorer. Adult, stocky, dark skin, thick black beard, leather apron. Head and shoulders rear close-up, hair strands, back of head, ears, neck and collar. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_front": {
+          "file": "references/town_male_09/upper_front.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult male Armorer. Adult, stocky, dark skin, thick black beard, leather apron. Upper body front close-up, fabric weave, seams, hands and accessories. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_back": {
+          "file": "references/town_male_09/upper_back.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult male Armorer. Adult, stocky, dark skin, thick black beard, leather apron. Upper body rear close-up, shoulders, hair overlap, garment seams and belts. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_front": {
+          "file": "references/town_male_09/lower_front.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult male Armorer. Adult, stocky, dark skin, thick black beard, leather apron. Waist to boots front close-up, garment layers, knees, shoes and stitching. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_back": {
+          "file": "references/town_male_09/lower_back.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult male Armorer. Adult, stocky, dark skin, thick black beard, leather apron. Waist to boots rear close-up, rear garment folds, seams, heels and soles. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_left": {
+          "file": "references/town_male_09/head_left.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult male Armorer. Adult, stocky, dark skin, thick black beard, leather apron. Left profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_right": {
+          "file": "references/town_male_09/head_right.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult male Armorer. Adult, stocky, dark skin, thick black beard, leather apron. Right profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        }
+      }
     },
     {
       "id": "town_male_10",
@@ -251,7 +1499,59 @@
       "appearance": "Adult, stocky, fair skin, red beard, gray canvas workwear",
       "reference_prompt": "Photorealistic medieval fantasy Dwarf adult male Miner. Adult, stocky, fair skin, red beard, gray canvas workwear. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
       "reference_status": "needed",
-      "model_status": "not_generated"
+      "model_status": "not_generated",
+      "reference_views": {
+        "front": {
+          "file": "references/town_male_10.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult male Miner. Adult, stocky, fair skin, red beard, gray canvas workwear. Full-body front view, relaxed A-pose, feet and fingers visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "back": {
+          "file": "references/town_male_10/back.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult male Miner. Adult, stocky, fair skin, red beard, gray canvas workwear. Full-body rear view, same pose, hair and garment seams visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_front": {
+          "file": "references/town_male_10/head_front.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult male Miner. Adult, stocky, fair skin, red beard, gray canvas workwear. Head and shoulders front close-up, sharp facial features, ears and hairline. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_back": {
+          "file": "references/town_male_10/head_back.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult male Miner. Adult, stocky, fair skin, red beard, gray canvas workwear. Head and shoulders rear close-up, hair strands, back of head, ears, neck and collar. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_front": {
+          "file": "references/town_male_10/upper_front.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult male Miner. Adult, stocky, fair skin, red beard, gray canvas workwear. Upper body front close-up, fabric weave, seams, hands and accessories. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_back": {
+          "file": "references/town_male_10/upper_back.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult male Miner. Adult, stocky, fair skin, red beard, gray canvas workwear. Upper body rear close-up, shoulders, hair overlap, garment seams and belts. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_front": {
+          "file": "references/town_male_10/lower_front.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult male Miner. Adult, stocky, fair skin, red beard, gray canvas workwear. Waist to boots front close-up, garment layers, knees, shoes and stitching. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_back": {
+          "file": "references/town_male_10/lower_back.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult male Miner. Adult, stocky, fair skin, red beard, gray canvas workwear. Waist to boots rear close-up, rear garment folds, seams, heels and soles. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_left": {
+          "file": "references/town_male_10/head_left.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult male Miner. Adult, stocky, fair skin, red beard, gray canvas workwear. Left profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_right": {
+          "file": "references/town_male_10/head_right.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult male Miner. Adult, stocky, fair skin, red beard, gray canvas workwear. Right profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        }
+      }
     },
     {
       "id": "town_male_11",
@@ -261,7 +1561,59 @@
       "appearance": "Older, stocky, olive skin, silver beard, russet wool coat",
       "reference_prompt": "Photorealistic medieval fantasy Dwarf adult male Merchant. Older, stocky, olive skin, silver beard, russet wool coat. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
       "reference_status": "needed",
-      "model_status": "not_generated"
+      "model_status": "not_generated",
+      "reference_views": {
+        "front": {
+          "file": "references/town_male_11.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult male Merchant. Older, stocky, olive skin, silver beard, russet wool coat. Full-body front view, relaxed A-pose, feet and fingers visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "back": {
+          "file": "references/town_male_11/back.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult male Merchant. Older, stocky, olive skin, silver beard, russet wool coat. Full-body rear view, same pose, hair and garment seams visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_front": {
+          "file": "references/town_male_11/head_front.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult male Merchant. Older, stocky, olive skin, silver beard, russet wool coat. Head and shoulders front close-up, sharp facial features, ears and hairline. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_back": {
+          "file": "references/town_male_11/head_back.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult male Merchant. Older, stocky, olive skin, silver beard, russet wool coat. Head and shoulders rear close-up, hair strands, back of head, ears, neck and collar. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_front": {
+          "file": "references/town_male_11/upper_front.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult male Merchant. Older, stocky, olive skin, silver beard, russet wool coat. Upper body front close-up, fabric weave, seams, hands and accessories. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_back": {
+          "file": "references/town_male_11/upper_back.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult male Merchant. Older, stocky, olive skin, silver beard, russet wool coat. Upper body rear close-up, shoulders, hair overlap, garment seams and belts. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_front": {
+          "file": "references/town_male_11/lower_front.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult male Merchant. Older, stocky, olive skin, silver beard, russet wool coat. Waist to boots front close-up, garment layers, knees, shoes and stitching. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_back": {
+          "file": "references/town_male_11/lower_back.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult male Merchant. Older, stocky, olive skin, silver beard, russet wool coat. Waist to boots rear close-up, rear garment folds, seams, heels and soles. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_left": {
+          "file": "references/town_male_11/head_left.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult male Merchant. Older, stocky, olive skin, silver beard, russet wool coat. Left profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_right": {
+          "file": "references/town_male_11/head_right.png",
+          "prompt": "Photorealistic medieval fantasy Dwarf adult male Merchant. Older, stocky, olive skin, silver beard, russet wool coat. Right profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        }
+      }
     },
     {
       "id": "town_male_12",
@@ -271,7 +1623,59 @@
       "appearance": "Adult, moss-green skin, tusks, muscular, steel and leather armor",
       "reference_prompt": "Photorealistic medieval fantasy Orc adult male Warrior. Adult, moss-green skin, tusks, muscular, steel and leather armor. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
       "reference_status": "needed",
-      "model_status": "not_generated"
+      "model_status": "not_generated",
+      "reference_views": {
+        "front": {
+          "file": "references/town_male_12.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult male Warrior. Adult, moss-green skin, tusks, muscular, steel and leather armor. Full-body front view, relaxed A-pose, feet and fingers visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "back": {
+          "file": "references/town_male_12/back.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult male Warrior. Adult, moss-green skin, tusks, muscular, steel and leather armor. Full-body rear view, same pose, hair and garment seams visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_front": {
+          "file": "references/town_male_12/head_front.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult male Warrior. Adult, moss-green skin, tusks, muscular, steel and leather armor. Head and shoulders front close-up, sharp facial features, ears and hairline. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_back": {
+          "file": "references/town_male_12/head_back.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult male Warrior. Adult, moss-green skin, tusks, muscular, steel and leather armor. Head and shoulders rear close-up, hair strands, back of head, ears, neck and collar. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_front": {
+          "file": "references/town_male_12/upper_front.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult male Warrior. Adult, moss-green skin, tusks, muscular, steel and leather armor. Upper body front close-up, fabric weave, seams, hands and accessories. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_back": {
+          "file": "references/town_male_12/upper_back.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult male Warrior. Adult, moss-green skin, tusks, muscular, steel and leather armor. Upper body rear close-up, shoulders, hair overlap, garment seams and belts. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_front": {
+          "file": "references/town_male_12/lower_front.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult male Warrior. Adult, moss-green skin, tusks, muscular, steel and leather armor. Waist to boots front close-up, garment layers, knees, shoes and stitching. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_back": {
+          "file": "references/town_male_12/lower_back.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult male Warrior. Adult, moss-green skin, tusks, muscular, steel and leather armor. Waist to boots rear close-up, rear garment folds, seams, heels and soles. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_left": {
+          "file": "references/town_male_12/head_left.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult male Warrior. Adult, moss-green skin, tusks, muscular, steel and leather armor. Left profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_right": {
+          "file": "references/town_male_12/head_right.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult male Warrior. Adult, moss-green skin, tusks, muscular, steel and leather armor. Right profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        }
+      }
     },
     {
       "id": "town_male_13",
@@ -281,7 +1685,59 @@
       "appearance": "Adult, gray-green skin, short hair, linen shirt and leather boots",
       "reference_prompt": "Photorealistic medieval fantasy Orc adult male Farmer. Adult, gray-green skin, short hair, linen shirt and leather boots. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
       "reference_status": "needed",
-      "model_status": "not_generated"
+      "model_status": "not_generated",
+      "reference_views": {
+        "front": {
+          "file": "references/town_male_13.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult male Farmer. Adult, gray-green skin, short hair, linen shirt and leather boots. Full-body front view, relaxed A-pose, feet and fingers visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "back": {
+          "file": "references/town_male_13/back.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult male Farmer. Adult, gray-green skin, short hair, linen shirt and leather boots. Full-body rear view, same pose, hair and garment seams visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_front": {
+          "file": "references/town_male_13/head_front.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult male Farmer. Adult, gray-green skin, short hair, linen shirt and leather boots. Head and shoulders front close-up, sharp facial features, ears and hairline. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_back": {
+          "file": "references/town_male_13/head_back.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult male Farmer. Adult, gray-green skin, short hair, linen shirt and leather boots. Head and shoulders rear close-up, hair strands, back of head, ears, neck and collar. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_front": {
+          "file": "references/town_male_13/upper_front.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult male Farmer. Adult, gray-green skin, short hair, linen shirt and leather boots. Upper body front close-up, fabric weave, seams, hands and accessories. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_back": {
+          "file": "references/town_male_13/upper_back.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult male Farmer. Adult, gray-green skin, short hair, linen shirt and leather boots. Upper body rear close-up, shoulders, hair overlap, garment seams and belts. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_front": {
+          "file": "references/town_male_13/lower_front.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult male Farmer. Adult, gray-green skin, short hair, linen shirt and leather boots. Waist to boots front close-up, garment layers, knees, shoes and stitching. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_back": {
+          "file": "references/town_male_13/lower_back.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult male Farmer. Adult, gray-green skin, short hair, linen shirt and leather boots. Waist to boots rear close-up, rear garment folds, seams, heels and soles. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_left": {
+          "file": "references/town_male_13/head_left.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult male Farmer. Adult, gray-green skin, short hair, linen shirt and leather boots. Left profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_right": {
+          "file": "references/town_male_13/head_right.png",
+          "prompt": "Photorealistic medieval fantasy Orc adult male Farmer. Adult, gray-green skin, short hair, linen shirt and leather boots. Right profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        }
+      }
     },
     {
       "id": "town_male_14",
@@ -291,7 +1747,59 @@
       "appearance": "Older, short build, brown skin, gray curls, blue vest",
       "reference_prompt": "Photorealistic medieval fantasy Halfling adult male Shopkeeper. Older, short build, brown skin, gray curls, blue vest. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
       "reference_status": "needed",
-      "model_status": "not_generated"
+      "model_status": "not_generated",
+      "reference_views": {
+        "front": {
+          "file": "references/town_male_14.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult male Shopkeeper. Older, short build, brown skin, gray curls, blue vest. Full-body front view, relaxed A-pose, feet and fingers visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "back": {
+          "file": "references/town_male_14/back.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult male Shopkeeper. Older, short build, brown skin, gray curls, blue vest. Full-body rear view, same pose, hair and garment seams visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_front": {
+          "file": "references/town_male_14/head_front.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult male Shopkeeper. Older, short build, brown skin, gray curls, blue vest. Head and shoulders front close-up, sharp facial features, ears and hairline. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_back": {
+          "file": "references/town_male_14/head_back.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult male Shopkeeper. Older, short build, brown skin, gray curls, blue vest. Head and shoulders rear close-up, hair strands, back of head, ears, neck and collar. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_front": {
+          "file": "references/town_male_14/upper_front.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult male Shopkeeper. Older, short build, brown skin, gray curls, blue vest. Upper body front close-up, fabric weave, seams, hands and accessories. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_back": {
+          "file": "references/town_male_14/upper_back.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult male Shopkeeper. Older, short build, brown skin, gray curls, blue vest. Upper body rear close-up, shoulders, hair overlap, garment seams and belts. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_front": {
+          "file": "references/town_male_14/lower_front.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult male Shopkeeper. Older, short build, brown skin, gray curls, blue vest. Waist to boots front close-up, garment layers, knees, shoes and stitching. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_back": {
+          "file": "references/town_male_14/lower_back.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult male Shopkeeper. Older, short build, brown skin, gray curls, blue vest. Waist to boots rear close-up, rear garment folds, seams, heels and soles. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_left": {
+          "file": "references/town_male_14/head_left.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult male Shopkeeper. Older, short build, brown skin, gray curls, blue vest. Left profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_right": {
+          "file": "references/town_male_14/head_right.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult male Shopkeeper. Older, short build, brown skin, gray curls, blue vest. Right profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        }
+      }
     },
     {
       "id": "town_male_15",
@@ -301,14 +1809,73 @@
       "appearance": "Adult, short build, freckled skin, chestnut hair, mustard cloak",
       "reference_prompt": "Photorealistic medieval fantasy Halfling adult male Messenger. Adult, short build, freckled skin, chestnut hair, mustard cloak. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
       "reference_status": "needed",
-      "model_status": "not_generated"
+      "model_status": "not_generated",
+      "reference_views": {
+        "front": {
+          "file": "references/town_male_15.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult male Messenger. Adult, short build, freckled skin, chestnut hair, mustard cloak. Full-body front view, relaxed A-pose, feet and fingers visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "back": {
+          "file": "references/town_male_15/back.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult male Messenger. Adult, short build, freckled skin, chestnut hair, mustard cloak. Full-body rear view, same pose, hair and garment seams visible. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_front": {
+          "file": "references/town_male_15/head_front.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult male Messenger. Adult, short build, freckled skin, chestnut hair, mustard cloak. Head and shoulders front close-up, sharp facial features, ears and hairline. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_back": {
+          "file": "references/town_male_15/head_back.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult male Messenger. Adult, short build, freckled skin, chestnut hair, mustard cloak. Head and shoulders rear close-up, hair strands, back of head, ears, neck and collar. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_front": {
+          "file": "references/town_male_15/upper_front.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult male Messenger. Adult, short build, freckled skin, chestnut hair, mustard cloak. Upper body front close-up, fabric weave, seams, hands and accessories. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "upper_back": {
+          "file": "references/town_male_15/upper_back.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult male Messenger. Adult, short build, freckled skin, chestnut hair, mustard cloak. Upper body rear close-up, shoulders, hair overlap, garment seams and belts. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_front": {
+          "file": "references/town_male_15/lower_front.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult male Messenger. Adult, short build, freckled skin, chestnut hair, mustard cloak. Waist to boots front close-up, garment layers, knees, shoes and stitching. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "lower_back": {
+          "file": "references/town_male_15/lower_back.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult male Messenger. Adult, short build, freckled skin, chestnut hair, mustard cloak. Waist to boots rear close-up, rear garment folds, seams, heels and soles. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_left": {
+          "file": "references/town_male_15/head_left.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult male Messenger. Adult, short build, freckled skin, chestnut hair, mustard cloak. Left profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        },
+        "head_right": {
+          "file": "references/town_male_15/head_right.png",
+          "prompt": "Photorealistic medieval fantasy Halfling adult male Messenger. Adult, short build, freckled skin, chestnut hair, mustard cloak. Right profile close-up of face, ear and hair. Match this character's approved full-body front reference exactly, including face, body proportions, hair and clothing. Fully clothed, neutral studio lighting, crisp detail, plain background, no text.",
+          "status": "needed"
+        }
+      }
     }
   ],
   "requirements": {
     "reference_views": [
       "front",
       "back",
-      "face detail"
+      "head_front",
+      "head_back",
+      "upper_front",
+      "upper_back",
+      "lower_front",
+      "lower_back",
+      "head_left",
+      "head_right"
     ],
     "generation": "Separate textured GLB for each character; sequential GPU batches, do not overlap current pub run",
     "quality": "Distinct meshes, faces, hair and garments; validate embedded base color textures; inspect front and back; rig and test walk, idle, talk and work animations",
@@ -320,7 +1887,13 @@
       "All 30 variants reachable by NPC spawner with existing role and schedule logic intact; no static mannequin substitution",
       "Cook and package Android APK successfully; verify actual artifacts and smoke test NPC appearance, movement, collisions and performance on Android before declaring complete"
     ],
-    "visual_review": "Render actual generated GLBs from opposing full-body views and close-up faces; label each model by roster ID. Preview gallery is not evidence of successful Unreal import."
+    "visual_review": "Render actual generated GLBs from opposing full-body views and close-up faces; label each model by roster ID. Preview gallery is not evidence of successful Unreal import.",
+    "reference_detail": "Ten separately framed high-resolution reference views per character, all preserving the identical identity, hair, clothing, proportions and colors. Use front image for initial reconstruction; use compatible multiview inputs where supported, otherwise use aligned regional texture projection/retouching with visibility masks and seam blending. Do not independently reconstruct body parts and glue incompatible meshes together. Inspect actual renders to verify detail, not reference images alone.",
+    "reference_resolution": {
+      "full_body": "at least 1536 pixels on long edge",
+      "regional": "at least 1024 pixels on long edge",
+      "total_images": 300
+    }
   },
   "population_design": {
     "model_library_count": 30,
