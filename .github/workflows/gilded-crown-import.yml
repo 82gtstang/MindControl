@@ -19,7 +19,43 @@ concurrency:
   group: gilded-crown-import
   cancel-in-progress: false
 jobs:
+  wait-for-pub-models:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    permissions:
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PUB_RUN: '47369033513'
+    steps:
+      - name: Require successful Hunyuan3D character generation before importing
+        shell: bash
+        run: |
+          set -euo pipefail
+          api="https://api.github.com/repos/$GITHUB_REPOSITORY/actions/runs/$PUB_RUN"
+          for attempt in $(seq 1 560); do
+            if ! response=$(curl -fsSL --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$api"); then
+              sleep 30
+              continue
+            fi
+            status=$(jq -r .status <<<"$response")
+            conclusion=$(jq -r '.conclusion // "pending"' <<<"$response")
+            echo "Hunyuan3D run $PUB_RUN: $status:$conclusion ($attempt/560)"
+            if [[ "$status" == completed ]]; then
+              if [[ "$conclusion" != success ]]; then
+                echo "::error::Hunyuan3D generation failed; refusing to use older NPC models."
+                exit 1
+              fi
+              artifacts=$(curl -fsSL --retry 3 -H "Authorization: Bearer $GH_TOKEN" "$api/artifacts")
+              jq -e '[.artifacts[] | select(.name=="Hunyuan3D-Gilded-Crown-Characters" and .expired==false)] | length==1' <<<"$artifacts"
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "::error::Timed out waiting for the new pub character set."
+          exit 1
   import:
+    needs: wait-for-pub-models
     runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
     timeout-minutes: 90
     env:
@@ -31,8 +67,8 @@ jobs:
       # Props are generated directly from the checked-out source by the import script.
       - uses: actions/download-artifact@v4
         with:
-          name: Gilded-Crown-Character-Reconstruction
-          run-id: 47280735336
+          name: Hunyuan3D-Gilded-Crown-Characters
+          run-id: 47369033513
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/GildedCrown-${{ github.run_id }}-${{ github.run_attempt }}/characters
       - name: Build MindControlEditor
@@ -43,8 +79,10 @@ jobs:
           $project = Join-Path $env:GITHUB_WORKSPACE 'unreal\MindControl.uproject'
           & $build MindControlEditor Win64 Development "-Project=$project" -WaitMutex -NoHotReload -NoXGE -MaxParallelActions=1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Import and validate the Gilded Crown meshes
+      - name: Import and validate new Hunyuan3D Gilded Crown meshes
         shell: powershell
+        env:
+          GILDED_CROWN_NATIVE_TEXTURES: '1'
         run: ./tools/import_gilded_crown.ps1
       - uses: actions/upload-artifact@v4
         with:

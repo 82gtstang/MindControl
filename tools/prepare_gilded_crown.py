@@ -2,6 +2,7 @@
 from pathlib import Path
 from statistics import median
 import math
+import os
 import sys
 
 import bpy
@@ -117,13 +118,25 @@ for name in ("Gilded_Crown_Props", "Bartender", "Borin", "Elira", "Kellan", "Rav
     mesh.data.name = name
 
     if name != "Gilded_Crown_Props":
-        # The reconstruction outputs have Z-up vertex data in glTF's Y-up format.
-        mesh.data.transform(Matrix.Rotation(-math.pi / 2, 4, "X"))
+        if os.environ.get("GILDED_CROWN_NATIVE_TEXTURES") == "1":
+            # Native glTF uses Y up; Blender's importer converts that to Z up.
+            # Standard glTF +Z forward becomes Blender -Y; rig expects +X.
+            mesh.data.transform(Matrix.Rotation(math.pi / 2, 4, "Z"))
+            image_nodes = [node for mat in mesh.data.materials if mat and mat.use_nodes
+                           for node in mat.node_tree.nodes if node.type == "TEX_IMAGE" and node.image]
+            if not image_nodes:
+                raise RuntimeError(f"{name}: native model has no image textures")
+        else:
+            # Legacy reconstruction outputs had Z-up data in the Y-up container.
+            mesh.data.transform(Matrix.Rotation(-math.pi / 2, 4, "X"))
         vertices = [vertex.co for vertex in mesh.data.vertices]
         low = Vector(min(vertex[axis] for vertex in vertices) for axis in range(3))
         high = Vector(max(vertex[axis] for vertex in vertices) for axis in range(3))
         height = high.z - low.z
         width = high.y - low.y
+        print(f'CHARACTER_BOUNDS {name}: height={height:.4f}, width={width:.4f}, depth={high.x-low.x:.4f}', flush=True)
+        if height <= 0 or width <= 0:
+            raise RuntimeError(f'{name}: invalid character dimensions')
         if name == "Bartender":
             center_x = (low.x + high.x) / 2
             center_y = (low.y + high.y) / 2

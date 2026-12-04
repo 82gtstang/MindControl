@@ -21,8 +21,24 @@ $paint = Join-Path $env:GITHUB_WORKSPACE 'tools\paint_gilded_crown.py'
 $python = Join-Path $env:LOCALAPPDATA 'Ocean3D\venv\Scripts\python.exe'
 if (!(Test-Path -LiteralPath $python)) { throw 'The Ocean3D Python environment is required for the character texture pass.' }
 $env:OPENBLAS_NUM_THREADS = '1'
-& $python $paint $characters $referenceImages
-if ($LASTEXITCODE -ne 0) { throw "Gilded Crown character texture pass failed with exit code $LASTEXITCODE" }
+if ($env:GILDED_CROWN_NATIVE_TEXTURES -eq '1') {
+  # The landmark coordinates in the old painter are specific to the old meshes.
+  # Preserve Hunyuan3D's embedded textures; reject missing or duplicated models.
+  $expected = @('Bartender','Borin','Elira','Kellan','Raven','Thorn')
+  $files = @(Get-ChildItem -LiteralPath $characters -Recurse -File -Filter '*.glb')
+  if ($files.Count -ne $expected.Count) { throw "Expected exactly six new GLBs; found $($files.Count)" }
+  $hashes = @()
+  foreach ($name in $expected) {
+    $match = @($files | Where-Object { $_.BaseName -ceq $name })
+    if ($match.Count -ne 1) { throw "Expected one Hunyuan3D GLB for $name" }
+    $hashes += (Get-FileHash -LiteralPath $match[0].FullName -Algorithm SHA256).Hash
+    Write-Host "HUNYUAN3D_SOURCE $name $($hashes[-1])"
+  }
+  if (@($hashes | Sort-Object -Unique).Count -ne 6) { throw 'Duplicate Hunyuan3D character meshes' }
+} else {
+  & $python $paint $characters $referenceImages
+  if ($LASTEXITCODE -ne 0) { throw "Gilded Crown character texture pass failed with exit code $LASTEXITCODE" }
+}
 
 $prepare = Join-Path $env:GITHUB_WORKSPACE 'tools\prepare_gilded_crown.py'
 & $blender.FullName -b -t 2 --python-exit-code 1 --python $prepare -- $source $env:GILDED_CROWN_PREPARED_DIR
