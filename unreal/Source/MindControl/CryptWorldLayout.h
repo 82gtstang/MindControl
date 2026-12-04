@@ -21,7 +21,14 @@ namespace CryptWorld
  inline constexpr float RavenMarketX=-24500.f;
  inline constexpr float GildedCrownX=-26000.f, GildedCrownY=2500.f;
  inline constexpr float GildedCrownTableOffsetY=100.f;
-inline constexpr const TCHAR* GildedCrownPlayers[]={TEXT("Borin"),TEXT("Elira"),TEXT("Kellan"),TEXT("Raven"),TEXT("Thorn")};
+ inline constexpr const TCHAR* GildedCrownPlayers[]={TEXT("Borin"),TEXT("Elira"),TEXT("Thorn"),TEXT("Raven"),TEXT("Kellan")};
+ inline constexpr double GildedCrownFeltHeight(bool bFurnished) { return bFurnished?12.+85.45*.8:93.; }
+ inline FVector GildedCrownChairOffset(int32 Seat,bool bFurnished)
+ {
+  const double Angle=Seat*PI/3.-PI/2.;
+  return FVector(FMath::Cos(Angle)*(bFurnished?118.4:158.),
+   FMath::Sin(Angle)*(bFurnished?94.4:158.),0);
+ }
  inline constexpr float RavenWaterZ=-110.f;
  inline double RavenCanalX(double Y) { return -32500.+Y*.30+550.*FMath::Sin(Y/2300.); }
  inline double RavenHarborRadius(double X,double Y) { return FMath::Sqrt(FMath::Square((X+37200.)/3800.)+FMath::Square((Y+10400.)/3400.)); }

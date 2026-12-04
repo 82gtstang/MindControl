@@ -162,6 +162,8 @@ ACryptHero::ACryptHero()
   static ConstructorHelpers::FObjectFinder<UAnimSequence> RunAttack(TEXT("/Game/Characters/OceanSerenity/OceanSerenityOcean_RunAttack.OceanSerenityOcean_RunAttack"));
   OceanWalkAttack=WalkAttack.Object; OceanRunAttack=RunAttack.Object;
   OceanJump=JumpAnim.Object; OceanAttack=AttackAnim.Object; OceanSpin=SpinAnim.Object;
+  static ConstructorHelpers::FObjectFinder<UAnimSequence> PokerSit(TEXT("/Game/Characters/OceanSerenity/OceanSerenityOcean_PokerSit.OceanSerenityOcean_PokerSit"));
+  OceanPokerSit=PokerSit.Object;
   // Start the relaxed idle immediately; never leave the mesh in FBX reference pose.
   if (OceanIdle)
   {
@@ -619,11 +621,11 @@ void ACryptHero::CalcCamera(float DeltaTime,FMinimalViewInfo& OutResult)
  Super::CalcCamera(DeltaTime,OutResult);
  if(bPokerOpen)
  {
-  const FVector TowardTable=(PokerTableSurface-GetActorLocation()).GetSafeNormal2D();
-  const FVector Target=PokerTableSurface-FVector(0,0,4);
-  OutResult.Location=PokerTableSurface-TowardTable*248.+FVector(0,0,185);
+  const double Distance=bPokerFurnished?220.:285.;
+  const FVector Target=PokerTableSurface+FVector(-21,9,24);
+  OutResult.Location=PokerTableSurface+FVector(-93,-Distance,116);
   OutResult.Rotation=(Target-OutResult.Location).Rotation();
-  OutResult.FOV=70.f;
+  OutResult.FOV=76.f;
   if(const auto* PC=Cast<APlayerController>(GetController()))
   {
    int32 Width=0,Height=0;
@@ -634,7 +636,7 @@ void ACryptHero::CalcCamera(float DeltaTime,FMinimalViewInfo& OutResult)
     OutResult.AspectRatio=float(Width)/float(Height);
     OutResult.bConstrainAspectRatio=true;
     const float Scale=FMath::Max(1.f,OutResult.AspectRatio/(16.f/9.f));
-    OutResult.FOV=FMath::RadiansToDegrees(2.f*FMath::Atan(FMath::Tan(FMath::DegreesToRadians(35.f))*Scale));
+    OutResult.FOV=FMath::RadiansToDegrees(2.f*FMath::Atan(FMath::Tan(FMath::DegreesToRadians(38.f))*Scale));
    }
   }
   return;
@@ -2266,8 +2268,16 @@ void ACryptHero::StartPoker()
  PokerTableSurface=FVector(CryptWorld::GildedCrownX,
   CryptWorld::GildedCrownY+CryptWorld::GildedCrownTableOffsetY,SeatLocation.Z);
  bPokerWasHidden=IsHidden();
- SetActorHiddenInGame(true);
- SetActorLocationAndRotation(SeatLocation,Seat->GetActorRotation(),false,nullptr,ETeleportType::TeleportPhysics);
+ bPokerFurnished=Seat->ActorHasTag(TEXT("GildedCrownFurnished"));
+ const double FeltAboveFloor=CryptWorld::GildedCrownFeltHeight(bPokerFurnished);
+ const double CapsuleHalfHeight=GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+ const FVector SeatedLocation=SeatLocation+FVector(0,0,10.+CapsuleHalfHeight-FeltAboveFloor);
+ SetActorLocationAndRotation(SeatedLocation,Seat->GetActorRotation(),false,nullptr,ETeleportType::TeleportPhysics);
+ if(OceanPokerSit && GetMesh()->GetSkeletalMeshAsset() &&
+    GetMesh()->GetSkeletalMeshAsset()->GetSkeleton()==OceanPokerSit->GetSkeleton())
+  GetMesh()->PlayAnimation(OceanPokerSit,true);
+ else
+  SetActorHiddenInGame(true);
 }
 void ACryptHero::PokerAction(int32 Choice)
 {
@@ -2288,5 +2298,11 @@ void ACryptHero::LeavePoker()
  if(auto* PC=Cast<APlayerController>(GetController())) { PC->FlushPressedKeys(); PC->SetVirtualJoystickVisibility(true); }
  SetActorLocation(PokerExit,false,nullptr,ETeleportType::TeleportPhysics);
  SetActorHiddenInGame(bPokerWasHidden);
+ if(OceanIdle)
+ {
+  GetMesh()->PlayAnimation(OceanIdle,true);
+  ActiveOceanAnimation=OceanIdle;
+  OceanActionTime=0.f;
+ }
  GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 }

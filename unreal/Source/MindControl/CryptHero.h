@@ -38,6 +38,8 @@ public:
  FVector PokerExit=FVector::ZeroVector;
  FVector PokerTableSurface=FVector::ZeroVector;
  bool bPokerWasHidden=false;
+ bool bPokerFurnished=false;
+ UPROPERTY() class UAnimSequence* OceanPokerSit=nullptr;
  float PokerDelay=0;
  float PokerTurnInterval=.65f;
  bool bHeardPubWelcome=false;

@@ -183,12 +183,11 @@ void ACryptMobileHUD::DrawHUD()
  {
   const auto& Table=Hero->Poker;
   const auto& Round=Table.round;
-  const FLinearColor Surface(.026f,.043f,.066f,.91f);
-  const FLinearColor SeatColor(.083f,.117f,.155f,.95f);
-  const FLinearColor Muted(.57f,.66f,.73f,1);
-  const FLinearColor White(.96f,.98f,1,1);
-  const FLinearColor Mint(.29f,.91f,.73f,1);
-  const FLinearColor Slate(.029f,.063f,.091f,1);
+  const FLinearColor Surface(.065f,.032f,.018f,.95f);
+  const FLinearColor SeatColor(.19f,.096f,.042f,.93f);
+  const FLinearColor Muted(.73f,.62f,.48f,1);
+  const FLinearColor White(.99f,.94f,.79f,1);
+  const FLinearColor Slate(.077f,.049f,.036f,1);
   UFont* Font=GEngine?GEngine->GetMediumFont():nullptr;
   const auto CenterText=[&](const FString& Text,FLinearColor Color,float X,float Y,float Scale)
   {
@@ -244,15 +243,17 @@ void ACryptMobileHUD::DrawHUD()
   };
 
   const APlayerController* Controller=GetOwningPlayerController();
-  const auto TableCard=[&](int32 Value,double X,double Y,double Width,double Height,double Elevation,bool Player=false)
+  const auto TableCard=[&](int32 Value,double X,double Y,double Width,double Height,double Elevation,bool Player=false,double Upright=0.)
   {
    if(!Controller) return;
    const FVector Center=Hero->PokerTableSurface+FVector(X,Y,Elevation);
+   const FVector Across(Width*.5,0,0);
+   const FVector Up(0,Height*.5*FMath::Sqrt(1.-Upright*Upright),Height*.5*Upright);
    FVector2D TopLeft,TopRight,BottomLeft,BottomRight;
-   if(!Controller->ProjectWorldLocationToScreen(Center+FVector( Width*.5, Height*.5,0),TopLeft) ||
-      !Controller->ProjectWorldLocationToScreen(Center+FVector(-Width*.5, Height*.5,0),TopRight) ||
-      !Controller->ProjectWorldLocationToScreen(Center+FVector( Width*.5,-Height*.5,0),BottomLeft) ||
-      !Controller->ProjectWorldLocationToScreen(Center+FVector(-Width*.5,-Height*.5,0),BottomRight)) return;
+   if(!Controller->ProjectWorldLocationToScreen(Center+Across+Up,TopLeft) ||
+      !Controller->ProjectWorldLocationToScreen(Center-Across+Up,TopRight) ||
+      !Controller->ProjectWorldLocationToScreen(Center+Across-Up,BottomLeft) ||
+      !Controller->ProjectWorldLocationToScreen(Center-Across-Up,BottomRight)) return;
    const auto Line=[&](FVector2D A,FVector2D B,FLinearColor Color,float Thickness)
    {
     DrawLine(A.X,A.Y,B.X,B.Y,Color,Thickness);
@@ -266,7 +267,7 @@ void ACryptMobileHUD::DrawHUD()
     const double T=double(Row)/Rows;
     Line(FMath::Lerp(TopLeft,BottomLeft,T),FMath::Lerp(TopRight,BottomRight,T),Paper,1.5f);
    }
-   const FLinearColor Edge=Player?Mint:FLinearColor(.66f,.51f,.28f);
+   const FLinearColor Edge=Player?Gold:FLinearColor(.66f,.51f,.28f);
    Line(TopLeft,TopRight,Edge,1.4f);
    Line(TopRight,BottomRight,Edge,1.4f);
    Line(BottomRight,BottomLeft,Edge,1.4f);
@@ -285,49 +286,76 @@ void ACryptMobileHUD::DrawHUD()
    Suit(Type,Middle.X+CardSize*.24f,Middle.Y,CardSize*.14f,InkColor);
   };
 
-  // The camera looks along +Y from the player's chair, so +X is screen left.
-  for(int32 I=0;I<4;++I) TableCard(INDEX_NONE,-53,4,13,19,.9+I*1.2);
-  for(int32 I=0;I<Table.VisibleCards();++I) TableCard(Table.board[I],(2-I)*15.,4,13,19,1.1);
-  TableCard(Table.hole[0][0],10,-45,16,21,1.1,true);
-  TableCard(Table.hole[0][1],-10,-45,16,21,1.1,true);
+  const auto Plaque=[&](float X,float Y,float Width,float Height,FLinearColor Fill,FLinearColor Border)
+  {
+   Rounded(X,Y,Width,Height,7*S,Border);
+   Rounded(X+2*S,Y+2*S,Width-4*S,Height-4*S,5*S,Fill);
+  };
+  const auto Project=[&](FVector Offset,FVector2D& Point)
+  {
+   return Controller && Controller->ProjectWorldLocationToScreen(Hero->PokerTableSurface+Offset,Point);
+  };
+
+  for(int32 I=0;I<4;++I) TableCard(INDEX_NONE,-56,4,13,19,.9+I*1.2);
+  for(int32 I=0;I<5;++I)
+   TableCard(I<Table.VisibleCards()?Table.board[I]:INDEX_NONE,(2-I)*15.,4,13,19,1.1);
+  const double HandY=Hero->bPokerFurnished?-64.:-125.;
+  TableCard(Table.hole[0][0],-16,HandY,12,17,22,true,.87);
+  TableCard(Table.hole[0][1],-29,HandY+1.5,12,17,24,true,.87);
 
   int32 Pot=0;
   for(const auto& Seat:Round.seats) Pot+=Seat.total;
-  const FString Status=Table.complete?FString::Printf(TEXT("Your payout  %d gold"),Table.payout[0]):
-   Round.actor>0 && Round.actor<=int32(UE_ARRAY_COUNT(CryptWorld::GildedCrownPlayers))?
-   FString::Printf(TEXT("%s's turn"),CryptWorld::GildedCrownPlayers[Round.actor-1]):FString(TEXT("Your turn"));
-  Rounded(W*.025f,H*.025f,W*.95f,H*.063f,9*S,Surface);
-  CenterText(TEXT("Gilded Crown  /  Texas Hold'em"),White,W*.17f,H*.056f,.91f*S);
-  CenterText(Status,Round.actor==0&&!Table.complete?Mint:White,W*.50f,H*.056f,S);
-  CenterText(FString::Printf(TEXT("Pot %d  /  Your stack %d gold"),Pot,Round.seats[0].stack),Mint,W*.83f,H*.056f,.91f*S);
+  const FString Status=Table.complete?FString::Printf(TEXT("Payout  %dG"),Table.payout[0]):
+   Round.actor==0?FString(TEXT("Your turn")):FString(TEXT("Texas Hold'em"));
+  Plaque(W*.023f,H*.027f,W*.192f,H*.082f,Surface,Bronze);
+  CenterText(TEXT("Ocean Serenity"),White,W*.119f,H*.051f,.98f*S);
+  CenterText(FString::Printf(TEXT("HP %.0f  /  MP %.0f"),Hero->GetHealth(),Hero->GetMana()),Muted,W*.119f,H*.084f,.76f*S);
+  Plaque(W*.76f,H*.027f,W*.217f,H*.082f,Surface,Bronze);
+  CenterText(TEXT("The Gilded Crown"),White,W*.8685f,H*.052f,.98f*S);
+  CenterText(FString::Printf(TEXT("Stack %dG   /   Purse %dG"),Round.seats[0].stack,Hero->TreasureCount),Gold,W*.8685f,H*.085f,.76f*S);
+
+  FVector2D PotPoint;
+  if(Project(FVector(0,22,10),PotPoint))
+  {
+   Plaque(PotPoint.X-W*.045f,PotPoint.Y-H*.021f,W*.09f,H*.042f,Surface,Bronze);
+   CenterText(FString::Printf(TEXT("Pot %dG"),Pot),Gold,PotPoint.X,PotPoint.Y,.9f*S);
+  }
+  CenterText(Status,Gold,W*.648f,H*.828f,.96f*S);
 
   for(int32 I=1;I<6;++I)
   {
    const auto& Seat=Round.seats[I];
    const bool Active=!Table.complete && I==Round.actor;
-   const float CenterX=W*(.117f+.191f*(I-1));
-   const float CenterY=H*.745f;
-   Rounded(CenterX-W*.087f,CenterY-H*.025f,W*.174f,H*.05f,7*S,Active?Mint:Surface);
-   CenterText(FString::Printf(TEXT("%s  %d%s"),CryptWorld::GildedCrownPlayers[I-1],Seat.stack,
-    Seat.folded?TEXT("  Folded"):TEXT("")),Active?Slate:White,CenterX,CenterY,.82f*S);
-   if(Table.complete && !Seat.folded)
+   const FVector Chair=CryptWorld::GildedCrownChairOffset(I,Hero->bPokerFurnished);
+   const FVector Cards=Chair*.62+FVector(0,0,12);
+   const bool Reveal=Table.complete && !Seat.folded && Table.VisibleCards()==5;
+   if(!Seat.folded)
    {
-    const double Angle=I*PI/3.-PI/2.;
-    const double X=78.*FMath::Cos(Angle);
-    const double Y=37.*FMath::Sin(Angle);
-    TableCard(Table.hole[I][0],X+4.6,Y,8,12,1.1);
-    TableCard(Table.hole[I][1],X-4.6,Y,8,12,1.1);
+    TableCard(Reveal?Table.hole[I][0]:INDEX_NONE,Cards.X+4.6,Cards.Y,8,12,Cards.Z,false,.60);
+    TableCard(Reveal?Table.hole[I][1]:INDEX_NONE,Cards.X-4.6,Cards.Y,8,12,Cards.Z,false,.60);
    }
+   FVector2D Point;
+   if(!Project(Chair*.89+FVector(0,0,22),Point)) continue;
+   const float CenterX=FMath::Clamp(float(Point.X),W*.060f,W*.940f);
+   const float CenterY=FMath::Clamp(float(Point.Y),H*.21f,H*.78f);
+   Plaque(CenterX-W*.045f,CenterY-H*.031f,W*.09f,H*.062f,Surface,Active?Gold:Bronze);
+   CenterText(CryptWorld::GildedCrownPlayers[I-1],White,CenterX,CenterY-H*.013f,.87f*S);
+   const FString StackText=Seat.folded?FString(TEXT("Folded")):
+    Active?FString(TEXT("Thinking...")):FString::Printf(TEXT("%dG"),Seat.stack);
+   CenterText(StackText,Active?Gold:Muted,CenterX,CenterY+H*.014f,.72f*S);
   }
 
-  const TCHAR* Buttons[]={TEXT("Fold"),Round.current>Round.seats[0].street?TEXT("Call"):TEXT("Check"),TEXT("Raise"),TEXT("Next hand"),TEXT("Leave")};
+  const int32 Due=FMath::Min(Round.seats[0].stack,FMath::Max(0,Round.current-Round.seats[0].street));
+  const FString Buttons[]={TEXT("Fold"),Due>0?FString::Printf(TEXT("Call %dG"),Due):FString(TEXT("Check")),
+   TEXT("Raise"),TEXT("Next hand"),TEXT("Leave")};
+  const FLinearColor BetColors[]={FLinearColor(.42f,.075f,.050f),FLinearColor(.09f,.23f,.36f),
+   FLinearColor(.42f,.24f,.064f),FLinearColor(.13f,.34f,.20f),SeatColor};
   for(int32 I=0;I<5;++I)
   {
    const FVector2D Origin=Layout.PokerButtonOrigin(I),Size=Layout.PokerButtonSize();
    const bool Enabled=I==4?Table.complete:I==3?Table.complete&&Round.seats[0].stack>0:!Table.complete&&Round.actor==0;
-   const bool Primary=Enabled&&(I==1||I==3);
-   Rounded(Origin.X,Origin.Y,Size.X,Size.Y,13*S,Primary?Mint:Enabled?SeatColor:Surface);
-   CenterText(Buttons[I],Primary?Slate:Enabled?White:Muted,Origin.X+Size.X*.5,Origin.Y+Size.Y*.5,1.15f*S);
+   Plaque(Origin.X,Origin.Y,Size.X,Size.Y,Enabled?BetColors[I]:Surface,Enabled?Gold:Bronze);
+   CenterText(Buttons[I],Enabled?White:Muted,Origin.X+Size.X*.5,Origin.Y+Size.Y*.5,1.05f*S);
   }
   return;
  }

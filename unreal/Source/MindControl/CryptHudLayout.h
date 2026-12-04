@@ -36,8 +36,8 @@ struct FCryptHudLayout
   LogNewer=LogOrigin+FVector2D(LogSize.X-18.f*Scale,13.f*Scale);
  }
 
- FVector2D PokerButtonOrigin(int32 I) const { return FVector2D(ScreenWidth*(.025+.192*I),ScreenHeight*.79); }
- FVector2D PokerButtonSize() const { return FVector2D(ScreenWidth*.182,ScreenHeight*.17); }
+ FVector2D PokerButtonOrigin(int32 I) const { return FVector2D(ScreenWidth*(.33+.127*I),ScreenHeight*.865); }
+ FVector2D PokerButtonSize() const { return FVector2D(ScreenWidth*.119,ScreenHeight*.087); }
  int32 PokerChoice(const FVector2D& Point) const
  {
   for(int32 I=0;I<5;++I)

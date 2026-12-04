@@ -737,11 +737,16 @@ namespace CryptSettlements
   {
    PubPart(TableWood,TableAt+FVector(0,0,68),FVector(212,118,12));
    TableWood->SetVisibility(false);
+   if(Cylinder)
+   {
+    auto* PokerFelt=Batch(Cylinder,Color(FLinearColor(.23f,.027f,.050f)),false);
+    PubPart(PokerFelt,TableAt+FVector(0,0,CryptWorld::GildedCrownFeltHeight(true)),FVector(196.5,120.5,.08));
+   }
    SpawnPubCharacter(TEXT("Bartender"),Pub+TableAt+FVector(202,278,12),FRotator(0,-180,0),175.,175.);
   }
   else
   {
-   auto* TableFelt=Batch(Cylinder?Cylinder:Cube,Color(FLinearColor(.035f,.22f,.09f)),false);
+   auto* TableFelt=Batch(Cylinder?Cylinder:Cube,Color(FLinearColor(.23f,.027f,.050f)),false);
    PubPart(TableWood,TableAt+FVector(0,0,40),FVector(55,55,80));
    PubPart(TableWood,TableAt+FVector(0,0,82),FVector(235,235,14));
    PubPart(TableFelt,TableAt+FVector(0,0,91),FVector(207,207,4));
@@ -749,9 +754,9 @@ namespace CryptSettlements
   }
   for(int32 Seat=0;Seat<6;++Seat)
   {
-   const float Angle=Seat*PI/3.f-PI/2.f;
-   const FVector Dir(FMath::Cos(Angle),FMath::Sin(Angle),0);
-   const FVector Chair=TableAt+(PubInterior?FVector(148*Dir.X,118*Dir.Y,0)*LayoutScale:Dir*158);
+   const FVector ChairOffset=CryptWorld::GildedCrownChairOffset(Seat,PubInterior!=nullptr);
+   const FVector Dir=ChairOffset.GetSafeNormal2D();
+   const FVector Chair=TableAt+ChairOffset;
    const FRotator Face=(TableAt-Chair).Rotation();
    if(!PubInterior)
    {
@@ -762,9 +767,13 @@ namespace CryptSettlements
    }
    if(Seat==0)
    {
-    const double FeltZ=PubInterior?12.+85.45*LayoutScale:93.;
+    const double FeltZ=CryptWorld::GildedCrownFeltHeight(PubInterior!=nullptr);
     auto* Marker=World->SpawnActor<ATargetPoint>(Pub+Chair+FVector(0,0,FeltZ),Face);
-    if(Marker) Marker->Tags.Add(TEXT("GildedCrownSeat"));
+    if(Marker)
+    {
+     Marker->Tags.Add(TEXT("GildedCrownSeat"));
+     if(PubInterior) Marker->Tags.Add(TEXT("GildedCrownFurnished"));
+    }
     continue;
    }
    const FVector ChairFloor=Pub+Chair+Dir*(PubInterior?5.:0.)+FVector(0,0,12);

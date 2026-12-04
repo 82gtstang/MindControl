@@ -12,7 +12,7 @@ from mathutils import Quaternion, Vector
 FPS = 60
 X = Vector((1, 0, 0))
 Z = Vector((0, 0, 1))
-CLIPS = ("Idle", "Walk", "Run", "WalkDiagonal", "RunDiagonal", "Jump", "Attack", "Spin", "Swim", "WalkAttack", "RunAttack")
+CLIPS = ("Idle", "Walk", "Run", "WalkDiagonal", "RunDiagonal", "Jump", "Attack", "Spin", "Swim", "WalkAttack", "RunAttack", "PokerSit")
 
 
 def smooth(a, b, value):
@@ -421,20 +421,42 @@ def spin_pose(rig, phase):
         rotate(rig.pose.bones[f"forearm_{side}"], X, -.38 * sweep)
 
 
+def poker_sit_pose(rig, phase):
+    """Seat the existing rig with the right hand raised to read the cards."""
+    pelvis = rig.pose.bones["pelvis"]
+    thigh = rig.data.bones["thigh_L"]
+    seat_drop = (thigh.head_local - thigh.tail_local).length * .96
+    pelvis.location = pelvis.bone.matrix_local.to_3x3().inverted() @ Vector((0, 0, -seat_drop))
+    breath = math.sin(math.tau * phase)
+    rotate(rig.pose.bones["spine"], X, -.10 + .015 * breath)
+    rotate(rig.pose.bones["head"], X, .12 + .025 * breath)
+    for side in ("L", "R"):
+        rotate(rig.pose.bones[f"thigh_{side}"], X, -1.49)
+        rotate(rig.pose.bones[f"shin_{side}"], X, 1.52)
+        rotate(rig.pose.bones[f"foot_{side}"], X, -.03)
+    rotate(rig.pose.bones["upperarm_L"], X, -.26)
+    rotate(rig.pose.bones["forearm_L"], X, -.68)
+    rotate(rig.pose.bones["upperarm_R"], X, -.39)
+    rotate(rig.pose.bones["forearm_R"], X, -1.29 + .035 * breath)
+
+
 def make_clips(scene, rig, source):
     rig.animation_data_clear()
     action_data = rig.animation_data_create()
     gait_lengths = {"Walk": 52, "WalkDiagonal": 54, "Run": 40, "RunDiagonal": 42, "WalkAttack": 52, "RunAttack": 40}
+    custom_lengths = {"Spin": 67, "Swim": 90, "PokerSit": 180}
     tracks = []
     for name in CLIPS:
         original = source.get(name)
         walking = name.startswith(("Walk", "Run"))
-        length = 67 if name == "Spin" else 90 if name == "Swim" else gait_lengths[name] if walking else round(2 * (original.frame_range[1] - original.frame_range[0]))
+        length = custom_lengths.get(name) or gait_lengths.get(name)
+        if length is None:
+            length = round(2 * (original.frame_range[1] - original.frame_range[0]))
         idle_source_length = length
         if name == "Idle":
             length = 5 * FPS  # One armor check per five seconds of uninterrupted idle.
         poses = []
-        if not walking and name not in ("Swim", "Jump", "Attack", "Spin"):
+        if not walking and name not in ("Swim", "Jump", "Attack", "Spin", "PokerSit"):
             # Preserve the established action choreography, now evaluated at 60 Hz.
             action_data.action = original
             start = float(original.frame_range[0])
@@ -468,6 +490,8 @@ def make_clips(scene, rig, source):
                 side_punch(rig, phase)
             if name == "Spin":
                 spin_pose(rig, phase)
+            if name == "PokerSit":
+                poker_sit_pose(rig, phase)
             if name == "Jump":
                 # The movement component supplies the jump arc.
                 jump_pose(rig, phase)
@@ -697,7 +721,7 @@ def main():
     missing = sorted(required - set(rig.data.bones.keys()))
     if missing:
         raise RuntimeError("Incompatible Ocean Serenity skeleton; missing bones: " + ", ".join(missing))
-    missing_clips = sorted((set(CLIPS) - {"Swim", "Spin", "WalkAttack", "RunAttack"}) - set(originals))
+    missing_clips = sorted((set(CLIPS) - {"Swim", "Spin", "WalkAttack", "RunAttack", "PokerSit"}) - set(originals))
     if missing_clips:
         raise RuntimeError("Input FBX missing required source clips: " + ", ".join(missing_clips))
     separate_hand_hip_geometry(body)
