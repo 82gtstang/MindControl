@@ -514,7 +514,11 @@ void ACryptHero::UpdateSwimming(float DeltaSeconds)
  if(SwimBurstTime>0.f)
  {
   Movement->MaxFlySpeed=850.f;
-  Movement->Velocity=SwimBurstDirection*850.f;
+  // Ease into the burst instead of snapping horizontal velocity; depth remains independently controlled.
+  const FVector HorizontalVelocity(Movement->Velocity.X,Movement->Velocity.Y,0.);
+  const FVector BurstVelocity=FMath::VInterpTo(HorizontalVelocity,SwimBurstDirection*850.f,DeltaSeconds,5.f);
+  Movement->Velocity.X=BurstVelocity.X;
+  Movement->Velocity.Y=BurstVelocity.Y;
  }
  else Movement->MaxFlySpeed=290.f;
  // Keep the capsule in swimming movement even when it contacts the bed.
@@ -553,7 +557,8 @@ void ACryptHero::MoveForward(float V)
  if(bSwimmingPool)
  {
   SwimDepthInput=FMath::Abs(V)>.12f?FMath::Clamp(V,-1.f,1.f):0.f;
-  if(FMath::Abs(V)>.12f) AddMovementInput(FRotationMatrix(FRotator(0,GetControlRotation().Yaw,0)).GetUnitAxis(EAxis::X),FMath::Abs(V));
+  // Descending should not also propel the swimmer forward.
+  if(V>.12f) AddMovementInput(FRotationMatrix(FRotator(0,GetControlRotation().Yaw,0)).GetUnitAxis(EAxis::X),V);
   return;
  }
  if(SailingShip.IsValid())
