@@ -1,0 +1,214 @@
+name: Hunyuan3D townspeople
+on:
+  workflow_dispatch:
+  push:
+    branches: [diagnostic/android-landscape-startup]
+    paths:
+      - 'assets/townspeople/references/**'
+permissions:
+  contents: read
+concurrency:
+  group: mindcontrol-townspeople
+  cancel-in-progress: false
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify all 30 distinct reference PNGs
+        run: |
+          python - <<'PY'
+          import json, hashlib
+          from pathlib import Path
+          from collections import Counter
+          root = Path("assets/townspeople")
+          roster = json.loads((root / "character-roster.json").read_text())
+          chars = roster["characters"]
+          ids = [c["id"] for c in chars]
+          assert len(ids) == len(set(ids)) == 30
+          assert Counter(c["gender"] for c in chars) == {"female": 15, "male": 15}
+          assert {"Half-elf","Human","Elf","Dwarf","Orc","Halfling"} <= {c["race"] for c in chars}
+          assert {"Sorcerer","Warrior","Thief"} <= {c["role"] for c in chars}
+          missing = [i for i in ids if not (root / "references" / (i+".png")).is_file()]
+          if missing:
+              raise SystemExit("Missing individual reference images: " + ", ".join(missing))
+          images = [(root / "references" / (i+".png")).read_bytes() for i in ids]
+          assert all(b.startswith(b"\x89PNG\r\n\x1a\n") for b in images)
+          assert len({hashlib.sha256(b).digest() for b in images}) == 30, "Duplicate reference images"
+          PY
+  generate:
+    needs: preflight
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        batch: [0, 1, 2, 3, 4, 5]
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 260
+    env:
+      HUNYUAN3D_URL: ${{ vars.HUNYUAN3D_URL || 'http://192.168.1.34:8080' }}
+      TOWN_BATCH: ${{ matrix.batch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+          persist-credentials: false
+      - name: Generate five textured character GLBs
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $python = Join-Path $env:LOCALAPPDATA 'Ocean3D\venv\Scripts\python.exe'
+          $work = Join-Path $env:RUNNER_TEMP "Town3D-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT-$env:TOWN_BATCH"
+          New-Item -ItemType Directory -Force $work | Out-Null
+          $env:HUNYUAN3D_WORK = $work
+          @'
+          import base64
+          import json
+          import os
+          from pathlib import Path
+          import struct
+          import subprocess
+          import sys
+          from urllib.error import HTTPError
+          from urllib.request import ProxyHandler, Request, build_opener
+
+          url = os.environ["HUNYUAN3D_URL"].rstrip("/")
+          work = Path(os.environ["HUNYUAN3D_WORK"])
+          roster = json.loads(Path("assets/townspeople/character-roster.json").read_text(encoding="utf-8"))
+          batch = int(os.environ["TOWN_BATCH"])
+          selected = roster["characters"][batch * 5:(batch + 1) * 5]
+          refs = {entry["id"]: base64.b64encode(
+              (Path("assets/townspeople/references") / (entry["id"] + ".png")).read_bytes()
+          ).decode("ascii") for entry in selected}
+          if len(refs) != 5:
+              raise RuntimeError("Expected five distinct reference images in batch")
+          opener = build_opener(ProxyHandler({}))
+
+          def call(path, payload=None, timeout=10):
+              body = json.dumps(payload).encode() if payload is not None else None
+              request = Request(url + path, data=body, headers={"Content-Type": "application/json"})
+              with opener.open(request, timeout=timeout) as response:
+                  return response.read()
+
+          def validate_textured_glb(data):
+              magic, version, length, json_size, json_type = struct.unpack_from("<4sIIII", data)
+              if (magic, version, length, json_type) != (b"glTF", 2, len(data), 0x4E4F534A):
+                  raise ValueError("Invalid GLB header")
+              scene = json.loads(data[20:20 + json_size])
+              if not scene.get("meshes") or not any(
+                  "bufferView" in image or image.get("uri", "").startswith("data:")
+                  for image in scene.get("images", [])
+              ):
+                  raise ValueError("GLB must include a mesh and embedded textures")
+              if not any(
+                  "baseColorTexture" in material.get("pbrMetallicRoughness", {})
+                  for material in scene.get("materials", [])
+              ):
+                  raise ValueError("GLB has no base color texture")
+
+          try:
+              api_schema = json.loads(call("/openapi.json"))
+          except (HTTPError, ValueError):
+              api_schema = {}
+
+          if "post" in api_schema.get("paths", {}).get("/generate", {}):
+              print("Using Hunyuan3D REST API", flush=True)
+
+              def generate(encoded, folder):
+                  return call("/generate", {"image": encoded, "texture": True, "type": "glb",
+                                            "face_count": 40000}, timeout=2700)
+          else:
+              config = json.loads(call("/config"))
+              if not any(dep.get("api_name") == "generation_all" for dep in config.get("dependencies", [])):
+                  raise RuntimeError("The server has no Hunyuan3D Generate Shape and Texture endpoint")
+              print("Using Hunyuan3D Gradio API", flush=True)
+              packages = work / "packages"
+              subprocess.run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check",
+                              "--target", str(packages), "gradio_client>=1,<2"], check=True)
+              sys.path.insert(0, str(packages))
+              from gradio_client import Client, handle_file
+
+              client = Client(url, download_files=work / "downloads", verbose=False)
+              endpoint = client.view_api(print_info=False, return_format="dict")["named_endpoints"]["/generation_all"]
+              image_input = next(
+                  parameter["parameter_name"] for parameter in endpoint["parameters"]
+                  if parameter["parameter_name"] in ("image", "mv_image_front")
+              )
+
+              def generate(encoded, folder):
+                  image = folder / "reference.jpg"
+                  image.write_bytes(base64.b64decode(encoded))
+                  job = client.submit(api_name="/generation_all", **{image_input: handle_file(str(image))})
+                  try:
+                      result = job.result(timeout=2700)
+                  except TimeoutError:
+                      print(f"Gradio generation timed out; status={job.status()}", flush=True)
+                      job.cancel()
+                      raise
+                  return Path(result[1]).read_bytes()
+
+          failed = []
+          for name, encoded in refs.items():
+              folder = work / "characters" / name
+              folder.mkdir(parents=True, exist_ok=True)
+              print(f"Generating {name}", flush=True)
+              try:
+                  data = generate(encoded, folder)
+                  validate_textured_glb(data)
+                  (folder / f"{name}.glb").write_bytes(data)
+                  print(f"Verified {name}: {len(data):,} bytes", flush=True)
+              except Exception as error:
+                  print(f"::error::{name}: {type(error).__name__}: {error}", flush=True)
+                  failed.append(name)
+                  if isinstance(error, (TimeoutError, OSError)):
+                      print("Stopping after timeout to avoid stacking GPU jobs.", flush=True)
+                      break
+          if failed:
+              sys.exit("Generation failed for " + ", ".join(failed))
+          '@ | Set-Content -LiteralPath (Join-Path $work 'generate.py') -Encoding UTF8
+          & $python (Join-Path $work 'generate.py')
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Townspeople-GLB-${{ matrix.batch }}
+          path: ${{ runner.temp }}/Town3D-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.batch }}/characters/*/*.glb
+          if-no-files-found: error
+          compression-level: 0
+  verify:
+    needs: generate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: Townspeople-GLB-*
+          path: generated
+      - name: Require 30 unique textured models
+        run: |
+          python - <<'PY'
+          import json, struct, hashlib
+          from pathlib import Path
+          chars = json.loads(Path("assets/townspeople/character-roster.json").read_text())["characters"]
+          expected = {c["id"] for c in chars}
+          files = list(Path("generated").rglob("*.glb"))
+          assert len(files) == 30 and {p.stem for p in files} == expected
+          hashes = set()
+          for p in files:
+              b = p.read_bytes()
+              magic, version, length, size, kind = struct.unpack_from("<4sIIII", b)
+              assert (magic, version, length, kind) == (b"glTF", 2, len(b), 0x4E4F534A), p
+              s = json.loads(b[20:20+size])
+              assert s.get("meshes"), p
+              assert any("bufferView" in i or i.get("uri","").startswith("data:") for i in s.get("images", [])), p
+              assert any("baseColorTexture" in m.get("pbrMetallicRoughness",{}) for m in s.get("materials",[])), p
+              hashes.add(hashlib.sha256(b).digest())
+          assert len(hashes) == 30, "Duplicate GLB content"
+          print("30 unique textured GLBs validated; Unreal rigging/import still required.")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Townspeople-30-Validated-GLBs
+          path: generated/
+          if-no-files-found: error
+          compression-level: 0
