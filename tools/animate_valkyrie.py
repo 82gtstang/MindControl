@@ -382,9 +382,9 @@ def swim_pose(rig, phase):
 def hair_pose(rig, name, phase):
     strength = {
         "Idle": .065, "Walk": .095, "Run": .165, "WalkDiagonal": .084,
-        "RunDiagonal": .143, "Swim": .10, "Jump": .15, "Attack": .16, "Spin": .22,
+        "RunDiagonal": .143, "Swim": .10, "Jump": .15, "Attack": .16, "Spin": .22, "PokerSit": .022,
     }[name]
-    loop = name in ("Idle", "Swim") or name.startswith(("Walk", "Run"))
+    loop = name in ("Idle", "Swim", "PokerSit") or name.startswith(("Walk", "Run"))
     envelope = 1.0 if loop else math.sin(math.pi * phase)**2
     wave = math.tau * phase
     for index, bone_name in enumerate(("hair_upper", "hair_lower")):
