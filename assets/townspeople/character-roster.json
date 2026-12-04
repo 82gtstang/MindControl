@@ -1,0 +1,317 @@
+{
+  "schema_version": 1,
+  "description": "Planning roster for Hunyuan3D generation; not runtime assets. Generate individual full-body references, textured GLBs, validate, rig and import before replacing current NPCs.",
+  "target_count": 30,
+  "characters": [
+    {
+      "id": "town_female_01",
+      "gender": "female",
+      "race": "Human",
+      "role": "Baker",
+      "appearance": "Middle-aged, dark skin, braided black hair, flour-dusted blue linen apron",
+      "reference_prompt": "Photorealistic medieval fantasy Human adult female Baker. Middle-aged, dark skin, braided black hair, flour-dusted blue linen apron. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
+      "reference_status": "needed",
+      "model_status": "not_generated"
+    },
+    {
+      "id": "town_female_02",
+      "gender": "female",
+      "race": "Human",
+      "role": "Herbalist",
+      "appearance": "Older, pale freckled skin, silver hair, moss-green wool dress",
+      "reference_prompt": "Photorealistic medieval fantasy Human adult female Herbalist. Older, pale freckled skin, silver hair, moss-green wool dress. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
+      "reference_status": "needed",
+      "model_status": "not_generated"
+    },
+    {
+      "id": "town_female_03",
+      "gender": "female",
+      "race": "Human",
+      "role": "Merchant",
+      "appearance": "Young adult, olive skin, dark curls, burgundy embroidered coat",
+      "reference_prompt": "Photorealistic medieval fantasy Human adult female Merchant. Young adult, olive skin, dark curls, burgundy embroidered coat. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
+      "reference_status": "needed",
+      "model_status": "not_generated"
+    },
+    {
+      "id": "town_female_04",
+      "gender": "female",
+      "race": "Human",
+      "role": "Guard",
+      "appearance": "Adult, tan skin, cropped brown hair, steel mail and blue tabard",
+      "reference_prompt": "Photorealistic medieval fantasy Human adult female Guard. Adult, tan skin, cropped brown hair, steel mail and blue tabard. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
+      "reference_status": "needed",
+      "model_status": "not_generated"
+    },
+    {
+      "id": "town_female_05",
+      "gender": "female",
+      "race": "Human",
+      "role": "Weaver",
+      "appearance": "Adult, East Asian features, long black braid, ochre linen tunic",
+      "reference_prompt": "Photorealistic medieval fantasy Human adult female Weaver. Adult, East Asian features, long black braid, ochre linen tunic. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
+      "reference_status": "needed",
+      "model_status": "not_generated"
+    },
+    {
+      "id": "town_female_06",
+      "gender": "female",
+      "race": "Elf",
+      "role": "Scholar",
+      "appearance": "Adult, copper skin, pointed ears, silver bob, indigo robe",
+      "reference_prompt": "Photorealistic medieval fantasy Elf adult female Scholar. Adult, copper skin, pointed ears, silver bob, indigo robe. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
+      "reference_status": "needed",
+      "model_status": "not_generated"
+    },
+    {
+      "id": "town_female_07",
+      "gender": "female",
+      "race": "Elf",
+      "role": "Gardener",
+      "appearance": "Adult, deep brown skin, pointed ears, dark green cloak",
+      "reference_prompt": "Photorealistic medieval fantasy Elf adult female Gardener. Adult, deep brown skin, pointed ears, dark green cloak. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
+      "reference_status": "needed",
+      "model_status": "not_generated"
+    },
+    {
+      "id": "town_female_08",
+      "gender": "female",
+      "race": "Elf",
+      "role": "Jeweler",
+      "appearance": "Adult, pale skin, auburn hair, amber silk vest",
+      "reference_prompt": "Photorealistic medieval fantasy Elf adult female Jeweler. Adult, pale skin, auburn hair, amber silk vest. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
+      "reference_status": "needed",
+      "model_status": "not_generated"
+    },
+    {
+      "id": "town_female_09",
+      "gender": "female",
+      "race": "Dwarf",
+      "role": "Blacksmith",
+      "appearance": "Adult, broad stocky build, brown skin, braided auburn hair, leather apron",
+      "reference_prompt": "Photorealistic medieval fantasy Dwarf adult female Blacksmith. Adult, broad stocky build, brown skin, braided auburn hair, leather apron. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
+      "reference_status": "needed",
+      "model_status": "not_generated"
+    },
+    {
+      "id": "town_female_10",
+      "gender": "female",
+      "race": "Dwarf",
+      "role": "Brewer",
+      "appearance": "Older, fair skin, gray braids, ochre wool dress",
+      "reference_prompt": "Photorealistic medieval fantasy Dwarf adult female Brewer. Older, fair skin, gray braids, ochre wool dress. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
+      "reference_status": "needed",
+      "model_status": "not_generated"
+    },
+    {
+      "id": "town_female_11",
+      "gender": "female",
+      "race": "Dwarf",
+      "role": "Mason",
+      "appearance": "Adult, tan skin, cropped black hair, stone-dusted work clothes",
+      "reference_prompt": "Photorealistic medieval fantasy Dwarf adult female Mason. Adult, tan skin, cropped black hair, stone-dusted work clothes. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
+      "reference_status": "needed",
+      "model_status": "not_generated"
+    },
+    {
+      "id": "town_female_12",
+      "gender": "female",
+      "race": "Orc",
+      "role": "Carpenter",
+      "appearance": "Adult, olive-green skin, small tusks, strong build, leather tool belt",
+      "reference_prompt": "Photorealistic medieval fantasy Orc adult female Carpenter. Adult, olive-green skin, small tusks, strong build, leather tool belt. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
+      "reference_status": "needed",
+      "model_status": "not_generated"
+    },
+    {
+      "id": "town_female_13",
+      "gender": "female",
+      "race": "Orc",
+      "role": "Innkeeper",
+      "appearance": "Middle-aged, gray-green skin, dark braid, maroon apron",
+      "reference_prompt": "Photorealistic medieval fantasy Orc adult female Innkeeper. Middle-aged, gray-green skin, dark braid, maroon apron. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
+      "reference_status": "needed",
+      "model_status": "not_generated"
+    },
+    {
+      "id": "town_female_14",
+      "gender": "female",
+      "race": "Halfling",
+      "role": "Cook",
+      "appearance": "Adult, brown skin, curly hair, short sturdy build, checked apron",
+      "reference_prompt": "Photorealistic medieval fantasy Halfling adult female Cook. Adult, brown skin, curly hair, short sturdy build, checked apron. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
+      "reference_status": "needed",
+      "model_status": "not_generated"
+    },
+    {
+      "id": "town_female_15",
+      "gender": "female",
+      "race": "Halfling",
+      "role": "Courier",
+      "appearance": "Adult, fair skin, copper curls, short build, teal traveling coat",
+      "reference_prompt": "Photorealistic medieval fantasy Halfling adult female Courier. Adult, fair skin, copper curls, short build, teal traveling coat. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
+      "reference_status": "needed",
+      "model_status": "not_generated"
+    },
+    {
+      "id": "town_male_01",
+      "gender": "male",
+      "race": "Human",
+      "role": "Fisherman",
+      "appearance": "Older, tan weathered skin, gray beard, navy wool coat",
+      "reference_prompt": "Photorealistic medieval fantasy Human adult male Fisherman. Older, tan weathered skin, gray beard, navy wool coat. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
+      "reference_status": "needed",
+      "model_status": "not_generated"
+    },
+    {
+      "id": "town_male_02",
+      "gender": "male",
+      "race": "Human",
+      "role": "Tailor",
+      "appearance": "Adult, dark skin, short curls, green embroidered vest",
+      "reference_prompt": "Photorealistic medieval fantasy Human adult male Tailor. Adult, dark skin, short curls, green embroidered vest. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
+      "reference_status": "needed",
+      "model_status": "not_generated"
+    },
+    {
+      "id": "town_male_03",
+      "gender": "male",
+      "race": "Human",
+      "role": "Farmer",
+      "appearance": "Adult, light brown skin, shaved head, beige linen and boots",
+      "reference_prompt": "Photorealistic medieval fantasy Human adult male Farmer. Adult, light brown skin, shaved head, beige linen and boots. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
+      "reference_status": "needed",
+      "model_status": "not_generated"
+    },
+    {
+      "id": "town_male_04",
+      "gender": "male",
+      "race": "Human",
+      "role": "Guard",
+      "appearance": "Adult, pale skin, brown beard, mail and red tabard",
+      "reference_prompt": "Photorealistic medieval fantasy Human adult male Guard. Adult, pale skin, brown beard, mail and red tabard. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
+      "reference_status": "needed",
+      "model_status": "not_generated"
+    },
+    {
+      "id": "town_male_05",
+      "gender": "male",
+      "race": "Human",
+      "role": "Merchant",
+      "appearance": "Adult, East Asian features, black hair, plum brocade coat",
+      "reference_prompt": "Photorealistic medieval fantasy Human adult male Merchant. Adult, East Asian features, black hair, plum brocade coat. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
+      "reference_status": "needed",
+      "model_status": "not_generated"
+    },
+    {
+      "id": "town_male_06",
+      "gender": "male",
+      "race": "Elf",
+      "role": "Musician",
+      "appearance": "Adult, tan skin, pointed ears, long black hair, blue tunic",
+      "reference_prompt": "Photorealistic medieval fantasy Elf adult male Musician. Adult, tan skin, pointed ears, long black hair, blue tunic. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
+      "reference_status": "needed",
+      "model_status": "not_generated"
+    },
+    {
+      "id": "town_male_07",
+      "gender": "male",
+      "race": "Elf",
+      "role": "Alchemist",
+      "appearance": "Older, dark skin, pointed ears, white hair, violet robe",
+      "reference_prompt": "Photorealistic medieval fantasy Elf adult male Alchemist. Older, dark skin, pointed ears, white hair, violet robe. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
+      "reference_status": "needed",
+      "model_status": "not_generated"
+    },
+    {
+      "id": "town_male_08",
+      "gender": "male",
+      "race": "Elf",
+      "role": "Hunter",
+      "appearance": "Adult, pale skin, blond hair, layered forest clothing",
+      "reference_prompt": "Photorealistic medieval fantasy Elf adult male Hunter. Adult, pale skin, blond hair, layered forest clothing. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
+      "reference_status": "needed",
+      "model_status": "not_generated"
+    },
+    {
+      "id": "town_male_09",
+      "gender": "male",
+      "race": "Dwarf",
+      "role": "Armorer",
+      "appearance": "Adult, stocky, dark skin, thick black beard, leather apron",
+      "reference_prompt": "Photorealistic medieval fantasy Dwarf adult male Armorer. Adult, stocky, dark skin, thick black beard, leather apron. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
+      "reference_status": "needed",
+      "model_status": "not_generated"
+    },
+    {
+      "id": "town_male_10",
+      "gender": "male",
+      "race": "Dwarf",
+      "role": "Miner",
+      "appearance": "Adult, stocky, fair skin, red beard, gray canvas workwear",
+      "reference_prompt": "Photorealistic medieval fantasy Dwarf adult male Miner. Adult, stocky, fair skin, red beard, gray canvas workwear. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
+      "reference_status": "needed",
+      "model_status": "not_generated"
+    },
+    {
+      "id": "town_male_11",
+      "gender": "male",
+      "race": "Dwarf",
+      "role": "Merchant",
+      "appearance": "Older, stocky, olive skin, silver beard, russet wool coat",
+      "reference_prompt": "Photorealistic medieval fantasy Dwarf adult male Merchant. Older, stocky, olive skin, silver beard, russet wool coat. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
+      "reference_status": "needed",
+      "model_status": "not_generated"
+    },
+    {
+      "id": "town_male_12",
+      "gender": "male",
+      "race": "Orc",
+      "role": "Guard",
+      "appearance": "Adult, moss-green skin, tusks, muscular, steel and leather armor",
+      "reference_prompt": "Photorealistic medieval fantasy Orc adult male Guard. Adult, moss-green skin, tusks, muscular, steel and leather armor. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
+      "reference_status": "needed",
+      "model_status": "not_generated"
+    },
+    {
+      "id": "town_male_13",
+      "gender": "male",
+      "race": "Orc",
+      "role": "Farmer",
+      "appearance": "Adult, gray-green skin, short hair, linen shirt and leather boots",
+      "reference_prompt": "Photorealistic medieval fantasy Orc adult male Farmer. Adult, gray-green skin, short hair, linen shirt and leather boots. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
+      "reference_status": "needed",
+      "model_status": "not_generated"
+    },
+    {
+      "id": "town_male_14",
+      "gender": "male",
+      "race": "Halfling",
+      "role": "Shopkeeper",
+      "appearance": "Older, short build, brown skin, gray curls, blue vest",
+      "reference_prompt": "Photorealistic medieval fantasy Halfling adult male Shopkeeper. Older, short build, brown skin, gray curls, blue vest. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
+      "reference_status": "needed",
+      "model_status": "not_generated"
+    },
+    {
+      "id": "town_male_15",
+      "gender": "male",
+      "race": "Halfling",
+      "role": "Messenger",
+      "appearance": "Adult, short build, freckled skin, chestnut hair, mustard cloak",
+      "reference_prompt": "Photorealistic medieval fantasy Halfling adult male Messenger. Adult, short build, freckled skin, chestnut hair, mustard cloak. Full-body front view, relaxed A-pose, hands open with visible fingers, feet visible, fully clothed, plain neutral background, even studio lighting, crisp facial features and detailed fabric, no props held, no text.",
+      "reference_status": "needed",
+      "model_status": "not_generated"
+    }
+  ],
+  "requirements": {
+    "reference_views": [
+      "front",
+      "back",
+      "face detail"
+    ],
+    "generation": "Separate textured GLB for each character; sequential GPU batches, do not overlap current pub run",
+    "quality": "Distinct meshes, faces, hair and garments; validate embedded base color textures; inspect front and back; rig and test walk, idle, talk and work animations",
+    "mobile": "Retarget common skeleton where proportions allow; use LODs and compressed textures; preserve existing NPC roles and schedules; test Android performance"
+  }
+}
