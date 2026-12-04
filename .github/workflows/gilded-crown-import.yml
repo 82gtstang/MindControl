@@ -6,6 +6,8 @@ on:
     paths:
       - 'assets/gilded-crown/voices/**'
       - '.github/workflows/gilded-crown-import.yml'
+      - 'tools/paint_gilded_crown.py'
+      - 'tools/gilded_crown_texture_projection.py'
       - 'tools/import_gilded_crown.py'
       - 'tools/import_gilded_crown.ps1'
       - 'tools/prepare_gilded_crown.py'

@@ -5,6 +5,15 @@ if (!$blender) { throw 'Blender is required to prepare the Gilded Crown meshes.'
 
 $source = Join-Path $env:RUNNER_TEMP "GildedCrown-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
 $env:GILDED_CROWN_PREPARED_DIR = Join-Path $source 'prepared'
+$characters = Join-Path $source 'characters'
+$referenceImages = Join-Path $env:GITHUB_WORKSPACE 'assets\pub3d\character-references.json'
+$paint = Join-Path $env:GITHUB_WORKSPACE 'tools\paint_gilded_crown.py'
+$python = Join-Path $env:LOCALAPPDATA 'Ocean3D\venv\Scripts\python.exe'
+if (!(Test-Path -LiteralPath $python)) { throw 'The Ocean3D Python environment is required for the character texture pass.' }
+$env:OPENBLAS_NUM_THREADS = '1'
+& $python $paint $characters $referenceImages
+if ($LASTEXITCODE -ne 0) { throw "Gilded Crown character texture pass failed with exit code $LASTEXITCODE" }
+
 $prepare = Join-Path $env:GITHUB_WORKSPACE 'tools\prepare_gilded_crown.py'
 & $blender.FullName -b -t 2 --python-exit-code 1 --python $prepare -- $source $env:GILDED_CROWN_PREPARED_DIR
 if ($LASTEXITCODE -ne 0) { throw "Gilded Crown preparation failed with exit code $LASTEXITCODE" }
