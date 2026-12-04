@@ -761,7 +761,11 @@ void ACryptHero::ResolveStrike()
   {
    It->TakeHit(WeaponDamage()*(bSpinStrike?1.20f:1.f),GetDexterity(),ECryptDamage::Physical);
    // A punch may sample several frames, but damage is resolved only once.
-   if(!bSpinStrike && StrikeWeapon==ECryptWeapon::Unarmed) bStrikeResolved=true;
+   if(!bSpinStrike && StrikeWeapon==ECryptWeapon::Unarmed)
+   {
+    bStrikeResolved=true;
+    return;
+   }
   }
  }
 }
