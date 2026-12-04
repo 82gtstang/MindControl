@@ -621,8 +621,8 @@ void ACryptHero::CalcCamera(float DeltaTime,FMinimalViewInfo& OutResult)
  {
   // Center the camera on seat zero, perpendicular to the table's long X axis.
   // No yaw offset: the felt and community cards must run horizontally on screen.
-  const double Distance=bPokerFurnished?220.:285.;
-  const double Elevation=bPokerFurnished?205.:245.;
+  const double Distance=bPokerFurnished?310.:350.;
+  const double Elevation=bPokerFurnished?155.:185.;
   const FVector Target=PokerTableSurface+FVector(0,0,35);
   OutResult.Location=PokerTableSurface+FVector(0,-Distance,Elevation);
   OutResult.Rotation=(Target-OutResult.Location).Rotation();
@@ -2278,7 +2278,7 @@ AActor* ACryptHero::FindPokerSeat() const
 {
  for(TActorIterator<AActor> It(GetWorld());It;++It)
   if(It->ActorHasTag(TEXT("GildedCrownSeat")) && It->GetRootComponent() &&
-     FVector::DistSquared2D(GetActorLocation(),It->GetActorLocation())<FMath::Square(310.) &&
+     FVector::DistSquared2D(GetActorLocation(),It->GetActorLocation())<FMath::Square(115.) &&
      FMath::Abs(GetActorLocation().Z-It->GetActorLocation().Z)<180.) return *It;
  return nullptr;
 }

@@ -179,6 +179,108 @@ void ACryptMobileHUD::DrawHUD()
  };
  const ACryptHero* Hero=Cast<ACryptHero>(GetOwningPawn());
  if(!Hero) return;
+ // Local map: render actual town geometry inside a circular compass, not a static mockup.
+ const auto RavenCompass=[&](bool bAtPoker)
+ {
+  const float R=FMath::Min(Layout.MapSize.Y*.5f,H*.125f);
+  const FVector2D C(W-R-20*S,R+15*S);
+  const FVector P=bAtPoker?FVector(CryptWorld::GildedCrownX,CryptWorld::GildedCrownY,0):Hero->GetActorLocation();
+  const double Zoom=4200.;
+  const float Inner=R-7*S;
+  const auto Disk=[&](FVector2D O,float Radius,FLinearColor Color)
+  {
+   for(int32 Y=-FMath::CeilToInt(Radius);Y<=FMath::CeilToInt(Radius);++Y)
+   {
+    const double Half=FMath::Sqrt(FMath::Max(0.,double(Radius)*Radius-double(Y)*Y));
+    if(Half>0.) DrawRect(Color,O.X-Half,O.Y+Y,Half*2.,1.2f);
+   }
+  };
+  const auto At=[&](const FVector& V){return C+FVector2D(V.Y-P.Y,P.X-V.X)*(Inner/Zoom);};
+  const auto Segment=[&](FVector2D A,FVector2D B,FLinearColor Color,float Width)
+  {
+   const FVector2D D=B-A,Q=A-C;
+   const double AA=D.SizeSquared();
+   if(AA<.001) return;
+   const double BB=2.*FVector2D::DotProduct(Q,D),CC=Q.SizeSquared()-Inner*Inner;
+   const double Disc=BB*BB-4.*AA*CC;
+   if(Disc<0.) return;
+   const double Root=FMath::Sqrt(Disc);
+   const double T0=FMath::Max(0.,(-BB-Root)/(2.*AA)),T1=FMath::Min(1.,(-BB+Root)/(2.*AA));
+   if(T0<T1) Stroke(A+D*T0,A+D*T1,Color,Width);
+  };
+  const auto FillPlot=[&](FVector2D A,FVector2D B,FLinearColor Color)
+  {
+   const float Left=FMath::Min(A.X,B.X),Right=FMath::Max(A.X,B.X);
+   const int32 Top=FMath::CeilToInt(FMath::Max(FMath::Min(A.Y,B.Y),C.Y-Inner));
+   const int32 Bottom=FMath::FloorToInt(FMath::Min(FMath::Max(A.Y,B.Y),C.Y+Inner));
+   for(int32 Y=Top;Y<=Bottom;++Y)
+   {
+    const double DY=Y-C.Y,Half=FMath::Sqrt(FMath::Max(0.,double(Inner)*Inner-DY*DY));
+    const double L=FMath::Max(double(Left),C.X-Half),U=FMath::Min(double(Right),C.X+Half);
+    if(U>L) DrawRect(Color,L,Y,U-L,1.1f);
+   }
+  };
+  Disk(C+FVector2D(2*S,3*S),R+2*S,FLinearColor(0,0,0,.7f));
+  Disk(C,R,Bronze);Disk(C,R-2*S,Gold);Disk(C,R-4*S,FLinearColor(.09f,.065f,.04f));
+  Disk(C,Inner,FLinearColor(.19f,.27f,.105f));
+  for(const auto& T:CryptWorld::RavenTrees)
+  {
+   const auto V=At(FVector(T.X,T.Y,0));
+   if((V-C).Size()<Inner-3*S) Disk(V,2.4f*S,FLinearColor(.31f,.42f,.13f));
+  }
+  for(const auto& Road:CryptWorld::RavenRoads)
+  {
+   Segment(At(Road.A),At(Road.B),FLinearColor(.17f,.13f,.09f),5.f);
+   Segment(At(Road.A),At(Road.B),FLinearColor(.64f,.57f,.42f),3.f);
+  }
+  for(const auto& Plot:CryptWorld::RavenPlots)
+  {
+   const auto A=At(FVector(Plot.Min.X,Plot.Min.Y,0)),B=At(FVector(Plot.Max.X,Plot.Max.Y,0));
+   FillPlot(A,B,FLinearColor(.17f,.12f,.08f));
+   const FVector2D Low(FMath::Min(A.X,B.X),FMath::Min(A.Y,B.Y)),High(FMath::Max(A.X,B.X),FMath::Max(A.Y,B.Y));
+   if(High.X-Low.X>2*S && High.Y-Low.Y>2*S)
+   {
+    FillPlot(Low+FVector2D(S,S),High-FVector2D(S,S),FLinearColor(.54f,.40f,.30f));
+    Segment(FVector2D(Low.X,(Low.Y+High.Y)*.5),FVector2D(High.X,(Low.Y+High.Y)*.5),FLinearColor(.78f,.61f,.43f),.8f);
+   }
+  }
+  for(int32 I=0;I<32;++I)
+  {
+   const double A=-9200.+18400.*I/32.,B=-9200.+18400.*(I+1)/32.;
+   Segment(At(FVector(CryptWorld::RavenCanalX(A),A,0)),At(FVector(CryptWorld::RavenCanalX(B),B,0)),FLinearColor(.25f,.56f,.67f),4.f);
+  }
+  const auto Pub=At(FVector(CryptWorld::GildedCrownX,CryptWorld::GildedCrownY,0));
+  if((Pub-C).Size()<Inner-12*S)
+  {
+   Icon(EIcon::Town,Pub,7*S,Gold);
+   DrawRect(FLinearColor(.035f,.025f,.012f,.95f),Pub.X+8*S,Pub.Y-5*S,26*S,12*S);
+   DrawText(TEXT("Pub"),Gold,Pub.X+9*S,Pub.Y-5*S,nullptr,.72f*S,false);
+  }
+  TArray<FCryptQuestMarker> Markers;Hero->GetQuestMapMarkers(Markers);
+  for(const auto& M:Markers)
+  {
+   const auto V=At(M.Location);
+   if((V-C).Size()<Inner-5*S) Disk(V,2.5f*S,Gold);
+  }
+  const auto Player=At(Hero->GetActorLocation());
+  if((Player-C).Size()<Inner-7*S)
+  {
+   const FVector F=Hero->GetActorForwardVector();
+   const FVector2D Dir=FVector2D(F.Y,-F.X).GetSafeNormal(),Side(-Dir.Y,Dir.X);
+   Stroke(Player+Dir*6*S,Player-Dir*4*S+Side*3*S,FLinearColor::White,1.5f);
+   Stroke(Player+Dir*6*S,Player-Dir*4*S-Side*3*S,FLinearColor::White,1.5f);
+   Stroke(Player-Dir*4*S+Side*3*S,Player-Dir*4*S-Side*3*S,FLinearColor::White,1.5f);
+  }
+  const TCHAR* Compass[]={TEXT("N"),TEXT("E"),TEXT("S"),TEXT("W")};
+  const FVector2D Axes[]={FVector2D(0,-1),FVector2D(1,0),FVector2D(0,1),FVector2D(-1,0)};
+  for(int32 I=0;I<4;++I)
+  {
+   const auto V=C+Axes[I]*(R-2*S);
+   Disk(V,8*S,Bronze);Disk(V,6.5f*S,FLinearColor(.045f,.032f,.02f));
+   float TW=0,TH=0;GetTextSize(Compass[I],TW,TH,nullptr,.8f*S);
+   DrawText(Compass[I],Gold,V.X-TW*.5f,V.Y-TH*.5f,nullptr,.8f*S,false);
+  }
+ };
  if(Hero->bPokerOpen)
  {
   const auto& Table=Hero->Poker;
@@ -307,12 +409,12 @@ void ACryptMobileHUD::DrawHUD()
   for(const auto& Seat:Round.seats) Pot+=Seat.total;
   const FString Status=Table.complete?FString::Printf(TEXT("Payout  %dG"),Table.payout[0]):
    Round.actor==0?FString(TEXT("Your turn")):FString(TEXT("Texas Hold'em"));
-  Plaque(W*.023f,H*.027f,W*.192f,H*.082f,Surface,Bronze);
-  CenterText(TEXT("Ocean Serenity"),White,W*.119f,H*.051f,.98f*S);
-  CenterText(FString::Printf(TEXT("HP %.0f  /  MP %.0f"),Hero->GetHealth(),Hero->GetMana()),Muted,W*.119f,H*.084f,.76f*S);
-  Plaque(W*.76f,H*.027f,W*.217f,H*.082f,Surface,Bronze);
-  CenterText(TEXT("The Gilded Crown"),White,W*.8685f,H*.052f,.98f*S);
-  CenterText(FString::Printf(TEXT("Stack %dG   /   Purse %dG"),Round.seats[0].stack,Hero->TreasureCount),Gold,W*.8685f,H*.085f,.76f*S);
+  Plaque(W*.023f,H*.027f,W*.23f,H*.125f,Surface,Bronze);
+  CenterText(TEXT("Ocean Serenity"),White,W*.138f,H*.052f,1.05f*S);
+  CenterText(FString::Printf(TEXT("Gold: %dG"),Hero->TreasureCount),Gold,W*.138f,H*.080f,.9f*S);
+  CenterText(FString::Printf(TEXT("Stack: %dG"),Round.seats[0].stack),Gold,W*.138f,H*.106f,.76f*S);
+  CenterText(FString::Printf(TEXT("HP %.0f  /  MP %.0f"),Hero->GetHealth(),Hero->GetMana()),Muted,W*.138f,H*.132f,.76f*S);
+  RavenCompass(true);
 
   FVector2D PotPoint;
   if(Project(FVector(0,22,10),PotPoint))
@@ -335,14 +437,15 @@ void ACryptMobileHUD::DrawHUD()
     TableCard(Reveal?Table.hole[I][1]:INDEX_NONE,Cards.X-4.6,Cards.Y,8,12,Cards.Z,false,.60);
    }
    FVector2D Point;
-   if(!Project(Chair*.89+FVector(0,0,22),Point)) continue;
-   const float CenterX=FMath::Clamp(float(Point.X),W*.060f,W*.940f);
-   const float CenterY=FMath::Clamp(float(Point.Y),H*.21f,H*.78f);
-   Plaque(CenterX-W*.045f,CenterY-H*.031f,W*.09f,H*.062f,Surface,Active?Gold:Bronze);
-   CenterText(CryptWorld::GildedCrownPlayers[I-1],White,CenterX,CenterY-H*.013f,.87f*S);
-   const FString StackText=Seat.folded?FString(TEXT("Folded")):
-    Active?FString(TEXT("Thinking...")):FString::Printf(TEXT("%dG"),Seat.stack);
-   CenterText(StackText,Active?Gold:Muted,CenterX,CenterY+H*.014f,.72f*S);
+   if(!Project(Chair*.68+FVector(0,0,3),Point)) continue;
+   const float CenterX=FMath::Clamp(float(Point.X),W*.065f,W*.935f);
+   const float CenterY=FMath::Clamp(float(Point.Y),H*.27f,H*.70f);
+   Plaque(CenterX-W*.055f,CenterY-H*.038f,W*.11f,H*.076f,Surface,Active?Gold:Bronze);
+   CenterText(CryptWorld::GildedCrownPlayers[I-1],White,CenterX,CenterY-H*.022f,.9f*S);
+   CenterText(FString::Printf(TEXT("%dG"),Seat.stack),White,CenterX,CenterY,.78f*S);
+   const FString Action=Seat.folded?FString(TEXT("Folded")):Active?FString(TEXT("Thinking...")):
+    Seat.street>0?FString::Printf(TEXT("Bet %dG"),Seat.street):FString(TEXT("Waiting"));
+   CenterText(Action,Gold,CenterX,CenterY+H*.024f,.72f*S);
   }
 
   const int32 Due=FMath::Min(Round.seats[0].stack,FMath::Max(0,Round.current-Round.seats[0].street));
@@ -557,6 +660,10 @@ void ACryptMobileHUD::DrawHUD()
    Stroke(Point+Direction*5*S,Point-Direction*3*S+Across*3*S,FLinearColor::White);
    Stroke(Point+Direction*5*S,Point-Direction*3*S-Across*3*S,FLinearColor::White);
   }
+ }
+ else if(Hero->GetActorLocation().X>-41500 && Hero->GetActorLocation().X<-4300 && FMath::Abs(Hero->GetActorLocation().Y)<14000)
+ {
+  RavenCompass(false);
  }
  else
  {

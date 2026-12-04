@@ -722,7 +722,7 @@ namespace CryptSettlements
    // Center the seated character laterally on the cushion even when its imported root is offset.
    if(FCString::Strcmp(Name,TEXT("Bartender"))!=0)
    {
-    const FVector Side=Rotation.RotateVector(FVector::ForwardVector);
+    const FVector Side=Rotation.RotateVector(FVector::RightVector);
     const FVector Center=Rotation.RotateVector(Bounds.Origin*Scale);
     Location-=Side*FVector::DotProduct(Center,Side);
    }
@@ -751,6 +751,8 @@ namespace CryptSettlements
     PubPart(Walkable,TableAt+FVector(Y*80.,-X*80.,12.+Z*80.),FVector(D*80.,W*80.,H*80.));
    };
    LocalPubBox(1.25,0,-.06,12.,16.25,.12);
+   // The visible imported bar is non-colliding; provide a matching solid counter.
+   LocalPubBox(0,3.2,.55,4.4,.72,1.1);
    LocalPubBox(0,3.43,3.05,8.,1.25,.15);
    for(int32 Step=0;Step<20;++Step)
    {
@@ -804,8 +806,8 @@ namespace CryptSettlements
     continue;
    }
    const FVector ChairFloor=Pub+Chair+FVector(0,0,12);
-   // The imported seated meshes look along local -Y.
-   if(SpawnPubCharacter(CryptWorld::GildedCrownPlayers[Seat-1],ChairFloor,FRotator(0,Face.Yaw+90,0),123.,67.))
+   // Prepared rigs are authored facing +X; face each torso toward the table.
+   if(SpawnPubCharacter(CryptWorld::GildedCrownPlayers[Seat-1],ChairFloor,Face,123.,67.))
     continue;
    if(auto* Fallback=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Characters/Town/Townsperson.Townsperson")))
    {
