@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Verify all 30 distinct reference PNGs
+      - name: Verify all 300 distinct full-body and regional reference PNGs
         run: |
           python - <<'PY'
           import json, hashlib
@@ -29,12 +29,27 @@ jobs:
           assert Counter(c["gender"] for c in chars) == {"female": 15, "male": 15}
           assert {"Half-elf","Human","Elf","Dwarf","Orc","Halfling"} <= {c["race"] for c in chars}
           assert {"Sorcerer","Warrior","Thief"} <= {c["role"] for c in chars}
-          missing = [i for i in ids if not (root / "references" / (i+".png")).is_file()]
+          import struct
+          expected_views = {"front","back","head_front","head_back","upper_front","upper_back","lower_front","lower_back","head_left","head_right"}
+          files = []
+          for c in chars:
+              assert set(c["reference_views"]) == expected_views, c["id"]
+              for view, entry in c["reference_views"].items():
+                  p = root / entry["file"]
+                  files.append((p, view))
+          assert len(files) == 300 and len({p for p, _ in files}) == 300
+          missing = [str(p) for p, _ in files if not p.is_file()]
           if missing:
-              raise SystemExit("Missing individual reference images: " + ", ".join(missing))
-          images = [(root / "references" / (i+".png")).read_bytes() for i in ids]
-          assert all(b.startswith(b"\x89PNG\r\n\x1a\n") for b in images)
-          assert len({hashlib.sha256(b).digest() for b in images}) == 30, "Duplicate reference images"
+              raise SystemExit("Missing detailed reference images: " + ", ".join(missing))
+          hashes = set()
+          for p, view in files:
+              data = p.read_bytes()
+              assert data.startswith(b"\x89PNG\r\n\x1a\n") and data[12:16] == b"IHDR", p
+              width, height = struct.unpack_from(">II", data, 16)
+              minimum = 1536 if view in {"front","back"} else 1024
+              assert max(width, height) >= minimum, f"Insufficient reference resolution: {p}"
+              hashes.add(hashlib.sha256(data).digest())
+          assert len(hashes) == 300, "Duplicate reference images"
           PY
   generate:
     needs: preflight
@@ -212,3 +227,27 @@ jobs:
           path: generated/
           if-no-files-found: error
           compression-level: 0
+  gallery:
+    needs: verify
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Townspeople-30-Validated-GLBs
+          path: town-models
+      - name: Render actual generated models from opposing views and head close-up
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $blender = Get-ChildItem "$env:ProgramFiles\Blender Foundation" -Filter blender.exe -Recurse | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$blender) { throw 'Blender not found' }
+          & $blender.FullName -b -t 4 --python-exit-code 1 -P tools/render_townspeople_gallery.py -- town-models town-gallery
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (@(Get-ChildItem town-gallery -Filter *.png).Count -ne 90) { throw 'Expected 90 rendered model images' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Townspeople-Actual-Model-Gallery
+          path: town-gallery/
+          if-no-files-found: error
