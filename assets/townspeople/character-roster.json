@@ -319,6 +319,16 @@
       "30 corresponding skeletal meshes, materials, and textures successfully imported and saved in Unreal; validate references and animation compatibility",
       "All 30 variants reachable by NPC spawner with existing role and schedule logic intact; no static mannequin substitution",
       "Cook and package Android APK successfully; verify actual artifacts and smoke test NPC appearance, movement, collisions and performance on Android before declaring complete"
-    ]
+    ],
+    "visual_review": "Render actual generated GLBs from opposing full-body views and close-up faces; label each model by roster ID. Preview gallery is not evidence of successful Unreal import."
+  },
+  "population_design": {
+    "model_library_count": 30,
+    "model_library_female": 15,
+    "model_library_male": 15,
+    "example_town_households": 20,
+    "scope": "30 reusable character designs across the game, not a per-town population cap",
+    "households": "Allow variable household sizes and residents; assign stable identity, home, occupation and daily schedules; reuse model designs with clothing and hairstyle variants where available",
+    "implementation_status": "planned"
   }
 }
