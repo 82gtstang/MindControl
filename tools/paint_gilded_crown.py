@@ -123,7 +123,22 @@ def refine_bodice(view,picture,name):
     view.paint(picture,ref_points(points,picture.shape[1],0),fabric,
                normal_floor=.53,distance=.0039)
 
-def paint_character(path,name,picture,result_dir=None):
+def paint_rear(mesh, view, entry, name):
+    """Project a separately supplied, aligned rear reference; never mirror a face."""
+    picture=np.asarray(Image.open(io.BytesIO(base64.b64decode(entry['image']))).convert('RGB'))
+    points=np.asarray(entry['landmarks'],dtype=float)
+    if points.ndim!=2 or points.shape[1]!=4 or len(points)<8 or not np.isfinite(points).all():
+        raise ValueError(f'{name}: rear reference requires at least eight x,y,source_x,source_y landmarks')
+    if np.any(points<0) or np.any(points[:,:2]>=[view.w,view.h]) or np.any(points[:,2:]>=picture.shape[1::-1]):
+        raise ValueError(f'{name}: rear landmarks outside image bounds')
+    if np.linalg.matrix_rank(points[:,:2]-points[:,:2].mean(axis=0))<2:
+        raise ValueError(f'{name}: rear landmarks must span both axes')
+    def visible(mapped):
+        return mask_subject(picture,mapped)*.90,mapped
+    view.paint(picture,points,visible,normal_floor=0.,distance=.0039)
+
+
+def paint_character(path,name,picture,result_dir=None,rear_reference=None):
     mesh=Mesh(path)
     center=float(np.median(mesh.v[mesh.v[:,2]>mesh.v[:,2].max()-.18][:,1]))
     upper=float(mesh.v[:,2].max())
@@ -140,11 +155,26 @@ def paint_character(path,name,picture,result_dir=None):
     def garments(mp): return body_mask*mask_subject(picture,mp)*.89,mp
     body.paint(picture,ref_points(BODIES[name],width,0),garments,normal_floor=.38,distance=.0043)
 
+    # Blend the torso and shoulder area from its own body landmarks, without touching the face.
+    shoulder_mask=mask(300,530,[(91,116),(118,116),(126,138),(174,138),
+        (185,116),(211,116),(226,163),(222,209),(202,239),
+        (98,239),(78,207),(76,164)],10)
+    def shoulders(mp):
+        return shoulder_mask*mask_subject(picture,mp)*.68,mp
+    body.paint(picture,ref_points(BODIES[name],width,0),shoulders,normal_floor=0.,distance=.0039)
+
     head_mask=mask(240,220,[(43,5),(205,5),(211,124),(198,191),(139,208),(101,208),(63,188),(42,122)],12)
     def skin_and_hair(mp): return head_mask*mask_subject(picture,mp)*.97,mp
     head.paint(picture,ref_points(HEADS[name],width,100),skin_and_hair,normal_floor=.62,distance=.0043)
     refine_hair_edge(head,picture,name)
     refine_bodice(body,picture,name)
+    rear=None
+    if rear_reference is not None or result_dir:
+        rear=View(mesh,300,530,[0,0,1],[-1,0,0],490,-center,upper+.028)
+    if rear_reference is not None:
+        paint_rear(mesh,rear,rear_reference,name)
+    else:
+        print(f'{name}: no aligned rear reference; original rear texture retained',flush=True)
     padding(mesh)
     changed=int(np.count_nonzero(mesh.touched))
     if changed<4000:
@@ -153,6 +183,13 @@ def paint_character(path,name,picture,result_dir=None):
         before.save(result_dir/f'{name}_before.png')
         head.image().save(result_dir/f'{name}_after.png')
         body.image().save(result_dir/f'{name}_body.png')
+        # Use higher-resolution orthographic renders, not enlarged screenshots.
+        for label,toward,side_center in [('front',[1,0,0],center),('rear',[-1,0,0],-center)]:
+            preview=View(mesh,600,1060,[0,0,1],toward,980,side_center,upper+.028).image()
+            preview.save(result_dir/f'{name}_{label}_full.png')
+            preview.crop((0,0,600,420)).save(result_dir/f'{name}_{label}_head_shoulders.png')
+            preview.crop((0,220,600,650)).save(result_dir/f'{name}_{label}_upper.png')
+            preview.crop((0,560,600,1060)).save(result_dir/f'{name}_{label}_lower.png')
     mesh.save(path)
     print(f'{name}: retouched {changed:,} texels',flush=True)
 
@@ -169,6 +206,6 @@ def main():
         if len(sources)!=1:
             raise RuntimeError(f'{name}: expected one input GLB; got {len(sources)}')
         picture=np.asarray(Image.open(io.BytesIO(base64.b64decode(references[name]))).convert('RGB'))
-        paint_character(sources[0],name,picture,args.previews)
+        paint_character(sources[0],name,picture,args.previews,references.get(name+'_back'))
 
 if __name__=='__main__': main()
