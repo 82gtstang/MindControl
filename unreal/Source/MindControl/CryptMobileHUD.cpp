@@ -300,8 +300,8 @@ void ACryptMobileHUD::DrawHUD()
   for(int32 I=0;I<5;++I)
    TableCard(I<Table.VisibleCards()?Table.board[I]:INDEX_NONE,(2-I)*15.,4,13,19,1.1);
   const double HandY=Hero->bPokerFurnished?-64.:-125.;
-  TableCard(Table.hole[0][0],-16,HandY,12,17,22,true,.87);
-  TableCard(Table.hole[0][1],-29,HandY+1.5,12,17,24,true,.87);
+  TableCard(Table.hole[0][0],7,HandY,12,17,22,true,.87);
+  TableCard(Table.hole[0][1],-7,HandY,12,17,22,true,.87);
 
   int32 Pot=0;
   for(const auto& Seat:Round.seats) Pot+=Seat.total;

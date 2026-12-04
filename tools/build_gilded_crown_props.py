@@ -505,6 +505,30 @@ for i in range(56):
     x,y=1.19*math.cos(angle),.726*math.sin(angle)
     mark=box("Felt border inlay",(x,y,.857),(.033,.012,.002),brass,.001)
     mark.rotation_euler.z=math.atan2(.726*math.cos(angle),-1.19*math.sin(angle))+.52
+# Runtime rotates the pub -90 degrees about Z for its building alignment.
+# Counter-rotate only the poker furniture, preserving the architecture and
+# aligning the oval, all six chairs, cards and chips to the runtime X axis.
+poker_prefixes = ("Oval oak table rail", "Brass table inlay", "Inset red playing surface",
+                  "Table leg", "Chair seat", "Chair back", "Chair leg",
+                  "Poker chip", "Chip edge inset", "Face-down card", "Card back inlay",
+                  "Community slot border", "Leather seat cushion", "Padded chair back",
+                  "Felt border inlay", "Poker woven carpet")
+from mathutils import Matrix
+poker_rotation = Matrix.Rotation(math.pi / 2, 4, "Z")
+for obj in list(bpy.context.scene.objects):
+    on_table = (obj.name.startswith(("Candlestick base", "Beeswax candle", "Wick",
+                                     "Candle flame", "Candle light"))
+                and abs(abs(obj.location.x) - 1.1) < .01
+                and abs(obj.location.y - .16) < .01)
+    if obj.name.startswith(poker_prefixes) or on_table:
+        obj.matrix_world = poker_rotation @ obj.matrix_world
+bpy.context.view_layer.update()
+rail = bpy.data.objects["Oval oak table rail"]
+points = [rail.matrix_world @ Vector(corner) for corner in rail.bound_box]
+span_x = max(p.x for p in points) - min(p.x for p in points)
+span_y = max(p.y for p in points) - min(p.y for p in points)
+assert span_y > span_x * 1.5, "Poker oval must be long along local Y before pub rotation"
+
 bpy.ops.wm.save_as_mainfile(filepath=str(out / "Gilded_Crown_Props.blend"))
 bpy.ops.export_scene.gltf(filepath=str(out / "Gilded_Crown_Props.glb"), export_format="GLB",
                           export_apply=True, export_lights=True)

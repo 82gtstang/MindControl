@@ -621,11 +621,14 @@ void ACryptHero::CalcCamera(float DeltaTime,FMinimalViewInfo& OutResult)
  Super::CalcCamera(DeltaTime,OutResult);
  if(bPokerOpen)
  {
+  // Center the camera on seat zero, perpendicular to the table's long X axis.
+  // No yaw offset: the felt and community cards must run horizontally on screen.
   const double Distance=bPokerFurnished?220.:285.;
-  const FVector Target=PokerTableSurface+FVector(-21,9,24);
-  OutResult.Location=PokerTableSurface+FVector(-93,-Distance,116);
+  const double Elevation=bPokerFurnished?205.:245.;
+  const FVector Target=PokerTableSurface+FVector(0,0,35);
+  OutResult.Location=PokerTableSurface+FVector(0,-Distance,Elevation);
   OutResult.Rotation=(Target-OutResult.Location).Rotation();
-  OutResult.FOV=76.f;
+  OutResult.FOV=58.f;
   if(const auto* PC=Cast<APlayerController>(GetController()))
   {
    int32 Width=0,Height=0;
@@ -635,8 +638,8 @@ void ACryptHero::CalcCamera(float DeltaTime,FMinimalViewInfo& OutResult)
     // Keep the same vertical table framing on extra-wide phones.
     OutResult.AspectRatio=float(Width)/float(Height);
     OutResult.bConstrainAspectRatio=true;
-    const float Scale=FMath::Max(1.f,OutResult.AspectRatio/(16.f/9.f));
-    OutResult.FOV=FMath::RadiansToDegrees(2.f*FMath::Atan(FMath::Tan(FMath::DegreesToRadians(38.f))*Scale));
+    const float Scale=FMath::Max(1.f,OutResult.AspectRatio/1.55f);
+    OutResult.FOV=FMath::RadiansToDegrees(2.f*FMath::Atan(FMath::Tan(FMath::DegreesToRadians(29.f))*Scale));
    }
   }
   return;
