@@ -619,13 +619,24 @@ void ACryptHero::CalcCamera(float DeltaTime,FMinimalViewInfo& OutResult)
  Super::CalcCamera(DeltaTime,OutResult);
  if(bPokerOpen)
  {
-  const FVector Target=GetActorLocation()+GetActorForwardVector()*155.f+FVector(0,0,45);
-  const FVector Desired=GetActorLocation()-GetActorForwardVector()*110.f+FVector(0,0,135);
-  FHitResult Hit;
-  FCollisionQueryParams Query(SCENE_QUERY_STAT(PokerCamera),false,this);
-  OutResult.Location=GetWorld()->LineTraceSingleByChannel(Hit,GetActorLocation()+FVector(0,0,115),Desired,ECC_Camera,Query)?Hit.Location+Hit.ImpactNormal*12.f:Desired;
+  const FVector TowardTable=(PokerTableSurface-GetActorLocation()).GetSafeNormal2D();
+  const FVector Target=PokerTableSurface-FVector(0,0,4);
+  OutResult.Location=PokerTableSurface-TowardTable*248.+FVector(0,0,185);
   OutResult.Rotation=(Target-OutResult.Location).Rotation();
-  OutResult.FOV=80.f;
+  OutResult.FOV=70.f;
+  if(const auto* PC=Cast<APlayerController>(GetController()))
+  {
+   int32 Width=0,Height=0;
+   PC->GetViewportSize(Width,Height);
+   if(Width>0 && Height>0)
+   {
+    // Keep the same vertical table framing on extra-wide phones.
+    OutResult.AspectRatio=float(Width)/float(Height);
+    OutResult.bConstrainAspectRatio=true;
+    const float Scale=FMath::Max(1.f,OutResult.AspectRatio/(16.f/9.f));
+    OutResult.FOV=FMath::RadiansToDegrees(2.f*FMath::Atan(FMath::Tan(FMath::DegreesToRadians(35.f))*Scale));
+   }
+  }
   return;
  }
  if(!bBowAiming)
@@ -2257,7 +2268,12 @@ void ACryptHero::StartPoker()
  ConsumeMovementInputVector();
  if(auto* PC=Cast<APlayerController>(GetController())) { PC->FlushPressedKeys(); PC->SetVirtualJoystickVisibility(false); }
  GetCharacterMovement()->StopMovementImmediately();GetCharacterMovement()->DisableMovement();
- SetActorLocationAndRotation(Seat->GetActorLocation(),Seat->GetActorRotation(),false,nullptr,ETeleportType::TeleportPhysics);
+ const FVector SeatLocation=Seat->GetActorLocation();
+ PokerTableSurface=FVector(CryptWorld::GildedCrownX,
+  CryptWorld::GildedCrownY+CryptWorld::GildedCrownTableOffsetY,SeatLocation.Z);
+ bPokerWasHidden=IsHidden();
+ SetActorHiddenInGame(true);
+ SetActorLocationAndRotation(SeatLocation,Seat->GetActorRotation(),false,nullptr,ETeleportType::TeleportPhysics);
 }
 void ACryptHero::PokerAction(int32 Choice)
 {
@@ -2277,5 +2293,6 @@ void ACryptHero::LeavePoker()
  TreasureCount+=Poker.round.seats[0].stack;bPokerOpen=false;ThumbFinger=INDEX_NONE;
  if(auto* PC=Cast<APlayerController>(GetController())) { PC->FlushPressedKeys(); PC->SetVirtualJoystickVisibility(true); }
  SetActorLocation(PokerExit,false,nullptr,ETeleportType::TeleportPhysics);
+ SetActorHiddenInGame(bPokerWasHidden);
  GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 }

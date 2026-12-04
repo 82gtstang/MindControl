@@ -36,6 +36,8 @@ public:
  bool bPokerOpen=false;
  GildedCrown::Table Poker;
  FVector PokerExit=FVector::ZeroVector;
+ FVector PokerTableSurface=FVector::ZeroVector;
+ bool bPokerWasHidden=false;
  float PokerDelay=0;
  float PokerTurnInterval=.65f;
  bool bHeardPubWelcome=false;

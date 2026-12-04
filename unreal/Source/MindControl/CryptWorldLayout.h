@@ -20,7 +20,8 @@ namespace CryptWorld
  inline double CastleRadius(double X,double Y) { return FMath::Max(FMath::Abs(X-Castle.X),FMath::Abs(Y-Castle.Y)); }
  inline constexpr float RavenMarketX=-24500.f;
  inline constexpr float GildedCrownX=-26000.f, GildedCrownY=2500.f;
- inline constexpr const TCHAR* GildedCrownPlayers[]={TEXT("Borin"),TEXT("Elira"),TEXT("Kellan"),TEXT("Raven"),TEXT("Thorn")};
+ inline constexpr float GildedCrownTableOffsetY=100.f;
+inline constexpr const TCHAR* GildedCrownPlayers[]={TEXT("Borin"),TEXT("Elira"),TEXT("Kellan"),TEXT("Raven"),TEXT("Thorn")};
  inline constexpr float RavenWaterZ=-110.f;
  inline double RavenCanalX(double Y) { return -32500.+Y*.30+550.*FMath::Sin(Y/2300.); }
  inline double RavenHarborRadius(double X,double Y) { return FMath::Sqrt(FMath::Square((X+37200.)/3800.)+FMath::Square((Y+10400.)/3400.)); }

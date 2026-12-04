@@ -688,7 +688,7 @@ namespace CryptSettlements
   }
   PubPart(Wall,FVector(0,-480,330),FVector(260,30,100));
   LandmarkLabel(TEXT("The Gilded Crown Pub"),Pub+FVector(0,-510,330));
-  const FVector TableAt(0,100,0);
+  const FVector TableAt(0,CryptWorld::GildedCrownTableOffsetY,0);
   auto LoadPubMesh=[](const TCHAR* Name)
   {
    const FString Path=FString::Printf(TEXT("/Game/Environment/GildedCrown/Runtime/%s/%s.%s"),Name,Name,Name);
@@ -762,12 +762,14 @@ namespace CryptSettlements
    }
    if(Seat==0)
    {
-    auto* Marker=World->SpawnActor<ATargetPoint>(Pub+Chair+FVector(0,0,90),Face);
+    const double FeltZ=PubInterior?12.+85.45*LayoutScale:93.;
+    auto* Marker=World->SpawnActor<ATargetPoint>(Pub+Chair+FVector(0,0,FeltZ),Face);
     if(Marker) Marker->Tags.Add(TEXT("GildedCrownSeat"));
     continue;
    }
    const FVector ChairFloor=Pub+Chair+Dir*(PubInterior?5.:0.)+FVector(0,0,12);
-   if(SpawnPubCharacter(CryptWorld::GildedCrownPlayers[Seat-1],ChairFloor,FRotator(0,Face.Yaw-90,0),123.,67.))
+   // The imported seated meshes look along local -Y.
+   if(SpawnPubCharacter(CryptWorld::GildedCrownPlayers[Seat-1],ChairFloor,FRotator(0,Face.Yaw+90,0),123.,67.))
     continue;
    if(auto* Fallback=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Characters/Town/Townsperson.Townsperson")))
    {
