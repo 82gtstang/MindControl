@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
-from scipy.ndimage import gaussian_filter
+from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates
 
 from gilded_crown_texture_projection import Mesh, View, mask, padding, sample
 
@@ -43,6 +43,86 @@ def mask_subject(picture,mp):
     likely_background=(np.ptp(rgb,axis=2)<13)&(rgb.mean(axis=2)>139)
     return gaussian_filter((inside&~likely_background).astype(float),1.3)
 
+# Cover the visible rear-hair fringe without repainting the already aligned eyes and skin.
+# The inset defines the part of the head that should be protected.
+HAIR_EDGES = {
+    'Borin': (
+        [(48,87),(54,55),(79,22),(106,8),(150,6),(175,25),(187,60),(188,89),(180,120),(172,132),(159,109),(164,76),(157,62),(88,64),(82,97),(84,124),(66,133),(55,114)],
+        [(57,66,84,85),(177,66,178,91),(83,26,102,59),(159,23,163,57)],
+        [(87,64),(100,48),(135,42),(157,47),(178,62),(189,91),(182,121),(164,133),(162,86),(145,83),(112,83),(105,112),(91,111),(79,87)],
+    ),
+    'Elira': (
+        [(54,92),(59,53),(85,21),(117,7),(144,12),(168,35),(182,60),(181,98),(171,120),(179,148),(199,177),(207,214),(171,215),(160,186),(158,158),(147,131),(153,101),(157,70),(147,58),(96,63),(83,88),(83,114),(70,127)],
+        [(65,67,87,90),(173,65,172,88),(89,19,110,53),(152,25,157,55),(178,168,173,166),(193,199,183,201)],
+        [(100,54),(125,42),(152,48),(170,62),(180,96),(174,119),(170,144),(186,169),(194,213),(170,214),(155,175),(151,142),(156,93),(146,75),(113,75),(103,95),(100,131),(87,121),(82,101),(82,76)],
+    ),
+    'Kellan': (
+        [(46,86),(47,59),(65,31),(96,10),(140,7),(167,24),(185,49),(190,83),(177,114),(158,139),(151,123),(163,100),(159,72),(145,55),(99,50),(77,66),(79,91),(89,117),(76,138),(60,115)],
+        [(51,75,69,91),(180,74,170,92),(83,21,91,56),(152,22,150,56)],
+        [(82,50),(102,36),(130,35),(161,49),(176,66),(177,98),(164,133),(147,140),(154,113),(151,70),(133,58),(100,60),(88,74),(92,115),(96,140),(76,122),(65,94),(67,69)],
+    ),
+    'Raven': (
+        [(42,66),(64,34),(83,15),(121,7),(151,15),(169,40),(182,64),(188,101),(177,130),(177,154),(191,174),(182,202),(153,203),(144,179),(153,149),(153,121),(156,93),(152,67),(139,48),(95,49),(84,70),(83,112),(91,144),(90,171),(83,195),(58,194),(54,173),(65,143),(64,113),(50,100)],
+        [(50,73,62,90),(177,73,150,86),(76,23,77,61),(149,23,142,58),(64,147,63,165),(177,151,153,163)],
+        [(66,75),(82,53),(105,43),(134,48),(154,66),(165,92),(161,110),(161,137),(171,166),(171,204),(145,208),(138,178),(142,148),(142,108),(137,86),(116,73),(97,82),(89,105),(92,136),(93,158),(84,194),(56,202),(54,174),(66,142),(62,118),(58,96)],
+    ),
+    'Thorn': (
+        [(46,96),(45,73),(58,40),(82,14),(119,7),(157,13),(185,38),(203,66),(199,105),(185,132),(161,144),(151,124),(164,96),(159,73),(145,53),(111,51),(82,65),(77,91),(82,121),(73,138),(55,127)],
+        [(51,72,51,83),(191,73,152,84),(83,21,74,49),(163,21,134,48)],
+        [(57,61),(74,42),(100,36),(129,43),(148,62),(159,82),(151,113),(137,129),(124,123),(139,97),(127,74),(103,65),(82,75),(76,101),(86,123),(70,126),(53,106),(48,84)],
+    ),
+}
+
+def refine_hair_edge(view,picture,name):
+    if name not in HAIR_EDGES:
+        return
+    target,extra,source=HAIR_EDGES[name]
+    alpha=mask(view.w,view.h,target,5.)
+    scale=picture.shape[1]/440
+    donor=np.asarray(source,dtype=float)
+    donor[:,0]+=100
+    donor*=scale
+    donor_mask=mask(picture.shape[1],picture.shape[0],list(map(tuple,donor)),1.3)
+    def hair_color(mapped):
+        hair=map_coordinates(donor_mask,[mapped[...,1],mapped[...,0]],order=1,mode='constant')>.65
+        hair=hair & (mask_subject(picture,mapped)>.65)
+        distance,nearest=distance_transform_edt(~hair,return_indices=True)
+        edge=(~hair)&(distance<=16)
+        mapped[edge]=mapped[nearest[0][edge],nearest[1][edge]]
+        weight=alpha*gaussian_filter((hair|edge).astype(float),1.5)*.87
+        return weight,mapped
+    view.paint(picture,ref_points(HEADS[name]+extra,picture.shape[1],100),
+               hair_color,normal_floor=.9,distance=.0034)
+
+BODICES = {
+    'Elira': (
+        [(102,137),(132,136),(170,129),(195,145),(207,174),(206,218),
+         (200,243),(188,250),(103,250),(93,220),(92,181)],
+        [[106,140,103,150],[189,140,196,150],[126,163,124,169],
+         [176,165,174,170],[149,159,149,157],[150,174,148,179],
+         [150,196,150,200],[111,203,112,205],[190,203,189,206],
+         [110,234,110,230],[187,236,191,229],[149,244,152,237]],
+    ),
+    'Raven': (
+        [(101,140),(128,134),(164,134),(186,139),(198,170),
+         (203,203),(205,237),(197,250),(106,250),(96,220),(98,176)],
+        [[112,139,108,145],[184,140,177,145],[141,154,129,155],
+         [164,155,163,155],[148,168,143,169],[150,185,147,184],
+         [111,188,110,191],[191,189,188,191],[150,208,149,211],
+         [109,233,110,229],[191,233,187,228],[151,247,149,237]],
+    ),
+}
+
+def refine_bodice(view,picture,name):
+    if name not in BODICES:
+        return
+    shape,points=BODICES[name]
+    alpha=mask(view.w,view.h,shape,9)
+    def fabric(mapped):
+        return alpha*mask_subject(picture,mapped)*.92,mapped
+    view.paint(picture,ref_points(points,picture.shape[1],0),fabric,
+               normal_floor=.53,distance=.0039)
+
 def paint_character(path,name,picture,result_dir=None):
     mesh=Mesh(path)
     center=float(np.median(mesh.v[mesh.v[:,2]>mesh.v[:,2].max()-.18][:,1]))
@@ -63,6 +143,8 @@ def paint_character(path,name,picture,result_dir=None):
     head_mask=mask(240,220,[(43,5),(205,5),(211,124),(198,191),(139,208),(101,208),(63,188),(42,122)],12)
     def skin_and_hair(mp): return head_mask*mask_subject(picture,mp)*.97,mp
     head.paint(picture,ref_points(HEADS[name],width,100),skin_and_hair,normal_floor=.62,distance=.0043)
+    refine_hair_edge(head,picture,name)
+    refine_bodice(body,picture,name)
     padding(mesh)
     changed=int(np.count_nonzero(mesh.touched))
     if changed<4000:
