@@ -758,7 +758,11 @@ void ACryptHero::ResolveStrike()
    if(!bSpinStrike && FVector::DotProduct(GetActorForwardVector(),Offset.GetSafeNormal())<=.25f) continue;
   }
   if(CombatVisible(this,*It))
+  {
    It->TakeHit(WeaponDamage()*(bSpinStrike?1.20f:1.f),GetDexterity(),ECryptDamage::Physical);
+   // A punch may sample several frames, but damage is resolved only once.
+   if(!bSpinStrike && StrikeWeapon==ECryptWeapon::Unarmed) bStrikeResolved=true;
+  }
  }
 }
 
@@ -778,10 +782,19 @@ void ACryptHero::UpdateStrike(float DeltaSeconds)
   const float PreviousTurn=FMath::SmoothStep(.12f,.88f,PreviousPhase);
   AddActorWorldRotation(FRotator(0.f,360.f*(Turn-PreviousTurn),0.f));
  }
- if(!bStrikeResolved && Phase>=(bSpinStrike?.46f:.42f))
+ const bool bTrackedPunch=!bSpinStrike && StrikeWeapon==ECryptWeapon::Unarmed && !GripBone.IsNone();
+ if(!bStrikeResolved)
  {
-  bStrikeResolved=true;
-  ResolveStrike();
+  if(bTrackedPunch)
+  {
+   // Sample the extension/contact window instead of a single animation frame.
+   if(Phase>=.30f && PreviousPhase<=.64f) ResolveStrike();
+  }
+  else if(Phase>=(bSpinStrike?.46f:.42f))
+  {
+   bStrikeResolved=true;
+   ResolveStrike();
+  }
  }
  if(Phase>=1.f)
  {
