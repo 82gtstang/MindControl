@@ -255,10 +255,38 @@ def panel(name,points,y,depth,mat):
     return obj
 
 # Planked floor, rear wall with real open window bays, and heavy carved timber frame.
-box("Floor backing",(0,1,-.13),(8,8,.22),mortar)
-for row in range(16):
-    for col in range(4):
-        box("Weathered oak floor plank",(-3+2*col,-2.75+.49*row,-.046),(1.985,.48,.085),oak,.007)
+# Full pub footprint, accounting for the runtime -90 degree rotation and .8 scale.
+floor_oak=material("Warm satin hardwood",(.18,.075,.025),.38)
+surface(floor_oak,"oak",(.045,.014,.005),(.34,.15,.055))
+box("Full floor backing",(1.25,0,-.125),(12,16.25,.23),mortar,.002)
+for row in range(65):
+    y=-8.125+(row+.5)*.25
+    x=-4.75
+    while x<7.25-.0001:
+        length=min(7.25-x,(1.0+(row%3)*.45) if x==-4.75 else rng.uniform(1.65,3.15))
+        plank=box("Staggered oak floorboard",(x+length/2,y,-.046),(max(.002,length-.003),.247,.085),floor_oak,.002)
+        shift=rng.random()
+        for poly in plank.data.polygons:
+            if abs(poly.normal.z)>.9:
+                for li in poly.loop_indices:
+                    q=plank.data.vertices[plank.data.loops[li].vertex_index].co
+                    plank.data.uv_layers.active.data[li].uv=(q.y/.25+.5,q.x/2.4+shift)
+        x+=length
+rug=material("Woven garnet and gold carpet",(.21,.025,.028),.94)
+n=1024
+yy,xx=np.mgrid[0:n,0:n]/n
+edge=np.minimum(np.minimum(xx,1-xx),np.minimum(yy,1-yy))
+mask=((edge>.026)&(edge<.035))|((edge>.105)&(edge<.115))
+mask|=(edge>.044)&(edge<.097)&(np.abs(np.sin(xx*math.tau*24)+np.sin(yy*math.tau*24))<.28)
+mask|=(edge>.13)&(np.abs(np.abs((xx*5)%1-.5)+np.abs((yy*5)%1-.5)-.27)<.024)
+base=np.zeros((n,n,3),np.float32);base[:]=(.19,.025,.028);base[mask]=(.57,.30,.07)
+base*= .83+.28*np.random.default_rng(412).random((n,n,1))
+image=bpy.data.images.new("Woven carpet atlas",n,n,alpha=False)
+image.pixels.foreach_set(np.concatenate((base,np.ones((n,n,1),np.float32)),axis=2).ravel())
+image.pack()
+tex=rug.node_tree.nodes.new("ShaderNodeTexImage");tex.image=image
+rug.node_tree.links.new(tex.outputs["Color"],rug.node_tree.nodes.get("Principled BSDF").inputs["Base Color"])
+box("Poker woven carpet",(0,0,.001),(4.3,3.5,.004),rug,.001)
 window_x=(-2.85,2.82)
 for row in range(21):
     z=.15+row*.275
@@ -285,14 +313,41 @@ for x in (-3.9,-1.95,0,1.95,3.9):
     for z in (3.14,4.06,4.13):box("Layered newel cap",(x,2.79,z),(.23,.23,.075),oak)
     for z in (3.4,3.6,3.8):outline("Carved newel leaf",[(x-.05,2.69,z),(x,2.675,z+.08),(x+.05,2.69,z)],.012,oak)
 for z in (3.19,4.03):
-    box("Moulded gallery rail",(0,2.79,z),(8,.17,.11),oak,.016)
+    for lo,hi in ((-4,-3.85),(-2.45,4)):
+        box("Moulded gallery rail",((lo+hi)/2,2.79,z),(hi-lo,.17,.11),oak,.016)
 for i in range(35):
     x=-3.78+i*.222
-    if min(abs(x-c) for c in (-3.9,-1.95,0,1.95,3.9))<.15:continue
+    if -3.85<x<-2.45 or min(abs(x-c) for c in (-3.9,-1.95,0,1.95,3.9))<.15:continue
     profile("Turned oak baluster",(x,2.79,3.25),[(0,.056),(.06,.055),(.09,.038),(.16,.035),(.23,.06),(.33,.072),(.43,.061),(.54,.036),(.62,.037),(.67,.055),(.73,.055)],oak)
 for x in (-3.6,-1.8,1.8,3.6):
     beam("Gallery support brace",(x,3.92,2.25),(x,2.82,2.97),.18,.18)
 
+# Walkable staircase and handrails, matched by the runtime collision coordinates.
+for i in range(20):
+    top=(i+1)*3.125/20
+    y=-2.61+(i+.5)*.27
+    box("Oak stair riser",(-3.15,y,top/2),(1.27,.27,top),oak,.003)
+    box("Polished stair tread",(-3.15,y-.012,top-.026),(1.34,.294,.052),floor_oak,.009)
+for side in (-1,1):
+    x=-3.15+side*.68
+    beam("Carved ascending handrail",(x,-2.61,1.04),(x,2.79,4.165),.12,.11,oak,.014)
+    for i in range(0,20,2):
+        y=-2.61+(i+.5)*.27;top=(i+1)*3.125/20
+        profile("Turned stair baluster",(x,y,top),[(0,.055),(.08,.04),(.23,.046),(.46,.064),(.68,.04),(.94,.05)],oak)
+    for y,z in ((-2.61,.08),(2.79,3.125)):
+        box("Stair newel",(x,y,z+.51),(.15,.15,1.02),oak,.013)
+        profile("Newel finial",(x,y,z+1.01),[(0,.085),(.05,.09),(.10,.05),(.15,.065),(.20,.015)],brass)
+for x in (-3.95,3.95):
+    for z in (3.19,4.03):box("Gallery return rail",(x,3.43,z),(.15,1.25,.11),oak,.014)
+    for y in (3.0,3.28,3.56,3.84):
+        profile("Gallery return baluster",(x,y,3.25),[(0,.05),(.12,.04),(.32,.065),(.52,.04),(.73,.05)],oak)
+leather=material("Antique red leather",(.19,.025,.02),.54)
+surface(leather,"worn leather",(.06,.008,.006),(.31,.065,.035))
+for i in range(6):
+    angle=math.tau*i/6;x,y=1.48*math.sin(angle),1.18*math.cos(angle)
+    yaw=math.atan2(-x,y)
+    pad=box("Leather seat cushion",(x,y,.49),(.40,.41,.07),leather,.035);pad.rotation_euler.z=yaw
+    pad=box("Padded chair back",(x+.16*math.sin(angle),y+.16*math.cos(angle),.80),(.39,.07,.46),leather,.025);pad.rotation_euler.z=yaw
 # Relocate the existing bar so its shelves do not cover the fireplace.
 for obj in list(bpy.context.scene.objects):
     if obj.location.y>=2.75 and obj.name.startswith(("Bar ", "Polished bar","Bottle ","Candlestick","Beeswax","Wick","Candle")):
@@ -392,7 +447,7 @@ for cx,mat in ((-1.48,wine),(1.48,blue)):
     for dx in (-.2,.2):fleur(cx+dx,y-.055,ztop-.20,.42)
 
 # Double-faced sculpted tavern sign, gilded typography, crown, tankards and real chain links.
-sx=-2.65;sy=1.35;sz=3.03
+sx=2.65;sy=1.35;sz=3.03
 shape=[(-.68,-.34),(-.74,-.24),(-.74,.20),(-.64,.30),(-.30,.30),(-.23,.43),
        (.23,.43),(.30,.30),(.64,.30),(.74,.20),(.74,-.24),(.68,-.34)]
 panel("Carved pub sign board",[(sx+x,sz+z) for x,z in shape],sy,.09,oak)

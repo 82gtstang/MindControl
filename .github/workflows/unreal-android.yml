@@ -27,7 +27,7 @@ on:
 jobs:
   wait-for-rig:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 240
     permissions:
       actions: read
     steps:
@@ -36,15 +36,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          for attempt in $(seq 1 120); do
+          for attempt in $(seq 1 420); do
             response=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/workflows/ocean-serenity-rig.yml/runs?head_sha=$GITHUB_SHA&per_page=60")
             result=$(echo "$response" | jq -r --arg sha "$GITHUB_SHA" '[.workflow_runs[] | select(.name=="Ocean Serenity experimental auto-rig" and .head_sha==$sha)] | first | if . == null then "missing" else (.status + ":" + (.conclusion // "pending")) end')
-            echo "Rig on $GITHUB_SHA: $result ($attempt/120)"
+            echo "Rig on $GITHUB_SHA: $result ($attempt/420)"
             if [ "$result" = "completed:success" ]; then exit 0; fi
             if [[ "$result" == completed:* ]]; then echo "Rig failed: $result"; exit 1; fi
             sleep 30
           done
-          echo "::error::No successful rig for this exact commit after 60 minutes. Check rig workflow triggers and failures; do not treat this as a successful Android build."
+          echo "::error::No successful rig for this exact commit after 210 minutes. Check rig workflow triggers and failures; do not treat this as a successful Android build."
           exit 1
   package-android:
     needs: wait-for-rig
@@ -294,16 +294,11 @@ jobs:
             if (Test-Path $log) { Get-Content $log -Tail 120 }
             throw "Medieval import failed: $($process.ExitCode)"
           }
-      - uses: actions/download-artifact@v4
-        with:
-          name: Gilded-Crown-Props
-          run-id: 46765543880
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/GildedCrown-${{ github.run_id }}-${{ github.run_attempt }}/props
+      # Props are generated directly from the checked-out source by the import script.
       - uses: actions/download-artifact@v4
         with:
           name: Gilded-Crown-Character-Reconstruction
-          run-id: 47114738603
+          run-id: 47280735336
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/GildedCrown-${{ github.run_id }}-${{ github.run_attempt }}/characters
       - name: Import and validate the Gilded Crown meshes

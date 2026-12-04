@@ -680,13 +680,13 @@ namespace CryptSettlements
   RecordDoor(Pub,FVector2D(650,480),FVector(0,-1,0),Pub+FVector(0,-480,0));
   auto PubPart=[&](auto* B,FVector P,FVector Size,FRotator Rot=FRotator::ZeroRotator){Box(B,Pub+P,Size,Rot);};
   PubPart(Timber,FVector(0,0,5),FVector(1300,960,10));
-  PubPart(Wall,FVector(0,480,190),FVector(1300,30,380));
+  PubPart(Wall,FVector(0,480,290),FVector(1300,30,580));
   for(float Side:{-1.f,1.f}){
-   PubPart(Wall,FVector(Side*650,0,190),FVector(30,960,380));
-   PubPart(Wall,FVector(Side*390,-480,190),FVector(520,30,380));
-   PubPart(RoofPanels[1],FVector(0,Side*240,455),FVector(1370,545,25),FRotator(0,0,Side*18));
+   PubPart(Wall,FVector(Side*650,0,290),FVector(30,960,580));
+   PubPart(Wall,FVector(Side*390,-480,290),FVector(520,30,580));
+   PubPart(RoofPanels[1],FVector(0,Side*240,655),FVector(1370,545,25),FRotator(0,0,Side*18));
   }
-  PubPart(Wall,FVector(0,-480,330),FVector(260,30,100));
+  PubPart(Wall,FVector(0,-480,430),FVector(260,30,300));
   LandmarkLabel(TEXT("The Gilded Crown Pub"),Pub+FVector(0,-510,330));
   const FVector TableAt(0,CryptWorld::GildedCrownTableOffsetY,0);
   auto LoadPubMesh=[](const TCHAR* Name)
@@ -737,11 +737,31 @@ namespace CryptSettlements
   {
    PubPart(TableWood,TableAt+FVector(0,0,68),FVector(212,118,12));
    TableWood->SetVisibility(false);
-   if(Cylinder)
+   // Keep the textured imported felt visible; collision is separate from visual geometry.
+   auto* Walkable=Batch(Cube,Oak,true);
+   const auto LocalPubBox=[&](double X,double Y,double Z,double W,double D,double H)
    {
-    auto* PokerFelt=Batch(Cylinder,Color(FLinearColor(.23f,.027f,.050f)),false);
-    PubPart(PokerFelt,TableAt+FVector(0,0,CryptWorld::GildedCrownFeltHeight(true)),FVector(196.5,120.5,.08));
+    PubPart(Walkable,TableAt+FVector(Y*80.,-X*80.,12.+Z*80.),FVector(D*80.,W*80.,H*80.));
+   };
+   LocalPubBox(1.25,0,-.06,12.,16.25,.12);
+   LocalPubBox(0,3.43,3.05,8.,1.25,.15);
+   for(int32 Step=0;Step<20;++Step)
+   {
+    const double Top=(Step+1)*3.125/20.;
+    LocalPubBox(-3.15,-2.61+(Step+.5)*.27,Top*.5,1.27,.27,Top);
    }
+   for(double X:{-3.83,-2.47})
+    for(int32 Step=0;Step<20;++Step)
+    {
+     const double Top=(Step+1)*3.125/20.;
+     LocalPubBox(X,-2.61+(Step+.5)*.27,Top+.48,.10,.27,.96);
+    }
+   LocalPubBox(-3.925,2.79,3.62,.15,.17,.99);
+   LocalPubBox(.775,2.79,3.62,6.45,.17,.99);
+   for(double X:{-3.95,3.95}) LocalPubBox(X,3.43,3.62,.15,1.25,.99);
+   LocalPubBox(0,4.14,3.62,8.,.20,.99);
+   Walkable->SetVisibility(false);
+   Walkable->SetCastShadow(false);
    SpawnPubCharacter(TEXT("Bartender"),Pub+TableAt+FVector(202,278,12),FRotator(0,-180,0),175.,175.);
   }
   else

@@ -348,14 +348,26 @@ void ACryptMobileHUD::DrawHUD()
   const int32 Due=FMath::Min(Round.seats[0].stack,FMath::Max(0,Round.current-Round.seats[0].street));
   const FString Buttons[]={TEXT("Fold"),Due>0?FString::Printf(TEXT("Call %dG"),Due):FString(TEXT("Check")),
    TEXT("Raise"),TEXT("Next hand"),TEXT("Leave")};
-  const FLinearColor BetColors[]={FLinearColor(.42f,.075f,.050f),FLinearColor(.09f,.23f,.36f),
-   FLinearColor(.42f,.24f,.064f),FLinearColor(.13f,.34f,.20f),SeatColor};
+  const FLinearColor BetColors[]={FLinearColor(.42f,.035f,.025f),Due>0?FLinearColor(.035f,.25f,.105f):FLinearColor(.045f,.14f,.39f),
+   FLinearColor(.48f,.26f,.055f),FLinearColor(.12f,.26f,.16f),SeatColor};
   for(int32 I=0;I<5;++I)
   {
    const FVector2D Origin=Layout.PokerButtonOrigin(I),Size=Layout.PokerButtonSize();
    const bool Enabled=I==4?Table.complete:I==3?Table.complete&&Round.seats[0].stack>0:!Table.complete&&Round.actor==0;
-   Plaque(Origin.X,Origin.Y,Size.X,Size.Y,Enabled?BetColors[I]:Surface,Enabled?Gold:Bronze);
-   CenterText(Buttons[I],Enabled?White:Muted,Origin.X+Size.X*.5,Origin.Y+Size.Y*.5,1.05f*S);
+   const float X=Origin.X,Y=Origin.Y,BW=Size.X,BH=Size.Y;
+   const float Edge=FMath::Max(2.f,BH*.065f),R=BH*.19f;
+   const FLinearColor Rim=Enabled?FLinearColor(.76f,.49f,.16f):Bronze;
+   const FLinearColor Face=Enabled?BetColors[I]:Surface;
+   Rounded(X,Y+Edge*.6f,BW,BH,R,FLinearColor(.012f,.008f,.005f,.85f));
+   Rounded(X,Y,BW,BH,R,Rim);
+   Rounded(X+Edge,Y+Edge,BW-2*Edge,BH-2*Edge,R*.80f,FLinearColor(.13f,.064f,.022f,1));
+   Rounded(X+2*Edge,Y+2*Edge,BW-4*Edge,BH-4*Edge,R*.60f,Face);
+   Rounded(X+3*Edge,Y+3*Edge,BW-6*Edge,BH*.30f,R*.35f,FLinearColor(Face.R*.72f+.11f,Face.G*.72f+.095f,Face.B*.72f+.055f,1));
+   DrawRect(Enabled?Gold:Bronze,X+R,Y+Edge*.6f,BW-2*R,FMath::Max(1.f,Edge*.25f));
+   for(float SX:{X+Edge*1.1f,X+BW-Edge*2.1f})
+    for(float SY:{Y+Edge*1.1f,Y+BH-Edge*2.1f})
+     Rounded(SX,SY,Edge,Edge,Edge*.5f,Rim);
+   CenterText(Buttons[I],Enabled?White:Muted,X+BW*.5f,Y+BH*.5f,1.05f*S);
   }
   return;
  }
