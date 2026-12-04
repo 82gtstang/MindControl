@@ -5,6 +5,16 @@ if (!$blender) { throw 'Blender is required to prepare the Gilded Crown meshes.'
 
 $source = Join-Path $env:RUNNER_TEMP "GildedCrown-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
 $env:GILDED_CROWN_PREPARED_DIR = Join-Path $source 'prepared'
+# Rebuild architecture from the checked-out source, not a stale historical props artifact.
+$freshProps = Join-Path $source 'fresh-props'
+$propGenerator = Join-Path $env:GITHUB_WORKSPACE 'tools\build_gilded_crown_props.py'
+& $blender.FullName -b -t 2 --python-exit-code 1 --python $propGenerator -- $freshProps
+if ($LASTEXITCODE -ne 0 -or !(Test-Path (Join-Path $freshProps 'Gilded_Crown_Props.glb'))) {
+  throw 'Fresh Gilded Crown architectural model generation failed'
+}
+$props = Join-Path $source 'props'
+if (Test-Path -LiteralPath $props) { Remove-Item -LiteralPath $props -Recurse -Force }
+Move-Item -LiteralPath $freshProps -Destination $props
 $characters = Join-Path $source 'characters'
 $referenceImages = Join-Path $env:GITHUB_WORKSPACE 'assets\pub3d\character-references.json'
 $paint = Join-Path $env:GITHUB_WORKSPACE 'tools\paint_gilded_crown.py'
