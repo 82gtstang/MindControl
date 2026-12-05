@@ -108,6 +108,8 @@ jobs:
           Write-Host "Android SDK: $sdk"
       - name: Reclaim disposable Android packaging outputs and check disk space
         shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
           $projectRoot = Join-Path $env:GITHUB_WORKSPACE 'unreal'
@@ -122,6 +124,7 @@ jobs:
           $useSSD = $false
           if (Test-Path 'D:\') {
             $d = [IO.DriveInfo]::new('D:\')
+            Write-Host ("D: format {0}; {1:N2} GiB free" -f $d.DriveFormat, ($d.AvailableFreeSpace / 1GB))
             if ($d.DriveFormat -eq 'NTFS' -and $d.AvailableFreeSpace -ge 25GB) {
               if (!(Test-Path -LiteralPath $scratch)) {
                 New-Item -ItemType Directory -Path $scratch | Out-Null
@@ -134,13 +137,18 @@ jobs:
               $useSSD = $true
             }
           }
+          # checkout can use a REST archive on runners without Git or .git.
+          # Read the exact commit tree instead of relying on a local Git executable.
+          $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
+          $tree = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/git/trees/$env:GITHUB_SHA?recursive=1" -Headers $headers
+          if ($tree.truncated -or !$tree.tree) { throw 'Cannot safely verify the tracked file list.' }
           foreach ($folder in $folders) {
             $target = Join-Path $projectRoot $folder
             $external = Join-Path $scratch ($folder -replace '\\','_')
             # Refuse to move or delete tracked files even if they are in an output folder.
             $relative = 'unreal/' + ($folder -replace '\\','/')
-            $tracked = @(git -C $env:GITHUB_WORKSPACE ls-files -- "$relative/")
-            if ($LASTEXITCODE -ne 0 -or $tracked.Count -gt 0) { throw "Refusing cleanup of tracked path: $relative" }
+            $tracked = @($tree.tree | Where-Object { $_.path -eq $relative -or $_.path.StartsWith("$relative/", [StringComparison]::OrdinalIgnoreCase) })
+            if ($tracked.Count -gt 0) { throw "Refusing cleanup of tracked path: $relative" }
             if (Test-Path -LiteralPath $target) {
               $item = Get-Item -LiteralPath $target -Force
               if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
@@ -166,6 +174,8 @@ jobs:
               Write-Host "Android output redirected: $target -> $external"
             }
           }
+          $archive = if ($useSSD) { Join-Path $scratch 'PackagedAndroid' } else { Join-Path $projectRoot 'PackagedAndroid' }
+          "MC_ANDROID_ARCHIVE=$archive" | Out-File -FilePath $env:GITHUB_ENV -Append
           $after = [IO.DriveInfo]::new($driveRoot).AvailableFreeSpace
           Write-Host ("Build drive {0}: {1:N2} GiB free after cleanup; recovered {2:N2} GiB" -f $driveRoot, ($after / 1GB), (($after-$before) / 1GB))
           if ($useSSD) {
@@ -435,7 +445,7 @@ jobs:
         run: |
           $uat = Join-Path $env:UE_ROOT 'Engine\Build\BatchFiles\RunUAT.bat'
           $project = Join-Path $env:GITHUB_WORKSPACE 'unreal\MindControl.uproject'
-          $output = Join-Path $env:GITHUB_WORKSPACE 'unreal\PackagedAndroid'
+          $output = $env:MC_ANDROID_ARCHIVE
           if (!(Test-Path $project)) { throw "Unreal project not found: $project" }
           & $uat BuildCookRun -project="$project" -noP4 -platform=Android -clientconfig=Development -nocompileeditor -unattended -build -NoXGE -cook -AdditionalCookerOptions="-noxgeshadercompile" -CookDir="$env:GITHUB_WORKSPACE\unreal\Content\Environment\MindControl" -stage -pak -package -archive -archivedirectory="$output" -utf8output
           if ($LASTEXITCODE -ne 0) { throw "Unreal BuildCookRun failed with exit code $LASTEXITCODE" }
@@ -459,7 +469,7 @@ jobs:
           }
           $uat = Join-Path $env:UE_ROOT 'Engine\Build\BatchFiles\RunUAT.bat'
           $project = Join-Path $env:GITHUB_WORKSPACE 'unreal\MindControl.uproject'
-          $output = Join-Path $env:GITHUB_WORKSPACE 'unreal\PackagedAndroid'
+          $output = $env:MC_ANDROID_ARCHIVE
           $config = Join-Path $env:GITHUB_WORKSPACE 'unreal\Config\DefaultEngine.ini'
           $key = Join-Path $env:GITHUB_WORKSPACE 'unreal\Build\Android\MindControlPlayUpload.keystore'
           $original = [IO.File]::ReadAllBytes($config)
@@ -503,7 +513,7 @@ jobs:
         with:
           retention-days: 3
           name: MindControl-Google-Play-AAB
-          path: unreal/PackagedAndroid/**/*.aab
+          path: ${{ env.MC_ANDROID_ARCHIVE }}/**/*.aab
           if-no-files-found: error
       - name: Preserve Unreal build logs on failure
         if: failure() && inputs.play_bundle != true
@@ -539,7 +549,7 @@ jobs:
         if: inputs.play_bundle != true
         shell: powershell
         run: |
-          $apks = @(Get-ChildItem -Path 'unreal\PackagedAndroid' -Filter '*.apk' -Recurse -ErrorAction SilentlyContinue)
+          $apks = @(Get-ChildItem -LiteralPath $env:MC_ANDROID_ARCHIVE -Filter '*.apk' -Recurse -ErrorAction SilentlyContinue)
           if ($apks.Count -eq 0) { throw 'No APK was produced.' }
           $apks | ForEach-Object { Write-Host $_.FullName }
       - name: Check GitHub artifact storage DNS
@@ -572,7 +582,7 @@ jobs:
         with:
           retention-days: 3
           name: MindControl-Unreal-Android-APK
-          path: unreal/PackagedAndroid/**/*.apk
+          path: ${{ env.MC_ANDROID_ARCHIVE }}/**/*.apk
           if-no-files-found: error
       - name: Retry Android APK upload after network failure
         if: steps.upload_apk.outcome == 'failure'
@@ -580,6 +590,21 @@ jobs:
         with:
           retention-days: 3
           name: MindControl-Unreal-Android-APK-Retry
-          path: unreal/PackagedAndroid/**/*.apk
+          path: ${{ env.MC_ANDROID_ARCHIVE }}/**/*.apk
           if-no-files-found: error
-
+      - name: Detach owned Android scratch junctions
+        if: always()
+        shell: powershell
+        run: |
+          $root = Join-Path $env:GITHUB_WORKSPACE 'unreal'
+          $scratch = 'D:\MindControl-CI-Android'
+          if (!(Test-Path -LiteralPath (Join-Path $scratch '.mindcontrol-ci-owned') -PathType Leaf)) { return }
+          foreach ($folder in @('PackagedAndroid','Saved\StagedBuilds','Saved\Cooked\Android','Saved\Cooked\Android_ASTC','Saved\Cooked\Android_ETC2','Saved\Cooked\Android_Multi','Intermediate\Android','Binaries\Android')) {
+            $target = Join-Path $root $folder
+            $external = Join-Path $scratch ($folder -replace '\\','_')
+            $item = Get-Item -LiteralPath $target -Force -ErrorAction SilentlyContinue
+            if ($item -and $item.LinkType -eq 'Junction' -and @($item.Target).Count -eq 1 -and @($item.Target)[0] -eq $external) {
+              cmd.exe /d /c "rmdir ""$target"""
+              if ($LASTEXITCODE -ne 0) { Write-Warning "Could not detach CI junction: $target" }
+            }
+          }
