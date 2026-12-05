@@ -690,28 +690,28 @@ namespace CryptSettlements
   // Double-sided, physical exterior sign; text sits on both faces, not in midair.
   auto* PubSignGold=Batch(Cube,Color(FLinearColor(.72f,.43f,.10f)),false);
   auto* PubSignDark=Batch(Cube,NativeMaterial(TEXT("Oak"),Color(FLinearColor(.09f,.035f,.018f))),false);
-  const FVector SignAt(0,-548,410);
-  PubPart(PubSignGold,SignAt,FVector(346,14,106));
-  PubPart(PubSignDark,SignAt,FVector(332,19,92));
+  const FVector PubSignAt(0,-548,410);
+  PubPart(PubSignGold,PubSignAt,FVector(346,14,106));
+  PubPart(PubSignDark,PubSignAt,FVector(332,19,92));
   for(float Side:{-1.f,1.f})
   {
-   PubPart(PubSignGold,SignAt+FVector(Side*167,0,0),FVector(8,22,89));
-   PubPart(PubSignGold,SignAt+FVector(0,0,Side*47),FVector(333,22,5));
+   PubPart(PubSignGold,PubSignAt+FVector(Side*167,0,0),FVector(8,22,89));
+   PubPart(PubSignGold,PubSignAt+FVector(0,0,Side*47),FVector(333,22,5));
    PubPart(Metal,FVector(Side*119,-510,480),FVector(9,90,9));
    PubPart(Metal,FVector(Side*119,-480,469),FVector(16,12,42));
    for(int32 I=0;I<4;++I)
     PubPart(PubSignGold,FVector(Side*119,-548,471-I*6),FVector(5,5,8),FRotator(0,0,(I%2)*90));
    auto* SignText=NewObject<UTextRenderComponent>(District);
    District->AddInstanceComponent(SignText);SignText->SetupAttachment(Root);
-   SignText->SetRelativeLocation(Pub+SignAt+FVector(0,Side*12,2));
+   SignText->SetRelativeLocation(Pub+PubSignAt+FVector(0,Side*12,2));
    SignText->SetRelativeRotation(FRotator(0,Side*90,0));
    SignText->SetHorizontalAlignment(EHTA_Center);SignText->SetVerticalAlignment(EVRTA_TextCenter);
    SignText->SetTextRenderColor(FColor(255,211,112));SignText->SetWorldSize(27);
    SignText->SetText(FText::FromString(TEXT("The Gilded Crown\nPUB")));SignText->RegisterComponent();
   }
-  PubPart(PubSignGold,SignAt+FVector(0,0,57),FVector(44,18,6));
+  PubPart(PubSignGold,PubSignAt+FVector(0,0,57),FVector(44,18,6));
   for(int32 I=-1;I<=1;++I)
-   PubPart(PubSignGold,SignAt+FVector(I*18,0,67),FVector(7,16,I==0?26.:17.));
+   PubPart(PubSignGold,PubSignAt+FVector(I*18,0,67),FVector(7,16,I==0?26.:17.));
   for(float Side:{-1.f,1.f})
   {
    PubPart(Trim,FVector(Side*152,-500,147),FVector(19,34,294));
