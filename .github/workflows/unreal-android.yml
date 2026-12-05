@@ -25,6 +25,27 @@ on:
       - '.github/workflows/ocean-serenity-rig.yml'
       - '.github/workflows/unreal-android.yml'
 jobs:
+  verify-android-output-paths:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      verified: ${{ steps.paths.outputs.verified }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify only untracked Android output folders are eligible for cleanup
+        id: paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          for path in unreal/PackagedAndroid unreal/Saved/StagedBuilds unreal/Saved/Cooked/Android unreal/Saved/Cooked/Android_ASTC unreal/Saved/Cooked/Android_ETC2 unreal/Saved/Cooked/Android_Multi unreal/Intermediate/Android unreal/Binaries/Android; do
+            tracked=$(git ls-files -- "$path")
+            if [ -n "$tracked" ]; then
+              echo "::error::Refusing cleanup of tracked path: $path"
+              exit 1
+            fi
+          done
+          echo "verified=true" >> "$GITHUB_OUTPUT"
   wait-for-pub-models:
     runs-on: ubuntu-latest
     timeout-minutes: 300
@@ -82,7 +103,7 @@ jobs:
           echo "::error::No successful rig for this exact commit after 210 minutes. Check rig workflow triggers and failures; do not treat this as a successful Android build."
           exit 1
   package-android:
-    needs: [wait-for-rig, wait-for-pub-models]
+    needs: [wait-for-rig, wait-for-pub-models, verify-android-output-paths]
     environment: ${{ inputs.play_bundle && 'MindControl' || '' }}
     runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
     timeout-minutes: 360
@@ -109,7 +130,7 @@ jobs:
       - name: Reclaim disposable Android packaging outputs and check disk space
         shell: powershell
         env:
-          GH_TOKEN: ${{ github.token }}
+          MC_PATHS_VERIFIED: ${{ needs.verify-android-output-paths.outputs.verified }}
         run: |
           $ErrorActionPreference = 'Stop'
           $projectRoot = Join-Path $env:GITHUB_WORKSPACE 'unreal'
@@ -137,18 +158,11 @@ jobs:
               $useSSD = $true
             }
           }
-          # checkout can use a REST archive on runners without Git or .git.
-          # Read the exact commit tree instead of relying on a local Git executable.
-          $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
-          $tree = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/git/trees/$env:GITHUB_SHA?recursive=1" -Headers $headers
-          if ($tree.truncated -or !$tree.tree) { throw 'Cannot safely verify the tracked file list.' }
+          # The Linux preflight verified this exact checkout with real Git.
+          if ($env:MC_PATHS_VERIFIED -ne 'true') { throw 'Android output paths were not verified.' }
           foreach ($folder in $folders) {
             $target = Join-Path $projectRoot $folder
             $external = Join-Path $scratch ($folder -replace '\\','_')
-            # Refuse to move or delete tracked files even if they are in an output folder.
-            $relative = 'unreal/' + ($folder -replace '\\','/')
-            $tracked = @($tree.tree | Where-Object { $_.path -eq $relative -or $_.path.StartsWith("$relative/", [StringComparison]::OrdinalIgnoreCase) })
-            if ($tracked.Count -gt 0) { throw "Refusing cleanup of tracked path: $relative" }
             if (Test-Path -LiteralPath $target) {
               $item = Get-Item -LiteralPath $target -Force
               if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
