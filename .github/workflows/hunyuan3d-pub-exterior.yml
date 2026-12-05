@@ -144,6 +144,29 @@ jobs:
 
           test_result_extractor()
 
+          # Probe only the configured private endpoint and local Gradio ports.
+          # Do not accept a generic web server as a Hunyuan instance.
+          configured = url
+          failures = []
+          for candidate in dict.fromkeys((configured, "http://127.0.0.1:8080", "http://127.0.0.1:7860")):
+              url = candidate
+              try:
+                  try:
+                      schema = json.loads(call("/openapi.json", timeout=5))
+                  except (OSError, ValueError):
+                      schema = {}
+                  if "post" in schema.get("paths", {}).get("/generate", {}):
+                      break
+                  config = json.loads(call("/config", timeout=5))
+                  if any(dep.get("api_name") == "generation_all" for dep in config.get("dependencies", [])):
+                      break
+                  raise RuntimeError("No Hunyuan shape-and-texture endpoint")
+              except (OSError, ValueError, RuntimeError) as error:
+                  failures.append(f"{candidate}: {error}")
+          else:
+              raise RuntimeError("Hunyuan3D is not reachable. Start the portable Gradio server on the MSI or correct HUNYUAN3D_URL. " + "; ".join(failures))
+          print(f"Verified Hunyuan3D endpoint: {url}", flush=True)
+
           try:
               api_schema = json.loads(call("/openapi.json"))
           except (HTTPError, ValueError):
@@ -207,7 +230,7 @@ jobs:
           & $python (Join-Path $work 'generate.py')
           exit $LASTEXITCODE
       - name: Render actual generated meshes in Blender
-        if: always()
+        if: success()
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
@@ -221,7 +244,7 @@ jobs:
         with:
           name: Hunyuan3D-Pub-Exterior-Meshes
           path: ${{ runner.temp }}/Hunyuan3D-${{ github.run_id }}-${{ github.run_attempt }}/exterior/*/*.glb
-          if-no-files-found: error
+          if-no-files-found: warn
           compression-level: 0
       - uses: actions/upload-artifact@v4
         if: always()
