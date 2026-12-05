@@ -26,7 +26,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $python = Join-Path $env:LOCALAPPDATA 'Ocean3D\venv\Scripts\python.exe'
-          $work = Join-Path $env:RUNNER_TEMP "Hunyuan3D-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          $work = Join-Path "D:\3D\MindControl-Exterior" "Hunyuan3D-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
           New-Item -ItemType Directory -Force $work | Out-Null
           $env:HUNYUAN3D_WORK = $work
           @'
@@ -148,7 +148,7 @@ jobs:
           # Do not accept a generic web server as a Hunyuan instance.
           configured = url
           failures = []
-          for candidate in dict.fromkeys((configured, "http://127.0.0.1:8080", "http://127.0.0.1:7860")):
+          for candidate in dict.fromkeys(("http://127.0.0.1:8080", "http://127.0.0.1:7860", configured)):
               url = candidate
               try:
                   try:
@@ -230,11 +230,14 @@ jobs:
           & $python (Join-Path $work 'generate.py')
           exit $LASTEXITCODE
       - name: Render actual generated meshes in Blender
-        if: success()
+        if: always() && !cancelled()
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $work = Join-Path $env:RUNNER_TEMP "Hunyuan3D-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          $work = Join-Path "D:\3D\MindControl-Exterior" "Hunyuan3D-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          if (!(Test-Path -LiteralPath (Join-Path $work 'exterior'))) { Write-Host 'No generated meshes to render'; exit 0 }
+          $models = @(Get-ChildItem -LiteralPath (Join-Path $work 'exterior') -Filter *.glb -Recurse -File)
+          if (!$models.Count) { Write-Host 'No generated meshes to render'; exit 0 }
           $blender = Get-ChildItem 'C:\Program Files\Blender Foundation' -Filter blender.exe -Recurse | Sort-Object FullName -Descending | Select-Object -First 1
           if (!$blender) { throw 'Blender not found' }
           & $blender.FullName -b -t 4 --python-exit-code 1 --python tools/preview_hunyuan_pub_exterior.py -- $work
@@ -243,13 +246,13 @@ jobs:
         if: always()
         with:
           name: Hunyuan3D-Pub-Exterior-Meshes
-          path: ${{ runner.temp }}/Hunyuan3D-${{ github.run_id }}-${{ github.run_attempt }}/exterior/*/*.glb
+          path: D:/3D/MindControl-Exterior/Hunyuan3D-${{ github.run_id }}-${{ github.run_attempt }}/exterior/*/*.glb
           if-no-files-found: warn
           compression-level: 0
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: Gilded-Crown-Actual-3D-Preview
-          path: ${{ runner.temp }}/Hunyuan3D-${{ github.run_id }}-${{ github.run_attempt }}/preview/
+          path: D:/3D/MindControl-Exterior/Hunyuan3D-${{ github.run_id }}-${{ github.run_attempt }}/preview/
           if-no-files-found: warn
           compression-level: 0
