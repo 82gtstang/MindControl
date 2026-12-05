@@ -1,0 +1,59 @@
+name: Diagnose and repair Hunyuan3D rasterizer on MSI
+on:
+  workflow_dispatch:
+  push:
+    branches: [diagnostic/android-landscape-startup]
+    paths:
+      - '.github/workflows/hunyuan-rasterizer-diagnostic.yml'
+      - 'tools/hunyuan3d/diagnose_rasterizer.cmd'
+permissions:
+  contents: read
+concurrency:
+  group: mindcontrol-hunyuan3d
+  cancel-in-progress: false
+jobs:
+  rasterizer:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+          persist-credentials: false
+      - name: Locate rasterizer source and run compiler diagnostics
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = 'D:\3D\Hunyuan3D2_WinPortable'
+          if (!(Test-Path -LiteralPath "$root\python_standalone\python.exe" -PathType Leaf)) { throw 'Portable Python missing' }
+          $diag = "D:\3D\hunyuan-diagnostics\$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          New-Item -ItemType Directory -Path $diag -Force | Out-Null
+          $env:MC_DIAG = $diag
+          "MC_DIAG=$diag" | Out-File -FilePath $env:GITHUB_ENV -Append
+          $preferred = Join-Path $root 'Hunyuan3D-2\hy3dgen\texgen\custom_rasterizer'
+          if (Test-Path -LiteralPath "$preferred\setup.py" -PathType Leaf) {
+            $source = $preferred
+          } else {
+            $candidates = @(Get-ChildItem -LiteralPath $root -Directory | Where-Object { $_.Name -notin @('python_standalone','models','cache','.git') } | ForEach-Object {
+              Get-ChildItem -LiteralPath $_.FullName -Directory -Filter custom_rasterizer -Recurse -ErrorAction SilentlyContinue
+            } | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'setup.py') -PathType Leaf })
+            $candidates | ForEach-Object { Write-Host "Rasterizer candidate: $($_.FullName)" }
+            if ($candidates.Count -ne 1) { throw 'Cannot uniquely identify rasterizer source. See candidates above.' }
+            $source = $candidates[0].FullName
+          }
+          $env:MC_RASTERIZER = $source
+          Write-Host "Rasterizer source: $source"
+          $script = Join-Path $env:GITHUB_WORKSPACE 'tools\hunyuan3d\diagnose_rasterizer.cmd'
+          $log = Join-Path $diag 'rasterizer-build.log'
+          # Redirect in cmd itself to preserve the full native compiler output.
+          & cmd.exe /d /c "call ""$script"" > ""$log"" 2>&1"
+          $result = $LASTEXITCODE
+          Get-Content -LiteralPath $log
+          Write-Host "Full diagnostic log: $log"
+          if ($result -ne 0) { throw "Rasterizer diagnostic/build exited $result" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Hunyuan3D-rasterizer-diagnostic
+          path: D:/3D/hunyuan-diagnostics/${{ github.run_id }}-${{ github.run_attempt }}/rasterizer-build.log
+          if-no-files-found: warn
