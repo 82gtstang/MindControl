@@ -16,10 +16,17 @@ subprocess.run([str(python), "-c",
     cwd=str(root), check=True)
 
 original = launcher.read_bytes()
-source = original.decode("utf-8-sig")
+source = original.decode("utf-8-sig").replace("\r\r\n", "\n").replace("\r\n", "\n").replace("\r", "\n")
 marker = "# MindControl: reuse verified 2.0 rasterizer"
 if marker in source:
-    print("Launcher reuse patch already present")
+    compile(source, str(launcher), "exec")
+    if b"\r\r\n" in original:
+        temp = launcher.with_name(launcher.name + ".mindcontrol.tmp")
+        encoding = "utf-8-sig" if original.startswith(b"\xef\xbb\xbf") else "utf-8"
+        temp.write_bytes(source.replace("\n", "\r\n").encode(encoding))
+        os.replace(temp, launcher)
+        print("Normalized patched launcher line endings")
+    print("Launcher reuse patch already present and syntax verified")
     sys.exit(0)
 tree = ast.parse(source)
 functions = [node for node in ast.walk(tree) if isinstance(node,ast.FunctionDef) and node.name == "install_hy3d2"]
