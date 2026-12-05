@@ -1,0 +1,43 @@
+name: Fix Hunyuan3D launcher rasterizer reuse
+on:
+  workflow_dispatch:
+  push:
+    branches: [diagnostic/android-landscape-startup]
+    paths:
+      - '.github/workflows/fix-hunyuan-launcher.yml'
+      - 'tools/hunyuan3d/patch_launcher.py'
+      - 'tools/hunyuan3d/Start_Hunyuan3D_Fixed.cmd'
+permissions:
+  contents: read
+concurrency:
+  group: mindcontrol-hunyuan3d
+  cancel-in-progress: false
+jobs:
+  fix:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+          persist-credentials: false
+      - name: Back up and patch English launcher; copy pinned compiler startup CMD
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = 'D:\3D\Hunyuan3D2_WinPortable'
+          $source = Join-Path $env:GITHUB_WORKSPACE 'tools\hunyuan3d'
+          & "$root\python_standalone\python.exe" (Join-Path $source 'patch_launcher.py')
+          if ($LASTEXITCODE -ne 0) { throw 'Launcher patch failed' }
+          $cmd = Join-Path $source 'Start_Hunyuan3D_Fixed.cmd'
+          $dest = 'D:\3D\Start_Hunyuan3D_Fixed.cmd'
+          if (Test-Path -LiteralPath $dest) {
+            $item = Get-Item -LiteralPath $dest -Force
+            if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unexpected destination' }
+            if ((Get-FileHash -LiteralPath $dest).Hash -ne (Get-FileHash -LiteralPath $cmd).Hash) {
+              Copy-Item -LiteralPath $dest -Destination "$dest.backup-$env:GITHUB_RUN_ID"
+            }
+          }
+          Copy-Item -LiteralPath $cmd -Destination $dest -Force
+          if ((Get-FileHash -LiteralPath $dest).Hash -ne (Get-FileHash -LiteralPath $cmd).Hash) { throw 'Copy mismatch' }
+          Write-Host "STARTUP CMD VERIFIED: $dest"
