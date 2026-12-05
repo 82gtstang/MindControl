@@ -1,0 +1,39 @@
+name: Inspect Hunyuan3D launcher setup
+on:
+  workflow_dispatch:
+  push:
+    branches: [diagnostic/android-landscape-startup]
+    paths:
+      - '.github/workflows/inspect-hunyuan-launcher.yml'
+permissions:
+  contents: read
+concurrency:
+  group: mindcontrol-hunyuan3d
+  cancel-in-progress: false
+jobs:
+  inspect:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 10
+    steps:
+      - name: Inspect local launcher and verify installed texture extension
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = 'D:\3D\Hunyuan3D2_WinPortable'
+          $py = Join-Path $root 'python_standalone\python.exe'
+          Set-Location $root
+          & $py -c "import torch,custom_rasterizer,custom_rasterizer_kernel; print('INSTALLED RASTERIZER:',custom_rasterizer_kernel.__file__); print('TORCH CUDA:',torch.version.cuda); print('GPU:',torch.cuda.get_device_name(0)); print('CUDA TEST:',(torch.ones(1,device='cuda')+1).item())"
+          Write-Host "Runtime test exit: $LASTEXITCODE"
+          Get-ChildItem -LiteralPath $root -File | Select-Object Name
+          $gui = Join-Path $root 'WinScripts-GUI'
+          $scripts = @(Get-ChildItem -LiteralPath $gui -Recurse -File | Where-Object { $_.Extension -in '.py','.bat','.cmd','.ps1' -and $_.FullName -notmatch '\\(__pycache__|site-packages)\\' })
+          $scripts | ForEach-Object { Write-Host "SCRIPT: $($_.FullName)" }
+          $pattern = 'custom_rasterizer|vcvars|VsDevCmd|MAX_JOBS|DISTUTILS_USE_SDK|Starting texture generation setup|setup_texture|texture_setup|gradio_app\.py'
+          foreach ($s in $scripts) {
+            if ($s.Length -gt 1000000) { continue }
+            $matches = @(Select-String -LiteralPath $s.FullName -Pattern $pattern -Context 7,9)
+            if ($matches.Count) {
+              Write-Host "SOURCE MATCHES: $($s.FullName)"
+              $matches | Select-Object -First 30 | ForEach-Object { Write-Host $_.ToString() }
+            }
+          }
