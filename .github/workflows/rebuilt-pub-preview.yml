@@ -1,0 +1,42 @@
+name: Rebuilt Gilded Crown facade preview
+on:
+  workflow_dispatch:
+  push:
+    branches: [diagnostic/android-landscape-startup]
+    paths:
+      - '.github/workflows/rebuilt-pub-preview.yml'
+      - 'tools/rebuild_gilded_crown_facade.py'
+permissions:
+  contents: read
+concurrency:
+  group: gilded-crown-rebuilt-preview
+  cancel-in-progress: false
+jobs:
+  preview:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+          persist-credentials: false
+      - name: Model and render real detailed geometry in Blender
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = "D:\3D\MindControl-Exterior\Rebuilt-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          New-Item -ItemType Directory -Force $root | Out-Null
+          $blender = Get-ChildItem 'C:\Program Files\Blender Foundation' -Filter blender.exe -Recurse | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$blender) { throw 'Blender not installed' }
+          & $blender.FullName -b -t 4 --python-exit-code 1 --python tools/rebuild_gilded_crown_facade.py -- $root
+          if ($LASTEXITCODE -ne 0) { throw 'Blender render failed' }
+          foreach ($file in @('front.png','three-quarter.png','entry-detail.png','Gilded_Crown_Rebuilt.blend','report.json')) {
+            if (!(Test-Path -LiteralPath (Join-Path $root $file))) { throw "Missing $file" }
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Rebuilt-Gilded-Crown-Real-3D
+          path: D:/3D/MindControl-Exterior/Rebuilt-${{ github.run_id }}-${{ github.run_attempt }}/
+          if-no-files-found: warn
+          compression-level: 0
