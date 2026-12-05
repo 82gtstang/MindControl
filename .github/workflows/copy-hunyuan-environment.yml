@@ -1,0 +1,52 @@
+name: Copy Hunyuan3D environment CMD to MSI
+on:
+  workflow_dispatch:
+  push:
+    branches: [diagnostic/android-landscape-startup]
+    paths:
+      - '.github/workflows/copy-hunyuan-environment.yml'
+      - 'tools/hunyuan3d/Start_Hunyuan3D_Environment.cmd'
+permissions:
+  contents: read
+concurrency:
+  group: copy-hunyuan-environment
+  cancel-in-progress: false
+jobs:
+  copy-cmd:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+          persist-credentials: false
+      - name: Copy exact CMD file to D drive and verify SHA256
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $source = Join-Path $env:GITHUB_WORKSPACE 'tools\hunyuan3d\Start_Hunyuan3D_Environment.cmd'
+          $folder = 'D:\3D'
+          $target = Join-Path $folder 'Start_Hunyuan3D_Environment.cmd'
+          if (!(Test-Path -LiteralPath 'D:\3D\Hunyuan3D2_WinPortable' -PathType Container)) {
+            throw 'Expected Hunyuan3D portable installation not found on this runner. No files changed.'
+          }
+          if (!(Test-Path -LiteralPath $source -PathType Leaf)) { throw 'Source CMD is missing' }
+          $hash = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash
+          if (Test-Path -LiteralPath $target) {
+            $item = Get-Item -LiteralPath $target -Force
+            if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+              throw 'Destination is a directory or link; refusing to overwrite.'
+            }
+            if ((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -ne $hash) {
+              $backup = "$target.backup-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+              Copy-Item -LiteralPath $target -Destination $backup -ErrorAction Stop
+              Write-Host "Backed up existing file: $backup"
+            }
+          }
+          Copy-Item -LiteralPath $source -Destination $target -Force
+          $actual = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash
+          if ($actual -ne $hash) { throw 'Copied file hash mismatch' }
+          Write-Host "COPY VERIFIED: $target"
+          Write-Host "SHA256: $actual"
+          Write-Host "Bytes: $((Get-Item -LiteralPath $target).Length)"
+          Write-Host "No CMD executed; no system environment or game files modified."
