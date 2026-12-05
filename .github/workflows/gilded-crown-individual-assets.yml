@@ -1,0 +1,122 @@
+name: Individual reusable Gilded Crown exterior assets
+on:
+  workflow_dispatch:
+  push:
+    branches: [diagnostic/android-landscape-startup]
+    paths:
+      - '.github/workflows/gilded-crown-individual-assets.yml'
+      - 'tools/extract_gilded_crown_assets.py'
+permissions:
+  contents: read
+concurrency:
+  group: gilded-crown-individual-assets
+  cancel-in-progress: false
+jobs:
+  assets:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+          persist-credentials: false
+      - name: Locate verified rebuilt Blender model
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $source = 'D:\3D\MindControl-Exterior\Rebuilt-47578067128-1\Gilded_Crown_Rebuilt.blend'
+          if (!(Test-Path -LiteralPath $source -PathType Leaf)) { throw 'Original completed Blender model missing' }
+          $blender = Get-ChildItem 'C:\Program Files\Blender Foundation' -Filter blender.exe -Recurse | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$blender) { throw 'Blender not found' }
+          $out = "D:\3D\MindControl-Exterior\Individual-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          @("PUB_SOURCE=$source","PUB_BLENDER=$($blender.FullName)","PUB_OUT=$out") | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Source: $source"
+          Write-Host "Individual assets: $out"
+      - name: Extract and render architecture
+        id: architecture
+        continue-on-error: true
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (!$env:PUB_SOURCE) { throw 'Original model setup failed' }
+          & $env:PUB_BLENDER -b -t 4 --python-exit-code 1 --python tools/extract_gilded_crown_assets.py -- $env:PUB_SOURCE (Join-Path $env:PUB_OUT 'architecture') 'architecture'
+          if ($LASTEXITCODE -ne 0) { throw 'Asset extraction failed or partially failed' }
+      - uses: actions/upload-artifact@v4
+        if: always() && !cancelled()
+        with:
+          name: Pub-Individual-architecture
+          path: D:/3D/MindControl-Exterior/Individual-${{ github.run_id }}-${{ github.run_attempt }}/architecture/
+          if-no-files-found: warn
+          compression-level: 0
+      - name: Extract and render doors_windows
+        id: doors_windows
+        continue-on-error: true
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (!$env:PUB_SOURCE) { throw 'Original model setup failed' }
+          & $env:PUB_BLENDER -b -t 4 --python-exit-code 1 --python tools/extract_gilded_crown_assets.py -- $env:PUB_SOURCE (Join-Path $env:PUB_OUT 'doors_windows') 'doors_windows'
+          if ($LASTEXITCODE -ne 0) { throw 'Asset extraction failed or partially failed' }
+      - uses: actions/upload-artifact@v4
+        if: always() && !cancelled()
+        with:
+          name: Pub-Individual-doors_windows
+          path: D:/3D/MindControl-Exterior/Individual-${{ github.run_id }}-${{ github.run_attempt }}/doors_windows/
+          if-no-files-found: warn
+          compression-level: 0
+      - name: Extract and render signs_metal
+        id: signs_metal
+        continue-on-error: true
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (!$env:PUB_SOURCE) { throw 'Original model setup failed' }
+          & $env:PUB_BLENDER -b -t 4 --python-exit-code 1 --python tools/extract_gilded_crown_assets.py -- $env:PUB_SOURCE (Join-Path $env:PUB_OUT 'signs_metal') 'signs_metal'
+          if ($LASTEXITCODE -ne 0) { throw 'Asset extraction failed or partially failed' }
+      - uses: actions/upload-artifact@v4
+        if: always() && !cancelled()
+        with:
+          name: Pub-Individual-signs_metal
+          path: D:/3D/MindControl-Exterior/Individual-${{ github.run_id }}-${{ github.run_attempt }}/signs_metal/
+          if-no-files-found: warn
+          compression-level: 0
+      - name: Extract and render props
+        id: props
+        continue-on-error: true
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (!$env:PUB_SOURCE) { throw 'Original model setup failed' }
+          & $env:PUB_BLENDER -b -t 4 --python-exit-code 1 --python tools/extract_gilded_crown_assets.py -- $env:PUB_SOURCE (Join-Path $env:PUB_OUT 'props') 'props'
+          if ($LASTEXITCODE -ne 0) { throw 'Asset extraction failed or partially failed' }
+      - uses: actions/upload-artifact@v4
+        if: always() && !cancelled()
+        with:
+          name: Pub-Individual-props
+          path: D:/3D/MindControl-Exterior/Individual-${{ github.run_id }}-${{ github.run_attempt }}/props/
+          if-no-files-found: warn
+          compression-level: 0
+      - name: Extract and render plants
+        id: plants
+        continue-on-error: true
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (!$env:PUB_SOURCE) { throw 'Original model setup failed' }
+          & $env:PUB_BLENDER -b -t 4 --python-exit-code 1 --python tools/extract_gilded_crown_assets.py -- $env:PUB_SOURCE (Join-Path $env:PUB_OUT 'plants') 'plants'
+          if ($LASTEXITCODE -ne 0) { throw 'Asset extraction failed or partially failed' }
+      - uses: actions/upload-artifact@v4
+        if: always() && !cancelled()
+        with:
+          name: Pub-Individual-plants
+          path: D:/3D/MindControl-Exterior/Individual-${{ github.run_id }}-${{ github.run_attempt }}/plants/
+          if-no-files-found: warn
+          compression-level: 0
+      - name: Check all asset groups
+        if: always() && !cancelled()
+        shell: powershell
+        run: |
+          $outcomes = @('${{ steps.architecture.outcome }}','${{ steps.doors_windows.outcome }}','${{ steps.signs_metal.outcome }}','${{ steps.props.outcome }}','${{ steps.plants.outcome }}')
+          if ($outcomes -contains 'failure' -or $outcomes -contains 'skipped') { throw 'One or more asset groups incomplete; see uploaded partial results' }
+          Write-Host 'All independent assets exported and rendered; no APK built.'
