@@ -1,0 +1,122 @@
+name: Reference-matched Gilded Crown materials and individual assets
+on:
+  workflow_dispatch:
+  push:
+    branches: [diagnostic/android-landscape-startup]
+    paths:
+      - '.github/workflows/gilded-crown-reference-materials.yml'
+      - 'tools/rebuild_gilded_crown_reference_materials.py'
+      - 'tools/extract_gilded_crown_reference_assets.py'
+permissions:
+  contents: read
+concurrency:
+  group: gilded-crown-individual-assets
+  cancel-in-progress: false
+jobs:
+  preview:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+          persist-credentials: false
+      - name: Rebuild actual facade with reference-matched stone and oak
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = "D:\3D\MindControl-Exterior\ReferenceMaterials-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          New-Item -ItemType Directory -Force $root | Out-Null
+          $blender = Get-ChildItem 'C:\Program Files\Blender Foundation' -Filter blender.exe -Recurse | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$blender) { throw 'Blender not installed' }
+          @("PUB_OUT=$root","PUB_BLENDER=$($blender.FullName)","PUB_SOURCE=$root\Gilded_Crown_Rebuilt.blend") | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          & $blender.FullName -b -t 4 --python-exit-code 1 --python tools/rebuild_gilded_crown_reference_materials.py -- $root
+          if ($LASTEXITCODE -ne 0) { throw 'Facade preview failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Reference-Matched-Facade-Preview
+          path: D:/3D/MindControl-Exterior/ReferenceMaterials-${{ github.run_id }}-${{ github.run_attempt }}/*
+          if-no-files-found: error
+          compression-level: 0
+      - name: Render corrected architecture assets
+        id: architecture
+        continue-on-error: true
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & $env:PUB_BLENDER -b -t 4 --python-exit-code 1 --python tools/extract_gilded_crown_reference_assets.py -- $env:PUB_SOURCE (Join-Path $env:PUB_OUT 'architecture') 'architecture'
+          if ($LASTEXITCODE -ne 0) { throw 'Individual asset rendering failed' }
+      - uses: actions/upload-artifact@v4
+        if: always() && !cancelled()
+        with:
+          name: Reference-Matched-architecture
+          path: D:/3D/MindControl-Exterior/ReferenceMaterials-${{ github.run_id }}-${{ github.run_attempt }}/architecture/
+          if-no-files-found: warn
+          compression-level: 0
+      - name: Render corrected doors_windows assets
+        id: doors_windows
+        continue-on-error: true
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & $env:PUB_BLENDER -b -t 4 --python-exit-code 1 --python tools/extract_gilded_crown_reference_assets.py -- $env:PUB_SOURCE (Join-Path $env:PUB_OUT 'doors_windows') 'doors_windows'
+          if ($LASTEXITCODE -ne 0) { throw 'Individual asset rendering failed' }
+      - uses: actions/upload-artifact@v4
+        if: always() && !cancelled()
+        with:
+          name: Reference-Matched-doors_windows
+          path: D:/3D/MindControl-Exterior/ReferenceMaterials-${{ github.run_id }}-${{ github.run_attempt }}/doors_windows/
+          if-no-files-found: warn
+          compression-level: 0
+      - name: Render corrected signs_metal assets
+        id: signs_metal
+        continue-on-error: true
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & $env:PUB_BLENDER -b -t 4 --python-exit-code 1 --python tools/extract_gilded_crown_reference_assets.py -- $env:PUB_SOURCE (Join-Path $env:PUB_OUT 'signs_metal') 'signs_metal'
+          if ($LASTEXITCODE -ne 0) { throw 'Individual asset rendering failed' }
+      - uses: actions/upload-artifact@v4
+        if: always() && !cancelled()
+        with:
+          name: Reference-Matched-signs_metal
+          path: D:/3D/MindControl-Exterior/ReferenceMaterials-${{ github.run_id }}-${{ github.run_attempt }}/signs_metal/
+          if-no-files-found: warn
+          compression-level: 0
+      - name: Render corrected props assets
+        id: props
+        continue-on-error: true
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & $env:PUB_BLENDER -b -t 4 --python-exit-code 1 --python tools/extract_gilded_crown_reference_assets.py -- $env:PUB_SOURCE (Join-Path $env:PUB_OUT 'props') 'props'
+          if ($LASTEXITCODE -ne 0) { throw 'Individual asset rendering failed' }
+      - uses: actions/upload-artifact@v4
+        if: always() && !cancelled()
+        with:
+          name: Reference-Matched-props
+          path: D:/3D/MindControl-Exterior/ReferenceMaterials-${{ github.run_id }}-${{ github.run_attempt }}/props/
+          if-no-files-found: warn
+          compression-level: 0
+      - name: Render corrected plants assets
+        id: plants
+        continue-on-error: true
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & $env:PUB_BLENDER -b -t 4 --python-exit-code 1 --python tools/extract_gilded_crown_reference_assets.py -- $env:PUB_SOURCE (Join-Path $env:PUB_OUT 'plants') 'plants'
+          if ($LASTEXITCODE -ne 0) { throw 'Individual asset rendering failed' }
+      - uses: actions/upload-artifact@v4
+        if: always() && !cancelled()
+        with:
+          name: Reference-Matched-plants
+          path: D:/3D/MindControl-Exterior/ReferenceMaterials-${{ github.run_id }}-${{ github.run_attempt }}/plants/
+          if-no-files-found: warn
+          compression-level: 0
+      - name: Verify all corrected asset groups
+        if: always() && !cancelled()
+        shell: powershell
+        run: |
+          $outcomes = @(${{ toJSON(steps.architecture.outcome) }},${{ toJSON(steps.doors_windows.outcome) }},${{ toJSON(steps.signs_metal.outcome) }},${{ toJSON(steps.props.outcome) }},${{ toJSON(steps.plants.outcome) }})
+          if ($outcomes -contains 'failure' -or $outcomes -contains 'skipped') { throw 'Incomplete asset groups' }
+          Write-Host 'Corrected source assets and previews only; no APK.'
