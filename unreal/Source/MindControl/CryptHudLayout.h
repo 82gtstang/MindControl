@@ -36,6 +36,14 @@ struct FCryptHudLayout
   LogNewer=LogOrigin+FVector2D(LogSize.X-18.f*Scale,13.f*Scale);
  }
 
+ // A compact quick-access strip fits between both movement controls.
+ float QuickSlotSize() const {return FMath::Min(ScreenWidth*.058f,ScreenHeight*.09f);}
+ FVector2D QuickSlot(int32 I) const {const float D=QuickSlotSize();return FVector2D(ScreenWidth*.5f+(I-4)*D,ScreenHeight-D*.56f);}
+ int32 QuickChoice(FVector2D P) const
+ {
+  for(int32 I=0;I<9;++I) if(HitPocket(P,QuickSlot(I),QuickSlotSize()*.48f)) return I;
+  return INDEX_NONE;
+ }
  // Four reference-image actions, plus separate end-of-hand utilities.
  FVector2D PokerButtonSize(int32 I) const
  {

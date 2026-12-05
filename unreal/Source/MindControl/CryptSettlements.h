@@ -687,7 +687,39 @@ namespace CryptSettlements
    PubPart(RoofPanels[1],FVector(0,Side*240,655),FVector(1370,545,25),FRotator(0,0,Side*18));
   }
   PubPart(Wall,FVector(0,-480,430),FVector(260,30,300));
-  LandmarkLabel(TEXT("The Gilded Crown Pub"),Pub+FVector(0,-510,330));
+  // Double-sided, physical exterior sign; text sits on both faces, not in midair.
+  auto* PubSignGold=Batch(Cube,Color(FLinearColor(.72f,.43f,.10f)),false);
+  auto* PubSignDark=Batch(Cube,NativeMaterial(TEXT("Oak"),Color(FLinearColor(.09f,.035f,.018f))),false);
+  const FVector SignAt(0,-548,410);
+  PubPart(PubSignGold,SignAt,FVector(346,14,106));
+  PubPart(PubSignDark,SignAt,FVector(332,19,92));
+  for(float Side:{-1.f,1.f})
+  {
+   PubPart(PubSignGold,SignAt+FVector(Side*167,0,0),FVector(8,22,89));
+   PubPart(PubSignGold,SignAt+FVector(0,0,Side*47),FVector(333,22,5));
+   PubPart(Metal,FVector(Side*119,-510,480),FVector(9,90,9));
+   PubPart(Metal,FVector(Side*119,-480,469),FVector(16,12,42));
+   for(int32 I=0;I<4;++I)
+    PubPart(PubSignGold,FVector(Side*119,-548,471-I*6),FVector(5,5,8),FRotator(0,0,(I%2)*90));
+   auto* SignText=NewObject<UTextRenderComponent>(District);
+   District->AddInstanceComponent(SignText);SignText->SetupAttachment(Root);
+   SignText->SetRelativeLocation(Pub+SignAt+FVector(0,Side*12,2));
+   SignText->SetRelativeRotation(FRotator(0,Side*90,0));
+   SignText->SetHorizontalAlignment(EHTA_Center);SignText->SetVerticalAlignment(EVRTA_TextCenter);
+   SignText->SetTextRenderColor(FColor(255,211,112));SignText->SetWorldSize(27);
+   SignText->SetText(FText::FromString(TEXT("The Gilded Crown\nPUB")));SignText->RegisterComponent();
+  }
+  PubPart(PubSignGold,SignAt+FVector(0,0,57),FVector(44,18,6));
+  for(int32 I=-1;I<=1;++I)
+   PubPart(PubSignGold,SignAt+FVector(I*18,0,67),FVector(7,16,I==0?26.:17.));
+  for(float Side:{-1.f,1.f})
+  {
+   PubPart(Trim,FVector(Side*152,-500,147),FVector(19,34,294));
+   PubPart(Trim,FVector(0,-500,294),FVector(324,34,20));
+   PubPart(Metal,FVector(Side*212,-506,219),FVector(16,31,52));
+   PubPart(LanternGlass,FVector(Side*212,-525,221),FVector(12,20,30));
+   PubPart(PubSignGold,FVector(Side*212,-525,242),FVector(24,28,8));
+  }
   const FVector TableAt(0,CryptWorld::GildedCrownTableOffsetY,0);
   auto LoadPubMesh=[](const TCHAR* Name)
   {
@@ -751,8 +783,16 @@ namespace CryptSettlements
     PubPart(Walkable,TableAt+FVector(Y*80.,-X*80.,12.+Z*80.),FVector(D*80.,W*80.,H*80.));
    };
    LocalPubBox(1.25,0,-.06,12.,16.25,.12);
-   // The visible imported bar is non-colliding; provide a matching solid counter.
-   LocalPubBox(0,3.2,.55,4.4,.72,1.1);
+   // Blender relocates the bar to X=2.53 and scales its length by .49.
+   // Match the transformed counter and back shelves, not the original center.
+   LocalPubBox(2.53,3.2,.55,4.4*.49,.72,1.1);
+   LocalPubBox(2.53,3.2,1.14,4.55*.49,.85,.12);
+   LocalPubBox(2.53,3.9,1.1,4.4*.49,.35,2.2);
+   // Keep the fireplace opening hollow while blocking the jambs and rear.
+   LocalPubBox(-.70,3.62,.72,.33,.65,1.44);
+   LocalPubBox(.60,3.62,.72,.33,.65,1.44);
+   LocalPubBox(-.05,3.99,.72,1.15,.12,1.44);
+   LocalPubBox(-.05,3.62,1.96,1.92,.8,.23);
    LocalPubBox(0,3.43,3.05,8.,1.25,.15);
    for(int32 Step=0;Step<20;++Step)
    {
@@ -771,6 +811,16 @@ namespace CryptSettlements
    LocalPubBox(0,4.14,3.62,8.,.20,.99);
    Walkable->SetVisibility(false);
    Walkable->SetCastShadow(false);
+   Walkable->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+   Walkable->SetCollisionResponseToChannel(ECC_Pawn,ECR_Block);
+   // Warm hearth light is separate from the ember geometry.
+   auto* HearthLight=NewObject<UPointLightComponent>(District);
+   District->AddInstanceComponent(HearthLight);HearthLight->SetupAttachment(Root);
+   HearthLight->SetMobility(EComponentMobility::Movable);
+   HearthLight->SetRelativeLocation(Pub+TableAt+FVector(3.36*80.,.05*80.,68));
+   HearthLight->SetLightColor(FLinearColor(1.f,.34f,.08f));
+   HearthLight->SetIntensity(3300);HearthLight->SetAttenuationRadius(300);
+   HearthLight->SetCastShadows(false);HearthLight->RegisterComponent();
    SpawnPubCharacter(TEXT("Bartender"),Pub+TableAt+FVector(202,278,12),FRotator(0,-180,0),175.,175.);
   }
   else

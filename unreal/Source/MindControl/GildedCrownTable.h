@@ -9,9 +9,12 @@ struct Table {
  int dealer=0, street=0;
  bool complete=false;
  std::array<int,6> payout{};
+ // Record accepted actions before Advance resets street contributions.
+ std::array<int,6> lastAction{};
+ std::array<int,6> lastAmount{};
  template<class Random> void Start(Random random,int button,int playerStack){
   round=BettingRound{}; round.seats[0].stack=playerStack;
-  dealer=button%6;street=0;complete=false;payout.fill(0);
+  dealer=button%6;street=0;complete=false;payout.fill(0);lastAction.fill(0);lastAmount.fill(0);
   std::array<int,52> deck{};for(int i=0;i<52;++i)deck[i]=i;
   for(int i=51;i>0;--i)std::swap(deck[i],deck[random(i+1)]);
   int k=0;for(int j=0;j<2;++j)for(int i=0;i<6;++i)hole[i][j]=deck[k++];
@@ -30,7 +33,14 @@ struct Table {
    ++street;round.BeginStreet(dealer,false);
   }
  }
- bool Act(int seat,Action action,int target=0){if(complete||!round.Apply(seat,action,target))return false;Advance();return true;}
+ bool Act(int seat,Action action,int target=0){
+  if(complete||seat<0||seat>=6)return false;
+  const int before=round.seats[seat].street;
+  if(!round.Apply(seat,action,target))return false;
+  lastAction[seat]=action==Action::Fold?1:action==Action::Check?2:action==Action::Call?3:4;
+  lastAmount[seat]=action==Action::RaiseTo?round.seats[seat].street:round.seats[seat].street-before;
+  Advance();return true;
+ }
  int VisibleCards()const{return street==0?0:street+2;}
  template<class Random> double Equity(int seat,int opponents,Random& random) const {
   const int visible=VisibleCards();

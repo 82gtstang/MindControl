@@ -285,7 +285,7 @@ void ACryptMobileHUD::DrawHUD()
  {
   const auto& Table=Hero->Poker;
   const auto& Round=Table.round;
-  const FLinearColor Surface(.065f,.032f,.018f,.95f);
+  const FLinearColor Surface(.025f,.015f,.009f,.98f);
   const FLinearColor SeatColor(.19f,.096f,.042f,.93f);
   const FLinearColor Muted(.73f,.62f,.48f,1);
   const FLinearColor White(.99f,.94f,.79f,1);
@@ -390,8 +390,12 @@ void ACryptMobileHUD::DrawHUD()
 
   const auto Plaque=[&](float X,float Y,float Width,float Height,FLinearColor Fill,FLinearColor Border)
   {
+   Rounded(X+2*S,Y+3*S,Width,Height,7*S,FLinearColor(0,0,0,.65f));
    Rounded(X,Y,Width,Height,7*S,Border);
-   Rounded(X+2*S,Y+2*S,Width-4*S,Height-4*S,5*S,Fill);
+   Rounded(X+1.5f*S,Y+1.5f*S,Width-3*S,Height-3*S,6*S,FLinearColor(.13f,.075f,.033f));
+   Rounded(X+3*S,Y+3*S,Width-6*S,Height-6*S,4*S,Fill);
+   DrawRect(Gold,X+8*S,Y+S,Width-16*S,S);
+   DrawRect(FLinearColor(.36f,.22f,.08f),X+8*S,Y+Height-2*S,Width-16*S,S);
   };
   const auto Project=[&](FVector Offset,FVector2D& Point)
   {
@@ -429,7 +433,7 @@ void ACryptMobileHUD::DrawHUD()
    const auto& Seat=Round.seats[I];
    const bool Active=!Table.complete && I==Round.actor;
    const FVector Chair=CryptWorld::GildedCrownChairOffset(I,Hero->bPokerFurnished);
-   const FVector Cards=Chair*.62+FVector(0,0,12);
+   const FVector Cards=Chair*.81+FVector(0,0,24);
    const bool Reveal=Table.complete && !Seat.folded && Table.VisibleCards()==5;
    if(!Seat.folded)
    {
@@ -437,15 +441,19 @@ void ACryptMobileHUD::DrawHUD()
     TableCard(Reveal?Table.hole[I][1]:INDEX_NONE,Cards.X-4.6,Cards.Y,8,12,Cards.Z,false,.60);
    }
    FVector2D Point;
-   if(!Project(Chair*.68+FVector(0,0,3),Point)) continue;
+   if(!Project(Chair*.80+FVector(0,0,1),Point)) continue;
    const float CenterX=FMath::Clamp(float(Point.X),W*.065f,W*.935f);
    const float CenterY=FMath::Clamp(float(Point.Y),H*.27f,H*.70f);
-   Plaque(CenterX-W*.055f,CenterY-H*.038f,W*.11f,H*.076f,Surface,Active?Gold:Bronze);
-   CenterText(CryptWorld::GildedCrownPlayers[I-1],White,CenterX,CenterY-H*.022f,.9f*S);
-   CenterText(FString::Printf(TEXT("%dG"),Seat.stack),White,CenterX,CenterY,.78f*S);
-   const FString Action=Seat.folded?FString(TEXT("Folded")):Active?FString(TEXT("Thinking...")):
-    Seat.street>0?FString::Printf(TEXT("Bet %dG"),Seat.street):FString(TEXT("Waiting"));
-   CenterText(Action,Gold,CenterX,CenterY+H*.024f,.72f*S);
+   Plaque(CenterX-W*.055f,CenterY-H*.045f,W*.11f,H*.09f,Surface,Active?Gold:Bronze);
+   CenterText(CryptWorld::GildedCrownPlayers[I-1],White,CenterX,CenterY-H*.027f,1.05f*S);
+   CenterText(FString::Printf(TEXT("%dG"),Seat.stack),White,CenterX,CenterY,.90f*S);
+   FString Action=TEXT("Waiting");
+   if(Seat.folded) Action=TEXT("Folded");
+   else if(Active) Action=TEXT("Thinking...");
+   else if(Table.lastAction[I]==2) Action=TEXT("Check");
+   else if(Table.lastAction[I]==3) Action=FString::Printf(TEXT("Call %dG"),Table.lastAmount[I]);
+   else if(Table.lastAction[I]==4) Action=FString::Printf(TEXT("Raise %dG"),Table.lastAmount[I]);
+   CenterText(Action,Gold,CenterX,CenterY+H*.026f,.82f*S);
   }
 
   const int32 Due=FMath::Min(Round.seats[0].stack,FMath::Max(0,Round.current-Round.seats[0].street));
@@ -607,6 +615,29 @@ void ACryptMobileHUD::DrawHUD()
    DrawText(Encounter[I],FLinearColor::White,BarX,(86+17*I)*S,nullptr,.92f*S,false);
  }
  Button(Layout.Bag,EIcon::Bag,TEXT("BAG"),Hero->bInventoryOpen);
+ if(!Hero->bInventoryOpen && !Hero->IsBowAiming())
+ {
+  // Existing inventory art and actual owned items; never invent potion stocks.
+  const int32 ArtSlots[]={0,2,9,8,10,11,5,INDEX_NONE,INDEX_NONE};
+  const int32 Counts[]={1,1,Hero->TreasureCount,Hero->GetPackedObjectiveCount(1),
+   Hero->GetPackedObjectiveCount(2),Hero->GetPackedObjectiveCount(4),
+   Hero->OwnsWeapon(ECryptWeapon::Sword)?1:0,Hero->OwnsWeapon(ECryptWeapon::Bow)?1:0,Hero->BombCount};
+  const float D=Layout.QuickSlotSize();
+  for(int32 I=0;I<9;++I)
+  {
+   const auto C=Layout.QuickSlot(I);
+   Frame(C.X-D*.49f,C.Y-D*.49f,D*.98f,D*.98f,FLinearColor(.025f,.016f,.009f,.94f),I==0?Gold:Bronze);
+   const float Opacity=Counts[I]>0?1.f:.32f;
+   if(ArtSlots[I]!=INDEX_NONE && SatchelTexture) Sprite(ArtSlots[I],C,FVector2D(D*.92f),Opacity);
+   else Icon(I==0?EIcon::Bag:I==7?EIcon::Bow:I==8?EIcon::Bomb:EIcon::Sword,C,D*.32f,Gold.CopyWithNewOpacity(Opacity));
+   if(I>=2 && I<=5 || I==8)
+   {
+    const FString N=FString::FromInt(Counts[I]);float TW=0,TH=0;
+    GetTextSize(N,TW,TH,nullptr,.76f*S);
+    DrawText(N,FLinearColor::White,C.X+D*.44f-TW,C.Y+D*.43f-TH,nullptr,.76f*S,false);
+   }
+  }
+ }
  if(!Hero->bInventoryOpen)
  {
   const EIcon ThumbIcons[]={bSwimming?EIcon::Swim:EIcon::Jump,WeaponIcon(Hero->EquippedWeapon),EIcon::Spin,EIcon::Fire,EIcon::Storm,EIcon::Bomb};

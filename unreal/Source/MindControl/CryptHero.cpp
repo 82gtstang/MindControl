@@ -1302,6 +1302,27 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
   if(Choice!=INDEX_NONE) PokerAction(Choice);
   return;
  }
+ if(!bInventoryOpen && !bBowAiming)
+ {
+  const int32 Quick=Layout.QuickChoice(TouchPoint);
+  if(Quick!=INDEX_NONE)
+  {
+   if(Quick==6) EquipWeapon(EquippedWeapon==ECryptWeapon::Sword?ECryptWeapon::Unarmed:ECryptWeapon::Sword);
+   else if(Quick==7) EquipWeapon(EquippedWeapon==ECryptWeapon::Bow?ECryptWeapon::Unarmed:ECryptWeapon::Bow);
+   else if(Quick==8) { if(BombCount>0) SetThumbAction(ECryptThumbAction::Bomb); }
+   else
+   {
+    ToggleInventory();
+    if(Quick==1) bSatchelJournal=true;
+    else if(Quick>=2)
+    {
+     const TCHAR* Labels[]={TEXT(""),TEXT(""),TEXT("Coin purse"),TEXT("Valley herbs"),TEXT("Lost crest"),TEXT("Pay chest")};
+     InspectedItem=Labels[Quick];
+    }
+   }
+   return;
+  }
+ }
  if(!bInventoryOpen && Layout.Hit(TouchPoint,Layout.Spin)) { SpinAttack(); return; }
  if(bBowAiming && !Layout.Hit(TouchPoint,Layout.Bag)) return;
  if(Layout.Hit(TouchPoint,Layout.Bag))
