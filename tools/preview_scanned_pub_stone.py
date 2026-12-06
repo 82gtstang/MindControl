@@ -5,17 +5,27 @@ from mathutils import Vector
 import numpy as np
 out=Path(sys.argv[sys.argv.index("--")+1]);out.mkdir(parents=True,exist_ok=True)
 cache=out/"textures";cache.mkdir(exist_ok=True)
-assets=["stone_brick_wall_001","medieval_wall_02"]
+assets=["stone_block_wall","medieval_wall_02"]
 def download(asset):
     req=urllib.request.Request("https://api.polyhaven.com/files/"+asset,headers={"User-Agent":"MindControlAssetPreview/1.0"})
     with urllib.request.urlopen(req,timeout=60) as response: info=json.load(response)
+    if not isinstance(info,dict):raise RuntimeError("Unexpected file API response")
+    print("Available API map keys for",asset,sorted(info),flush=True)
+    aliases={"diff":("diffuse","diff","albedo","basecolor","base_color"),"nor_gl":("nor_gl","normal_gl","normal_opengl"),"rough":("rough","roughness"),"disp":("displacement","disp","height")}
+    normalized={k.casefold():v for k,v in info.items()}
     paths={}
     for kind in ("diff","nor_gl","rough","disp"):
-        variants=info[kind]
-        level=variants.get("2k") or variants.get("1k")
-        if not level:raise RuntimeError("No 2k/1k map for "+kind)
-        entry=level.get("jpg") or level.get("png")
-        if not entry:raise RuntimeError("No JPG/PNG map for "+kind)
+        variants=next((normalized[k] for k in aliases[kind] if k in normalized),None)
+        if not isinstance(variants,dict):raise RuntimeError(f"Missing {kind} map for {asset}; API keys: {sorted(info)}")
+        # Keep the 2k target but tolerate alternate file formats/resolutions.
+        entry=None
+        for resolution in ("2k","1k","4k"):
+            level=variants.get(resolution,{})
+            formats=("png","exr","jpg") if kind=="disp" else ("jpg","png","exr")
+            entry=next((level[f] for f in formats if isinstance(level.get(f),dict) and "url" in level[f]),None)
+            if entry:break
+        if not entry:raise RuntimeError(f"No supported {kind} map for {asset}; resolutions: {sorted(variants)}")
+        print("Selected",asset,kind,resolution,entry["url"],flush=True)
         url=entry["url"];dest=cache/(asset+"_"+kind+Path(url.split("?")[0]).suffix)
         if not dest.exists():
             with urllib.request.urlopen(urllib.request.Request(url,headers={"User-Agent":"MindControlAssetPreview/1.0"}),timeout=120) as res:data=res.read()
@@ -80,6 +90,14 @@ def build(asset,paths):
         camera.location=loc;aim(camera,target);d.ortho_scale=scale;scene.render.filepath=str(dest/(name+".png"));bpy.ops.render.render(write_still=True)
     (dest/"source.json").write_text(json.dumps({"source":"https://polyhaven.com/a/"+asset,"license":"CC0","maps":list(paths),"dimensions_m":[W,.28,H],"geometry_vertices":len(vertices),"geometry_faces":len(faces),"notes":"Photo-derived PBR maps plus mesh relief from displacement. No APK. Powered by Poly Haven."},indent=2))
     print("WALL PREVIEW COMPLETE",asset,flush=True)
+failures=[]
 for asset in assets:
-    print("DOWNLOAD SCANNED MATERIAL",asset,flush=True)
-    build(asset,download(asset))
+    try:
+        print("DOWNLOAD SCANNED MATERIAL",asset,flush=True)
+        build(asset,download(asset))
+    except Exception as exc:
+        import traceback
+        traceback.print_exc()
+        failures.append({"asset":asset,"error":str(exc)})
+(out/"batch-report.json").write_text(json.dumps({"assets":assets,"failures":failures},indent=2))
+if failures:raise RuntimeError(str(failures))
