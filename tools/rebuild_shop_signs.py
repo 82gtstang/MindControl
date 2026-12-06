@@ -272,7 +272,13 @@ def main():
     if sha(a.native)!=NATIVE_SHA: raise RuntimeError("Native source does not match the uploaded 512 GLB")
     a.work.mkdir(parents=True,exist_ok=True)
     print("NATIVE_SOURCE_VERIFIED",NATIVE_SHA,"REFERENCE",sha(a.reference),flush=True)
-    if Image.open(a.reference).width!=Image.open(a.reference).height: raise RuntimeError("Expected original square sign reference")
+    # The verified runner reference is a cropped, non-square image.
+    # The refinement stage normalizes it to its 1248x1248 projection canvas.
+    if sha(a.reference)!="94c280fe48e53e9d651f4e1f870e33c63de91f00739240040ea96a2c9d379348":
+        raise RuntimeError("Unexpected runner sign reference content")
+    with Image.open(a.reference) as ref:
+        if min(ref.size)<64: raise RuntimeError("Sign reference too small")
+        print("REFERENCE_DIMENSIONS",ref.size,"normalizing to projection canvas",flush=True)
     variants(refine(fix_letters(a.native,a.work),a.reference,a.work),a.work,a.output)
     print("SHOP_SIGN_PACK_READY",a.output,sha(a.output),flush=True)
 if __name__=="__main__": main()

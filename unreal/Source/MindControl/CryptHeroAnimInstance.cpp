@@ -30,7 +30,16 @@ public:
    Old.ResetToRefPose();
    FAnimationPoseData OldPose(Old);
    Previous->GetAnimationPose(OldPose,FAnimExtractContext(double(PreviousTime),false,FDeltaTimeRecord(),false));
-   FAnimationRuntime::BlendTwoPosesTogetherInPlace(Pose,OldPose,Alpha);
+   // UE 5.7 does not provide the newer in-place AnimationRuntime helper.
+   // Crossfade local bone transforms with the existing eased weight.
+   for (const FCompactPoseBoneIndex BoneIndex : Output.Pose.ForEachBoneIndex())
+   {
+    FTransform Blended;
+    Blended.Blend(Old.Pose[BoneIndex],Output.Pose[BoneIndex],Alpha);
+    Blended.NormalizeRotation();
+    Output.Pose[BoneIndex]=Blended;
+   }
+   // Keep the current clip's animation curves and custom attributes.
   }
   return true;
  }
