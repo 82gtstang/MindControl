@@ -1,0 +1,31 @@
+name: Reconstruct approved 512 shop signs
+on:
+  push:
+    branches: [diagnostic/android-landscape-startup]
+    paths:
+      - 'tools/rebuild_shop_signs.py'
+      - 'tools/prepare_shop_signs.ps1'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mindcontrol-shop-sign-rebuild
+  cancel-in-progress: false
+jobs:
+  rebuild:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+          persist-credentials: false
+      - name: Recreate seven textured signs on D drive using CPU only
+        shell: powershell
+        run: ./tools/prepare_shop_signs.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Reconstructed-Shop-Signs
+          path: D:/3D/MindControl_Shop_Signs.zip
+          compression-level: 0
+          if-no-files-found: error
