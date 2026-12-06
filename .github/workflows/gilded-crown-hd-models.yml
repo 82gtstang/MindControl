@@ -1,0 +1,212 @@
+name: HD reference images to real Hunyuan3D meshes
+on:
+  workflow_dispatch:
+  push:
+    branches: [diagnostic/android-landscape-startup]
+    paths:
+      - '.github/workflows/gilded-crown-hd-models.yml'
+      - 'tools/hunyuan3d/generate_hd_model.py'
+      - 'assets/pub-exterior/hd-reference-hashes.json'
+permissions:
+  contents: read
+concurrency:
+  group: mindcontrol-hunyuan3d
+  cancel-in-progress: false
+jobs:
+  hd-models:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 600
+    env:
+      HUNYUAN3D_URL: ${{ vars.HUNYUAN3D_URL || 'http://192.168.1.34:8080' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+          persist-credentials: false
+      - name: Verify original HD input images on MSI
+        id: setup
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = 'D:\3D\MindControl-Exterior'
+          $work = Join-Path $root "HD-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          $logs = Join-Path $root "Logs\HD-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          New-Item -ItemType Directory -Force $work,$logs | Out-Null
+          $python = Join-Path $env:LOCALAPPDATA 'Ocean3D\venv\Scripts\python.exe'
+          if (!(Test-Path -LiteralPath $python)) { $python = 'D:\3D\Hunyuan3D2_WinPortable\python_standalone\python.exe' }
+          if (!(Test-Path -LiteralPath $python)) { throw 'Python missing' }
+          $blender = Get-ChildItem 'C:\Program Files\Blender Foundation' -Filter blender.exe -Recurse | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$blender) { throw 'Blender missing' }
+          @("HUNYUAN3D_WORK=$work","HUNYUAN3D_LOGS=$logs","MC_PYTHON=$python","MC_BLENDER=$($blender.FullName)") | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          & $python -u tools/hunyuan3d/prepare_hd_references.py $work
+          if ($LASTEXITCODE -ne 0) { throw 'HD source verification failed' }
+      - name: Generate actual textured Sign model
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        continue-on-error: true
+        shell: powershell
+        run: |
+          & $env:MC_PYTHON -u tools/hunyuan3d/monitor_hd_stage.py Sign generate $env:MC_PYTHON -u tools/hunyuan3d/generate_hd_model.py Sign
+          if ($LASTEXITCODE -ne 0) { throw 'Sign generation failed' }
+          & $env:MC_PYTHON -u tools/hunyuan3d/monitor_hd_stage.py Sign preview $env:MC_BLENDER -b -t 4 --python-exit-code 1 --python tools/hunyuan3d/preview_hd_model.py -- $env:HUNYUAN3D_WORK Sign
+          if ($LASTEXITCODE -ne 0) { throw 'Sign preview failed' }
+      - uses: actions/upload-artifact@v4
+        if: always() && !cancelled() && steps.setup.outcome == 'success'
+        with:
+          name: HD-Sign-Actual-3D
+          path: |
+            D:/3D/MindControl-Exterior/HD-${{ github.run_id }}-${{ github.run_attempt }}/exterior/Sign/Sign.glb
+            D:/3D/MindControl-Exterior/HD-${{ github.run_id }}-${{ github.run_attempt }}/individual/Sign/
+            D:/3D/MindControl-Exterior/Logs/HD-${{ github.run_id }}-${{ github.run_attempt }}/Sign-*.log
+          if-no-files-found: warn
+          compression-level: 0
+      - name: Generate actual textured Window model
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        continue-on-error: true
+        shell: powershell
+        run: |
+          & $env:MC_PYTHON -u tools/hunyuan3d/monitor_hd_stage.py Window generate $env:MC_PYTHON -u tools/hunyuan3d/generate_hd_model.py Window
+          if ($LASTEXITCODE -ne 0) { throw 'Window generation failed' }
+          & $env:MC_PYTHON -u tools/hunyuan3d/monitor_hd_stage.py Window preview $env:MC_BLENDER -b -t 4 --python-exit-code 1 --python tools/hunyuan3d/preview_hd_model.py -- $env:HUNYUAN3D_WORK Window
+          if ($LASTEXITCODE -ne 0) { throw 'Window preview failed' }
+      - uses: actions/upload-artifact@v4
+        if: always() && !cancelled() && steps.setup.outcome == 'success'
+        with:
+          name: HD-Window-Actual-3D
+          path: |
+            D:/3D/MindControl-Exterior/HD-${{ github.run_id }}-${{ github.run_attempt }}/exterior/Window/Window.glb
+            D:/3D/MindControl-Exterior/HD-${{ github.run_id }}-${{ github.run_attempt }}/individual/Window/
+            D:/3D/MindControl-Exterior/Logs/HD-${{ github.run_id }}-${{ github.run_attempt }}/Window-*.log
+          if-no-files-found: warn
+          compression-level: 0
+      - name: Generate actual textured Lantern model
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        continue-on-error: true
+        shell: powershell
+        run: |
+          & $env:MC_PYTHON -u tools/hunyuan3d/monitor_hd_stage.py Lantern generate $env:MC_PYTHON -u tools/hunyuan3d/generate_hd_model.py Lantern
+          if ($LASTEXITCODE -ne 0) { throw 'Lantern generation failed' }
+          & $env:MC_PYTHON -u tools/hunyuan3d/monitor_hd_stage.py Lantern preview $env:MC_BLENDER -b -t 4 --python-exit-code 1 --python tools/hunyuan3d/preview_hd_model.py -- $env:HUNYUAN3D_WORK Lantern
+          if ($LASTEXITCODE -ne 0) { throw 'Lantern preview failed' }
+      - uses: actions/upload-artifact@v4
+        if: always() && !cancelled() && steps.setup.outcome == 'success'
+        with:
+          name: HD-Lantern-Actual-3D
+          path: |
+            D:/3D/MindControl-Exterior/HD-${{ github.run_id }}-${{ github.run_attempt }}/exterior/Lantern/Lantern.glb
+            D:/3D/MindControl-Exterior/HD-${{ github.run_id }}-${{ github.run_attempt }}/individual/Lantern/
+            D:/3D/MindControl-Exterior/Logs/HD-${{ github.run_id }}-${{ github.run_attempt }}/Lantern-*.log
+          if-no-files-found: warn
+          compression-level: 0
+      - name: Generate actual textured Banner model
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        continue-on-error: true
+        shell: powershell
+        run: |
+          & $env:MC_PYTHON -u tools/hunyuan3d/monitor_hd_stage.py Banner generate $env:MC_PYTHON -u tools/hunyuan3d/generate_hd_model.py Banner
+          if ($LASTEXITCODE -ne 0) { throw 'Banner generation failed' }
+          & $env:MC_PYTHON -u tools/hunyuan3d/monitor_hd_stage.py Banner preview $env:MC_BLENDER -b -t 4 --python-exit-code 1 --python tools/hunyuan3d/preview_hd_model.py -- $env:HUNYUAN3D_WORK Banner
+          if ($LASTEXITCODE -ne 0) { throw 'Banner preview failed' }
+      - uses: actions/upload-artifact@v4
+        if: always() && !cancelled() && steps.setup.outcome == 'success'
+        with:
+          name: HD-Banner-Actual-3D
+          path: |
+            D:/3D/MindControl-Exterior/HD-${{ github.run_id }}-${{ github.run_attempt }}/exterior/Banner/Banner.glb
+            D:/3D/MindControl-Exterior/HD-${{ github.run_id }}-${{ github.run_attempt }}/individual/Banner/
+            D:/3D/MindControl-Exterior/Logs/HD-${{ github.run_id }}-${{ github.run_attempt }}/Banner-*.log
+          if-no-files-found: warn
+          compression-level: 0
+      - name: Generate actual textured Planters model
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        continue-on-error: true
+        shell: powershell
+        run: |
+          & $env:MC_PYTHON -u tools/hunyuan3d/monitor_hd_stage.py Planters generate $env:MC_PYTHON -u tools/hunyuan3d/generate_hd_model.py Planters
+          if ($LASTEXITCODE -ne 0) { throw 'Planters generation failed' }
+          & $env:MC_PYTHON -u tools/hunyuan3d/monitor_hd_stage.py Planters preview $env:MC_BLENDER -b -t 4 --python-exit-code 1 --python tools/hunyuan3d/preview_hd_model.py -- $env:HUNYUAN3D_WORK Planters
+          if ($LASTEXITCODE -ne 0) { throw 'Planters preview failed' }
+      - uses: actions/upload-artifact@v4
+        if: always() && !cancelled() && steps.setup.outcome == 'success'
+        with:
+          name: HD-Planters-Actual-3D
+          path: |
+            D:/3D/MindControl-Exterior/HD-${{ github.run_id }}-${{ github.run_attempt }}/exterior/Planters/Planters.glb
+            D:/3D/MindControl-Exterior/HD-${{ github.run_id }}-${{ github.run_attempt }}/individual/Planters/
+            D:/3D/MindControl-Exterior/Logs/HD-${{ github.run_id }}-${{ github.run_attempt }}/Planters-*.log
+          if-no-files-found: warn
+          compression-level: 0
+      - name: Generate actual textured BarrelsAndCrate model
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        continue-on-error: true
+        shell: powershell
+        run: |
+          & $env:MC_PYTHON -u tools/hunyuan3d/monitor_hd_stage.py BarrelsAndCrate generate $env:MC_PYTHON -u tools/hunyuan3d/generate_hd_model.py BarrelsAndCrate
+          if ($LASTEXITCODE -ne 0) { throw 'BarrelsAndCrate generation failed' }
+          & $env:MC_PYTHON -u tools/hunyuan3d/monitor_hd_stage.py BarrelsAndCrate preview $env:MC_BLENDER -b -t 4 --python-exit-code 1 --python tools/hunyuan3d/preview_hd_model.py -- $env:HUNYUAN3D_WORK BarrelsAndCrate
+          if ($LASTEXITCODE -ne 0) { throw 'BarrelsAndCrate preview failed' }
+      - uses: actions/upload-artifact@v4
+        if: always() && !cancelled() && steps.setup.outcome == 'success'
+        with:
+          name: HD-BarrelsAndCrate-Actual-3D
+          path: |
+            D:/3D/MindControl-Exterior/HD-${{ github.run_id }}-${{ github.run_attempt }}/exterior/BarrelsAndCrate/BarrelsAndCrate.glb
+            D:/3D/MindControl-Exterior/HD-${{ github.run_id }}-${{ github.run_attempt }}/individual/BarrelsAndCrate/
+            D:/3D/MindControl-Exterior/Logs/HD-${{ github.run_id }}-${{ github.run_attempt }}/BarrelsAndCrate-*.log
+          if-no-files-found: warn
+          compression-level: 0
+      - name: Generate actual textured StoneWall model
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        continue-on-error: true
+        shell: powershell
+        run: |
+          & $env:MC_PYTHON -u tools/hunyuan3d/monitor_hd_stage.py StoneWall generate $env:MC_PYTHON -u tools/hunyuan3d/generate_hd_model.py StoneWall
+          if ($LASTEXITCODE -ne 0) { throw 'StoneWall generation failed' }
+          & $env:MC_PYTHON -u tools/hunyuan3d/monitor_hd_stage.py StoneWall preview $env:MC_BLENDER -b -t 4 --python-exit-code 1 --python tools/hunyuan3d/preview_hd_model.py -- $env:HUNYUAN3D_WORK StoneWall
+          if ($LASTEXITCODE -ne 0) { throw 'StoneWall preview failed' }
+      - uses: actions/upload-artifact@v4
+        if: always() && !cancelled() && steps.setup.outcome == 'success'
+        with:
+          name: HD-StoneWall-Actual-3D
+          path: |
+            D:/3D/MindControl-Exterior/HD-${{ github.run_id }}-${{ github.run_attempt }}/exterior/StoneWall/StoneWall.glb
+            D:/3D/MindControl-Exterior/HD-${{ github.run_id }}-${{ github.run_attempt }}/individual/StoneWall/
+            D:/3D/MindControl-Exterior/Logs/HD-${{ github.run_id }}-${{ github.run_attempt }}/StoneWall-*.log
+          if-no-files-found: warn
+          compression-level: 0
+      - name: Generate actual textured Entrance model
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        continue-on-error: true
+        shell: powershell
+        run: |
+          & $env:MC_PYTHON -u tools/hunyuan3d/monitor_hd_stage.py Entrance generate $env:MC_PYTHON -u tools/hunyuan3d/generate_hd_model.py Entrance
+          if ($LASTEXITCODE -ne 0) { throw 'Entrance generation failed' }
+          & $env:MC_PYTHON -u tools/hunyuan3d/monitor_hd_stage.py Entrance preview $env:MC_BLENDER -b -t 4 --python-exit-code 1 --python tools/hunyuan3d/preview_hd_model.py -- $env:HUNYUAN3D_WORK Entrance
+          if ($LASTEXITCODE -ne 0) { throw 'Entrance preview failed' }
+      - uses: actions/upload-artifact@v4
+        if: always() && !cancelled() && steps.setup.outcome == 'success'
+        with:
+          name: HD-Entrance-Actual-3D
+          path: |
+            D:/3D/MindControl-Exterior/HD-${{ github.run_id }}-${{ github.run_attempt }}/exterior/Entrance/Entrance.glb
+            D:/3D/MindControl-Exterior/HD-${{ github.run_id }}-${{ github.run_attempt }}/individual/Entrance/
+            D:/3D/MindControl-Exterior/Logs/HD-${{ github.run_id }}-${{ github.run_attempt }}/Entrance-*.log
+          if-no-files-found: warn
+          compression-level: 0
+      - name: Confirm all actual models and renders exist
+        if: always() && !cancelled() && steps.setup.outcome == 'success'
+        shell: powershell
+        run: |
+          $missing = @()
+          foreach ($n in @('Sign','Window','Lantern','Banner','Planters','BarrelsAndCrate','StoneWall','Entrance')) {
+            foreach ($p in @("exterior/$n/$n.glb","individual/$n/$n.blend","individual/$n/front.png","individual/$n/three-quarter.png","individual/$n/side.png","individual/$n/back.png")) {
+              if (!(Test-Path -LiteralPath (Join-Path $env:HUNYUAN3D_WORK $p))) { $missing += $p }
+            }
+          }
+          if ($missing.Count) { throw "Incomplete: $($missing -join ', ')" }
+          Write-Host 'All eight textured model previews available. No APK.'
+      - uses: actions/upload-artifact@v4
+        if: always() && !cancelled()
+        with:
+          name: HD-generation-telemetry
+          path: D:/3D/MindControl-Exterior/Logs/HD-${{ github.run_id }}-${{ github.run_attempt }}/
+          if-no-files-found: warn
