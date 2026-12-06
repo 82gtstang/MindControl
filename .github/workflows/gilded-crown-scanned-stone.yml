@@ -1,0 +1,39 @@
+name: Scanned stone wall material approval previews
+on:
+  workflow_dispatch:
+  push:
+    branches: [diagnostic/android-landscape-startup]
+    paths:
+      - '.github/workflows/gilded-crown-scanned-stone.yml'
+      - 'tools/preview_scanned_pub_stone.py'
+permissions:
+  contents: read
+concurrency:
+  group: gilded-crown-scanned-stone-preview
+  cancel-in-progress: false
+jobs:
+  stone-preview:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+          persist-credentials: false
+      - name: Download scanned maps and render two real reusable stone modules
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = "D:\3D\MindControl-Exterior\ScannedStone-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          $blender = Get-ChildItem 'C:\Program Files\Blender Foundation' -Filter blender.exe -Recurse | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$blender) { throw 'Blender not found' }
+          & $blender.FullName -b -t 4 --python-exit-code 1 --python tools/preview_scanned_pub_stone.py -- $out
+          if ($LASTEXITCODE -ne 0) { throw 'Scanned stone preview failed; see partial results' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Actual-Scanned-Stone-Module-Previews
+          path: D:/3D/MindControl-Exterior/ScannedStone-${{ github.run_id }}-${{ github.run_attempt }}/
+          if-no-files-found: warn
+          compression-level: 0
