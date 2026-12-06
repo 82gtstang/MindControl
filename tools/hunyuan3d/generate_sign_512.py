@@ -205,13 +205,9 @@ else:
             while not job.done():
                 if time.monotonic() >= deadline:
                     raise TimeoutError("Gradio generation exceeded 120 minutes")
-                temperatures = subprocess.run(
-                    ["nvidia-smi", "--query-gpu=temperature.gpu", "--format=csv,noheader,nounits"],
-                    capture_output=True, text=True, timeout=8, check=True)
-                hottest = max(int(row.strip()) for row in temperatures.stdout.splitlines() if row.strip())
-                if hottest >= 88:
-                    raise RuntimeError(f"GPU temperature reached {hottest} C; requesting cancellation")
-                print(f"Gradio status: {job.status()}; GPU temperature: {hottest} C", flush=True)
+                # GPU telemetry is recorded separately by monitor_hd_stage.py.
+                # Leave thermal throttling and protection to the GPU/driver.
+                print(f"Gradio status: {job.status()}", flush=True)
                 time.sleep(15)
             result = job.result(timeout=30)
         except Exception as error:

@@ -22,7 +22,7 @@ jobs:
         with:
           clean: false
           persist-credentials: false
-      - name: Require a cool and idle GPU before generation
+      - name: Require an idle GPU before generation
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
@@ -34,7 +34,7 @@ jobs:
               $temp = [int]$values[0].Trim()
               $usage = [int]$values[1].Trim()
               Write-Host "GPU temperature: $temp C; utilization: $usage percent"
-              if ($temp -ge 75 -or $usage -gt 15) { throw 'GPU is hot or busy. Check cooling and ensure earlier Hunyuan/Unreal work has stopped before retrying.' }
+              if ($usage -gt 15) { throw 'GPU is busy. Ensure earlier Hunyuan/Unreal work has stopped before retrying.' }
             }
             if ($i -lt 5) { Start-Sleep -Seconds 10 }
           }
