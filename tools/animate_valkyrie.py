@@ -543,7 +543,7 @@ def make_clips(scene, rig, source):
                     if bone == upper:
                         target = Quaternion(local @ Vector((0, 1, 0)), math.copysign(.24, upper.bone.head_local.x)) @ target
                     bone.rotation_quaternion = bone.rotation_quaternion.slerp(target, gesture)
-            hair_pose(rig, name.replace("Attack", "") if walking else name, phase)
+            hair_pose(rig, name.removesuffix("SwordAttack").removesuffix("Attack") if walking else ("Attack" if name == "SwordAttack" else name), phase)
             for bone in rig.pose.bones:
                 bone.keyframe_insert("rotation_quaternion", frame=sample + 1, group=bone.name)
                 if bone.name in ("root", "pelvis"):
