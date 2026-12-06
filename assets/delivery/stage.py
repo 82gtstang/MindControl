@@ -39,11 +39,15 @@ for entry in manifest["packs"]:
     seen.add(name)
     if not re.fullmatch("[a-f0-9]{64}", digest) or not 0 < entry["bytes"] <= 2_000_000_000:
         raise RuntimeError("Invalid pack digest or size")
+    if any(a["name"] == "delivered-"+digest+".json" and a["state"] == "uploaded" for a in assets):
+        print("ALREADY_DELIVERED", name, digest, flush=True)
+        continue
     if entry["source"] == "artifact":
         # The probe is deliberately run only on explicit runs, not every polling interval.
         if entry.get("probe") and os.environ["GITHUB_EVENT_NAME"] == "schedule":
             continue
         endpoint = f"repos/{repo}/actions/artifacts/{int(entry['artifact_id'])}/zip"
+        accept = "application/vnd.github+json"
     elif entry["source"] == "draft_release":
         asset = next((a for a in assets if a["name"] == name and a["state"] == "uploaded"), None)
         if asset is None:
@@ -52,13 +56,14 @@ for entry in manifest["packs"]:
         if asset["size"] != entry["bytes"]:
             raise RuntimeError("Uploaded size differs from approved manifest: " + name)
         endpoint = f"repos/{repo}/releases/assets/{asset['id']}"
+        accept = "application/octet-stream"
     else:
         raise RuntimeError("Unknown source type")
     dest = out / name
     # curl does not forward Authorization to a different redirect origin by default.
     subprocess.run(["curl","--fail","--silent","--show-error","--location","--retry","2",
         "-H", "Authorization: Bearer "+os.environ["GH_TOKEN"],
-        "-H", "Accept: application/octet-stream",
+        "-H", "Accept: "+accept,
         "https://api.github.com/"+endpoint,"-o",str(dest)],check=True)
     with dest.open("rb") as f:
         h = hashlib.sha256()
@@ -79,6 +84,6 @@ for entry in manifest["packs"]:
                     raise RuntimeError("Invalid GLB: "+n)
     records.append({"filename":name,"sha256":digest,"bytes":entry["bytes"],"probe":bool(entry.get("probe"))})
     print("VERIFIED_ASSET", name, digest, flush=True)
-(out/"receipt.json").write_text(json.dumps({"packs":records},indent=2))
+(out/"receipt.json").write_text(json.dumps({"release_id":release["id"],"packs":records},indent=2))
 with open(os.environ["GITHUB_OUTPUT"],"a") as f:
     f.write("ready="+("true" if records else "false")+"\n")

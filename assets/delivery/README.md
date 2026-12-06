@@ -11,3 +11,5 @@ The workflow stages SHA-256 pinned archives from GitHub (existing Actions artifa
 - This repository is public; GitHub Actions artifacts and committed content are not a private storage boundary. Only use this pipeline for game assets approved for this repository. A draft release is not publicly listed, but the staged workflow artifact may be accessible to authenticated users with repository read access.
 
 The ChatGPT GitHub connection can commit scripts/manifests and reference artifacts already on GitHub. It does not expose a direct binary upload action from the chat filesystem. To place a chat-generated ZIP in the inbox, upload it in the GitHub draft-release editor or use authenticated GitHub CLI `gh release upload mindcontrol-asset-inbox <file> --repo 82gtstang/MindControl` (if the CLI can find the draft). No copying onto the MSI is required after upload.
+
+Delivery receipts are written into the draft inbox only after the MSI confirms the hash and installation. Scheduled polls skip hashes already delivered. To explicitly restore a prior pack, remove its corresponding delivered receipt and run the workflow again.

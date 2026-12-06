@@ -94,3 +94,54 @@ jobs:
           }
           Copy-Item -LiteralPath (Join-Path $stage 'receipt.json') -Destination (Join-Path $root 'last-receipt.json') -Force
           Write-Host 'ASSET_DELIVERY_COMPLETE'
+          Remove-Item -LiteralPath (Join-Path $stage 'receipt.json') -Force
+          foreach ($entry in $receipt.packs) {
+            $remaining = Join-Path $stage ([string]$entry.filename)
+            if (Test-Path -LiteralPath $remaining) { Remove-Item -LiteralPath $remaining -Force }
+          }
+          Remove-Item -LiteralPath $stage -ErrorAction SilentlyContinue
+
+  confirm:
+    needs: [stage, deliver]
+    if: needs.deliver.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Verified-MindControl-Asset-Packs
+          path: ${{ runner.temp }}/mindcontrol-receipt
+      - name: Record successful delivery in draft inbox
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, json, pathlib, subprocess
+          repo=os.environ["GITHUB_REPOSITORY"]
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])/"mindcontrol-receipt"
+          receipt=json.loads((root/"receipt.json").read_text())
+          rid=int(receipt["release_id"])
+          def api(path):
+              return json.loads(subprocess.check_output(["gh","api",path],text=True))
+          if not api(f"repos/{repo}/releases/{rid}")["draft"]:
+              raise RuntimeError("Inbox no longer draft")
+          assets=api(f"repos/{repo}/releases/{rid}/assets?per_page=100")
+          for p in receipt["packs"]:
+              name="delivered-"+p["sha256"]+".json"
+              if any(a["name"]==name and a["state"]=="uploaded" for a in assets):
+                  continue
+              file=root/name
+              file.write_text(json.dumps({"pack":p,"run_id":os.environ["GITHUB_RUN_ID"]}))
+              subprocess.run(["curl","--fail","--silent","--show-error",
+                  "-H","Authorization: Bearer "+os.environ["GH_TOKEN"],
+                  "-H","Content-Type: application/json",
+                  "--data-binary","@"+str(file),
+                  f"https://uploads.github.com/repos/{repo}/releases/{rid}/assets?name={name}"],
+                  check=True,stdout=subprocess.DEVNULL)
+              print("DELIVERY_RECEIPT", name)
+          PY
