@@ -1,0 +1,96 @@
+name: MindControl asset delivery
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'assets/delivery/**'
+      - '.github/workflows/asset-delivery.yml'
+  workflow_dispatch:
+  schedule:
+    - cron: '23,53 * * * *'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: mindcontrol-asset-delivery
+  cancel-in-progress: false
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    outputs:
+      ready: ${{ steps.stage.outputs.ready }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      INBOX_TAG: mindcontrol-asset-inbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: assets/delivery
+          persist-credentials: false
+      - name: Ensure private draft inbox exists and verify pending packs
+        id: stage
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 assets/delivery/stage.py
+      - uses: actions/upload-artifact@v4
+        if: steps.stage.outputs.ready == 'true'
+        with:
+          name: Verified-MindControl-Asset-Packs
+          path: ${{ runner.temp }}/mindcontrol-delivery/
+          compression-level: 0
+          retention-days: 3
+  deliver:
+    needs: stage
+    if: needs.stage.outputs.ready == 'true'
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Verified-MindControl-Asset-Packs
+          path: D:/3D/MindControl-AssetInbox/staging-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Verify and install on D drive without touching active game files
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = 'D:\3D\MindControl-AssetInbox'
+          $stage = Join-Path $root "staging-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          $receipt = Get-Content -LiteralPath (Join-Path $stage 'receipt.json') -Raw | ConvertFrom-Json
+          $archive = Join-Path $root 'archive'
+          $packs = Join-Path $root 'packs'
+          New-Item -ItemType Directory -Force $archive,$packs | Out-Null
+          foreach ($entry in $receipt.packs) {
+            $name = [string]$entry.filename
+            if ($name -cnotmatch '^[A-Za-z0-9][A-Za-z0-9_.-]{0,100}\.zip$') { throw 'Invalid pack filename' }
+            if ($entry.sha256 -cnotmatch '^[a-f0-9]{64}$') { throw 'Invalid SHA256' }
+            $src = Join-Path $stage $name
+            $actual = (Get-FileHash -LiteralPath $src -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -cne $entry.sha256 -or (Get-Item -LiteralPath $src).Length -ne [int64]$entry.bytes) {
+              throw "Asset integrity check failed: $name"
+            }
+            $dest = Join-Path $packs $name
+            if ($name -ceq 'MindControl_Shop_Signs.zip' -and !$entry.probe) {
+              $dest = 'D:\3D\MindControl_Shop_Signs.zip'
+            }
+            if (Test-Path -LiteralPath $dest) {
+              $old = (Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash.ToLowerInvariant()
+              if ($old -ceq $actual) { Write-Host "ASSET_ALREADY_CURRENT $dest $actual"; continue }
+              $backup = Join-Path $archive ($name + '.' + $old + '.bak')
+              if (!(Test-Path -LiteralPath $backup)) { Copy-Item -LiteralPath $dest -Destination $backup }
+              # Both files live on D:; atomic replace protects the prior pack.
+              [System.IO.File]::Replace($src,$dest,$null)
+            } else {
+              [System.IO.File]::Move($src,$dest)
+            }
+            Write-Host "ASSET_DELIVERED $dest $actual"
+          }
+          Copy-Item -LiteralPath (Join-Path $stage 'receipt.json') -Destination (Join-Path $root 'last-receipt.json') -Force
+          Write-Host 'ASSET_DELIVERY_COMPLETE'

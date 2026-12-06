@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "packs": [
+    {
+      "filename": "Native_Sign_512_Probe.zip",
+      "source": "artifact",
+      "artifact_id": 16007634452,
+      "sha256": "1a78f6127f0282f664dcff3b47d43237b8fcf388547e2abf0aa770c04d7c9fec",
+      "bytes": 5258562,
+      "probe": true
+    },
+    {
+      "filename": "MindControl_Shop_Signs.zip",
+      "source": "draft_release",
+      "sha256": "5ce142811506d20acef746648e05e5d7581dc2592e7128688e2066aee39143ae",
+      "bytes": 41053080,
+      "required_entries": [
+        "Sign_Pub.glb",
+        "Sign_Inn.glb",
+        "Sign_GeneralStore.glb",
+        "Sign_Guild.glb",
+        "Sign_Armory.glb",
+        "Sign_Blacksmith.glb",
+        "Sign_Sorcerer.glb"
+      ]
+    }
+  ]
+}
