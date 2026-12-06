@@ -1,4 +1,6 @@
 #include "CryptHero.h"
+#include "CryptHeroAnimInstance.h"
+#include "CryptPrecisionControls.h"
 #include "Sound/SoundBase.h"
 #include "Components/AudioComponent.h"
 #include "Misc/ConfigCacheIni.h"
@@ -106,14 +108,21 @@ ACryptHero::ACryptHero()
 {
  PrimaryActorTick.bCanEverTick = true;
  GetCharacterMovement()->MaxWalkSpeed = 520;
+ GetCharacterMovement()->MinAnalogWalkSpeed = 0.f;
+ GetCharacterMovement()->MaxAcceleration = 2400.f;
+ GetCharacterMovement()->GroundFriction = 8.f;
+ GetCharacterMovement()->bUseSeparateBrakingFriction = true;
+ GetCharacterMovement()->BrakingFriction = 8.f;
+ GetCharacterMovement()->BrakingFrictionFactor = 1.f;
+ GetCharacterMovement()->BrakingDecelerationWalking = 2600.f;
  GetCharacterMovement()->MaxStepHeight = 45.f;
  GetCharacterMovement()->SetWalkableFloorAngle(48.f);
  GetCharacterMovement()->JumpZVelocity = 650;
- GetCharacterMovement()->AirControl = .45f;
+ GetCharacterMovement()->AirControl = .65f;
  // Keep the orbit camera independent while turning the hero toward travel.
  bUseControllerRotationYaw = false;
  GetCharacterMovement()->bOrientRotationToMovement = true;
- GetCharacterMovement()->RotationRate = FRotator(0.f,680.f,0.f);
+ GetCharacterMovement()->RotationRate = FRotator(0.f,900.f,0.f);
  CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
  CameraBoom->SetupAttachment(RootComponent);
  CameraBoom->TargetArmLength = 380;
@@ -263,8 +272,10 @@ void ACryptHero::BeginPlay()
  }
  if (OceanIdle && GetMesh() && GetMesh()->GetSkeletalMeshAsset())
  {
-  GetMesh()->SetAnimationMode(EAnimationMode::AnimationSingleNode);
-  GetMesh()->PlayAnimation(OceanIdle,true);
+  // Only activate the native mixer for a compatible imported skeleton.
+  if(GetMesh()->GetSkeletalMeshAsset()->GetSkeleton()==OceanIdle->GetSkeleton())
+   GetMesh()->SetAnimInstanceClass(UCryptHeroAnimInstance::StaticClass());
+  StartOceanClip(OceanIdle,true,0.f,0.f);
   ActiveOceanAnimation=OceanIdle;
   UE_LOG(LogTemp,Warning,TEXT("OCEAN_ANIM: BeginPlay idle started on mesh %s"),*GetNameSafe(GetMesh()->GetSkeletalMeshAsset()));
  }
@@ -294,10 +305,12 @@ void ACryptHero::BeginPlay()
    RestoreProgress();
   FCoreDelegates::ApplicationWillEnterBackgroundDelegate.AddWeakLambda(this,[this]()
   {
+   MoveAxes=FVector2D::ZeroVector;
    if(IsLocallyControlled() && Health>0.f) SaveProgress();
   });
   FCoreDelegates::ApplicationWillDeactivateDelegate.AddWeakLambda(this,[this]()
   {
+   MoveAxes=FVector2D::ZeroVector;
    if(IsLocallyControlled() && Health>0.f) SaveProgress();
   });
   FTimerHandle AutosaveTimer;
@@ -310,10 +323,11 @@ void ACryptHero::BeginPlay()
 void ACryptHero::Tick(float DeltaSeconds)
 {
  Super::Tick(DeltaSeconds);
- if(bPokerOpen){TickPoker(DeltaSeconds);return;}
+ if(bPokerOpen){if(auto* Anim=Cast<UCryptHeroAnimInstance>(GetMesh()->GetAnimInstance())) Anim->Advance(DeltaSeconds);TickPoker(DeltaSeconds);return;}
  if(!bHeardPubWelcome && IsLocallyControlled()) TryPubWelcome();
  UpdateSailing(DeltaSeconds);
  UpdateSwimming(DeltaSeconds);
+ ApplyPrecisionMovement();
  if(IsLocallyControlled())
  {
   USoundBase* DesiredMusic=(GetCombatEnemy() && BattleMusic)?BattleMusic:FantasyMusic;
@@ -384,7 +398,7 @@ void ACryptHero::Tick(float DeltaSeconds)
  }
  else
  {
-  if (Speed > 15.f)
+  if (Speed > (IsGait(ActiveOceanAnimation)?5.f:10.f))
   {
    const FRotator CameraYaw(0.f,GetControlRotation().Yaw,0.f);
    const FVector LocalVelocity=CameraYaw.UnrotateVector(Velocity);
@@ -400,40 +414,35 @@ void ACryptHero::Tick(float DeltaSeconds)
     Desired=bDiagonal && OceanWalkDiagonal?OceanWalkDiagonal:OceanWalk;
   }
  }
- if (GetMesh()->GetAnimationMode()!=EAnimationMode::AnimationSingleNode ||
-     ActiveOceanAnimation!=Desired)
+ if (ActiveOceanAnimation!=Desired)
  {
   float StridePhase=0.f;
   if (IsGait(ActiveOceanAnimation) && IsGait(Desired))
-   if (auto* Player=GetMesh()->GetSingleNodeInstance())
-    StridePhase=Player->GetCurrentTime()/FMath::Max(.01f,ActiveOceanAnimation->GetPlayLength());
-  GetMesh()->PlayAnimation(Desired,bLoop);
-  if (auto* Player=GetMesh()->GetSingleNodeInstance())
-  {
-   Player->SetPlayRate(1.f);
-   Player->SetPosition(StridePhase*Desired->GetPlayLength(),false);
-  }
+   StridePhase=OceanClipPosition()/FMath::Max(.01f,ActiveOceanAnimation->GetPlayLength());
+  const float BlendSeconds=Desired==OceanJump?.075f:(IsGait(ActiveOceanAnimation)&&IsGait(Desired)?.16f:.13f);
+  StartOceanClip(Desired,bLoop,StridePhase*Desired->GetPlayLength(),BlendSeconds);
   ActiveOceanAnimation=Desired;
-  GetMesh()->SetMorphTarget(TEXT("OceanRunLeftLeg"), Desired==OceanRun || Desired==OceanRunDiagonal ? 1.f : 0.f);
  }
+ const float TargetMorph=(Desired==OceanRun || Desired==OceanRunDiagonal)?1.f:0.f;
+ OceanRunMorph=FMath::FInterpTo(OceanRunMorph,TargetMorph,DeltaSeconds,14.f);
+ GetMesh()->SetMorphTarget(TEXT("OceanRunLeftLeg"),OceanRunMorph);
  if (Desired==OceanJump && GetCharacterMovement()->IsFalling() && OceanActionTime<=0.f)
  {
   // Match the pose to the actual ballistic phase rather than clip duration.
   const float LaunchSpeed=FMath::Max(1.f,GetCharacterMovement()->JumpZVelocity);
   const float Phase=FMath::Clamp(.5f-.5f*Velocity.Z/LaunchSpeed,0.f,1.f);
-  if (auto* Player=GetMesh()->GetSingleNodeInstance())
-  {
-   Player->SetPlayRate(0.f);
-   Player->SetPosition(Phase*Desired->GetPlayLength(),false);
-  }
+  SetOceanClipRate(0.f);
+  if(auto* Anim=Cast<UCryptHeroAnimInstance>(GetMesh()->GetAnimInstance())) Anim->SetTime(Phase*Desired->GetPlayLength());
+  else if(auto* Player=GetMesh()->GetSingleNodeInstance()) Player->SetPosition(Phase*Desired->GetPlayLength(),false);
  }
  if (bLoop)
  {
   const bool bRunning=Desired && (Desired==OceanRun || Desired==OceanRunDiagonal);
   const float ReferenceSpeed=bRunning?290.f:105.f;
   const float Rate=Desired==OceanSwim?FMath::Clamp(Velocity.Size()/230.f,.72f,1.8f):IsGait(Desired)?FMath::Clamp(Speed/ReferenceSpeed,.50f,1.85f):1.f;
-  if (auto* Player=GetMesh()->GetSingleNodeInstance()) Player->SetPlayRate(Rate);
+  SetOceanClipRate(Rate);
  }
+ if(auto* Anim=Cast<UCryptHeroAnimInstance>(GetMesh()->GetAnimInstance())) Anim->Advance(DeltaSeconds);
 }
 void ACryptHero::PlayOceanAction(UAnimSequence* Sequence,float Duration)
 {
@@ -446,10 +455,34 @@ void ACryptHero::PlayOceanAction(UAnimSequence* Sequence,float Duration)
  }
  ActiveOceanAnimation=Sequence;
  OceanActionTime=Duration;
- GetMesh()->PlayAnimation(Sequence,false);
- if(auto* Player=GetMesh()->GetSingleNodeInstance())
-  Player->SetPlayRate(Sequence->GetPlayLength()/FMath::Max(Duration,.05f));
- GetMesh()->SetMorphTarget(TEXT("OceanRunLeftLeg"), 0.f);
+ StartOceanClip(Sequence,false,0.f,.065f);
+ SetOceanClipRate(Sequence->GetPlayLength()/FMath::Max(Duration,.05f));
+}
+void ACryptHero::StartOceanClip(UAnimSequence* Sequence,bool bLoop,float Position,float BlendSeconds)
+{
+ if(!Sequence || !GetMesh()) return;
+ if(auto* Anim=Cast<UCryptHeroAnimInstance>(GetMesh()->GetAnimInstance()))
+  Anim->SetClip(Sequence,bLoop,Position,BlendSeconds);
+ else
+ {
+  GetMesh()->PlayAnimation(Sequence,bLoop);
+  if(auto* Player=GetMesh()->GetSingleNodeInstance())
+  {
+   Player->SetPlayRate(1.f);
+   Player->SetPosition(Position,false);
+  }
+ }
+}
+float ACryptHero::OceanClipPosition() const
+{
+ if(auto* Anim=Cast<UCryptHeroAnimInstance>(GetMesh()->GetAnimInstance())) return Anim->GetTime();
+ if(auto* Player=GetMesh()->GetSingleNodeInstance()) return Player->GetCurrentTime();
+ return 0.f;
+}
+void ACryptHero::SetOceanClipRate(float Rate)
+{
+ if(auto* Anim=Cast<UCryptHeroAnimInstance>(GetMesh()->GetAnimInstance())) Anim->SetRate(Rate);
+ else if(auto* Player=GetMesh()->GetSingleNodeInstance()) Player->SetPlayRate(Rate);
 }
 void ACryptHero::SetupPlayerInputComponent(UInputComponent* Input)
 {
@@ -460,6 +493,8 @@ void ACryptHero::SetupPlayerInputComponent(UInputComponent* Input)
  Input->BindAxis("MoveRight",this,&ACryptHero::MoveRight);
  Input->BindAxis("Turn",this,&ACryptHero::Turn);
  Input->BindAxis("LookUp",this,&ACryptHero::LookUp);
+ Input->BindAxis("TurnRate",this,&ACryptHero::TurnRate);
+ Input->BindAxis("LookUpRate",this,&ACryptHero::LookUpRate);
  Input->BindAction("Jump",IE_Pressed,this,&ACryptHero::JumpOrSwim);
  Input->BindAction("Attack",IE_Pressed,this,&ACryptHero::AttackPressed);
  Input->BindAction("Attack",IE_Released,this,&ACryptHero::AttackReleased);
@@ -551,7 +586,8 @@ void ACryptHero::JumpOrSwim()
 
 void ACryptHero::MoveForward(float V)
 {
- if(bPokerOpen || (bSpinStrike && StrikeDuration>0.f)) return;
+ MoveAxes.Y=FMath::Clamp(V,-1.f,1.f);
+ if(bPokerOpen || bInventoryOpen || (bSpinStrike && StrikeDuration>0.f)) return;
  if(bSwimmingPool)
  {
   SwimDepthInput=FMath::Abs(V)>.12f?FMath::Clamp(V,-1.f,1.f):0.f;
@@ -574,12 +610,13 @@ void ACryptHero::MoveForward(float V)
   }
   return;
  }
- if(FMath::Abs(V)>.01f) AddMovementInput(FRotationMatrix(FRotator(0,GetControlRotation().Yaw,0)).GetUnitAxis(EAxis::X),V);
+ // Walking uses the combined radial input once per frame.
 }
 
 void ACryptHero::MoveRight(float V)
 {
- if(bPokerOpen || (bSpinStrike && StrikeDuration>0.f)) return;
+ MoveAxes.X=FMath::Clamp(V,-1.f,1.f);
+ if(bPokerOpen || bInventoryOpen || (bSpinStrike && StrikeDuration>0.f)) return;
  if(SailingShip.IsValid())
  {
   HelmInput=V;
@@ -595,11 +632,34 @@ void ACryptHero::MoveRight(float V)
   }
   return;
  }
- if(FMath::Abs(V)>.01f) AddMovementInput(FRotationMatrix(FRotator(0,GetControlRotation().Yaw,0)).GetUnitAxis(EAxis::Y),V);
+ if(bSwimmingPool && FMath::Abs(V)>.01f) AddMovementInput(FRotationMatrix(FRotator(0,GetControlRotation().Yaw,0)).GetUnitAxis(EAxis::Y),V);
 }
 
-void ACryptHero::Turn(float V) { if(!bBowAiming) AddControllerYawInput(V); }
-void ACryptHero::LookUp(float V) { if(!bBowAiming) AddControllerPitchInput(V); }
+void ACryptHero::ApplyPrecisionMovement()
+{
+ if(bInventoryOpen || bPokerOpen || bBowAiming || bSwimmingPool || SailingShip.IsValid() || (bSpinStrike && StrikeDuration>0.f)) return;
+ const FVector2D Input=CryptPrecision::RadialStick(MoveAxes);
+ if(Input.IsNearlyZero()) return;
+ const FRotationMatrix Facing(FRotator(0,GetControlRotation().Yaw,0));
+ AddMovementInput(Facing.GetUnitAxis(EAxis::X),Input.Y);
+ AddMovementInput(Facing.GetUnitAxis(EAxis::Y),Input.X);
+}
+void ACryptHero::Turn(float V) { if(!bBowAiming && !bInventoryOpen && !bPokerOpen) AddControllerYawInput(V); }
+void ACryptHero::LookUp(float V) { if(!bBowAiming && !bInventoryOpen && !bPokerOpen) AddControllerPitchInput(V); }
+void ACryptHero::TurnRate(float V)
+{
+ if(!Controller || bBowAiming || bInventoryOpen || bPokerOpen || FMath::IsNearlyZero(V)) return;
+ FRotator Aim=GetControlRotation();
+ Aim.Yaw=FRotator::NormalizeAxis(Aim.Yaw+CryptPrecision::CameraAxis(V)*150.f*GetWorld()->GetDeltaSeconds());
+ Controller->SetControlRotation(Aim);
+}
+void ACryptHero::LookUpRate(float V)
+{
+ if(!Controller || bBowAiming || bInventoryOpen || bPokerOpen || FMath::IsNearlyZero(V)) return;
+ FRotator Aim=GetControlRotation();
+ Aim.Pitch=FMath::Clamp(FRotator::NormalizeAxis(Aim.Pitch)+CryptPrecision::CameraAxis(V)*105.f*GetWorld()->GetDeltaSeconds(),-65.,65.);
+ Controller->SetControlRotation(Aim);
+}
 
 void ACryptHero::AttackPressed()
 {
@@ -2329,7 +2389,7 @@ void ACryptHero::StartPoker()
  SetActorLocationAndRotation(SeatedLocation,Seat->GetActorRotation(),false,nullptr,ETeleportType::TeleportPhysics);
  if(OceanPokerSit && GetMesh()->GetSkeletalMeshAsset() &&
     GetMesh()->GetSkeletalMeshAsset()->GetSkeleton()==OceanPokerSit->GetSkeleton())
-  GetMesh()->PlayAnimation(OceanPokerSit,true);
+  StartOceanClip(OceanPokerSit,true,0.f,.12f);
  else
   SetActorHiddenInGame(true);
 }
@@ -2401,7 +2461,7 @@ void ACryptHero::LeavePoker()
  SetActorHiddenInGame(bPokerWasHidden);
  if(OceanIdle)
  {
-  GetMesh()->PlayAnimation(OceanIdle,true);
+  StartOceanClip(OceanIdle,true,0.f,.12f);
   ActiveOceanAnimation=OceanIdle;
   OceanActionTime=0.f;
  }

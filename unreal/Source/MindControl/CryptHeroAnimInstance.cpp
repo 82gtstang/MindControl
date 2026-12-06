@@ -1,0 +1,69 @@
+#include "CryptHeroAnimInstance.h"
+#include "Animation/AnimInstanceProxy.h"
+#include "Animation/AnimNodeBase.h"
+#include "Animation/AnimSequence.h"
+#include "Animation/AnimationPoseData.h"
+#include "AnimationRuntime.h"
+
+class FCryptHeroAnimProxy final : public FAnimInstanceProxy
+{
+public:
+ explicit FCryptHeroAnimProxy(UAnimInstance* Instance):FAnimInstanceProxy(Instance){}
+ virtual void PreUpdate(UAnimInstance* Instance,float DeltaSeconds) override
+ {
+  FAnimInstanceProxy::PreUpdate(Instance,DeltaSeconds);
+  const auto* Anim=CastChecked<UCryptHeroAnimInstance>(Instance);
+  Current=Anim->Current.Get(); Previous=Anim->Previous.Get();
+  CurrentTime=Anim->CurrentTime; PreviousTime=Anim->PreviousTime;
+  const float T=Anim->BlendDuration>0.f?FMath::Clamp(Anim->BlendElapsed/Anim->BlendDuration,0.f,1.f):1.f;
+  Alpha=T*T*(3.f-2.f*T);
+ }
+ virtual bool Evaluate(FPoseContext& Output) override
+ {
+  Output.ResetToRefPose();
+  if(!Current) return true;
+  FAnimationPoseData Pose(Output);
+  Current->GetAnimationPose(Pose,FAnimExtractContext(double(CurrentTime),false,FDeltaTimeRecord(),false));
+  if(Previous && Previous->GetSkeleton()==Current->GetSkeleton() && Alpha<1.f)
+  {
+   FPoseContext Old(this);
+   Old.ResetToRefPose();
+   FAnimationPoseData OldPose(Old);
+   Previous->GetAnimationPose(OldPose,FAnimExtractContext(double(PreviousTime),false,FDeltaTimeRecord(),false));
+   FAnimationRuntime::BlendTwoPosesTogetherInPlace(Pose,OldPose,Alpha);
+  }
+  return true;
+ }
+private:
+ UAnimSequence* Current=nullptr;
+ UAnimSequence* Previous=nullptr;
+ float CurrentTime=0.f,PreviousTime=0.f,Alpha=1.f;
+};
+
+FAnimInstanceProxy* UCryptHeroAnimInstance::CreateAnimInstanceProxy(){return new FCryptHeroAnimProxy(this);}
+void UCryptHeroAnimInstance::DestroyAnimInstanceProxy(FAnimInstanceProxy* Proxy){delete static_cast<FCryptHeroAnimProxy*>(Proxy);}
+
+void UCryptHeroAnimInstance::SetClip(UAnimSequence* Clip,bool bLoop,float Position,float BlendSeconds)
+{
+ if(!Clip) return;
+ Previous=Current; PreviousTime=CurrentTime; PreviousRate=CurrentRate; bPreviousLoop=bCurrentLoop;
+ Current=Clip; CurrentTime=FMath::Clamp(Position,0.f,Clip->GetPlayLength());
+ CurrentRate=1.f; bCurrentLoop=bLoop;
+ BlendElapsed=0.f; BlendDuration=Previous?FMath::Max(0.f,BlendSeconds):0.f;
+ if(BlendDuration<=0.f) Previous=nullptr;
+}
+void UCryptHeroAnimInstance::Advance(float DeltaSeconds)
+{
+ const auto Step=[DeltaSeconds](UAnimSequence* Clip,float& Position,float Rate,bool bLoop)
+ {
+  if(!Clip) return;
+  const float Length=Clip->GetPlayLength();
+  if(Length<=KINDA_SMALL_NUMBER){Position=0.f;return;}
+  Position+=FMath::Max(0.f,DeltaSeconds)*Rate;
+  Position=bLoop?FMath::Fmod(Position,Length):FMath::Clamp(Position,0.f,Length);
+ };
+ Step(Current.Get(),CurrentTime,CurrentRate,bCurrentLoop);
+ Step(Previous.Get(),PreviousTime,PreviousRate,bPreviousLoop);
+ BlendElapsed+=FMath::Max(0.f,DeltaSeconds);
+ if(BlendElapsed>=BlendDuration) Previous=nullptr;
+}

@@ -163,6 +163,10 @@ protected:
  void MoveRight(float Value);
  void Turn(float Value);
  void LookUp(float Value);
+ void TurnRate(float Value);
+ void LookUpRate(float Value);
+ void ApplyPrecisionMovement();
+ FVector2D MoveAxes=FVector2D::ZeroVector;
  UPROPERTY() class USpringArmComponent* CameraBoom;
  UPROPERTY() class UCameraComponent* FollowCamera;
  UPROPERTY() class UStaticMeshComponent* SwordVisual;
@@ -259,6 +263,10 @@ protected:
  UPROPERTY() class UAnimSequence* OceanSpin = nullptr;
  UPROPERTY() class UAnimSequence* ActiveOceanAnimation = nullptr;
  float OceanActionTime = 0.f;
+ float OceanRunMorph=0.f;
+ void StartOceanClip(class UAnimSequence* Sequence,bool bLoop,float Position,float BlendSeconds);
+ float OceanClipPosition() const;
+ void SetOceanClipRate(float Rate);
  void PlayOceanAction(class UAnimSequence* Sequence, float Duration);
 };
 
