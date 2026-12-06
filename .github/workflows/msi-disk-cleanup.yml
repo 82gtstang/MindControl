@@ -61,6 +61,36 @@ jobs:
               Clear-OldFiles $_.FullName ((Get-Date).AddMinutes(-2))
             }
           }
+          # Download/derived caches only; no installed packages or source assets.
+          $cacheRoots = @(
+            (Join-Path $env:LOCALAPPDATA 'pip\Cache'),
+            (Join-Path $env:LOCALAPPDATA 'NVIDIA\DXCache'),
+            (Join-Path $env:LOCALAPPDATA 'NVIDIA\GLCache'),
+            (Join-Path $env:LOCALAPPDATA 'D3DSCache'),
+            (Join-Path $env:LOCALAPPDATA 'UnrealEngine\Common\DerivedDataCache'),
+            (Join-Path $env:LOCALAPPDATA 'UnrealEngine\Common\Zen\Data\cache'),
+            (Join-Path $env:APPDATA 'npm-cache\_cacache'),
+            (Join-Path $env:LOCALAPPDATA 'npm-cache\_cacache')
+          )
+          foreach ($root in $cacheRoots) { Clear-OldFiles $root ((Get-Date).AddDays(-3)) }
+          $reportRoots = @('C:\actions-runner\_work\MindControl','C:\Users\82gts\AppData\Local','C:\Users\82gts\.cache','C:\ProgramData\Epic','C:\Windows\SoftwareDistribution\Download')
+          foreach ($root in $reportRoots) {
+            if (!(Test-Path -LiteralPath $root)) { continue }
+            $sizes = foreach ($dir in (Get-ChildItem -LiteralPath $root -Directory -Force -ErrorAction SilentlyContinue)) {
+              if ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+              $size = [int64]0
+              $todo = New-Object 'System.Collections.Generic.Stack[string]'
+              $todo.Push($dir.FullName)
+              while ($todo.Count -gt 0) {
+                foreach ($item in (Get-ChildItem -LiteralPath ($todo.Pop()) -Force -ErrorAction SilentlyContinue)) {
+                  if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+                  if ($item.PSIsContainer) { $todo.Push($item.FullName) } else { $size += $item.Length }
+                }
+              }
+              [pscustomobject]@{Path=$dir.FullName;GiB=[math]::Round($size / 1GB,2)}
+            }
+            $sizes | Sort-Object GiB -Descending | Select-Object -First 8 | Format-Table -AutoSize | Out-String | Write-Host
+          }
           $after = (Get-PSDrive C).Free
           Write-Host ("C_FREE_AFTER_GIB={0:N3}" -f ($after / 1GB))
           Write-Host ("DELETED_FILES={0}; DELETED_GIB={1:N3}" -f $script:count, ($script:removed / 1GB))
