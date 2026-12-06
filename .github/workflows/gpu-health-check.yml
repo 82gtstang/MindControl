@@ -1,0 +1,24 @@
+name: MSI GPU health check
+on:
+  workflow_dispatch:
+  push:
+    branches: [diagnostic/android-landscape-startup]
+    paths: ['.github/workflows/gpu-health-check.yml']
+permissions:
+  contents: read
+jobs:
+  temperature:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 3
+    steps:
+      - name: Read GPU temperature without starting generation
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Write-Host 'GPU temperature (C), utilization (%), fan (%), memory used (MiB), power (W)'
+          for ($i=0; $i -lt 3; $i++) {
+            Write-Host (Get-Date -Format o)
+            & nvidia-smi --query-gpu=name,temperature.gpu,utilization.gpu,fan.speed,memory.used,power.draw --format=csv
+            if ($LASTEXITCODE -ne 0) { throw 'nvidia-smi failed' }
+            if ($i -lt 2) { Start-Sleep -Seconds 2 }
+          }
