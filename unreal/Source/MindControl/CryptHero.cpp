@@ -529,9 +529,7 @@ void ACryptHero::UpdateSwimming(float DeltaSeconds)
  SwimTargetZ=FMath::Clamp(SwimTargetZ+SwimDepthInput*215.*DeltaSeconds,BottomLimit,SurfaceLimit);
  const double VerticalSpeed=(SwimTargetZ-Position.Z)*8.;
  Movement->Velocity.Z=FMath::Clamp(VerticalSpeed,-235.,290.);
- // Push toward shore once the player reaches the surface and keeps pressing up.
- if(SwimDepthInput>.12f && Position.Z>SurfaceLimit-14. && SwimBurstTime<=0.f)
-  AddMovementInput(FRotationMatrix(FRotator(0,GetControlRotation().Yaw,0)).GetUnitAxis(EAxis::X),SwimDepthInput);
+ // MoveForward already supplies horizontal input; avoid doubling it at the surface.
 }
 
 void ACryptHero::JumpOrSwim()
