@@ -1,0 +1,40 @@
+name: MSI Windows crash diagnostics
+on:
+  workflow_dispatch:
+  push:
+    branches: [diagnostic/android-landscape-startup]
+    paths: ['.github/workflows/windows-crash-diagnostics.yml']
+permissions:
+  contents: read
+jobs:
+  crash:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 5
+    steps:
+      - name: Inspect crash events and dump metadata
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          Write-Host "Local time: $(Get-Date -Format o)"
+          Get-CimInstance Win32_OperatingSystem | Select-Object LastBootUpTime,FreePhysicalMemory,TotalVisibleMemorySize | Format-List
+          $since = (Get-Date).AddHours(-4)
+          Get-WinEvent -FilterHashtable @{LogName='System'; StartTime=$since; Id=41,1001,6008,4101,13,14,17,18,19,129,153,157,161,46,7,11,51} -MaxEvents 150 -ErrorAction SilentlyContinue |
+            Where-Object { $_.ProviderName -match 'Kernel-Power|WER-SystemErrorReporting|BugCheck|EventLog|Display|nvlddmkm|WHEA|stor|disk|volmgr|iaStor' } |
+            Select-Object -First 35 TimeCreated,Id,ProviderName,Message | Format-List
+          Write-Host 'Latest crash dump files (metadata only)'
+          $dumps = @(Get-ChildItem C:\Windows\Minidump -Filter *.dmp -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 3)
+          $dumps | Select-Object Name,Length,LastWriteTime | Format-Table -AutoSize
+          Get-Item C:\Windows\MEMORY.DMP -ErrorAction SilentlyContinue | Select-Object Name,Length,LastWriteTime | Format-List
+          Write-Host 'GPU diagnostics'
+          & nvidia-smi --query-gpu=name,driver_version,temperature.gpu,utilization.gpu,clocks.current.graphics,clocks.current.memory --format=csv
+          Write-Host 'Storage controller drivers'
+          Get-CimInstance Win32_PnPSignedDriver | Where-Object { $_.DeviceClass -in 'SCSIADAPTER','HDC','DISPLAY' } | Select-Object DeviceName,DriverVersion,DriverDate | Format-Table -AutoSize
+          Write-Host 'Debugger availability'
+          $cdb = @((Get-Command cdb.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source), "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe", "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x86\cdb.exe") | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+          if ($cdb -and $dumps.Count -gt 0) {
+            Write-Host 'Analyzing latest minidump using installed debugger (no upload)'
+            $out = Join-Path $env:RUNNER_TEMP 'mindcontrol-crash-analysis.txt'
+            $p = Start-Process -FilePath $cdb -ArgumentList @('-z', ('"' + $dumps[0].FullName + '"'), '-c', '"!analyze -v; q"') -RedirectStandardOutput $out -NoNewWindow -PassThru
+            if (-not $p.WaitForExit(75000)) { $p.Kill(); Write-Host 'Debugger timed out' }
+            if (Test-Path $out) { Get-Content $out | Select-String -Pattern 'BUGCHECK_CODE|MODULE_NAME|IMAGE_NAME|FAILURE_BUCKET_ID|SYMBOL_NAME|DPC_WATCHDOG|STACK_TEXT|nvlddmkm|storport|stornvme|storahci' -Context 0,2 | Select-Object -First 35 | Out-String -Width 180 | Write-Host }
+          } else { Write-Host 'Debugger or readable minidump not found; event data only.' }
