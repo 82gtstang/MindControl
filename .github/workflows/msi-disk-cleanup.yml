@@ -1,0 +1,71 @@
+name: MSI C drive cleanup
+on:
+  push:
+    branches: [maintenance/msi-disk-cleanup]
+    paths: ['.github/workflows/msi-disk-cleanup.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mindcontrol-hunyuan3d
+  cancel-in-progress: false
+jobs:
+  cleanup:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 20
+    steps:
+      - name: Clean stale temporary files and report disk space
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $before = (Get-PSDrive C).Free
+          Write-Host ("C_FREE_BEFORE_GIB={0:N3}" -f ($before / 1GB))
+          $script:removed = [int64]0
+          $script:count = 0
+          function Clear-OldFiles([string]$Root, [datetime]$Cutoff) {
+            if (!$Root -or !(Test-Path -LiteralPath $Root -PathType Container)) { return }
+            $full = [System.IO.Path]::GetFullPath($Root)
+            if (!$full.StartsWith('C:\', [StringComparison]::OrdinalIgnoreCase)) { return }
+            $base = Get-Item -LiteralPath $full -Force -ErrorAction SilentlyContinue
+            if (!$base -or ($base.Attributes -band [IO.FileAttributes]::ReparsePoint)) { return }
+            $stack = New-Object 'System.Collections.Generic.Stack[string]'
+            $stack.Push($full)
+            while ($stack.Count -gt 0) {
+              $dir = $stack.Pop()
+              foreach ($item in (Get-ChildItem -LiteralPath $dir -Force -ErrorAction SilentlyContinue)) {
+                if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+                if ($item.PSIsContainer) {
+                  if ($item.Name -match '^(gradio|hunyuan.*|torch.*|huggingface.*|Unreal.*|Ocean3D.*|MindControl.*)$') { continue }
+                  $stack.Push($item.FullName)
+                  continue
+                }
+                if ($item.LastWriteTime -gt $Cutoff -or $item.LastAccessTime -gt $Cutoff) { continue }
+                try {
+                  $length = $item.Length
+                  Remove-Item -LiteralPath $item.FullName -Force -ErrorAction Stop
+                  $script:removed += $length
+                  $script:count++
+                } catch {}
+              }
+            }
+            Write-Host "Scanned temporary location: $full"
+          }
+          $cutoff = (Get-Date).AddDays(-3)
+          $roots = @($env:TEMP, 'C:\Windows\Temp', 'C:\actions-runner\_work\_temp')
+          foreach ($root in ($roots | Where-Object { $_ } | Select-Object -Unique)) {
+            Clear-OldFiles $root $cutoff
+          }
+          $actions = 'C:\actions-runner\_work\_actions'
+          Get-ChildItem -LiteralPath $actions -Directory -Filter '_temp_*' -ErrorAction SilentlyContinue | ForEach-Object {
+            if (!($_.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+              Clear-OldFiles $_.FullName ((Get-Date).AddMinutes(-2))
+            }
+          }
+          $after = (Get-PSDrive C).Free
+          Write-Host ("C_FREE_AFTER_GIB={0:N3}" -f ($after / 1GB))
+          Write-Host ("DELETED_FILES={0}; DELETED_GIB={1:N3}" -f $script:count, ($script:removed / 1GB))
+          Write-Host 'Disk inventory (read-only):'
+          Get-PSDrive -Name C,D -ErrorAction SilentlyContinue | Format-Table Name,Used,Free
+          foreach ($p in @('C:\actions-runner\_work','C:\Users','C:\ProgramData','C:\Windows\SoftwareDistribution\Download')) {
+            Get-ChildItem -LiteralPath $p -Directory -Force -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName | Write-Host
+          }
