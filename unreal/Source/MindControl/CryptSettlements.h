@@ -630,6 +630,57 @@ namespace CryptSettlements
    }
   };
 
+  // The approved signs have their wall-end at the local origin. Their long
+  // horizontal axis may map to either X or Y through the glTF importer.
+  const auto HangingShopSign=[&](const TCHAR* Name,FVector Threshold,FVector Front,double Height)
+  {
+   const FString Path=FString::Printf(TEXT("/Game/Environment/MindControl/ShopSigns/%s/%s.%s"),Name,Name,Name);
+   auto* Mesh=LoadObject<UStaticMesh>(nullptr,*Path);
+   if(!Mesh) return false;
+   Front.Z=0.;
+   Front=Front.GetSafeNormal();
+   if(Front.IsNearlyZero()) return false;
+   const auto Bounds=Mesh->GetBounds();
+   const bool bLongX=Bounds.BoxExtent.X>Bounds.BoxExtent.Y;
+   const double Ext=bLongX?Bounds.BoxExtent.X:Bounds.BoxExtent.Y;
+   const double Mid=bLongX?Bounds.Origin.X:Bounds.Origin.Y;
+   if(Ext<1. || FMath::Abs(Mid)<Ext*.35)
+   {
+    UE_LOG(LogTemp,Warning,TEXT("Invalid hanging sign wall pivot: %s"),Name);
+    return false;
+   }
+   const FVector LocalOut=bLongX?FVector(FMath::Sign(Mid),0,0):FVector(0,FMath::Sign(Mid),0);
+   const FRotator Rotation(0,Front.Rotation().Yaw-LocalOut.Rotation().Yaw,0);
+   const double Scale=200./(2.*Ext);
+   const FVector Side(-Front.Y,Front.X,0);
+   FVector Mount=Threshold+Front*35.+Side*180.+FVector(0,0,Height);
+   // Find the actual facade alongside the doorway, rather than mounting
+   // the bracket on the doorway or a guessed building boundary.
+   FCollisionQueryParams Query(SCENE_QUERY_STAT(HangingShopSign),true);
+   for(double Offset:{180.,-180.,240.,-240.})
+   {
+    const FVector P=Threshold+Side*Offset+FVector(0,0,Height);
+    FHitResult Hit;
+    if(World->LineTraceSingleByChannel(Hit,P+Front*400.,P-Front*190.,ECC_Visibility,Query))
+    {
+     Mount=Hit.ImpactPoint-Front*2.;
+     break;
+    }
+   }
+   const FVector LocalMount=Bounds.Origin-LocalOut*Ext;
+   const FVector Position=Mount-Rotation.RotateVector(LocalMount*Scale);
+   auto* Component=NewObject<UStaticMeshComponent>(District);
+   District->AddInstanceComponent(Component);
+   Component->SetupAttachment(Root);
+   Component->SetMobility(EComponentMobility::Static);
+   Component->SetStaticMesh(Mesh);
+   Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+   Component->SetCanEverAffectNavigation(false);
+   Component->SetRelativeTransform(FTransform(Rotation,Position,FVector(Scale)));
+   Component->RegisterComponent();
+   return true;
+  };
+
   // Ravenshollow reference-map landmarks, kept outside the fountain plaza.
   const auto LandmarkLabel=[&](const TCHAR* Name,FVector At)
   {
@@ -672,7 +723,9 @@ namespace CryptSettlements
       Light->RegisterComponent();
      }
    }
-   LandmarkLabel(L.Name,Doors.Last().Outside+FVector(0,0,275));
+   const TCHAR* SignName=L.Style==2?TEXT("Sign_Inn"):L.Style==0?TEXT("Sign_GeneralStore"):TEXT("Sign_Guild");
+   if(!HangingShopSign(SignName,Doors.Last().Threshold,Doors.Last().Outside-Doors.Last().Threshold,350.))
+    LandmarkLabel(L.Name,Doors.Last().Outside+FVector(0,0,275));
 
   }
   // Gilded Crown: dedicated walk-in pub with unobstructed central poker room.
@@ -689,6 +742,8 @@ namespace CryptSettlements
   PubPart(Wall,FVector(0,-480,430),FVector(260,30,300));
   // Double-sided, physical exterior sign; text sits on both faces, not in midair.
   auto* PubSignGold=Batch(Cube,Color(FLinearColor(.72f,.43f,.10f)),false);
+  if(!HangingShopSign(TEXT("Sign_Pub"),Pub+FVector(0,-480,0),FVector(0,-1,0),410.))
+  {
   auto* PubSignDark=Batch(Cube,NativeMaterial(TEXT("Oak"),Color(FLinearColor(.09f,.035f,.018f))),false);
   const FVector PubSignAt(0,-548,410);
   PubPart(PubSignGold,PubSignAt,FVector(346,14,106));
@@ -712,6 +767,7 @@ namespace CryptSettlements
   PubPart(PubSignGold,PubSignAt+FVector(0,0,57),FVector(44,18,6));
   for(int32 I=-1;I<=1;++I)
    PubPart(PubSignGold,PubSignAt+FVector(I*18,0,67),FVector(7,16,I==0?26.:17.));
+  }
   for(float Side:{-1.f,1.f})
   {
    PubPart(Trim,FVector(Side*152,-500,147),FVector(19,34,294));
@@ -1012,6 +1068,9 @@ namespace CryptSettlements
 
      ShopAccess.Add(Doors.Last().Outside);
      const TCHAR* ShopNames[]={TEXT("Armory"),TEXT("Blacksmith"),TEXT("Sorcerer")};
+     const TCHAR* ShopSignAssets[]={TEXT("Sign_Armory"),TEXT("Sign_Blacksmith"),TEXT("Sign_Sorcerer")};
+     if(!HangingShopSign(ShopSignAssets[Shop],Doors.Last().Threshold,Doors.Last().Outside-Doors.Last().Threshold,350.))
+     {
      auto* ShopLabel=NewObject<UTextRenderComponent>(District);
      District->AddInstanceComponent(ShopLabel);
      ShopLabel->SetupAttachment(Root);
@@ -1021,6 +1080,7 @@ namespace CryptSettlements
      ShopLabel->SetWorldSize(26);
      ShopLabel->SetText(FText::FromString(ShopNames[Shop]));
      ShopLabel->RegisterComponent();
+     }
      for(int32 Item=0;!bDetailedShop && Item<4;++Item)
      {
       const FVector Display(ShopX-140+Item*85,ShopY+WorkDepth*.34f,Ground);

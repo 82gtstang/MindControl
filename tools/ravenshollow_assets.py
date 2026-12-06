@@ -164,8 +164,7 @@ def inn():
             box("Entry cut-stone jamb",(side*1.25,-6.33,.14+row*.28),(.27,.35,.26),stone)
     box("Entry stone lintel",(0,-6.32,2.73),(2.8,.37,.29),stone)
     box("Entry stone step",(0,-6.27,.09),(2.9,.9,.18),stone)
-    box("Hanging sign board",(2.3,-6.65,2.5),(1.3,.12,.75),wood)
-    beam("Sign bracket",(2.3,-6,3.2),(2.3,-7,3.2),.12,iron)
+    # The separate runtime hanging shop sign replaces the old blank board and bracket.
     export("Stag_Inn")
 
 def fountain():

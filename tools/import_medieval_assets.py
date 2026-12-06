@@ -59,3 +59,50 @@ for name in names:
     unreal.EditorAssetLibrary.save_loaded_asset(mesh)
     unreal.log("MEDIEVAL_IMPORTED "+name)
 unreal.log("MEDIEVAL_IMPORT_COMPLETE "+str(len(names)))
+
+
+# The original approved GLBs are delivered separately to the MSI's D: drive.
+# Import them only when the complete pack is available; never remove fallback signs on a missing pack.
+import zipfile
+import tempfile
+pack=os.environ.get("MINDCONTROL_SHOP_SIGNS",r"D:\3D\MindControl_Shop_Signs.zip")
+sign_names=("Sign_Pub","Sign_Inn","Sign_GeneralStore","Sign_Guild","Sign_Armory","Sign_Blacksmith","Sign_Sorcerer")
+if os.path.isfile(pack):
+    sign_dest="/Game/Environment/MindControl/ShopSigns"
+    with tempfile.TemporaryDirectory() as temp:
+        with zipfile.ZipFile(pack) as archive:
+            for name in sign_names:
+                filename=name+".glb"
+                with open(os.path.join(temp,filename),"wb") as output:
+                    output.write(archive.read(filename))
+        for name in sign_names:
+            source=os.path.join(temp,name+".glb")
+            doc,binary=read_glb(source)
+            target=sign_dest+"/"+name
+            if unreal.EditorAssetLibrary.does_directory_exist(target):
+                if not unreal.EditorAssetLibrary.delete_directory(target):
+                    raise RuntimeError("Cannot replace previous shop sign "+name)
+            manager=unreal.InterchangeManager.get_interchange_manager_scripted()
+            params=unreal.ImportAssetParameters()
+            params.is_automated=True
+            if not manager.import_asset(target,unreal.InterchangeManager.create_source_data(source),params):
+                raise RuntimeError("Shop sign import failed: "+name)
+            meshes=[unreal.EditorAssetLibrary.load_asset(path) for path in unreal.EditorAssetLibrary.list_assets(target,recursive=True)]
+            meshes=[asset for asset in meshes if isinstance(asset,unreal.StaticMesh)]
+            if len(meshes)!=1:
+                raise RuntimeError("Expected one combined hanging sign: "+name)
+            mesh=meshes[0]
+            nanite=mesh.get_editor_property("nanite_settings")
+            nanite.set_editor_property("enabled",False)
+            mesh.set_editor_property("nanite_settings",nanite)
+            assign_materials(mesh,mesh.get_editor_property("static_materials"),doc,binary,sign_dest+"/MobileMaterials")
+            canonical=target+"/"+name
+            if mesh.get_path_name().split(".")[0]!=canonical:
+                if not unreal.EditorAssetLibrary.rename_asset(mesh.get_path_name(),canonical):
+                    raise RuntimeError("Cannot normalize shop sign: "+name)
+                mesh=unreal.EditorAssetLibrary.load_asset(canonical)
+            unreal.EditorAssetLibrary.save_loaded_asset(mesh,only_if_is_dirty=False)
+            unreal.log("SHOP_SIGN_IMPORTED "+name)
+    unreal.log("SHOP_SIGN_IMPORT_COMPLETE 7")
+else:
+    unreal.log_warning("SHOP_SIGN_PACK_MISSING "+pack+"; existing sign assets/fallback labels retained")
