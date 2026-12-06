@@ -274,7 +274,7 @@ jobs:
           if ((Get-Item $mesh).Length -lt 4096) { throw "Imported skeletal mesh is suspiciously small: $mesh" }
           $animationDir = Join-Path $env:GITHUB_WORKSPACE 'unreal\Content\Characters\OceanSerenity'
           $missingAnimations = @()
-          foreach ($clip in @('Idle','Walk','Run','WalkDiagonal','RunDiagonal','Jump','Attack','Spin','PokerSit')) {
+          foreach ($clip in @('Idle','Walk','Run','WalkDiagonal','RunDiagonal','Jump','Attack','Spin','SwordAttack','WalkSwordAttack','RunSwordAttack','PokerSit')) {
             $asset = Join-Path $animationDir "OceanSerenityOcean_$clip.uasset"
             if (!(Test-Path $asset)) { $missingAnimations += $clip }
           }

@@ -12,7 +12,7 @@ from mathutils import Quaternion, Vector
 FPS = 60
 X = Vector((1, 0, 0))
 Z = Vector((0, 0, 1))
-CLIPS = ("Idle", "Walk", "Run", "WalkDiagonal", "RunDiagonal", "Jump", "Attack", "Spin", "Swim", "WalkAttack", "RunAttack", "PokerSit")
+CLIPS = ("Idle", "Walk", "Run", "WalkDiagonal", "RunDiagonal", "Jump", "Attack", "Spin", "Swim", "WalkAttack", "RunAttack", "SwordAttack", "WalkSwordAttack", "RunSwordAttack", "PokerSit")
 
 
 def smooth(a, b, value):
@@ -362,6 +362,33 @@ def side_punch(rig, phase):
         upper.rotation_quaternion = guard.slerp(strike, extend)
         rotate(fore, X, -.95 * (1 - extend) * smooth(0, .10, phase) * (1 - smooth(.90, 1, phase)))
 
+def sword_slash(rig, phase):
+    """Right-hand wind-up, diagonal slash and controlled recovery."""
+    ready = smooth(0, .24, phase)
+    sweep = smooth(.24, .62, phase)
+    recover = smooth(.65, 1, phase)
+    weight = ready * (1 - recover)
+    chest = rig.pose.bones["chest"]
+    rotate(chest, Z, (.38 * (1 - sweep) - .48 * sweep) * weight)
+    rotate(rig.pose.bones["spine"], X, .10 * weight)
+    bpy.context.view_layer.update()
+    upper = rig.pose.bones["upperarm_R"]
+    fore = rig.pose.bones["forearm_R"]
+    side = math.copysign(1, upper.bone.head_local.x)
+    wind = Vector((side*.78, -.20, .66)).normalized()
+    cut = Vector((-side*.70, -.78, -.18)).normalized()
+    aim = wind.lerp(cut, sweep).normalized()
+    rest = (fore.bone.head_local - upper.bone.head_local).normalized()
+    parent_delta = upper.parent.matrix.to_quaternion() @ upper.parent.bone.matrix_local.to_quaternion().inverted()
+    local = upper.bone.matrix_local.to_quaternion()
+    target = local.inverted() @ rest.rotation_difference(parent_delta.inverted() @ aim) @ local
+    upper.rotation_quaternion = upper.rotation_quaternion.slerp(target, weight)
+    fore_local = fore.bone.matrix_local.to_quaternion().inverted()
+    elbow = Quaternion(fore_local @ X, -(.95 * (1-sweep) + .26*sweep))
+    fore.rotation_quaternion = fore.rotation_quaternion.slerp(elbow, weight)
+    rotate(rig.pose.bones["forearm_L"], X, -.20 * weight)
+
+
 def swim_pose(rig, phase):
     wave = math.tau * phase
     rotate(rig.pose.bones["pelvis"], X, math.radians(78))
@@ -444,7 +471,7 @@ def make_clips(scene, rig, source):
     rig.animation_data_clear()
     action_data = rig.animation_data_create()
     gait_lengths = {"Walk": 52, "WalkDiagonal": 54, "Run": 40, "RunDiagonal": 42, "WalkAttack": 52, "RunAttack": 40}
-    custom_lengths = {"Spin": 67, "Swim": 90, "PokerSit": 180}
+    custom_lengths = {"Spin": 67, "Swim": 90, "PokerSit": 180, "SwordAttack": 47, "WalkSwordAttack": 47, "RunSwordAttack": 47}
     tracks = []
     for name in CLIPS:
         original = source.get(name)
@@ -456,7 +483,7 @@ def make_clips(scene, rig, source):
         if name == "Idle":
             length = 5 * FPS  # One armor check per five seconds of uninterrupted idle.
         poses = []
-        if not walking and name not in ("Swim", "Jump", "Attack", "Spin", "PokerSit"):
+        if not walking and name not in ("Swim", "Jump", "Attack", "Spin", "PokerSit", "SwordAttack"):
             # Preserve the established action choreography, now evaluated at 60 Hz.
             action_data.action = original
             start = float(original.frame_range[0])
@@ -486,7 +513,9 @@ def make_clips(scene, rig, source):
                 gait(rig, phase, name.startswith("Run"), name.endswith("Diagonal"))
             if name == "Swim":
                 swim_pose(rig, phase)
-            if name.endswith("Attack"):
+            if name.endswith("SwordAttack"):
+                sword_slash(rig, phase)
+            elif name.endswith("Attack"):
                 side_punch(rig, phase)
             if name == "Spin":
                 spin_pose(rig, phase)
@@ -721,7 +750,7 @@ def main():
     missing = sorted(required - set(rig.data.bones.keys()))
     if missing:
         raise RuntimeError("Incompatible Ocean Serenity skeleton; missing bones: " + ", ".join(missing))
-    missing_clips = sorted((set(CLIPS) - {"Swim", "Spin", "WalkAttack", "RunAttack", "PokerSit"}) - set(originals))
+    missing_clips = sorted((set(CLIPS) - {"Swim", "Spin", "WalkAttack", "RunAttack", "SwordAttack", "WalkSwordAttack", "RunSwordAttack", "PokerSit"}) - set(originals))
     if missing_clips:
         raise RuntimeError("Input FBX missing required source clips: " + ", ".join(missing_clips))
     separate_hand_hip_geometry(body)

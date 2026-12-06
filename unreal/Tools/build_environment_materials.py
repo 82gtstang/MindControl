@@ -282,3 +282,22 @@ with tempfile.TemporaryDirectory(prefix="mindcontrol_audio_", dir=str(audio_root
             raise RuntimeError("Audio import failed: " + audio_task.filename)
     print("MINDCONTROL_AUDIO_IMPORT_SUCCESS", len(audio_tasks))
 
+
+# Dedicated mobile-compatible materials for the visible, hand-held sword.
+for sword_name, rgb, metallic, roughness in (
+    ("M_HeroSwordSteel", (.56,.61,.66), .85, .27),
+    ("M_HeroSwordBrass", (.48,.27,.075), .72, .34),
+    ("M_HeroSwordGrip", (.065,.028,.015), 0., .8),
+):
+    path = DESTINATION + "/" + sword_name
+    sword = ASSETS.load_asset(path) if ASSETS.does_asset_exist(path) else TOOLS.create_asset(sword_name, DESTINATION, unreal.Material, unreal.MaterialFactoryNew())
+    MATERIALS.delete_all_material_expressions(sword)
+    color = node(sword, unreal.MaterialExpressionConstant3Vector)
+    color.set_editor_property("constant", unreal.LinearColor(*rgb, 1.0))
+    output(color, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    for number, prop in ((metallic, unreal.MaterialProperty.MP_METALLIC), (roughness, unreal.MaterialProperty.MP_ROUGHNESS)):
+        expr = node(sword, unreal.MaterialExpressionConstant)
+        expr.set_editor_property("r", number)
+        output(expr, "", prop)
+    MATERIALS.recompile_material(sword)
+    ASSETS.save_loaded_asset(sword, only_if_is_dirty=False)

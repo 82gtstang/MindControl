@@ -170,6 +170,9 @@ protected:
  UPROPERTY() class USpringArmComponent* CameraBoom;
  UPROPERTY() class UCameraComponent* FollowCamera;
  UPROPERTY() class UStaticMeshComponent* SwordVisual;
+ UPROPERTY() class UProceduralMeshComponent* SwordBlade=nullptr;
+ void BuildSwordBlade();
+ void UpdateSwordVisual();
  UPROPERTY() class UStaticMeshComponent* WeaponHead;
  UPROPERTY() class UStaticMeshComponent* WeaponGrip;
  class ACryptTownActor* GetInteractionTarget() const;
@@ -258,6 +261,9 @@ protected:
  UPROPERTY() class UAnimSequence* OceanTreadWater = nullptr;
  UPROPERTY() class UAnimSequence* OceanJump = nullptr;
  UPROPERTY() class UAnimSequence* OceanAttack = nullptr;
+ UPROPERTY() class UAnimSequence* OceanSwordAttack = nullptr;
+ UPROPERTY() class UAnimSequence* OceanWalkSwordAttack = nullptr;
+ UPROPERTY() class UAnimSequence* OceanRunSwordAttack = nullptr;
  UPROPERTY() class UAnimSequence* OceanWalkAttack = nullptr;
  UPROPERTY() class UAnimSequence* OceanRunAttack = nullptr;
  UPROPERTY() class UAnimSequence* OceanSpin = nullptr;
