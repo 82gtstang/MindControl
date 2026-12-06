@@ -14,7 +14,7 @@ concurrency:
 jobs:
   sign:
     runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
-    timeout-minutes: 90
+    timeout-minutes: 150
     env:
       HUNYUAN3D_URL: ${{ vars.HUNYUAN3D_URL || 'http://192.168.1.34:8080' }}
     steps:
@@ -22,6 +22,22 @@ jobs:
         with:
           clean: false
           persist-credentials: false
+      - name: Require a cool and idle GPU before generation
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          for ($i=0; $i -lt 6; $i++) {
+            $readings = & nvidia-smi --query-gpu=temperature.gpu,utilization.gpu --format=csv,noheader,nounits
+            if ($LASTEXITCODE -ne 0 -or !$readings) { throw 'Cannot verify GPU telemetry; refusing to start' }
+            foreach ($row in $readings) {
+              $values = $row -split ','
+              $temp = [int]$values[0].Trim()
+              $usage = [int]$values[1].Trim()
+              Write-Host "GPU temperature: $temp C; utilization: $usage percent"
+              if ($temp -ge 75 -or $usage -gt 15) { throw 'GPU is hot or busy. Check cooling and ensure earlier Hunyuan/Unreal work has stopped before retrying.' }
+            }
+            if ($i -lt 5) { Start-Sleep -Seconds 10 }
+          }
       - name: Generate native textured GLB with explicit 512 geometry resolution
         shell: powershell
         run: |

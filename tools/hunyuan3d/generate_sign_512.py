@@ -163,7 +163,7 @@ if "post" in api_schema.get("paths", {}).get("/generate", {}):
             raise RuntimeError("REST API does not advertise octree/geometry resolution; refusing to silently use default")
         print("HUNYUAN GEOMETRY REQUEST",key,512,flush=True)
         return call("/generate", {"image": encoded, "texture": True, "type": "glb",
-                                  "face_count": 40000,key:512}, timeout=2700)
+                                  "face_count": 40000,key:512}, timeout=7200)
 else:
     config = json.loads(call("/config"))
     if not any(dep.get("api_name") == "generation_all" for dep in config.get("dependencies", [])):
@@ -201,16 +201,26 @@ else:
         print("HUNYUAN GEOMETRY REQUEST",key,value,"previous default",p.get("parameter_default"),flush=True)
         job = client.submit(api_name="/generation_all", **{image_input: handle_file(str(image)),key:value})
         try:
-            deadline = time.monotonic() + 2700
+            deadline = time.monotonic() + 7200
             while not job.done():
                 if time.monotonic() >= deadline:
-                    raise TimeoutError("Gradio generation exceeded 45 minutes")
-                print(f"Gradio status: {job.status()}", flush=True)
+                    raise TimeoutError("Gradio generation exceeded 120 minutes")
+                temperatures = subprocess.run(
+                    ["nvidia-smi", "--query-gpu=temperature.gpu", "--format=csv,noheader,nounits"],
+                    capture_output=True, text=True, timeout=8, check=True)
+                hottest = max(int(row.strip()) for row in temperatures.stdout.splitlines() if row.strip())
+                if hottest >= 88:
+                    raise RuntimeError(f"GPU temperature reached {hottest} C; requesting cancellation")
+                print(f"Gradio status: {job.status()}; GPU temperature: {hottest} C", flush=True)
                 time.sleep(15)
             result = job.result(timeout=30)
-        except TimeoutError:
-            print(f"Gradio generation timed out; status={job.status()}", flush=True)
-            job.cancel()
+        except Exception as error:
+            print(f"Gradio generation interrupted: {error}; requesting cancellation", flush=True)
+            (work / "stop-generation.txt").write_text(str(error), encoding="utf-8")
+            try:
+                print(f"Gradio cancellation result: {job.cancel()}", flush=True)
+            except Exception as cancel_error:
+                print(f"Cancellation not confirmed: {cancel_error}", flush=True)
             raise
         return extract_textured_result(result)
 
