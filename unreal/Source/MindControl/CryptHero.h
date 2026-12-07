@@ -199,6 +199,15 @@ protected:
  void FireBow(bool bPrecise=false,FVector ShotStart=FVector::ZeroVector,FVector ShotDirection=FVector::ForwardVector);
  void AttackPressed();
  void AttackReleased();
+ void BeginSwordInput(int32 Finger);
+ void EndSwordInput(int32 Finger);
+ void UpdateSwordInput();
+ void CancelSwordInput();
+ void RequestSwordStrike(bool bFullSwing);
+ bool bSwordInputHeld=false;
+ bool bSwordHoldFired=false;
+ int32 SwordInputFinger=INDEX_NONE;
+ double SwordInputStart=0.;
  FVector GetBowAimOrigin() const;
  void BeginBowAim(int32 Finger);
  void EndBowAim(bool bShoot);
@@ -239,9 +248,10 @@ protected:
  uint32 ClearedDungeons=0;
  float WeaponReach() const;
  void CycleWeapon();
- void StartStrike(bool bSpin,bool bContinueSwordCombo=false);
+ void StartStrike(bool bSpin,bool bContinueSwordCombo=false,bool bFullSwing=false);
  int32 SwordComboStep=0;
- int32 QueuedSwordSwings=0;
+ TArray<bool> QueuedSwordModes;
+ bool bSwordThrust=false;
  void UpdateStrike(float DeltaSeconds);
  void ResolveStrike();
  FName GripBone;
@@ -263,6 +273,9 @@ protected:
  UPROPERTY() class UAnimSequence* OceanTreadWater = nullptr;
  UPROPERTY() class UAnimSequence* OceanJump = nullptr;
  UPROPERTY() class UAnimSequence* OceanAttack = nullptr;
+ UPROPERTY() class UAnimSequence* OceanSwordThrust = nullptr;
+ UPROPERTY() class UAnimSequence* OceanWalkSwordThrust = nullptr;
+ UPROPERTY() class UAnimSequence* OceanRunSwordThrust = nullptr;
  UPROPERTY() class UAnimSequence* OceanSwordAttack = nullptr;
  UPROPERTY() class UAnimSequence* OceanWalkSwordAttack = nullptr;
  UPROPERTY() class UAnimSequence* OceanRunSwordAttack = nullptr;

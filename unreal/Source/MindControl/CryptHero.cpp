@@ -168,7 +168,11 @@ ACryptHero::ACryptHero()
   OceanSwim=Swim.Object; OceanTreadWater=TreadWater.Object;
   OceanIdle=Idle.Object; OceanWalk=Walk.Object; OceanRun=Run.Object;
   OceanWalkDiagonal=WalkDiagonal.Object; OceanRunDiagonal=RunDiagonal.Object;
-  static ConstructorHelpers::FObjectFinder<UAnimSequence> SwordAttack(TEXT("/Game/Characters/OceanSerenity/OceanSerenityOcean_SwordAttack.OceanSerenityOcean_SwordAttack"));
+  static ConstructorHelpers::FObjectFinder<UAnimSequence> SwordThrust(TEXT("/Game/Characters/OceanSerenity/OceanSerenityOcean_SwordThrust.OceanSerenityOcean_SwordThrust"));
+   static ConstructorHelpers::FObjectFinder<UAnimSequence> WalkSwordThrust(TEXT("/Game/Characters/OceanSerenity/OceanSerenityOcean_WalkSwordThrust.OceanSerenityOcean_WalkSwordThrust"));
+   static ConstructorHelpers::FObjectFinder<UAnimSequence> RunSwordThrust(TEXT("/Game/Characters/OceanSerenity/OceanSerenityOcean_RunSwordThrust.OceanSerenityOcean_RunSwordThrust"));
+   OceanSwordThrust=SwordThrust.Object; OceanWalkSwordThrust=WalkSwordThrust.Object; OceanRunSwordThrust=RunSwordThrust.Object;
+   static ConstructorHelpers::FObjectFinder<UAnimSequence> SwordAttack(TEXT("/Game/Characters/OceanSerenity/OceanSerenityOcean_SwordAttack.OceanSerenityOcean_SwordAttack"));
   static ConstructorHelpers::FObjectFinder<UAnimSequence> WalkSwordAttack(TEXT("/Game/Characters/OceanSerenity/OceanSerenityOcean_WalkSwordAttack.OceanSerenityOcean_WalkSwordAttack"));
   static ConstructorHelpers::FObjectFinder<UAnimSequence> RunSwordAttack(TEXT("/Game/Characters/OceanSerenity/OceanSerenityOcean_RunSwordAttack.OceanSerenityOcean_RunSwordAttack"));
   OceanSwordAttack=SwordAttack.Object; OceanWalkSwordAttack=WalkSwordAttack.Object; OceanRunSwordAttack=RunSwordAttack.Object;
@@ -347,6 +351,7 @@ void ACryptHero::BeginPlay()
 void ACryptHero::Tick(float DeltaSeconds)
 {
  Super::Tick(DeltaSeconds);
+ UpdateSwordInput();
  if(bPokerOpen){if(auto* Anim=Cast<UCryptHeroAnimInstance>(GetMesh()->GetAnimInstance())) Anim->Advance(DeltaSeconds);TickPoker(DeltaSeconds);return;}
  if(!bHeardPubWelcome && IsLocallyControlled()) TryPubWelcome();
  UpdateSailing(DeltaSeconds);
@@ -728,12 +733,44 @@ void ACryptHero::LookUpRate(float V)
 void ACryptHero::AttackPressed()
 {
  if(EquippedWeapon==ECryptWeapon::Bow) BeginBowAim(INDEX_NONE);
+ else if(EquippedWeapon==ECryptWeapon::Sword) BeginSwordInput(INDEX_NONE);
  else Attack();
 }
 
 void ACryptHero::AttackReleased()
 {
  if(bBowAiming && BowAimFinger==INDEX_NONE) EndBowAim(true);
+ EndSwordInput(INDEX_NONE);
+}
+
+namespace { constexpr double SwordHoldSeconds=.32; }
+void ACryptHero::BeginSwordInput(int32 Finger)
+{
+ if(bSwordInputHeld || bInventoryOpen || bPokerOpen || bSwimmingPool || Health<=0.f || EquippedWeapon!=ECryptWeapon::Sword) return;
+ bSwordInputHeld=true; bSwordHoldFired=false; SwordInputFinger=Finger;
+ SwordInputStart=GetWorld()->GetRealTimeSeconds();
+}
+void ACryptHero::CancelSwordInput()
+{
+ bSwordInputHeld=false; bSwordHoldFired=false; SwordInputFinger=INDEX_NONE;
+}
+void ACryptHero::UpdateSwordInput()
+{
+ if(!bSwordInputHeld) return;
+ if(bInventoryOpen || bPokerOpen || bSwimmingPool || Health<=0.f || EquippedWeapon!=ECryptWeapon::Sword) { CancelSwordInput(); return; }
+ if(!bSwordHoldFired && GetWorld()->GetRealTimeSeconds()-SwordInputStart>=SwordHoldSeconds)
+ {
+  bSwordHoldFired=true;
+  RequestSwordStrike(true);
+ }
+}
+void ACryptHero::EndSwordInput(int32 Finger)
+{
+ if(!bSwordInputHeld || SwordInputFinger!=Finger) return;
+ const bool bHeld=GetWorld()->GetRealTimeSeconds()-SwordInputStart>=SwordHoldSeconds;
+ const bool bFire=!bSwordHoldFired && !bInventoryOpen && !bPokerOpen && !bSwimmingPool && Health>0.f && EquippedWeapon==ECryptWeapon::Sword;
+ CancelSwordInput();
+ if(bFire) RequestSwordStrike(bHeld);
 }
 
 FVector ACryptHero::GetBowAimOrigin() const
@@ -819,13 +856,19 @@ void ACryptHero::EndBowAim(bool bShoot)
 void ACryptHero::Attack()
 {
  if(bPokerOpen || bInventoryOpen) return;
- if(EquippedWeapon==ECryptWeapon::Sword && StrikeDuration>0.f && StrikeWeapon==ECryptWeapon::Sword && !bSpinStrike)
+ if(EquippedWeapon==ECryptWeapon::Sword) { RequestSwordStrike(false); return; }
+ StartStrike(false);
+}
+
+void ACryptHero::RequestSwordStrike(bool bFullSwing)
+{
+ if(bPokerOpen || bInventoryOpen || bSwimmingPool || Health<=0.f || EquippedWeapon!=ECryptWeapon::Sword) return;
+ if(StrikeDuration>0.f && StrikeWeapon==ECryptWeapon::Sword && !bSpinStrike)
  {
-  // Keep up to two additional taps, even when all three arrive in the first swing.
-  if(SwordComboStep+QueuedSwordSwings<3 && !bSwimmingPool) ++QueuedSwordSwings;
+  if(SwordComboStep+QueuedSwordModes.Num()<3) QueuedSwordModes.Add(bFullSwing);
   return;
  }
- StartStrike(false);
+ StartStrike(false,false,bFullSwing);
 }
 
 void ACryptHero::SpinAttack()
@@ -834,7 +877,7 @@ void ACryptHero::SpinAttack()
  StartStrike(true);
 }
 
-void ACryptHero::StartStrike(bool bSpin,bool bContinueSwordCombo)
+void ACryptHero::StartStrike(bool bSpin,bool bContinueSwordCombo,bool bFullSwing)
 {
  if(AttackCooldown>0.f || bInventoryOpen || (!bSpin && bBowAiming)) return;
  if(bSpin && (bSwimmingPool || SailingShip.IsValid())) return;
@@ -844,13 +887,13 @@ void ACryptHero::StartStrike(bool bSpin,bool bContinueSwordCombo)
   return;
  }
  const float Cost=bSpin?25.f:(EquippedWeapon==ECryptWeapon::Axe?16.f:10.f);
- if(Stamina<Cost) { if(bContinueSwordCombo) { QueuedSwordSwings=0; SwordComboStep=0; } return; }
+ if(Stamina<Cost) { if(bContinueSwordCombo) { QueuedSwordModes.Reset(); SwordComboStep=0; } return; }
  if(!bSpin && EquippedWeapon==ECryptWeapon::Sword)
  {
   SwordComboStep=bContinueSwordCombo?FMath::Min(3,SwordComboStep+1):1;
-  if(!bContinueSwordCombo) QueuedSwordSwings=0;
+  if(!bContinueSwordCombo) QueuedSwordModes.Reset();
  }
- else { SwordComboStep=0; QueuedSwordSwings=0; }
+ else { SwordComboStep=0; QueuedSwordModes.Reset(); }
  Stamina-=Cost;
  if(bSpin)
  {
@@ -862,21 +905,24 @@ void ACryptHero::StartStrike(bool bSpin,bool bContinueSwordCombo)
  bSpinStrike=bSpin;
  bStrikeResolved=false;
  StrikeWeapon=EquippedWeapon;
+ bSwordThrust=!bSpin && StrikeWeapon==ECryptWeapon::Sword && !bFullSwing;
  StrikeAge=0.f;
  TrailSampleTime=0.f;
  StrikeTrail.Reset();
- StrikeDuration=bSpin?1.12f:(StrikeWeapon==ECryptWeapon::Sword?(SwordComboStep==3?.78f:SwordComboStep==2?.62f:.64f):(StrikeWeapon==ECryptWeapon::Axe?.90f:.78f));
+ StrikeDuration=bSpin?1.12f:(StrikeWeapon==ECryptWeapon::Sword?(bSwordThrust?.40f:SwordComboStep==3?.78f:SwordComboStep==2?.62f:.64f):(StrikeWeapon==ECryptWeapon::Axe?.90f:.78f));
  AttackCooldown=StrikeDuration+FMath::Max(.04f,.28f-GetDexterity()*.010f);
  UAnimSequence* AttackClip=OceanAttack;
  if(StrikeWeapon==ECryptWeapon::Sword && OceanSwordAttack)
  {
   AttackClip=SwordComboStep==3?OceanSwordAttack3:SwordComboStep==2?OceanSwordAttack2:OceanSwordAttack;
   if(!AttackClip) AttackClip=OceanSwordAttack;
+  if(bSwordThrust && OceanSwordThrust) AttackClip=OceanSwordThrust;
   const float Speed=GetVelocity().Size2D();
   if(!GetCharacterMovement()->IsFalling() && !bSwimmingPool)
   {
    UAnimSequence* Moving=Speed>195.f?(SwordComboStep==3?OceanRunSwordAttack3:SwordComboStep==2?OceanRunSwordAttack2:OceanRunSwordAttack):
     Speed>15.f?(SwordComboStep==3?OceanWalkSwordAttack3:SwordComboStep==2?OceanWalkSwordAttack2:OceanWalkSwordAttack):nullptr;
+   if(bSwordThrust) Moving=Speed>195.f?OceanRunSwordThrust:Speed>15.f?OceanWalkSwordThrust:nullptr;
    if(Moving) AttackClip=Moving;
   }
  }
@@ -908,13 +954,13 @@ void ACryptHero::ResolveStrike()
   else
   {
    if(Offset.SizeSquared()>=FMath::Square(Reach)) continue;
-   if(!bSpinStrike && FVector::DotProduct(GetActorForwardVector(),Offset.GetSafeNormal())<=.25f) continue;
+   if(!bSpinStrike && FVector::DotProduct(GetActorForwardVector(),Offset.GetSafeNormal())<=(bSwordThrust?.88f:.25f)) continue;
   }
   if(CombatVisible(this,*It))
   {
    It->TakeHit(WeaponDamage()*(bSpinStrike?1.20f:1.f),GetDexterity(),ECryptDamage::Physical);
    // A punch may sample several frames, but damage is resolved only once.
-   if(!bSpinStrike && StrikeWeapon==ECryptWeapon::Unarmed)
+   if(!bSpinStrike && (StrikeWeapon==ECryptWeapon::Unarmed || bSwordThrust))
    {
     bStrikeResolved=true;
     return;
@@ -947,7 +993,7 @@ void ACryptHero::UpdateStrike(float DeltaSeconds)
    // Sample the extension/contact window instead of a single animation frame.
    if(Phase>=.30f && PreviousPhase<=.64f) ResolveStrike();
   }
-  else if(Phase>=(bSpinStrike?.46f:.42f))
+  else if(Phase>=(bSpinStrike?.46f:bSwordThrust?.38f:.42f))
   {
    bStrikeResolved=true;
    ResolveStrike();
@@ -957,18 +1003,19 @@ void ACryptHero::UpdateStrike(float DeltaSeconds)
  {
   StrikeDuration=0.f;
   StrikeTrail.Reset();
-  if(QueuedSwordSwings>0 && SwordComboStep<3 && EquippedWeapon==ECryptWeapon::Sword && !bSpinStrike && !bInventoryOpen && !bPokerOpen && !bSwimmingPool && Health>0.f && Stamina>=10.f)
+  if(!QueuedSwordModes.IsEmpty() && SwordComboStep<3 && EquippedWeapon==ECryptWeapon::Sword && !bSpinStrike && !bInventoryOpen && !bPokerOpen && !bSwimmingPool && Health>0.f && Stamina>=10.f)
   {
-   --QueuedSwordSwings;
+   const bool bNextFullSwing=QueuedSwordModes[0];
+   QueuedSwordModes.RemoveAt(0);
    AttackCooldown=0.f;
-   StartStrike(false,true);
+   StartStrike(false,true,bNextFullSwing);
    return;
   }
-  QueuedSwordSwings=0;
+  QueuedSwordModes.Reset();
   SwordComboStep=0;
   return;
  }
- if(Phase<.24f || Phase>.66f) { StrikeTrail.Reset(); return; }
+ if(bSwordThrust || Phase<.24f || Phase>.66f) { StrikeTrail.Reset(); return; }
  TrailSampleTime+=DeltaSeconds;
  if(TrailSampleTime<.024f && !StrikeTrail.IsEmpty()) return;
  TrailSampleTime=0.f;
@@ -1210,9 +1257,10 @@ void ACryptHero::EquipWeapon(ECryptWeapon Weapon)
  if(!OwnsWeapon(Weapon) || (StrikeDuration>0.f && !(EquippedWeapon==ECryptWeapon::Bow && Weapon==ECryptWeapon::Unarmed))) return;
  EndBowAim(false);
  LootWeapon=INDEX_NONE;
+ CancelSwordInput();
  EquippedWeapon=Weapon;
  SwordComboStep=0;
- QueuedSwordSwings=0;
+ QueuedSwordModes.Reset();
  if(Weapon!=ECryptWeapon::Bow) { if(BowVisual) BowVisual->SetVisibility(false); if(QuiverVisual) QuiverVisual->SetVisibility(false); }
  bSwordEquipped=Weapon==ECryptWeapon::Sword;
  const bool bArmed=Weapon!=ECryptWeapon::Unarmed && Weapon!=ECryptWeapon::Bow;
@@ -1393,7 +1441,7 @@ void ACryptHero::RestoreProgress()
  }
  GetCharacterMovement()->StopMovementImmediately();
  StrikeDuration=0.f;
- SwordComboStep=0; QueuedSwordSwings=0;
+ SwordComboStep=0; QueuedSwordModes.Reset();
  StrikeTrail.Reset();
  AttackCooldown=0.f;
  OceanActionTime=0.f;
@@ -1648,12 +1696,17 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
    return;
   }
   ThumbFinger=int32(FingerIndex);
+  if(EquippedWeapon==ECryptWeapon::Sword && ThumbAction==ECryptThumbAction::Attack && !FindPokerSeat()) BeginSwordInput(int32(FingerIndex));
   ThumbStart=TouchPoint;
   ThumbStartTime=GetWorld()->GetRealTimeSeconds();
   return;
  }
  if(Layout.Hit(TouchPoint,Layout.Jump)) JumpOrSwim();
- else if(EquippedWeapon!=ECryptWeapon::Bow && Layout.Hit(TouchPoint,Layout.Attack)) Attack();
+ else if(EquippedWeapon!=ECryptWeapon::Bow && Layout.Hit(TouchPoint,Layout.Attack))
+ {
+  if(EquippedWeapon==ECryptWeapon::Sword) BeginSwordInput(int32(FingerIndex));
+  else Attack();
+ }
 }
 
 
@@ -1690,11 +1743,20 @@ void ACryptHero::TouchMoved(ETouchIndex::Type FingerIndex,FVector Location)
  GEngine->GameViewport->GetViewportSize(Size);
  const FCryptHudLayout Layout(Size.X,Size.Y);
  if(FVector2D::Distance(ThumbStart,FVector2D(Location.X,Location.Y))>24.f*Layout.Scale)
+ {
+  if(bSwordInputHeld && SwordInputFinger==int32(FingerIndex)) CancelSwordInput();
   ThumbFinger=INDEX_NONE;
+ }
 }
 
 void ACryptHero::TouchReleased(ETouchIndex::Type FingerIndex,FVector Location)
 {
+ if(bSwordInputHeld && SwordInputFinger==int32(FingerIndex))
+ {
+  if(ThumbFinger==int32(FingerIndex)) ThumbFinger=INDEX_NONE;
+  EndSwordInput(int32(FingerIndex));
+  return;
+ }
  if(bPokerOpen){ThumbFinger=INDEX_NONE;return;}
  if(bBowAiming && BowAimFinger==int32(FingerIndex))
  {
@@ -1782,7 +1844,7 @@ void ACryptHero::ReceiveCombatHit(float Rating,float Dexterity,ECryptDamage Elem
  Stamina=100.f;
  Mana=75.f;
  StrikeDuration=0.f;
- SwordComboStep=0; QueuedSwordSwings=0;
+ SwordComboStep=0; QueuedSwordModes.Reset();
  AttackCooldown=0.f;
  SpellCooldown=0.f;
  OceanActionTime=0.f;

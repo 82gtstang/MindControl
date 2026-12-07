@@ -12,7 +12,7 @@ from mathutils import Quaternion, Vector
 FPS = 60
 X = Vector((1, 0, 0))
 Z = Vector((0, 0, 1))
-CLIPS = ("Idle", "Walk", "Run", "WalkDiagonal", "RunDiagonal", "Jump", "Attack", "Spin", "Swim", "WalkAttack", "RunAttack", "SwordAttack", "WalkSwordAttack", "RunSwordAttack", "SwordAttack2", "SwordAttack3", "WalkSwordAttack2", "WalkSwordAttack3", "RunSwordAttack2", "RunSwordAttack3", "PokerSit")
+CLIPS = ("Idle", "Walk", "Run", "WalkDiagonal", "RunDiagonal", "Jump", "Attack", "Spin", "Swim", "WalkAttack", "RunAttack", "SwordAttack", "WalkSwordAttack", "RunSwordAttack", "SwordAttack2", "SwordAttack3", "WalkSwordAttack2", "WalkSwordAttack3", "RunSwordAttack2", "RunSwordAttack3", "SwordThrust", "WalkSwordThrust", "RunSwordThrust", "PokerSit")
 
 
 def smooth(a, b, value):
@@ -400,6 +400,36 @@ def sword_slash(rig, phase, variant=1):
         rotate(rig.pose.bones["hand_R"], X, (.16 * (1-sweep) - .12*sweep) * weight * twist)
 
 
+def sword_thrust(rig, phase):
+    """Short forward stab, with a bent elbow during preparation and recovery."""
+    ready = smooth(0, .16, phase)
+    extension = smooth(.16, .38, phase) * (1 - smooth(.48, .88, phase))
+    weight = ready * (1 - smooth(.72, 1, phase))
+    upper = rig.pose.bones["upperarm_R"]
+    fore = rig.pose.bones["forearm_R"]
+    hand = rig.pose.bones["hand_R"]
+    side = math.copysign(1, upper.bone.head_local.x)
+    rotate(rig.pose.bones["chest"], Z, -.08 * side * extension)
+    bpy.context.view_layer.update()
+    direction = Vector((side * .18, -1, -.44 + .32 * extension)).normalized()
+    rest = (fore.bone.head_local - upper.bone.head_local).normalized()
+    parent_delta = upper.parent.matrix.to_quaternion() @ upper.parent.bone.matrix_local.to_quaternion().inverted()
+    local = upper.bone.matrix_local.to_quaternion()
+    target = local.inverted() @ rest.rotation_difference(parent_delta.inverted() @ direction) @ local
+    upper.rotation_quaternion = upper.rotation_quaternion.slerp(target, weight)
+    elbow = Quaternion(fore.bone.matrix_local.to_quaternion().inverted() @ X, -.88 + .70 * extension)
+    fore.rotation_quaternion = fore.rotation_quaternion.slerp(elbow, weight)
+    bpy.context.view_layer.update()
+    rest_hand = hand.bone.matrix_local.to_quaternion()
+    posed_hand = hand.matrix.to_quaternion()
+    neutral_blade = Vector((side * .12, -.94, -.28)).normalized()
+    local_blade = rest_hand.inverted() @ neutral_blade
+    current_blade = posed_hand @ local_blade
+    correction = current_blade.rotation_difference(Vector((0, -1, -.04)).normalized())
+    local_correction = posed_hand.inverted() @ correction @ posed_hand
+    hand.rotation_quaternion = hand.rotation_quaternion @ Quaternion().slerp(local_correction, extension)
+
+
 def swim_pose(rig, phase):
     wave = math.tau * phase
     rotate(rig.pose.bones["pelvis"], X, math.radians(78))
@@ -482,7 +512,7 @@ def make_clips(scene, rig, source):
     rig.animation_data_clear()
     action_data = rig.animation_data_create()
     gait_lengths = {"Walk": 52, "WalkDiagonal": 54, "Run": 40, "RunDiagonal": 42, "WalkAttack": 52, "RunAttack": 40}
-    custom_lengths = {"Spin": 67, "Swim": 90, "PokerSit": 180, "SwordAttack": 47, "WalkSwordAttack": 47, "RunSwordAttack": 47, **{prefix+"SwordAttack"+str(i): (44 if i==2 else 52) for prefix in ("","Walk","Run") for i in (2,3)}}
+    custom_lengths = {"SwordThrust": 25, "WalkSwordThrust": 25, "RunSwordThrust": 25, "Spin": 67, "Swim": 90, "PokerSit": 180, "SwordAttack": 47, "WalkSwordAttack": 47, "RunSwordAttack": 47, **{prefix+"SwordAttack"+str(i): (44 if i==2 else 52) for prefix in ("","Walk","Run") for i in (2,3)}}
     tracks = []
     for name in CLIPS:
         original = source.get(name)
@@ -494,7 +524,7 @@ def make_clips(scene, rig, source):
         if name == "Idle":
             length = 5 * FPS  # One armor check per five seconds of uninterrupted idle.
         poses = []
-        if not walking and "SwordAttack" not in name and name not in ("Swim", "Jump", "Attack", "Spin", "PokerSit"):
+        if not walking and "SwordAttack" not in name and "SwordThrust" not in name and name not in ("Swim", "Jump", "Attack", "Spin", "PokerSit"):
             # Preserve the established action choreography, now evaluated at 60 Hz.
             action_data.action = original
             start = float(original.frame_range[0])
@@ -524,7 +554,9 @@ def make_clips(scene, rig, source):
                 gait(rig, phase, name.startswith("Run"), name.endswith("Diagonal"))
             if name == "Swim":
                 swim_pose(rig, phase)
-            if "SwordAttack" in name:
+            if "SwordThrust" in name:
+                sword_thrust(rig, phase)
+            elif "SwordAttack" in name:
                 sword_slash(rig, phase, int(name[-1]) if name[-1] in "23" else 1)
             elif name.endswith("Attack"):
                 side_punch(rig, phase)
@@ -554,7 +586,7 @@ def make_clips(scene, rig, source):
                     if bone == upper:
                         target = Quaternion(local @ Vector((0, 1, 0)), math.copysign(.24, upper.bone.head_local.x)) @ target
                     bone.rotation_quaternion = bone.rotation_quaternion.slerp(target, gesture)
-            hair_pose(rig, ("Run" if name.startswith("Run") else "Walk") if walking and "SwordAttack" in name else "Attack" if "SwordAttack" in name else name.removesuffix("Attack") if walking else name, phase)
+            hair_pose(rig, ("Run" if name.startswith("Run") else "Walk") if walking and ("SwordAttack" in name or "SwordThrust" in name) else "Attack" if ("SwordAttack" in name or "SwordThrust" in name) else name.removesuffix("Attack") if walking else name, phase)
             for bone in rig.pose.bones:
                 bone.keyframe_insert("rotation_quaternion", frame=sample + 1, group=bone.name)
                 if bone.name in ("root", "pelvis"):
@@ -596,7 +628,7 @@ def audit_arm_deformation(scene, body, rig, target_path):
         for track in tracks:
             track.mute = True
         for track in tracks:
-            if not (track.name.startswith(("Ocean_Walk", "Ocean_Run")) or "Attack" in track.name or track.name == "Ocean_Jump"):
+            if not (track.name.startswith(("Ocean_Walk", "Ocean_Run")) or "Attack" in track.name or "SwordThrust" in track.name or track.name == "Ocean_Jump"):
                 continue
             data.action = track.strips[0].action
             start,end = data.action.frame_range
@@ -639,7 +671,7 @@ def export_arm_review(scene, body, rig, target_path):
         for t in tracks:
             t.mute = True
         for t in tracks:
-            if not (t.name in ("Ocean_Idle", "Ocean_Jump", "Ocean_Attack") or t.name.startswith(("Ocean_Walk", "Ocean_Run", "Ocean_SwordAttack"))):
+            if not (t.name in ("Ocean_Idle", "Ocean_Jump", "Ocean_Attack") or t.name.startswith(("Ocean_Walk", "Ocean_Run", "Ocean_SwordAttack", "Ocean_SwordThrust"))):
                 continue
             data.action = t.strips[0].action
             start, end = data.action.frame_range
@@ -766,7 +798,7 @@ def main():
     missing = sorted(required - set(rig.data.bones.keys()))
     if missing:
         raise RuntimeError("Incompatible Ocean Serenity skeleton; missing bones: " + ", ".join(missing))
-    missing_clips = sorted(({name for name in CLIPS if "SwordAttack" not in name} - {"Swim", "Spin", "WalkAttack", "RunAttack", "PokerSit"}) - set(originals))
+    missing_clips = sorted(({name for name in CLIPS if "SwordAttack" not in name and "SwordThrust" not in name} - {"Swim", "Spin", "WalkAttack", "RunAttack", "PokerSit"}) - set(originals))
     if missing_clips:
         raise RuntimeError("Input FBX missing required source clips: " + ", ".join(missing_clips))
     separate_hand_hip_geometry(body)
