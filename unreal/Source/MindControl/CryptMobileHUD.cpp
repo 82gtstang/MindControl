@@ -553,8 +553,8 @@ void ACryptMobileHUD::DrawHUD()
    FVector2D A,B;
    if(!Controller->ProjectWorldLocationToScreen(Trail[Index-1],A) || !Controller->ProjectWorldLocationToScreen(Trail[Index],B)) continue;
    const float Opacity=Strength*float(Index)/Trail.Num();
-   Stroke(A,B,Glow.CopyWithNewOpacity(.30f*Opacity),bArmed?8.f:4.f);
-   Stroke(A,B,Glow.CopyWithNewOpacity(.90f*Opacity),bArmed?2.8f:1.8f);
+   Stroke(A,B,Glow.CopyWithNewOpacity(.12f*Opacity),bArmed?3.f:2.f);
+   Stroke(A,B,Glow.CopyWithNewOpacity(.38f*Opacity),bArmed?1.4f:1.f);
   }
  }
  if(!bSatchelTextureChecked)

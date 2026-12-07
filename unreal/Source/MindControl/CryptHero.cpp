@@ -513,7 +513,7 @@ void ACryptHero::PlayOceanAction(UAnimSequence* Sequence,float Duration)
  }
  ActiveOceanAnimation=Sequence;
  OceanActionTime=Duration;
- StartOceanClip(Sequence,false,0.f,.065f);
+ StartOceanClip(Sequence,false,0.f,.12f);
  SetOceanClipRate(Sequence->GetPlayLength()/FMath::Max(Duration,.05f));
 }
 void ACryptHero::StartOceanClip(UAnimSequence* Sequence,bool bLoop,float Position,float BlendSeconds)
@@ -968,7 +968,7 @@ void ACryptHero::UpdateStrike(float DeltaSeconds)
   SwordComboStep=0;
   return;
  }
- if(Phase<.18f || Phase>.77f) return;
+ if(Phase<.24f || Phase>.66f) { StrikeTrail.Reset(); return; }
  TrailSampleTime+=DeltaSeconds;
  if(TrailSampleTime<.024f && !StrikeTrail.IsEmpty()) return;
  TrailSampleTime=0.f;
@@ -989,8 +989,11 @@ void ACryptHero::UpdateStrike(float DeltaSeconds)
   const FVector Forearm=GetMesh()->GetSocketLocation(TEXT("forearm_R"));
   End=Wrist+(Wrist-Forearm).GetSafeNormal()*12.f;
  }
+ // Discard stale or discontinuous samples rather than drawing long screen-space spikes.
+ if(End.ContainsNaN() || FVector::DistSquared(End,Wrist)>FMath::Square(110.f)) { StrikeTrail.Reset(); return; }
+ if(!StrikeTrail.IsEmpty() && FVector::DistSquared(StrikeTrail.Last(),End)>FMath::Square(55.f)) StrikeTrail.Reset();
  StrikeTrail.Add(End);
- if(StrikeTrail.Num()>10) StrikeTrail.RemoveAt(0);
+ if(StrikeTrail.Num()>4) StrikeTrail.RemoveAt(0);
 }
 
 float ACryptHero::GetStrikeStrength() const

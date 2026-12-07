@@ -296,7 +296,7 @@ def gait(rig, phase, running, diagonal):
         a, b = knee - hip, ankle - knee
         first, second = math.hypot(a.y, a.z), math.hypot(b.y, b.z)
         dy, dz = ankle.y - hip.y + forward, ankle.z - hip.z + lift - bob
-        distance = min(math.hypot(dy, dz), first + second - .001)
+        distance = max(abs(first-second)+.001, min(math.hypot(dy, dz), first + second - .001))
         heading = math.atan2(dy, -dz)
         front = math.acos(max(-1, min(1, (first**2 + distance**2 - second**2) / (2 * first * distance))))
         rear = math.acos(max(-1, min(1, (second**2 + distance**2 - first**2) / (2 * second * distance))))
@@ -307,7 +307,7 @@ def gait(rig, phase, running, diagonal):
         rotate(foot, X, -shin_pitch + 1.1 * lift)
 
         arm_phase = math.cos(math.tau * cycle)
-        swing_angle = arm_phase * (.52 if running else .34)
+        swing_angle = arm_phase * (.40 if running else .26)
         upper = rig.pose.bones[f"upperarm_{side}"]
         fore = rig.pose.bones[f"forearm_{side}"]
         # Keep the hands clear of the hips while the elbows stay softly bent.
@@ -376,13 +376,15 @@ def sword_slash(rig, phase, variant=1):
     upper = rig.pose.bones["upperarm_R"]
     fore = rig.pose.bones["forearm_R"]
     side = math.copysign(1, upper.bone.head_local.x)
-    wind = Vector((side*.78, -.20, .66)).normalized()
-    cut = Vector((-side*.70, -.78, -.18)).normalized()
+    # Keep the upper arm inside a comfortable forward arc; the elbow and wrist
+    # finish the cut rather than pulling a fused shoulder through a near-180 turn.
+    wind = Vector((side*.70, -.48, .35)).normalized()
+    cut = Vector((-side*.38, -.90, -.35)).normalized()
     if variant == 2:
-        wind = Vector((-side*.70, -.75, .04)).normalized()
-        cut = Vector((side*.84, -.56, .06)).normalized()
+        wind = Vector((-side*.35, -.88, .10)).normalized()
+        cut = Vector((side*.72, -.68, -.10)).normalized()
     elif variant == 3:
-        wind = Vector((side*.16, .05, .98)).normalized()
+        wind = Vector((side*.32, -.58, .75)).normalized()
         cut = Vector((side*.12, -.86, -.48)).normalized()
     aim = wind.lerp(cut, sweep).normalized()
     rest = (fore.bone.head_local - upper.bone.head_local).normalized()
@@ -391,11 +393,11 @@ def sword_slash(rig, phase, variant=1):
     target = local.inverted() @ rest.rotation_difference(parent_delta.inverted() @ aim) @ local
     upper.rotation_quaternion = upper.rotation_quaternion.slerp(target, weight)
     fore_local = fore.bone.matrix_local.to_quaternion().inverted()
-    elbow = Quaternion(fore_local @ X, -(.95 * (1-sweep) + .26*sweep))
+    elbow = Quaternion(fore_local @ X, -(.72 * (1-sweep) + .34*sweep))
     fore.rotation_quaternion = fore.rotation_quaternion.slerp(elbow, weight)
     rotate(rig.pose.bones["forearm_L"], X, -.20 * weight)
     if "hand_R" in rig.pose.bones:
-        rotate(rig.pose.bones["hand_R"], X, (.28 * (1-sweep) - .22*sweep) * weight * twist)
+        rotate(rig.pose.bones["hand_R"], X, (.16 * (1-sweep) - .12*sweep) * weight * twist)
 
 
 def swim_pose(rig, phase):
@@ -575,7 +577,7 @@ def make_clips(scene, rig, source):
 
 
 def audit_arm_deformation(scene, body, rig, target_path):
-    """Measure actual skinned edge stretching over walking and running poses."""
+    """Measure actual skinned edge stretching over locomotion and every attack."""
     import json
     from pathlib import Path
     data = rig.animation_data
@@ -594,12 +596,12 @@ def audit_arm_deformation(scene, body, rig, target_path):
         for track in tracks:
             track.mute = True
         for track in tracks:
-            if track.name not in ("Ocean_Walk","Ocean_Run","Ocean_WalkAttack","Ocean_RunAttack"):
+            if not (track.name.startswith(("Ocean_Walk", "Ocean_Run")) or "Attack" in track.name or track.name == "Ocean_Jump"):
                 continue
             data.action = track.strips[0].action
             start,end = data.action.frame_range
-            for i in range(9):
-                scene.frame_set(round(start+(end-start)*i/8))
+            for i in range(13):
+                scene.frame_set(round(start+(end-start)*i/12))
                 bpy.context.view_layer.update()
                 obj = body.evaluated_get(bpy.context.evaluated_depsgraph_get())
                 mesh = obj.to_mesh()
@@ -637,7 +639,7 @@ def export_arm_review(scene, body, rig, target_path):
         for t in tracks:
             t.mute = True
         for t in tracks:
-            if t.name not in ("Ocean_Idle", "Ocean_Walk", "Ocean_Run", "Ocean_Attack"):
+            if not (t.name in ("Ocean_Idle", "Ocean_Jump", "Ocean_Attack") or t.name.startswith(("Ocean_Walk", "Ocean_Run", "Ocean_SwordAttack"))):
                 continue
             data.action = t.strips[0].action
             start, end = data.action.frame_range
@@ -675,15 +677,20 @@ def repair_audited_bridge_edges(scene, body, rig, target_path):
             a=sum(w for n,w in weights if n.startswith(("upperarm_","forearm_","hand_")))
             t=sum(w for n,w in weights if n in ("spine","chest","pelvis","thigh_L","thigh_R"))
             return 1 if a>.65 else 2 if t>.65 else 0
-        if {region(w) for w in item["weights"]} == {1,2}:
+        # Never sever the anatomical shoulder; only cut measured bridges well
+        # below it, where hand/forearm and torso are not meant to share faces.
+        x, _, z = item["rest_midpoint"]
+        side = "L" if abs(x-rig.data.bones["forearm_L"].head_local.x) < abs(x-rig.data.bones["forearm_R"].head_local.x) else "R"
+        if z < rig.data.bones["upperarm_"+side].head_local.z - .14 and {region(w) for w in item["weights"]} == {1,2}:
             candidates.add(tuple(sorted(item["edge"])))
     mesh=bmesh.new()
     mesh.from_mesh(body.data)
     faces={f for e in mesh.edges if tuple(sorted(v.index for v in e.verts)) in candidates for f in e.link_faces}
     count=len(faces)
     if faces:
+        affected_edges={e for f in faces for e in f.edges}
         bmesh.ops.delete(mesh,geom=list(faces),context="FACES_ONLY")
-        wire=[e for e in mesh.edges if e.is_wire]
+        wire=[e for e in affected_edges if e.is_valid and e.is_wire]
         if wire: bmesh.ops.delete(mesh,geom=wire,context="EDGES")
         mesh.to_mesh(body.data)
         body.data.update()
@@ -765,10 +772,13 @@ def main():
     separate_hand_hip_geometry(body)
     clean_arm_fragments(body)
     repair_cross_weighted_arm_regions(body, rig)
+    repair_stretched_boundary_weights(body, rig)
     add_hair_rig(body, rig)
     scene.render.fps = FPS
     make_clips(scene, rig, originals)
     audit_arm_deformation(scene, body, rig, target_path)
+    repair_audited_bridge_edges(scene, body, rig, target_path)
+    close_local_repair_openings(body, rig)
     audit_arm_deformation(scene, body, rig, target_path)
     export_arm_review(scene, body, rig, target_path)
     scene.frame_set(1)
