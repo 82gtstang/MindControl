@@ -110,12 +110,12 @@ ACryptHero::ACryptHero()
  PrimaryActorTick.bCanEverTick = true;
  GetCharacterMovement()->MaxWalkSpeed = 520;
  GetCharacterMovement()->MinAnalogWalkSpeed = 0.f;
- GetCharacterMovement()->MaxAcceleration = 2400.f;
+ GetCharacterMovement()->MaxAcceleration = 1550.f;
  GetCharacterMovement()->GroundFriction = 8.f;
  GetCharacterMovement()->bUseSeparateBrakingFriction = true;
- GetCharacterMovement()->BrakingFriction = 8.f;
+ GetCharacterMovement()->BrakingFriction = 4.5f;
  GetCharacterMovement()->BrakingFrictionFactor = 1.f;
- GetCharacterMovement()->BrakingDecelerationWalking = 2600.f;
+ GetCharacterMovement()->BrakingDecelerationWalking = 1650.f;
  GetCharacterMovement()->MaxStepHeight = 45.f;
  GetCharacterMovement()->SetWalkableFloorAngle(48.f);
  GetCharacterMovement()->JumpZVelocity = 650;
@@ -123,7 +123,7 @@ ACryptHero::ACryptHero()
  // Keep the orbit camera independent while turning the hero toward travel.
  bUseControllerRotationYaw = false;
  GetCharacterMovement()->bOrientRotationToMovement = true;
- GetCharacterMovement()->RotationRate = FRotator(0.f,900.f,0.f);
+ GetCharacterMovement()->RotationRate = FRotator(0.f,540.f,0.f);
  CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
  CameraBoom->SetupAttachment(RootComponent);
  CameraBoom->TargetArmLength = 380;
@@ -404,6 +404,9 @@ void ACryptHero::Tick(float DeltaSeconds)
  UAnimSequence* Desired=OceanIdle;
  const FVector Velocity=GetVelocity();
  const float Speed=Velocity.Size2D();
+ auto* BlendAnim=Cast<UCryptHeroAnimInstance>(GetMesh()->GetAnimInstance());
+ UAnimSequence* RunBlend=nullptr;
+ float GaitWeight=0.f;
  bool bLoop=true;
  if (bSwimmingPool && (OceanSwim || OceanTreadWater))
  {
@@ -432,7 +435,14 @@ void ACryptHero::Tick(float DeltaSeconds)
    const bool bDiagonal=DiagonalAmount>(bWasDiagonal?.28f:.40f);
    const bool bWasRunning=ActiveOceanAnimation &&
      (ActiveOceanAnimation==OceanRun || ActiveOceanAnimation==OceanRunDiagonal);
-   if (Speed>(bWasRunning?165.f:195.f) && OceanRun)
+   if(BlendAnim && OceanWalk && OceanRun)
+   {
+    Desired=bDiagonal && OceanWalkDiagonal?OceanWalkDiagonal:OceanWalk;
+    RunBlend=bDiagonal && OceanRunDiagonal?OceanRunDiagonal:OceanRun;
+    const float T=FMath::Clamp((Speed-150.f)/125.f,0.f,1.f);
+    GaitWeight=T*T*(3.f-2.f*T);
+   }
+   else if (Speed>(bWasRunning?165.f:195.f) && OceanRun)
     Desired=bDiagonal && OceanRunDiagonal?OceanRunDiagonal:OceanRun;
    else if (OceanWalk)
     Desired=bDiagonal && OceanWalkDiagonal?OceanWalkDiagonal:OceanWalk;
@@ -443,27 +453,51 @@ void ACryptHero::Tick(float DeltaSeconds)
   float StridePhase=0.f;
   if (IsGait(ActiveOceanAnimation) && IsGait(Desired))
    StridePhase=OceanClipPosition()/FMath::Max(.01f,ActiveOceanAnimation->GetPlayLength());
-  const float BlendSeconds=Desired==OceanJump?.075f:(IsGait(ActiveOceanAnimation)&&IsGait(Desired)?.16f:.13f);
+  const bool bLanding=ActiveOceanAnimation==OceanJump && !GetCharacterMovement()->IsFalling() && !bSwimmingPool;
+  if(bLanding && OceanJump)
+  {
+   // Finish the compression pose just after contact, then blend into the next stride.
+   SetOceanClipRate(FMath::Max(0.f,OceanJump->GetPlayLength()-OceanClipPosition())/.075f);
+  }
+  if(Desired==OceanJump) OceanJumpPhase=0.f;
+  if(IsGait(Desired) && !IsGait(ActiveOceanAnimation)) OceanGaitRate=.8f;
+  const float BlendSeconds=Desired==OceanJump?.12f:bLanding?.24f:(IsGait(ActiveOceanAnimation)&&IsGait(Desired)?.20f:.19f);
   StartOceanClip(Desired,bLoop,StridePhase*Desired->GetPlayLength(),BlendSeconds);
   ActiveOceanAnimation=Desired;
  }
- const float TargetMorph=(Desired==OceanRun || Desired==OceanRunDiagonal)?1.f:0.f;
- OceanRunMorph=FMath::FInterpTo(OceanRunMorph,TargetMorph,DeltaSeconds,14.f);
+ if(BlendAnim) BlendAnim->SetGaitBlend(RunBlend,GaitWeight);
+ const float TargetMorph=RunBlend?GaitWeight:(Desired==OceanRun || Desired==OceanRunDiagonal)?1.f:0.f;
+ OceanRunMorph=FMath::FInterpTo(OceanRunMorph,TargetMorph,DeltaSeconds,10.f);
  GetMesh()->SetMorphTarget(TEXT("OceanRunLeftLeg"),OceanRunMorph);
  if (Desired==OceanJump && GetCharacterMovement()->IsFalling() && OceanActionTime<=0.f)
  {
   // Match the pose to the actual ballistic phase rather than clip duration.
   const float LaunchSpeed=FMath::Max(1.f,GetCharacterMovement()->JumpZVelocity);
-  const float Phase=FMath::Clamp(.5f-.5f*Velocity.Z/LaunchSpeed,0.f,1.f);
+  const float Phase=FMath::Clamp(.5f-.5f*Velocity.Z/LaunchSpeed,0.f,.88f);
+  // Never scrub backward or reach the ground-compression pose while still airborne.
+  OceanJumpPhase=FMath::FInterpTo(OceanJumpPhase,FMath::Max(OceanJumpPhase,Phase),DeltaSeconds,18.f);
   SetOceanClipRate(0.f);
-  if(auto* Anim=Cast<UCryptHeroAnimInstance>(GetMesh()->GetAnimInstance())) Anim->SetTime(Phase*Desired->GetPlayLength());
-  else if(auto* Player=GetMesh()->GetSingleNodeInstance()) Player->SetPosition(Phase*Desired->GetPlayLength(),false);
+  if(BlendAnim) BlendAnim->SetTime(OceanJumpPhase*Desired->GetPlayLength());
+  else if(auto* Player=GetMesh()->GetSingleNodeInstance()) Player->SetPosition(OceanJumpPhase*Desired->GetPlayLength(),false);
  }
  if (bLoop)
  {
   const bool bRunning=Desired && (Desired==OceanRun || Desired==OceanRunDiagonal);
   const float ReferenceSpeed=bRunning?290.f:105.f;
-  const float Rate=Desired==OceanSwim?FMath::Clamp(Velocity.Size()/230.f,.72f,1.8f):IsGait(Desired)?FMath::Clamp(Speed/ReferenceSpeed,.50f,1.85f):1.f;
+  float Rate=Desired==OceanSwim?FMath::Clamp(Velocity.Size()/230.f,.72f,1.8f):IsGait(Desired)?FMath::Clamp(Speed/ReferenceSpeed,.12f,1.95f):1.f;
+  if(RunBlend)
+  {
+   // Share normalized footfall phase while interpolating stride length and cadence.
+   const float WalkLength=FMath::Max(.01f,Desired->GetPlayLength());
+   const float RunLength=FMath::Max(.01f,RunBlend->GetPlayLength());
+   const float DistancePerCycle=FMath::Lerp(105.f*WalkLength,290.f*RunLength,GaitWeight);
+   Rate=FMath::Clamp(Speed*WalkLength/FMath::Max(1.f,DistancePerCycle),.12f,2.6f);
+  }
+  if(IsGait(Desired))
+  {
+   OceanGaitRate=FMath::FInterpTo(OceanGaitRate,Rate,DeltaSeconds,14.f);
+   Rate=OceanGaitRate;
+  }
   SetOceanClipRate(Rate);
  }
  if(auto* Anim=Cast<UCryptHeroAnimInstance>(GetMesh()->GetAnimInstance())) Anim->Advance(DeltaSeconds);
@@ -662,8 +696,14 @@ void ACryptHero::MoveRight(float V)
 void ACryptHero::ApplyPrecisionMovement()
 {
  if(bInventoryOpen || bPokerOpen || bBowAiming || bSwimmingPool || SailingShip.IsValid() || (bSpinStrike && StrikeDuration>0.f)) return;
- const FVector2D Input=CryptPrecision::RadialStick(MoveAxes);
+ FVector2D Input=CryptPrecision::RadialStick(MoveAxes);
  if(Input.IsNearlyZero()) return;
+ // Lower stick travel gives fine walking control; the outer travel rolls into a run.
+ const double Strength=Input.Size();
+ const double WalkPart=FMath::Min(Strength/.60,1.)*.34;
+ const double RunPart=FMath::Max(0.,(Strength-.60)/.40);
+ const double RunEase=RunPart*RunPart*(3.-2.*RunPart);
+ Input*=((WalkPart+.66*RunEase)/Strength);
  const FRotationMatrix Facing(FRotator(0,GetControlRotation().Yaw,0));
  AddMovementInput(Facing.GetUnitAxis(EAxis::X),Input.Y);
  AddMovementInput(Facing.GetUnitAxis(EAxis::Y),Input.X);

@@ -278,6 +278,8 @@ protected:
  UPROPERTY() class UAnimSequence* ActiveOceanAnimation = nullptr;
  float OceanActionTime = 0.f;
  float OceanRunMorph=0.f;
+ float OceanGaitRate=1.f;
+ float OceanJumpPhase=0.f;
  void StartOceanClip(class UAnimSequence* Sequence,bool bLoop,float Position,float BlendSeconds);
  float OceanClipPosition() const;
  void SetOceanClipRate(float Rate);

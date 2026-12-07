@@ -322,11 +322,11 @@ def gait(rig, phase, running, diagonal):
 
 def jump_pose(rig, phase):
     # In-place anticipation, airborne tuck and landing; gameplay owns altitude.
-    crouch = .35 * (1 - smooth(0, .14, phase))
-    tuck = smooth(.02, .34, phase) * (1 - smooth(.55, .88, phase))
-    landing = .35 * smooth(.86, 1, phase)
-    bend = .55 * crouch + .36 * tuck + .62 * landing
-    rotate(rig.pose.bones["spine"], X, .20 * (crouch + landing) + .08 * tuck)
+    crouch = .19 * (1 - smooth(0, .12, phase))
+    tuck = smooth(.10, .36, phase) * (1 - smooth(.58, .88, phase))
+    landing = .60 * smooth(.88, 1, phase)
+    bend = .55 * crouch + .42 * tuck + .72 * landing
+    rotate(rig.pose.bones["spine"], X, .30 * (crouch + landing) + .10 * tuck)
     rotate(rig.pose.bones["chest"], X, .08 * (crouch + landing))
     pelvis = rig.pose.bones["pelvis"]
     pelvis.location = pelvis.bone.matrix_local.to_3x3().inverted() @ Vector((0, 0, -.085 * (crouch + landing)))

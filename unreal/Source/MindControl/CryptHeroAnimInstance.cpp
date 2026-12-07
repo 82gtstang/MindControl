@@ -15,6 +15,8 @@ public:
   const auto* Anim=CastChecked<UCryptHeroAnimInstance>(Instance);
   Current=Anim->Current.Get(); Previous=Anim->Previous.Get();
   CurrentTime=Anim->CurrentTime; PreviousTime=Anim->PreviousTime;
+  CurrentGait=Anim->CurrentGait.Get(); PreviousGait=Anim->PreviousGait.Get();
+  CurrentGaitWeight=Anim->CurrentGaitWeight; PreviousGaitWeight=Anim->PreviousGaitWeight;
   const float T=Anim->BlendDuration>0.f?FMath::Clamp(Anim->BlendElapsed/Anim->BlendDuration,0.f,1.f):1.f;
   Alpha=T*T*(3.f-2.f*T);
  }
@@ -22,14 +24,12 @@ public:
  {
   Output.ResetToRefPose();
   if(!Current) return true;
-  FAnimationPoseData Pose(Output);
-  Current->GetAnimationPose(Pose,FAnimExtractContext(double(CurrentTime),false,FDeltaTimeRecord(),false));
+  SampleGait(Output,Current,CurrentTime,CurrentGait,CurrentGaitWeight);
   if(Previous && Previous->GetSkeleton()==Current->GetSkeleton() && Alpha<1.f)
   {
    FPoseContext Old(this);
    Old.ResetToRefPose();
-   FAnimationPoseData OldPose(Old);
-   Previous->GetAnimationPose(OldPose,FAnimExtractContext(double(PreviousTime),false,FDeltaTimeRecord(),false));
+   SampleGait(Old,Previous,PreviousTime,PreviousGait,PreviousGaitWeight);
    // UE 5.7 does not provide the newer in-place AnimationRuntime helper.
    // Crossfade local bone transforms with the existing eased weight.
    for (const FCompactPoseBoneIndex BoneIndex : Output.Pose.ForEachBoneIndex())
@@ -44,6 +44,27 @@ public:
   return true;
  }
 private:
+ void SampleGait(FPoseContext& Out,UAnimSequence* Base,float Time,UAnimSequence* Gait,float Weight)
+ {
+  FAnimationPoseData Pose(Out);
+  Base->GetAnimationPose(Pose,FAnimExtractContext(double(Time),false,FDeltaTimeRecord(),false));
+  if(!Gait || Weight<=KINDA_SMALL_NUMBER || Gait->GetSkeleton()!=Base->GetSkeleton()) return;
+  FPoseContext Other(this);
+  Other.ResetToRefPose();
+  FAnimationPoseData OtherPose(Other);
+  const float Phase=Time/FMath::Max(.01f,Base->GetPlayLength());
+  Gait->GetAnimationPose(OtherPose,FAnimExtractContext(double(Phase*Gait->GetPlayLength()),false,FDeltaTimeRecord(),false));
+  for(const FCompactPoseBoneIndex BoneIndex : Out.Pose.ForEachBoneIndex())
+  {
+   FTransform Blended;
+   Blended.Blend(Out.Pose[BoneIndex],Other.Pose[BoneIndex],Weight);
+   Blended.NormalizeRotation();
+   Out.Pose[BoneIndex]=Blended;
+  }
+ }
+ UAnimSequence* CurrentGait=nullptr;
+ UAnimSequence* PreviousGait=nullptr;
+ float CurrentGaitWeight=0.f,PreviousGaitWeight=0.f;
  UAnimSequence* Current=nullptr;
  UAnimSequence* Previous=nullptr;
  float CurrentTime=0.f,PreviousTime=0.f,Alpha=1.f;
@@ -56,10 +77,16 @@ void UCryptHeroAnimInstance::SetClip(UAnimSequence* Clip,bool bLoop,float Positi
 {
  if(!Clip) return;
  Previous=Current; PreviousTime=CurrentTime; PreviousRate=CurrentRate; bPreviousLoop=bCurrentLoop;
+ PreviousGait=CurrentGait; PreviousGaitWeight=CurrentGaitWeight;
+ CurrentGait=nullptr; CurrentGaitWeight=0.f;
  Current=Clip; CurrentTime=FMath::Clamp(Position,0.f,Clip->GetPlayLength());
  CurrentRate=1.f; bCurrentLoop=bLoop;
  BlendElapsed=0.f; BlendDuration=Previous?FMath::Max(0.f,BlendSeconds):0.f;
- if(BlendDuration<=0.f) Previous=nullptr;
+ if(BlendDuration<=0.f){Previous=nullptr;PreviousGait=nullptr;}
+}
+void UCryptHeroAnimInstance::SetGaitBlend(UAnimSequence* Clip,float Weight)
+{
+ CurrentGait=Clip; CurrentGaitWeight=FMath::Clamp(Weight,0.f,1.f);
 }
 void UCryptHeroAnimInstance::Advance(float DeltaSeconds)
 {
@@ -74,5 +101,5 @@ void UCryptHeroAnimInstance::Advance(float DeltaSeconds)
  Step(Current.Get(),CurrentTime,CurrentRate,bCurrentLoop);
  Step(Previous.Get(),PreviousTime,PreviousRate,bPreviousLoop);
  BlendElapsed+=FMath::Max(0.f,DeltaSeconds);
- if(BlendElapsed>=BlendDuration) Previous=nullptr;
+ if(BlendElapsed>=BlendDuration){Previous=nullptr;PreviousGait=nullptr;}
 }
