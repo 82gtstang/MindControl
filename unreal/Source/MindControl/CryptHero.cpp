@@ -172,6 +172,18 @@ ACryptHero::ACryptHero()
   static ConstructorHelpers::FObjectFinder<UAnimSequence> WalkSwordAttack(TEXT("/Game/Characters/OceanSerenity/OceanSerenityOcean_WalkSwordAttack.OceanSerenityOcean_WalkSwordAttack"));
   static ConstructorHelpers::FObjectFinder<UAnimSequence> RunSwordAttack(TEXT("/Game/Characters/OceanSerenity/OceanSerenityOcean_RunSwordAttack.OceanSerenityOcean_RunSwordAttack"));
   OceanSwordAttack=SwordAttack.Object; OceanWalkSwordAttack=WalkSwordAttack.Object; OceanRunSwordAttack=RunSwordAttack.Object;
+  static ConstructorHelpers::FObjectFinder<UAnimSequence> SwordAttack2(TEXT("/Game/Characters/OceanSerenity/OceanSerenityOcean_SwordAttack2.OceanSerenityOcean_SwordAttack2"));
+  OceanSwordAttack2=SwordAttack2.Object;
+  static ConstructorHelpers::FObjectFinder<UAnimSequence> SwordAttack3(TEXT("/Game/Characters/OceanSerenity/OceanSerenityOcean_SwordAttack3.OceanSerenityOcean_SwordAttack3"));
+  OceanSwordAttack3=SwordAttack3.Object;
+  static ConstructorHelpers::FObjectFinder<UAnimSequence> WalkSwordAttack2(TEXT("/Game/Characters/OceanSerenity/OceanSerenityOcean_WalkSwordAttack2.OceanSerenityOcean_WalkSwordAttack2"));
+  OceanWalkSwordAttack2=WalkSwordAttack2.Object;
+  static ConstructorHelpers::FObjectFinder<UAnimSequence> WalkSwordAttack3(TEXT("/Game/Characters/OceanSerenity/OceanSerenityOcean_WalkSwordAttack3.OceanSerenityOcean_WalkSwordAttack3"));
+  OceanWalkSwordAttack3=WalkSwordAttack3.Object;
+  static ConstructorHelpers::FObjectFinder<UAnimSequence> RunSwordAttack2(TEXT("/Game/Characters/OceanSerenity/OceanSerenityOcean_RunSwordAttack2.OceanSerenityOcean_RunSwordAttack2"));
+  OceanRunSwordAttack2=RunSwordAttack2.Object;
+  static ConstructorHelpers::FObjectFinder<UAnimSequence> RunSwordAttack3(TEXT("/Game/Characters/OceanSerenity/OceanSerenityOcean_RunSwordAttack3.OceanSerenityOcean_RunSwordAttack3"));
+  OceanRunSwordAttack3=RunSwordAttack3.Object;
   static ConstructorHelpers::FObjectFinder<UAnimSequence> WalkAttack(TEXT("/Game/Characters/OceanSerenity/OceanSerenityOcean_WalkAttack.OceanSerenityOcean_WalkAttack"));
   static ConstructorHelpers::FObjectFinder<UAnimSequence> RunAttack(TEXT("/Game/Characters/OceanSerenity/OceanSerenityOcean_RunAttack.OceanSerenityOcean_RunAttack"));
   OceanWalkAttack=WalkAttack.Object; OceanRunAttack=RunAttack.Object;
@@ -263,7 +275,8 @@ void ACryptHero::BeginPlay()
  if(GConfig && GConfig->GetInt(TEXT("MindControl.Controls"),TEXT("RightThumbAction"),StoredAction,GGameUserSettingsIni) &&
     StoredAction>=0 && StoredAction<int32(ECryptThumbAction::Count))
   ThumbAction=static_cast<ECryptThumbAction>(StoredAction);
- for(const FName Candidate : {FName(TEXT("hand_rSocket")),FName(TEXT("hand_R")),FName(TEXT("RightHand")),FName(TEXT("mixamorig:RightHand")),FName(TEXT("wrist_R")),FName(TEXT("r_hand"))})
+ GetMesh()->VisibilityBasedAnimTickOption=EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+ for(const FName Candidate : {FName(TEXT("hand_R")),FName(TEXT("RightHand")),FName(TEXT("mixamorig:RightHand")),FName(TEXT("hand_rSocket")),FName(TEXT("wrist_R")),FName(TEXT("r_hand")),FName(TEXT("Hand.R"))})
  {
   if(!GetMesh()->DoesSocketExist(Candidate)) continue;
   GripBone=Candidate;
@@ -765,7 +778,13 @@ void ACryptHero::EndBowAim(bool bShoot)
 
 void ACryptHero::Attack()
 {
- if(bPokerOpen)return;
+ if(bPokerOpen || bInventoryOpen) return;
+ if(EquippedWeapon==ECryptWeapon::Sword && StrikeDuration>0.f && StrikeWeapon==ECryptWeapon::Sword && !bSpinStrike)
+ {
+  // Keep up to two additional taps, even when all three arrive in the first swing.
+  if(SwordComboStep+QueuedSwordSwings<3 && !bSwimmingPool) ++QueuedSwordSwings;
+  return;
+ }
  StartStrike(false);
 }
 
@@ -775,7 +794,7 @@ void ACryptHero::SpinAttack()
  StartStrike(true);
 }
 
-void ACryptHero::StartStrike(bool bSpin)
+void ACryptHero::StartStrike(bool bSpin,bool bContinueSwordCombo)
 {
  if(AttackCooldown>0.f || bInventoryOpen || (!bSpin && bBowAiming)) return;
  if(bSpin && (bSwimmingPool || SailingShip.IsValid())) return;
@@ -785,7 +804,13 @@ void ACryptHero::StartStrike(bool bSpin)
   return;
  }
  const float Cost=bSpin?25.f:(EquippedWeapon==ECryptWeapon::Axe?16.f:10.f);
- if(Stamina<Cost) return;
+ if(Stamina<Cost) { if(bContinueSwordCombo) { QueuedSwordSwings=0; SwordComboStep=0; } return; }
+ if(!bSpin && EquippedWeapon==ECryptWeapon::Sword)
+ {
+  SwordComboStep=bContinueSwordCombo?FMath::Min(3,SwordComboStep+1):1;
+  if(!bContinueSwordCombo) QueuedSwordSwings=0;
+ }
+ else { SwordComboStep=0; QueuedSwordSwings=0; }
  Stamina-=Cost;
  if(bSpin)
  {
@@ -800,17 +825,19 @@ void ACryptHero::StartStrike(bool bSpin)
  StrikeAge=0.f;
  TrailSampleTime=0.f;
  StrikeTrail.Reset();
- StrikeDuration=bSpin?1.12f:(StrikeWeapon==ECryptWeapon::Axe?.90f:.78f);
+ StrikeDuration=bSpin?1.12f:(StrikeWeapon==ECryptWeapon::Sword?(SwordComboStep==3?.78f:SwordComboStep==2?.62f:.64f):(StrikeWeapon==ECryptWeapon::Axe?.90f:.78f));
  AttackCooldown=StrikeDuration+FMath::Max(.04f,.28f-GetDexterity()*.010f);
  UAnimSequence* AttackClip=OceanAttack;
  if(StrikeWeapon==ECryptWeapon::Sword && OceanSwordAttack)
  {
-  AttackClip=OceanSwordAttack;
+  AttackClip=SwordComboStep==3?OceanSwordAttack3:SwordComboStep==2?OceanSwordAttack2:OceanSwordAttack;
+  if(!AttackClip) AttackClip=OceanSwordAttack;
   const float Speed=GetVelocity().Size2D();
   if(!GetCharacterMovement()->IsFalling() && !bSwimmingPool)
   {
-   if(Speed>195.f && OceanRunSwordAttack) AttackClip=OceanRunSwordAttack;
-   else if(Speed>15.f && OceanWalkSwordAttack) AttackClip=OceanWalkSwordAttack;
+   UAnimSequence* Moving=Speed>195.f?(SwordComboStep==3?OceanRunSwordAttack3:SwordComboStep==2?OceanRunSwordAttack2:OceanRunSwordAttack):
+    Speed>15.f?(SwordComboStep==3?OceanWalkSwordAttack3:SwordComboStep==2?OceanWalkSwordAttack2:OceanWalkSwordAttack):nullptr;
+   if(Moving) AttackClip=Moving;
   }
  }
  PlayOceanAction(bSpin?OceanSpin:AttackClip,StrikeDuration);
@@ -890,6 +917,15 @@ void ACryptHero::UpdateStrike(float DeltaSeconds)
  {
   StrikeDuration=0.f;
   StrikeTrail.Reset();
+  if(QueuedSwordSwings>0 && SwordComboStep<3 && EquippedWeapon==ECryptWeapon::Sword && !bSpinStrike && !bInventoryOpen && !bPokerOpen && !bSwimmingPool && Health>0.f && Stamina>=10.f)
+  {
+   --QueuedSwordSwings;
+   AttackCooldown=0.f;
+   StartStrike(false,true);
+   return;
+  }
+  QueuedSwordSwings=0;
+  SwordComboStep=0;
   return;
  }
  if(Phase<.18f || Phase>.77f) return;
@@ -1132,6 +1168,8 @@ void ACryptHero::EquipWeapon(ECryptWeapon Weapon)
  EndBowAim(false);
  LootWeapon=INDEX_NONE;
  EquippedWeapon=Weapon;
+ SwordComboStep=0;
+ QueuedSwordSwings=0;
  if(Weapon!=ECryptWeapon::Bow) { if(BowVisual) BowVisual->SetVisibility(false); if(QuiverVisual) QuiverVisual->SetVisibility(false); }
  bSwordEquipped=Weapon==ECryptWeapon::Sword;
  const bool bArmed=Weapon!=ECryptWeapon::Unarmed && Weapon!=ECryptWeapon::Bow;
@@ -1140,11 +1178,34 @@ void ACryptHero::EquipWeapon(ECryptWeapon Weapon)
   Part->SetVisibility(bArmed);
  if(bSwordEquipped)
  {
-  SwordVisual->SetVisibility(false);
+  // Every sword piece shares the same rigid hand transform. The solid core is
+  // also visible on mobile if the thin procedural blade material fails to render.
+  for(UStaticMeshComponent* Part : {SwordVisual,WeaponHead,WeaponGrip})
+  {
+   Part->AttachToComponent(SwordBlade,FAttachmentTransformRules::SnapToTargetNotIncludingScale);
+   Part->SetAbsolute(false,false,true);
+   Part->SetRelativeRotation(FRotator::ZeroRotator);
+  }
+  SwordVisual->SetRelativeLocation(FVector(0,0,43));
+  SwordVisual->SetWorldScale3D(FVector(.046,.016,.66));
+  SwordVisual->SetMaterial(0,nullptr);
+  WeaponHead->SetRelativeLocation(FVector(0,0,9));
+  WeaponHead->SetWorldScale3D(FVector(.22,.045,.045));
+  WeaponGrip->SetRelativeLocation(FVector(0,0,-2));
+  WeaponGrip->SetWorldScale3D(FVector(.045,.045,.18));
   if(auto* Brass=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Environment/MindControl/M_HeroSwordBrass.M_HeroSwordBrass"))) WeaponHead->SetMaterial(0,Brass);
   if(auto* Leather=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Environment/MindControl/M_HeroSwordGrip.M_HeroSwordGrip"))) WeaponGrip->SetMaterial(0,Leather);
   UpdateSwordVisual();
   return;
+ }
+ for(UStaticMeshComponent* Part : {SwordVisual,WeaponHead,WeaponGrip})
+ {
+  if(Part->GetAttachParent()==SwordBlade)
+  {
+   Part->AttachToComponent(GripBone.IsNone()?static_cast<USceneComponent*>(GetRootComponent()):static_cast<USceneComponent*>(GetMesh()),
+     FAttachmentTransformRules::SnapToTargetNotIncludingScale,GripBone);
+   Part->SetAbsolute(false,false,true);
+  }
  }
  if(WeaponHead) WeaponHead->SetMaterial(0,nullptr);
  if(WeaponGrip) WeaponGrip->SetMaterial(0,nullptr);
@@ -1289,6 +1350,7 @@ void ACryptHero::RestoreProgress()
  }
  GetCharacterMovement()->StopMovementImmediately();
  StrikeDuration=0.f;
+ SwordComboStep=0; QueuedSwordSwings=0;
  StrikeTrail.Reset();
  AttackCooldown=0.f;
  OceanActionTime=0.f;
@@ -1677,6 +1739,7 @@ void ACryptHero::ReceiveCombatHit(float Rating,float Dexterity,ECryptDamage Elem
  Stamina=100.f;
  Mana=75.f;
  StrikeDuration=0.f;
+ SwordComboStep=0; QueuedSwordSwings=0;
  AttackCooldown=0.f;
  SpellCooldown=0.f;
  OceanActionTime=0.f;
@@ -2138,7 +2201,7 @@ void ACryptHero::BuildSwordBlade()
    UVs.Add(FVector2D(V[Index].X/8.+.5,V[Index].Z/88.));
    Colors.Add(FLinearColor::White);
   }
-  Triangles.Append({Base,Base+1,Base+2});
+  Triangles.Append({Base,Base+1,Base+2,Base,Base+2,Base+1});
  };
  for(int32 I=0;I<4;++I)
  {
@@ -2148,8 +2211,35 @@ void ACryptHero::BuildSwordBlade()
  Face(0,2,1); Face(0,3,2);
  SwordBlade->CreateMeshSection_LinearColor(0,Vertices,Triangles,Normals,UVs,Colors,Tangents,false);
  SwordBlade->SetAbsolute(false,false,true);
+ const FTransform Hand=GripBone.IsNone()?GetRootComponent()->GetComponentTransform():GetMesh()->GetSocketTransform(GripBone);
  if(!GripBone.IsNone())
   SwordBlade->AttachToComponent(GetMesh(),FAttachmentTransformRules::SnapToTargetNotIncludingScale,GripBone);
+ // Calibrate once from the neutral hand; never overwrite the animated wrist
+ // orientation in actor Tick. Local transform follows every evaluated pose.
+ const FVector Forward=GetActorForwardVector(), Right=GetActorRightVector();
+ const FVector Direction=(Forward*.94+Right*.12-FVector::UpVector*.28).GetSafeNormal();
+ const FQuat GripRotation=FRotationMatrix::MakeFromZX(Direction,Right).ToQuat();
+ FVector Palm=Hand.GetLocation();
+ if(!GripBone.IsNone())
+ {
+  FVector AlongPalm=-FVector::UpVector;
+  for(const FName Forearm : {FName(TEXT("forearm_R")),FName(TEXT("lowerarm_r")),FName(TEXT("RightForeArm")),FName(TEXT("mixamorig:RightForeArm"))})
+  {
+   if(!GetMesh()->DoesSocketExist(Forearm)) continue;
+   const FVector Axis=(Palm-GetMesh()->GetSocketLocation(Forearm)).GetSafeNormal();
+   if(!Axis.IsNearlyZero()) AlongPalm=Axis;
+   break;
+  }
+  Palm+=AlongPalm*5.f;
+ }
+ else
+ {
+  Palm=GetActorLocation()+Right*30.f+Forward*16.f-FVector::UpVector*8.f;
+  UE_LOG(LogTemp,Error,TEXT("Sword: right hand bone missing, using visible root fallback"));
+ }
+ SwordBlade->SetRelativeLocationAndRotation(Hand.InverseTransformPosition(Palm),Hand.GetRotation().Inverse()*GripRotation);
+ SwordBlade->SetWorldScale3D(FVector::OneVector);
+ SwordBlade->SetBoundsScale(2.f);
  if(auto* Steel=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Environment/MindControl/M_HeroSwordSteel.M_HeroSwordSteel")))
   SwordBlade->SetMaterial(0,Steel);
 }
@@ -2159,35 +2249,12 @@ void ACryptHero::UpdateSwordVisual()
  const bool bShow=EquippedWeapon==ECryptWeapon::Sword;
  SwordBlade->SetVisibility(bShow);
  if(!bShow) return;
- const FVector Forward=GetActorForwardVector(), Right=GetActorRightVector();
- const FVector Up=FVector::UpVector;
- const FVector Wrist=GripBone.IsNone()?GetActorLocation()+Right*30.+Forward*16.-Up*8.:GetMesh()->GetSocketLocation(GripBone);
- FVector Direction=(Forward*.80+Right*.15-Up*.42).GetSafeNormal();
- if(StrikeDuration>0.f && StrikeWeapon==ECryptWeapon::Sword)
+ SwordBlade->SetHiddenInGame(false);
+ for(UStaticMeshComponent* Part : {SwordVisual,WeaponHead,WeaponGrip})
  {
-  const float Phase=FMath::Clamp(StrikeAge/StrikeDuration,0.f,1.f);
-  if(bSpinStrike) Direction=(Forward*.90+Right*.35+Up*.1).GetSafeNormal();
-  else
-  {
-   const float Wind=FMath::SmoothStep(0.f,.24f,Phase);
-   const float Slash=FMath::SmoothStep(.24f,.62f,Phase);
-   const float Recover=FMath::SmoothStep(.65f,1.f,Phase);
-   const FVector Raised=(Right*.9-Forward*.36+Up*.76).GetSafeNormal();
-   const FVector Follow=(-Right*.90+Forward*.55-Up*.30).GetSafeNormal();
-   Direction=FMath::Lerp(Direction,Raised,Wind).GetSafeNormal();
-   Direction=FMath::Lerp(Direction,Follow,Slash).GetSafeNormal();
-   Direction=FMath::Lerp(Direction,(Forward*.80+Right*.15-Up*.42).GetSafeNormal(),Recover).GetSafeNormal();
-  }
+  Part->SetHiddenInGame(false);
+  Part->SetVisibility(true);
  }
- const FRotator Rotation=FRotationMatrix::MakeFromZX(Direction,Right).Rotator();
- SwordBlade->SetWorldLocationAndRotation(Wrist,Rotation);
- SwordBlade->SetWorldScale3D(FVector::OneVector);
- WeaponHead->SetVisibility(true);
- WeaponGrip->SetVisibility(true);
- WeaponHead->SetWorldLocationAndRotation(Wrist+Direction*9.,Rotation);
- WeaponHead->SetWorldScale3D(FVector(.22,.045,.045));
- WeaponGrip->SetWorldLocationAndRotation(Wrist-Direction*2.,Rotation);
- WeaponGrip->SetWorldScale3D(FVector(.045,.045,.18));
 }
 void ACryptHero::UpdateGearVisuals()
 {

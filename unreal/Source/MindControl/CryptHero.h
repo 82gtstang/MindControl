@@ -239,7 +239,9 @@ protected:
  uint32 ClearedDungeons=0;
  float WeaponReach() const;
  void CycleWeapon();
- void StartStrike(bool bSpin);
+ void StartStrike(bool bSpin,bool bContinueSwordCombo=false);
+ int32 SwordComboStep=0;
+ int32 QueuedSwordSwings=0;
  void UpdateStrike(float DeltaSeconds);
  void ResolveStrike();
  FName GripBone;
@@ -264,6 +266,12 @@ protected:
  UPROPERTY() class UAnimSequence* OceanSwordAttack = nullptr;
  UPROPERTY() class UAnimSequence* OceanWalkSwordAttack = nullptr;
  UPROPERTY() class UAnimSequence* OceanRunSwordAttack = nullptr;
+ UPROPERTY() class UAnimSequence* OceanSwordAttack2=nullptr;
+ UPROPERTY() class UAnimSequence* OceanSwordAttack3=nullptr;
+ UPROPERTY() class UAnimSequence* OceanWalkSwordAttack2=nullptr;
+ UPROPERTY() class UAnimSequence* OceanWalkSwordAttack3=nullptr;
+ UPROPERTY() class UAnimSequence* OceanRunSwordAttack2=nullptr;
+ UPROPERTY() class UAnimSequence* OceanRunSwordAttack3=nullptr;
  UPROPERTY() class UAnimSequence* OceanWalkAttack = nullptr;
  UPROPERTY() class UAnimSequence* OceanRunAttack = nullptr;
  UPROPERTY() class UAnimSequence* OceanSpin = nullptr;
