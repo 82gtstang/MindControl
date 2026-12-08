@@ -59,7 +59,7 @@ jobs:
       matrix:
         batch: [0, 1, 2, 3, 4, 5]
     runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
-    timeout-minutes: 260
+    timeout-minutes: 900
     env:
       HUNYUAN3D_URL: ${{ vars.HUNYUAN3D_URL || 'http://192.168.1.34:8080' }}
       TOWN_BATCH: ${{ matrix.batch }}
@@ -84,6 +84,8 @@ jobs:
           import struct
           import subprocess
           import sys
+          sys.path.insert(0, os.path.abspath('tools/hunyuan3d'))
+          from render_quality import quality_params, rest_quality
           from urllib.error import HTTPError
           from urllib.request import ProxyHandler, Request, build_opener
 
@@ -131,7 +133,7 @@ jobs:
 
               def generate(encoded, folder):
                   return call("/generate", {"image": encoded, "texture": True, "type": "glb",
-                                            "face_count": 40000}, timeout=2700)
+                                            "face_count": 40000, **rest_quality(api_schema)}, timeout=7200)
           else:
               config = json.loads(call("/config"))
               if not any(dep.get("api_name") == "generation_all" for dep in config.get("dependencies", [])):
@@ -153,9 +155,9 @@ jobs:
               def generate(encoded, folder):
                   image = folder / "reference.jpg"
                   image.write_bytes(base64.b64decode(encoded))
-                  job = client.submit(api_name="/generation_all", **{image_input: handle_file(str(image))})
+                  job = client.submit(api_name="/generation_all", **{image_input: handle_file(str(image)), **quality_params(endpoint["parameters"])})
                   try:
-                      result = job.result(timeout=2700)
+                      result = job.result(timeout=7200)
                   except TimeoutError:
                       print(f"Gradio generation timed out; status={job.status()}", flush=True)
                       job.cancel()

@@ -5,6 +5,7 @@ from pathlib import Path
 import struct
 import subprocess
 import sys
+from render_quality import quality_params, rest_quality
 import time
 import traceback
 from urllib.error import HTTPError
@@ -154,16 +155,8 @@ if "post" in api_schema.get("paths", {}).get("/generate", {}):
     print("Using Hunyuan3D REST API", flush=True)
 
     def generate(encoded, folder):
-        schema = api_schema["paths"]["/generate"]["post"]["requestBody"]["content"]["application/json"]["schema"]
-        if "$ref" in schema:
-            schema = api_schema["components"]["schemas"][schema["$ref"].rsplit("/",1)[-1]]
-        properties = schema.get("properties", {})
-        key = next((k for k in ("octree_resolution","geometry_resolution") if k in properties),None)
-        if key is None:
-            raise RuntimeError("REST API does not advertise octree/geometry resolution; refusing to silently use default")
-        print("HUNYUAN GEOMETRY REQUEST",key,512,flush=True)
         return call("/generate", {"image": encoded, "texture": True, "type": "glb",
-                                  "face_count": 40000,key:512}, timeout=7200)
+                                  "face_count": 40000, **rest_quality(api_schema)}, timeout=7200)
 else:
     config = json.loads(call("/config"))
     if not any(dep.get("api_name") == "generation_all" for dep in config.get("dependencies", [])):
@@ -186,20 +179,7 @@ else:
     def generate(encoded, folder):
         image = folder / "reference.png"
         image.write_bytes(base64.b64decode(encoded))
-        parameters = {p["parameter_name"]:p for p in endpoint["parameters"]}
-        print("Hunyuan generation parameters:",json.dumps(endpoint["parameters"],default=str),flush=True)
-        key = next((k for k in ("octree_resolution","geometry_resolution") if k in parameters),None)
-        if key is None:
-            # Match slider labels as well, but never confuse texture size or render resolution.
-            keys = [k for k,p in parameters.items() if "octree" in str(p.get("label","")).lower() and "resolution" in str(p.get("label","")).lower()]
-            if len(keys)==1:key=keys[0]
-        if key is None:raise RuntimeError("Installed Hunyuan endpoint does not expose octree resolution; no default substitution")
-        p=parameters[key]
-        choices=p.get("type",{}).get("enum")
-        value="512" if choices and "512" in choices and 512 not in choices else 512
-        if choices and value not in choices:raise RuntimeError("512 not allowed by endpoint: "+str(choices))
-        print("HUNYUAN GEOMETRY REQUEST",key,value,"previous default",p.get("parameter_default"),flush=True)
-        job = client.submit(api_name="/generation_all", **{image_input: handle_file(str(image)),key:value})
+        job = client.submit(api_name="/generation_all", **{image_input: handle_file(str(image)), **quality_params(endpoint["parameters"])})
         try:
             deadline = time.monotonic() + 7200
             while not job.done():

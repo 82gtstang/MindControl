@@ -5,6 +5,7 @@ from pathlib import Path
 import struct
 import subprocess
 import sys
+from render_quality import quality_params, rest_quality
 import time
 import traceback
 from urllib.error import HTTPError
@@ -154,7 +155,7 @@ if "post" in api_schema.get("paths", {}).get("/generate", {}):
 
     def generate(encoded, folder):
         return call("/generate", {"image": encoded, "texture": True, "type": "glb",
-                                  "face_count": 40000}, timeout=2700)
+                                  "face_count": 40000, **rest_quality(api_schema)}, timeout=7200)
 else:
     config = json.loads(call("/config"))
     if not any(dep.get("api_name") == "generation_all" for dep in config.get("dependencies", [])):
@@ -177,12 +178,12 @@ else:
     def generate(encoded, folder):
         image = folder / "reference.png"
         image.write_bytes(base64.b64decode(encoded))
-        job = client.submit(api_name="/generation_all", **{image_input: handle_file(str(image))})
+        job = client.submit(api_name="/generation_all", **{image_input: handle_file(str(image)), **quality_params(endpoint["parameters"])})
         try:
-            deadline = time.monotonic() + 2700
+            deadline = time.monotonic() + 7200
             while not job.done():
                 if time.monotonic() >= deadline:
-                    raise TimeoutError("Gradio generation exceeded 45 minutes")
+                    raise TimeoutError("Gradio generation exceeded 120 minutes")
                 print(f"Gradio status: {job.status()}", flush=True)
                 time.sleep(15)
             result = job.result(timeout=30)
