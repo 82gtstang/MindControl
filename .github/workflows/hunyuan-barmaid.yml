@@ -1,0 +1,61 @@
+name: MindControl barmaid reference render
+on:
+  workflow_dispatch:
+  push:
+    branches: [diagnostic/android-landscape-startup]
+    paths: ['.github/workflows/hunyuan-barmaid.yml']
+permissions:
+  contents: read
+concurrency:
+  group: mindcontrol-hunyuan3d
+  cancel-in-progress: false
+jobs:
+  render:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 150
+    env:
+      HUNYUAN3D_URL: ${{ vars.HUNYUAN3D_URL || 'http://192.168.1.34:8080' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          clean: false
+      - name: Stage barmaid reference
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $source = 'D:\3D\Barmaid_reference_crop.png'
+          if (!(Test-Path -LiteralPath $source)) { throw "Missing source reference: $source. Save the prepared reference here, then manually run the workflow." }
+          $work = "D:\3D\MindControl-Barmaid\Render-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          New-Item -ItemType Directory -Force (Join-Path $work 'references'),(Join-Path $work 'assets\pub-exterior'),(Join-Path $work 'logs') | Out-Null
+          Copy-Item -LiteralPath $source -Destination (Join-Path $work 'references\Barmaid.png')
+          $hash = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant()
+          [IO.File]::WriteAllText((Join-Path $work 'assets\pub-exterior\hd-reference-hashes.json'),('{"Barmaid":"' + $hash + '"}'))
+          $python = Join-Path $env:LOCALAPPDATA 'Ocean3D\venv\Scripts\python.exe'
+          if (!(Test-Path $python)) { $python = 'D:\3D\Hunyuan3D2_WinPortable\python_standalone\python.exe' }
+          if (!(Test-Path $python)) { throw 'Python not found' }
+          $blender = Get-ChildItem 'C:\Program Files\Blender Foundation' -Filter blender.exe -Recurse | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$blender) { throw 'Blender not found' }
+          @("HUNYUAN3D_WORK=$work","HUNYUAN3D_LOGS=$work\logs","MC_PYTHON=$python","MC_BLENDER=$($blender.FullName)") | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Generate 512 textured GLB at 50 steps and guidance 6
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $script = Join-Path $env:GITHUB_WORKSPACE 'tools\hunyuan3d\generate_sign_512.py'
+          Push-Location $env:HUNYUAN3D_WORK
+          try {
+            & $env:MC_PYTHON -u $script Barmaid
+            if ($LASTEXITCODE -ne 0) { throw 'Native textured generation failed' }
+          } finally { Pop-Location }
+      - name: Render actual mesh from four angles for review
+        shell: powershell
+        run: |
+          & $env:MC_BLENDER -b -t 4 --python-exit-code 1 --python tools/hunyuan3d/preview_hd_model.py -- $env:HUNYUAN3D_WORK Barmaid
+          if ($LASTEXITCODE -ne 0) { throw 'Preview render failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Barmaid-UNREVIEWED-native-GLB-and-previews
+          path: |
+            D:/3D/MindControl-Barmaid/Render-${{ github.run_id }}-${{ github.run_attempt }}/exterior/Barmaid/Barmaid.glb
+            D:/3D/MindControl-Barmaid/Render-${{ github.run_id }}-${{ github.run_attempt }}/individual/Barmaid/
+          if-no-files-found: error
