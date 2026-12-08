@@ -307,7 +307,7 @@ def gait(rig, phase, running, diagonal):
         rotate(foot, X, -shin_pitch + 1.1 * lift)
 
         arm_phase = math.cos(math.tau * cycle)
-        swing_angle = arm_phase * (.40 if running else .26)
+        swing_angle = arm_phase * (.57 if running else .26) - (.12 if running else 0.)
         upper = rig.pose.bones[f"upperarm_{side}"]
         fore = rig.pose.bones[f"forearm_{side}"]
         # Keep the hands clear of the hips while the elbows stay softly bent.
@@ -317,7 +317,7 @@ def gait(rig, phase, running, diagonal):
             Quaternion(rest_to_local @ Vector((0, 1, 0)), outward)
             @ Quaternion(rest_to_local @ X, swing_angle)
         )
-        rotate(fore, X, -(.38 if running else .28) - (.16 if running else .09) * arm_phase)
+        rotate(fore, X, -(1.02 if running else .28) - (.20 if running else .09) * arm_phase)
 
 
 def jump_pose(rig, phase):
@@ -401,23 +401,23 @@ def sword_slash(rig, phase, variant=1):
 
 
 def sword_thrust(rig, phase):
-    """Short forward stab, with a bent elbow during preparation and recovery."""
-    ready = smooth(0, .16, phase)
-    extension = smooth(.16, .38, phase) * (1 - smooth(.48, .88, phase))
-    weight = ready * (1 - smooth(.72, 1, phase))
+    """Draw back, drive the sword forward, then visibly retract to guard."""
+    ready = smooth(0, .17, phase)
+    extension = smooth(.18, .43, phase) * (1 - smooth(.53, .80, phase))
+    weight = ready * (1 - smooth(.83, 1, phase))
     upper = rig.pose.bones["upperarm_R"]
     fore = rig.pose.bones["forearm_R"]
     hand = rig.pose.bones["hand_R"]
     side = math.copysign(1, upper.bone.head_local.x)
-    rotate(rig.pose.bones["chest"], Z, -.08 * side * extension)
+    rotate(rig.pose.bones["chest"], Z, side * (.08 * weight - .20 * extension))
     bpy.context.view_layer.update()
-    direction = Vector((side * .18, -1, -.44 + .32 * extension)).normalized()
+    direction = Vector((side * (.25 - .13 * extension), -.32 - .68 * extension, -.92 + .86 * extension)).normalized()
     rest = (fore.bone.head_local - upper.bone.head_local).normalized()
     parent_delta = upper.parent.matrix.to_quaternion() @ upper.parent.bone.matrix_local.to_quaternion().inverted()
     local = upper.bone.matrix_local.to_quaternion()
     target = local.inverted() @ rest.rotation_difference(parent_delta.inverted() @ direction) @ local
     upper.rotation_quaternion = upper.rotation_quaternion.slerp(target, weight)
-    elbow = Quaternion(fore.bone.matrix_local.to_quaternion().inverted() @ X, -.88 + .70 * extension)
+    elbow = Quaternion(fore.bone.matrix_local.to_quaternion().inverted() @ X, -1.42 + 1.30 * extension)
     fore.rotation_quaternion = fore.rotation_quaternion.slerp(elbow, weight)
     bpy.context.view_layer.update()
     rest_hand = hand.bone.matrix_local.to_quaternion()
@@ -427,7 +427,7 @@ def sword_thrust(rig, phase):
     current_blade = posed_hand @ local_blade
     correction = current_blade.rotation_difference(Vector((0, -1, -.04)).normalized())
     local_correction = posed_hand.inverted() @ correction @ posed_hand
-    hand.rotation_quaternion = hand.rotation_quaternion @ Quaternion().slerp(local_correction, extension)
+    hand.rotation_quaternion = hand.rotation_quaternion @ Quaternion().slerp(local_correction, weight * (.72 + .28 * extension))
 
 
 def swim_pose(rig, phase):
@@ -512,7 +512,7 @@ def make_clips(scene, rig, source):
     rig.animation_data_clear()
     action_data = rig.animation_data_create()
     gait_lengths = {"Walk": 52, "WalkDiagonal": 54, "Run": 40, "RunDiagonal": 42, "WalkAttack": 52, "RunAttack": 40}
-    custom_lengths = {"SwordThrust": 25, "WalkSwordThrust": 25, "RunSwordThrust": 25, "Spin": 67, "Swim": 90, "PokerSit": 180, "SwordAttack": 47, "WalkSwordAttack": 47, "RunSwordAttack": 47, **{prefix+"SwordAttack"+str(i): (44 if i==2 else 52) for prefix in ("","Walk","Run") for i in (2,3)}}
+    custom_lengths = {"SwordThrust": 43, "WalkSwordThrust": 43, "RunSwordThrust": 43, "Spin": 67, "Swim": 90, "PokerSit": 180, "SwordAttack": 47, "WalkSwordAttack": 47, "RunSwordAttack": 47, **{prefix+"SwordAttack"+str(i): (44 if i==2 else 52) for prefix in ("","Walk","Run") for i in (2,3)}}
     tracks = []
     for name in CLIPS:
         original = source.get(name)

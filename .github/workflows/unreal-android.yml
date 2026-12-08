@@ -429,6 +429,54 @@ jobs:
           $drawable = Join-Path $root 'drawable'
           New-Item -ItemType Directory -Force $drawable | Out-Null
           $splash = Join-Path $temp 'splashscreen_landscape.png'
+          # Keep both title lines inside the central safe area on narrow foldables
+          # and wide landscape phones. Retain the approved scenery and launcher icons.
+          Add-Type -AssemblyName System.Drawing
+          $original = [System.Drawing.Image]::FromFile($splash)
+          $canvas = New-Object System.Drawing.Bitmap(1920,1080)
+          $g = [System.Drawing.Graphics]::FromImage($canvas)
+          $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+          $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+          $g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAliasGridFit
+          $g.DrawImage($original,0,0,1920,1080)
+          # Replace the old lettering with a softly feathered dark-red title field.
+          for ($y=215; $y -lt 765; $y++) {
+            $fade = [Math]::Min(1.0,[Math]::Min(($y-215)/85.0,(765-$y)/90.0))
+            $alpha = [int](255*[Math]::Max(0.0,$fade))
+            $brush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb($alpha,48,8,10))
+            $g.FillRectangle($brush,0,$y,1920,1)
+            $brush.Dispose()
+          }
+          $gold = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255,250,207,115))
+          $shadow = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255,32,5,5))
+          $format = New-Object System.Drawing.StringFormat
+          $format.Alignment = [System.Drawing.StringAlignment]::Center
+          $format.LineAlignment = [System.Drawing.StringAlignment]::Center
+          function Draw-SafeTitle([string]$text,[float]$size,[float]$centerY) {
+            do {
+              $font = New-Object System.Drawing.Font('Georgia',$size,[System.Drawing.FontStyle]::Bold,[System.Drawing.GraphicsUnit]::Pixel)
+              if ($g.MeasureString($text,$font).Width -le 1000) { break }
+              $font.Dispose()
+              $size -= 2
+            } while ($size -gt 12)
+            $g.DrawString($text,$font,$shadow,[System.Drawing.PointF]::new(963,$centerY+4),$format)
+            $g.DrawString($text,$font,$gold,[System.Drawing.PointF]::new(960,$centerY),$format)
+            $font.Dispose()
+          }
+          Draw-SafeTitle 'MINDCONTROL' 128 435
+          $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(255,215,151,62),2)
+          $g.DrawLine($pen,540,535,1380,535)
+          Draw-SafeTitle 'SHADOW OF RAVENHOLLOW' 61 605
+          $pen.Dispose()
+          $format.Dispose()
+          $shadow.Dispose()
+          $gold.Dispose()
+          $g.Dispose()
+          $original.Dispose()
+          $safeSplash = Join-Path $temp 'splashscreen_safe_landscape.png'
+          $canvas.Save($safeSplash,[System.Drawing.Imaging.ImageFormat]::Png)
+          $canvas.Dispose()
+          $splash = $safeSplash
           Copy-Item -LiteralPath $splash -Destination (Join-Path $drawable 'splashscreen_landscape.png') -Force
           Copy-Item -LiteralPath $splash -Destination (Join-Path $drawable 'downloadimageh.png') -Force
           foreach ($density in @('mdpi','hdpi','xhdpi','xxhdpi','xxxhdpi')) {

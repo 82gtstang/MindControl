@@ -518,7 +518,7 @@ void ACryptHero::PlayOceanAction(UAnimSequence* Sequence,float Duration)
  }
  ActiveOceanAnimation=Sequence;
  OceanActionTime=Duration;
- StartOceanClip(Sequence,false,0.f,.12f);
+ StartOceanClip(Sequence,false,0.f,bSwordThrust?.065f:.12f);
  SetOceanClipRate(Sequence->GetPlayLength()/FMath::Max(Duration,.05f));
 }
 void ACryptHero::StartOceanClip(UAnimSequence* Sequence,bool bLoop,float Position,float BlendSeconds)
@@ -909,7 +909,7 @@ void ACryptHero::StartStrike(bool bSpin,bool bContinueSwordCombo,bool bFullSwing
  StrikeAge=0.f;
  TrailSampleTime=0.f;
  StrikeTrail.Reset();
- StrikeDuration=bSpin?1.12f:(StrikeWeapon==ECryptWeapon::Sword?(bSwordThrust?.40f:SwordComboStep==3?.78f:SwordComboStep==2?.62f:.64f):(StrikeWeapon==ECryptWeapon::Axe?.90f:.78f));
+ StrikeDuration=bSpin?1.12f:(StrikeWeapon==ECryptWeapon::Sword?(bSwordThrust?.72f:SwordComboStep==3?.78f:SwordComboStep==2?.62f:.64f):(StrikeWeapon==ECryptWeapon::Axe?.90f:.78f));
  AttackCooldown=StrikeDuration+FMath::Max(.04f,.28f-GetDexterity()*.010f);
  UAnimSequence* AttackClip=OceanAttack;
  if(StrikeWeapon==ECryptWeapon::Sword && OceanSwordAttack)
@@ -993,7 +993,7 @@ void ACryptHero::UpdateStrike(float DeltaSeconds)
    // Sample the extension/contact window instead of a single animation frame.
    if(Phase>=.30f && PreviousPhase<=.64f) ResolveStrike();
   }
-  else if(Phase>=(bSpinStrike?.46f:bSwordThrust?.38f:.42f))
+  else if(Phase>=(bSpinStrike?.46f:bSwordThrust?.43f:.42f))
   {
    bStrikeResolved=true;
    ResolveStrike();
