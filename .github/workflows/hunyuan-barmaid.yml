@@ -12,7 +12,7 @@ concurrency:
 jobs:
   render:
     runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
-    timeout-minutes: 150
+    timeout-minutes: 180
     env:
       HUNYUAN3D_URL: ${{ vars.HUNYUAN3D_URL || 'http://192.168.1.34:8080' }}
     steps:
@@ -24,8 +24,20 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $source = 'D:\3D\Barmaid_reference_crop.png'
-          if (!(Test-Path -LiteralPath $source)) { throw "Missing source reference: $source. Save the prepared reference here, then manually run the workflow." }
+          # The user approved the full-length, 1024x1536 studio reference.
+          # Reject the older cropped source, or a substituted image.
+          $expected = 'e0ba33ec7bae69619197b4668b30d4b71f2d6d897f87ab9773ce2ec124e7dafb'
+          $source = 'D:\3D\fantasy_tavern_barmaid_with_beer_tray.png'
+          $deadline = (Get-Date).AddMinutes(15)
+          do {
+            if (Test-Path -LiteralPath $source) {
+              if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant() -ceq $expected) { break }
+              Write-Host 'Reference found but SHA256 does not match the approved full-body image.'
+            }
+            if ((Get-Date) -gt $deadline) { throw "Approved barmaid reference missing or incorrect: $source" }
+            Write-Host "Waiting for approved reference at $source"
+            Start-Sleep -Seconds 15
+          } while ($true)
           $work = "D:\3D\MindControl-Barmaid\Render-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
           New-Item -ItemType Directory -Force (Join-Path $work 'references'),(Join-Path $work 'assets\pub-exterior'),(Join-Path $work 'logs') | Out-Null
           Copy-Item -LiteralPath $source -Destination (Join-Path $work 'references\Barmaid.png')
