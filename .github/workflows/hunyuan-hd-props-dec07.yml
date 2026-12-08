@@ -1,0 +1,112 @@
+name: Hunyuan3D December 7 HD props 512
+on:
+  workflow_dispatch:
+  push:
+    branches: [diagnostic/android-landscape-startup]
+    paths: ['.github/workflows/hunyuan-hd-props-dec07.yml']
+permissions:
+  contents: read
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PACK: MindControl_HD_Props_Dec07.zip
+      SHA: 385d9c80e85d5054290e26489d8a4cdb2aaf61f0169fdc124e24e5b220d83a2b
+    steps:
+      - name: Wait for exact approved reference archive in draft inbox
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 30); do
+            release=$(gh api "repos/$GITHUB_REPOSITORY/releases/471596491")
+            if ! jq -e '.draft == true and .tag_name == "mindcontrol-asset-inbox"' <<<"$release" >/dev/null; then
+              echo "Expected draft inbox missing"; exit 1
+            fi
+            id=$(jq -r --arg name "$PACK" '.assets[] | select(.name==$name and .state=="uploaded") | .id' <<<"$release")
+            if [ -n "$id" ]; then
+              curl --fail --silent --show-error --location -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/octet-stream' "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/assets/$id" -o "$RUNNER_TEMP/$PACK"
+              echo "$SHA  $RUNNER_TEMP/$PACK" | sha256sum -c -
+              exit 0
+            fi
+            echo "Awaiting approved reference ZIP in draft inbox"
+            sleep 30
+          done
+          echo "Upload $PACK to the existing draft release and rerun."
+          exit 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Verified-HD-Prop-References
+          path: ${{ runner.temp }}/MindControl_HD_Props_Dec07.zip
+          retention-days: 3
+          compression-level: 0
+  render:
+    needs: stage
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 720
+    concurrency:
+      group: mindcontrol-hunyuan3d
+      cancel-in-progress: false
+    env:
+      HUNYUAN3D_URL: ${{ vars.HUNYUAN3D_URL || 'http://192.168.1.34:8080' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          clean: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Verified-HD-Prop-References
+          path: ${{ runner.temp }}/MC-HD-Props-Dec07-${{ github.run_id }}
+      - name: Verify and prepare exact references
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $work = "D:\3D\MindControl-Exterior\HD-Props-Dec07-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          $logs = Join-Path $work 'logs'
+          $source = Join-Path $env:RUNNER_TEMP "MC-HD-Props-Dec07-$env:GITHUB_RUN_ID\MindControl_HD_Props_Dec07.zip"
+          if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant() -cne '385d9c80e85d5054290e26489d8a4cdb2aaf61f0169fdc124e24e5b220d83a2b') { throw 'Reference ZIP mismatch' }
+          New-Item -ItemType Directory -Force $work,$logs | Out-Null
+          Expand-Archive -LiteralPath $source -DestinationPath (Join-Path $work 'references')
+          $python = Join-Path $env:LOCALAPPDATA 'Ocean3D\venv\Scripts\python.exe'
+          if (!(Test-Path -LiteralPath $python)) { $python = 'D:\3D\Hunyuan3D2_WinPortable\python_standalone\python.exe' }
+          if (!(Test-Path -LiteralPath $python)) { throw 'Python missing' }
+          $blender = Get-ChildItem 'C:\Program Files\Blender Foundation' -Filter blender.exe -Recurse | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$blender) { throw 'Blender missing' }
+          $hashes = '{"StoneWall":"c99d86758ef475adc12985540e745ead46914f00dc7dc9b8c01441228d83e6f4","BarrelsAndCrate":"f0216b3b2675554632795b225d034da5206f0f1545ac0eccd98f2f19e2139a3a","Planters":"5de15fcc0d991b786e192f2a1cb06a897d3338c00d50c80d5723ae9eb4aadccb","Window":"3a72ac8fc99ea06bf1cedeb69f5e52b91889443f82221f08708631e76a0ce6a3","Lantern":"b32eead0e27cc735c4b5e34b6c5de48aee853dffb0d061836f9b7f1a5fcd6f2b","Banner":"9cdc55dc3a59314c7f6a2a240c23dc60151ce3e3864ba62b2bbe81317fa5b45f"}'
+          $hashfile = Join-Path $env:GITHUB_WORKSPACE 'assets\pub-exterior\hd-reference-hashes.json'
+          Copy-Item -LiteralPath $hashfile -Destination (Join-Path $work 'original-hashes.json')
+          [IO.File]::WriteAllText($hashfile,$hashes)
+          @("HUNYUAN3D_WORK=$work","HUNYUAN3D_LOGS=$logs","MC_PYTHON=$python","MC_BLENDER=$($blender.FullName)") | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Generate native textured GLBs sequentially and render previews
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $fail = @()
+          foreach ($name in @('StoneWall','BarrelsAndCrate','Planters','Window','Lantern','Banner')) {
+            if (Test-Path (Join-Path $env:HUNYUAN3D_WORK 'stop-generation.txt')) { throw 'Generation interrupted; not stacking GPU jobs' }
+            & $env:MC_PYTHON -u tools/hunyuan3d/monitor_hd_stage.py $name generate $env:MC_PYTHON -u tools/hunyuan3d/generate_sign_512.py $name
+            if ($LASTEXITCODE -ne 0) { $fail += $name; continue }
+            & $env:MC_PYTHON -u tools/hunyuan3d/monitor_hd_stage.py $name preview $env:MC_BLENDER -b -t 4 --python-exit-code 1 --python tools/hunyuan3d/preview_hd_model.py -- $env:HUNYUAN3D_WORK $name
+            if ($LASTEXITCODE -ne 0) { $fail += "$name preview" }
+          }
+          if ($fail.Count) { throw "Failed models or previews: $fail" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: MindControl-Dec07-512-Textured-GLBs
+          path: |
+            D:/3D/MindControl-Exterior/HD-Props-Dec07-${{ github.run_id }}-${{ github.run_attempt }}/exterior/*/*.glb
+            D:/3D/MindControl-Exterior/HD-Props-Dec07-${{ github.run_id }}-${{ github.run_attempt }}/individual/
+            D:/3D/MindControl-Exterior/HD-Props-Dec07-${{ github.run_id }}-${{ github.run_attempt }}/logs/
+          if-no-files-found: warn
+          compression-level: 0
+      - name: Restore original repository reference manifest
+        if: always()
+        shell: powershell
+        run: |
+          if ($env:HUNYUAN3D_WORK) {
+            $backup = Join-Path $env:HUNYUAN3D_WORK 'original-hashes.json'
+            if (Test-Path $backup) { Copy-Item -LiteralPath $backup -Destination (Join-Path $env:GITHUB_WORKSPACE 'assets\pub-exterior\hd-reference-hashes.json') -Force }
+          }
