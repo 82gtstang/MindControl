@@ -1,6 +1,11 @@
 name: Hunyuan3D December 7 HD props 512
 on:
   workflow_dispatch:
+    inputs:
+      use_draft_inbox:
+        description: 'Download from draft release instead of D drive'
+        type: boolean
+        default: false
   push:
     branches: [diagnostic/android-landscape-startup]
     paths: ['.github/workflows/hunyuan-hd-props-dec07.yml']
@@ -8,6 +13,7 @@ permissions:
   contents: read
 jobs:
   stage:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.use_draft_inbox == true }}
     runs-on: ubuntu-latest
     timeout-minutes: 18
     env:
@@ -43,6 +49,7 @@ jobs:
           compression-level: 0
   render:
     needs: stage
+    if: ${{ !cancelled() && (needs.stage.result == 'success' || needs.stage.result == 'skipped') }}
     runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
     timeout-minutes: 720
     concurrency:
@@ -56,6 +63,7 @@ jobs:
           persist-credentials: false
           clean: false
       - uses: actions/download-artifact@v4
+        if: ${{ needs.stage.result == 'success' }}
         with:
           name: Verified-HD-Prop-References
           path: ${{ runner.temp }}/MC-HD-Props-Dec07-${{ github.run_id }}
@@ -66,6 +74,13 @@ jobs:
           $work = "D:\3D\MindControl-Exterior\HD-Props-Dec07-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
           $logs = Join-Path $work 'logs'
           $source = Join-Path $env:RUNNER_TEMP "MC-HD-Props-Dec07-$env:GITHUB_RUN_ID\MindControl_HD_Props_Dec07.zip"
+          if (!(Test-Path -LiteralPath $source)) { $source = 'D:\3D\MindControl_HD_Props_Dec07.zip' }
+          $deadline = (Get-Date).AddMinutes(30)
+          while (!(Test-Path -LiteralPath $source)) {
+            if ((Get-Date) -gt $deadline) { throw "Reference archive missing: $source" }
+            Write-Host "Awaiting $source"
+            Start-Sleep -Seconds 15
+          }
           if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant() -cne '385d9c80e85d5054290e26489d8a4cdb2aaf61f0169fdc124e24e5b220d83a2b') { throw 'Reference ZIP mismatch' }
           New-Item -ItemType Directory -Force $work,$logs | Out-Null
           Expand-Archive -LiteralPath $source -DestinationPath (Join-Path $work 'references')
