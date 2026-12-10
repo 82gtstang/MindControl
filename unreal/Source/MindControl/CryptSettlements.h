@@ -830,7 +830,7 @@ namespace CryptSettlements
   auto* TableWood=Batch(Cylinder?Cylinder:Cube,Oak,true);
   if(PubInterior)
   {
-   PubPart(TableWood,TableAt+FVector(0,0,68),FVector(212,118,12));
+   PubPart(TableWood,TableAt+FVector(0,0,46),FVector(212,118,68));
    TableWood->SetVisibility(false);
    // Keep the textured imported felt visible; collision is separate from visual geometry.
    auto* Walkable=Batch(Cube,Oak,true);
@@ -844,6 +844,18 @@ namespace CryptSettlements
    LocalPubBox(2.53,3.2,.55,4.4*.49,.72,1.1);
    LocalPubBox(2.53,3.2,1.14,4.55*.49,.85,.12);
    LocalPubBox(2.53,3.9,1.1,4.4*.49,.35,2.2);
+   // Match the bar foot rail, freestanding candlesticks and timber posts.
+   LocalPubBox(2.53,2.77,.18,4.2*.49,.10,.12);
+   for(double X:{-2.25,2.25}) LocalPubBox(X,1.25,.63,.26,.26,1.26);
+   // Seat zero is the player interaction point and remains approachable.
+   for(int32 Seat=1;Seat<6;++Seat)
+   {
+    const FVector Offset=CryptWorld::GildedCrownChairOffset(Seat,true);
+    const FRotator Face=(-Offset).Rotation();
+    PubPart(Walkable,TableAt+Offset+FVector(0,0,36),FVector(36,36,48),Face);
+    PubPart(Walkable,TableAt+Offset+Offset.GetSafeNormal2D()*17.+FVector(0,0,74),
+     FVector(8,36,42),Face);
+   }
    // Keep the fireplace opening hollow while blocking the jambs and rear.
    LocalPubBox(-.70,3.62,.72,.33,.65,1.44);
    LocalPubBox(.60,3.62,.72,.33,.65,1.44);
@@ -921,6 +933,124 @@ namespace CryptSettlements
     const double Scale=135./FMath::Max(1.,2.*Bounds.BoxExtent.Z);
     const double Height=47+(Bounds.BoxExtent.Z-Bounds.Origin.Z)*Scale*.72;
     SpawnPubMesh(Fallback,Pub+Chair+FVector(0,0,Height),Face,FVector(Scale,Scale,Scale*.72));
+   }
+  }
+  // Two separate dining tables on the front side of the pub. Leave the
+  // entrance, poker seat, bar service aisle and stairs unobstructed.
+  auto* DiningWood=Batch(Cylinder?Cylinder:Cube,Oak,true);
+  auto* DiningChairs=Batch(Cube,Oak,true);
+  const double DiningFloor=PubInterior?12.:10.;
+  const FVector DiningTables[]={FVector(-400,-245,DiningFloor),FVector(400,-245,DiningFloor)};
+  const TCHAR* DiningPatrons[]={TEXT("Borin"),TEXT("Elira")};
+  for(int32 I=0;I<2;++I)
+  {
+   const FVector At=DiningTables[I];
+   PubPart(DiningWood,At+FVector(0,0,76),FVector(94,94,10));
+   PubPart(DiningWood,At+FVector(0,0,35),FVector(24,24,70));
+   for(double Side:{-1.,1.})
+   {
+    const FVector Chair=At+FVector(0,Side*82.,0);
+    PubPart(DiningChairs,Chair+FVector(0,0,42),FVector(43,43,8));
+    PubPart(DiningChairs,Chair+FVector(0,Side*20.,67),FVector(43,7,44));
+    for(double X:{-1.,1.}) for(double Y:{-1.,1.})
+     PubPart(DiningChairs,Chair+FVector(X*17.,Y*17.,20),FVector(7,7,40));
+   }
+   if(PubInterior)
+    SpawnPubCharacter(DiningPatrons[I],Pub+At+FVector(0,82,0),FRotator(0,-90,0),123.,67.);
+  }
+  // The exact user-supplied rig is imported separately. Do not substitute or
+  // regenerate the costume, skeleton or animation clips when it is absent.
+  if(PubInterior)
+  {
+   const FString MaidFolder=TEXT("/Game/Environment/GildedCrown/Runtime/Barmaid/");
+   auto* MaidMesh=LoadObject<USkeletalMesh>(nullptr,*(MaidFolder+TEXT("Barmaid.Barmaid")));
+   auto* Fast=LoadObject<UAnimSequence>(nullptr,*(MaidFolder+TEXT("Fast_Walk.Fast_Walk")));
+   auto* Carry=LoadObject<UAnimSequence>(nullptr,*(MaidFolder+TEXT("Serving_Walk.Serving_Walk")));
+   auto* Serve=LoadObject<UAnimSequence>(nullptr,*(MaidFolder+TEXT("Serve_Gesture.Serve_Gesture")));
+   if(MaidMesh && Fast && Carry && Serve)
+   {
+    const auto Bounds=MaidMesh->GetBounds();
+    const double Scale=170./FMath::Max(1.,2.*Bounds.BoxExtent.Z);
+    const FVector Lift(0,0,(Bounds.BoxExtent.Z-Bounds.Origin.Z)*Scale);
+    const FVector Start=Pub+FVector(125,-105,DiningFloor)+Lift;
+    auto* Maid=World->SpawnActor<ASkeletalMeshActor>(Start,FRotator(0,-90,0));
+    if(Maid)
+    {
+     Maid->Tags.Add(TEXT("GildedCrownBarmaid"));
+     auto* Body=Maid->GetSkeletalMeshComponent();
+     Body->SetSkeletalMesh(MaidMesh);
+     Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+     Maid->SetActorScale3D(FVector(Scale));
+     Body->PlayAnimation(Carry,true);
+     // A lightweight tankard prop is separate from the untouched costume.
+     UStaticMeshComponent* Mug=nullptr;
+     if(Cylinder && Body->GetBoneIndex(TEXT("Hand_L"))!=INDEX_NONE)
+     {
+      Mug=NewObject<UStaticMeshComponent>(Maid);
+      Maid->AddInstanceComponent(Mug);
+      Mug->SetupAttachment(Body,TEXT("Hand_L"));
+      Mug->SetStaticMesh(Cylinder);
+      Mug->SetMaterial(0,Oak);
+      Mug->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+      Mug->SetRelativeScale3D(FVector(.09,.09,.13)/Scale);
+      Mug->SetRelativeLocation(FVector(5,0,0)/Scale);
+      Mug->RegisterComponent();
+     }
+     // Stop on the aisle side of each table and face its patron. Return
+     // to the bar between deliveries rather than walking through furniture.
+     const TArray<FVector> Route={
+      Start,Pub+FVector(125,-245,DiningFloor)+Lift,
+      Pub+FVector(-270,-245,DiningFloor)+Lift,
+      Pub+FVector(125,-245,DiningFloor)+Lift,Start,
+      Pub+FVector(125,-245,DiningFloor)+Lift,
+      Pub+FVector(270,-245,DiningFloor)+Lift,
+      Pub+FVector(125,-245,DiningFloor)+Lift,Start};
+     FTimerHandle MaidTimer;
+     World->GetTimerManager().SetTimer(MaidTimer,FTimerDelegate::CreateWeakLambda(Maid,
+      [World,Maid,Body,Mug,Fast,Carry,Serve,Route,Step=1,Wait=0.,bLoaded=true]() mutable
+      {
+       if(Wait>0.)
+       {
+        Wait-=.033;
+        if(Wait>0.) return;
+        ++Step;if(Step>=Route.Num()) Step=1;
+        Body->PlayAnimation(bLoaded?Carry:Fast,true);
+       }
+       const FVector Here=Maid->GetActorLocation();
+       const FVector Delta=Route[Step]-Here;
+       if(Delta.SizeSquared2D()<=16.)
+       {
+        const bool bDelivery=Step==2 || Step==6;
+        if(bDelivery)
+        {
+         Maid->SetActorRotation(FRotator(0,Step==2?180.:0.,0));
+         Body->PlayAnimation(Serve,false);
+         bLoaded=false;
+         if(Mug) Mug->SetVisibility(false);
+         Wait=FMath::Max(.75,double(Serve->GetPlayLength()));
+         return;
+        }
+        if(Step==4 || Step==8)
+        {
+         bLoaded=true;
+         if(Mug) Mug->SetVisibility(true);
+         Body->PlayAnimation(Carry,true);
+        }
+        ++Step;if(Step>=Route.Num()) Step=1;
+        return;
+       }
+       const FVector Direction=Delta.GetSafeNormal2D();
+       const FVector Next=Here+Direction*FMath::Min(135.*.033,Delta.Size2D());
+       if(auto* PC=World->GetFirstPlayerController())
+        if(auto* Pawn=PC->GetPawn())
+         if(FVector::DistSquared2D(Pawn->GetActorLocation(),Next)<FMath::Square(68.) &&
+            FMath::Abs(Pawn->GetActorLocation().Z-Next.Z)<180.)
+         {Body->SetPlayRate(0.f);return;}
+       Body->SetPlayRate(1.f);
+       Maid->SetActorRotation(Direction.Rotation());
+       Maid->SetActorLocation(Next);
+      }),.033f,true);
+    }
    }
   }
   for(float X:{-400.f,0.f,400.f}){

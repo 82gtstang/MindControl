@@ -62,6 +62,45 @@ for name in names:
         unreal.log(f"GILDED_CROWN_ANIMATED {name}")
     unreal.log(f"GILDED_CROWN_IMPORTED {name}")
 
+# Import the supplied rig directly, never route it through the generic
+# six-second seated animation preparation or the character texture painter.
+# The local runner file is deliberately optional until the user transfers it.
+barmaid_source = Path(os.environ.get("MINDCONTROL_BARMAID_GLB", r"D:\3D\Barmaid_Rigid_Sword.glb"))
+if barmaid_source.is_file():
+    import hashlib
+    expected_sha = "66f345e4233e8e34806ea431f5105e6a450bc3225eafb7c5b62e74722c357e8a"
+    if hashlib.sha256(barmaid_source.read_bytes()).hexdigest() != expected_sha:
+        raise RuntimeError("Barmaid GLB hash differs from the approved rigid-sword file")
+    target = f"{destination}/Barmaid"
+    params = unreal.ImportAssetParameters()
+    params.is_automated = True
+    data = unreal.InterchangeManager.create_source_data(str(barmaid_source))
+    if not manager.import_asset(target, data, params):
+        raise RuntimeError(f"Barmaid Interchange import failed: {barmaid_source}")
+    imported = [assets.load_asset(path) for path in assets.list_assets(target, recursive=True)]
+    meshes = [asset for asset in imported if isinstance(asset, unreal.SkeletalMesh)]
+    if len(meshes) != 1:
+        raise RuntimeError("Expected exactly one original barmaid skeletal mesh")
+    mesh = meshes[0]
+    nanite = mesh.get_editor_property("nanite_settings")
+    nanite.set_editor_property("enabled", False)
+    mesh.set_editor_property("nanite_settings", nanite)
+    doc, binary = read_glb(str(barmaid_source))
+    assign_materials(mesh, mesh.get_editor_property("materials"), doc, binary, destination + "/MobileMaterials")
+    save_at(mesh, f"{target}/Barmaid")
+    sequences = [asset for asset in imported if isinstance(asset, unreal.AnimSequence)]
+    for clip in ("Fast_Walk", "Serving_Walk", "Serve_Gesture"):
+        key = clip.replace("_", "").lower()
+        matches = [seq for seq in sequences if key in seq.get_name().replace("_", "").lower()]
+        if len(matches) != 1:
+            raise RuntimeError(f"Expected one {clip} sequence; found {[s.get_name() for s in sequences]}")
+        save_at(matches[0], f"{target}/{clip}")
+    if not assets.save_directory(target, only_if_is_dirty=False, recursive=True):
+        raise RuntimeError("Cannot save original barmaid skeleton and clips")
+    unreal.log("GILDED_CROWN_BARMAID_IMPORTED 3")
+else:
+    unreal.log_warning(f"GILDED_CROWN_BARMAID_PENDING: place the approved GLB at {barmaid_source}")
+
 voice_source = Path(__file__).resolve().parents[1] / "assets" / "gilded-crown" / "voices"
 voice_target = destination + "/Dialogue"
 voice_names = ["Bartender_Greeting", "Bartender_Offer"] + [
