@@ -772,9 +772,7 @@ namespace CryptSettlements
   {
    PubPart(Trim,FVector(Side*152,-500,147),FVector(19,34,294));
    PubPart(Trim,FVector(0,-500,294),FVector(324,34,20));
-   PubPart(Metal,FVector(Side*212,-506,219),FVector(16,31,52));
-   PubPart(LanternGlass,FVector(Side*212,-525,221),FVector(12,20,30));
-   PubPart(PubSignGold,FVector(Side*212,-525,242),FVector(24,28,8));
+   // Detailed exterior lanterns are placed below from the imported HD mesh.
   }
   const FVector TableAt(0,CryptWorld::GildedCrownTableOffsetY,0);
   auto LoadPubMesh=[](const TCHAR* Name)
@@ -794,6 +792,51 @@ namespace CryptSettlements
     Actor->SetActorScale3D(Scale);
    }
   };
+  // The structural collision walls stay in place. Overlay the real textured
+  // HD facade meshes in front, keeping the central walk-through clear.
+  auto PlaceHD=[&](const TCHAR* Name,double X,double Y,double Z,double Width,double Height,bool bFloor,bool bPanel)
+  {
+   auto* Mesh=LoadPubMesh(Name);
+   if(!Mesh){UE_LOG(LogTemp,Error,TEXT("Missing required Gilded Crown HD mesh: %s"),Name);return;}
+   const auto B=Mesh->GetBounds();
+   if(B.BoxExtent.Z<=0.) return;
+   // Orient thin front-facing glTF panels across the world X axis.
+   const bool bRotate=B.BoxExtent.Y>B.BoxExtent.X;
+   const FRotator Rot(0,bRotate?-90.:0.,0);
+   const double Span=2.*(bRotate?B.BoxExtent.Y:B.BoxExtent.X);
+   const double Depth=2.*(bRotate?B.BoxExtent.X:B.BoxExtent.Y);
+   const double WScale=Width/FMath::Max(1.,Span);
+   const double HScale=Height/FMath::Max(1.,2.*B.BoxExtent.Z);
+   const double Uniform=FMath::Min(WScale,HScale);
+   const double SX=bPanel?WScale:Uniform;
+   const double SZ=bPanel?HScale:Uniform;
+   const double SY=bPanel?FMath::Min(Uniform,24./FMath::Max(1.,Depth)):Uniform;
+   const FVector Scale=bRotate?FVector(SY,SX,SZ):FVector(SX,SY,SZ);
+   FVector Center=Pub+FVector(X,Y-Depth*SY*.5,Z);
+   if(bFloor) Center.Z+=B.BoxExtent.Z*SZ;
+   const FVector Location=Center-Rot.RotateVector(B.Origin*Scale);
+   SpawnPubMesh(Mesh,Location,Rot,Scale);
+  };
+  for(double Side:{-1.,1.})
+  {
+   PlaceHD(TEXT("StoneWall"),Side*390.,-496.,290.,520.,580.,false,true);
+   PlaceHD(TEXT("Window"),Side*470.,-525.,275.,225.,315.,false,false);
+   PlaceHD(TEXT("Banner"),Side*300.,-530.,300.,100.,195.,false,false);
+   PlaceHD(TEXT("Lantern"),Side*195.,-530.,234.,76.,125.,false,false);
+   auto* Light=NewObject<UPointLightComponent>(District);
+   District->AddInstanceComponent(Light);
+   Light->SetupAttachment(Root);
+   Light->SetMobility(EComponentMobility::Movable);
+   Light->SetRelativeLocation(Pub+FVector(Side*195.,-620.,234.));
+   Light->SetLightColor(FLinearColor(1.f,.60f,.25f));
+   Light->SetIntensity(2300.f);
+   Light->SetAttenuationRadius(275.f);
+   Light->SetCastShadows(false);
+   Light->RegisterComponent();
+  }
+  PlaceHD(TEXT("StoneWall"),0.,-496.,435.,260.,290.,false,true);
+  PlaceHD(TEXT("Planters"),-410.,-550.,12.,205.,145.,true,false);
+  PlaceHD(TEXT("BarrelsAndCrate"),410.,-550.,12.,230.,150.,true,false);
   auto SpawnPubCharacter=[&](const TCHAR* Name,FVector FloorAt,FRotator Rotation,double Height,double MaxWidth)
   {
    const FString Folder=FString::Printf(TEXT("/Game/Environment/GildedCrown/Runtime/%s/"),Name);
@@ -970,7 +1013,11 @@ namespace CryptSettlements
     auto* Walk=LoadObject<UAnimSequence>(nullptr,*(Folder+TEXT("Walk_Fast_Loop.Walk_Fast_Loop")));
     auto* Clean=LoadObject<UAnimSequence>(nullptr,*(Folder+TEXT("Bend_Clean_Wipe.Bend_Clean_Wipe")));
     auto* Serve=LoadObject<UAnimSequence>(nullptr,*(Folder+TEXT("Serve_Drinks.Serve_Drinks")));
-    if(!Mesh||!Walk||!Clean||!Serve) continue;
+    if(!Mesh||!Walk||!Clean||!Serve)
+    {
+     UE_LOG(LogTemp,Error,TEXT("Required Gilded Crown barmaid mesh or animation not cooked: %s"),Name);
+     continue;
+    }
     const double Side=I==0?-1.:1.;
     const auto Bounds=Mesh->GetBounds();
     const double Scale=170./FMath::Max(1.,2.*Bounds.BoxExtent.Z);

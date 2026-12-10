@@ -15,6 +15,7 @@ on:
       - 'tools/paint_gilded_crown.py'
       - 'tools/gilded_crown_texture_projection.py'
       - 'tools/import_gilded_crown.ps1'
+      - 'tools/import_gilded_crown.py'
       - 'tools/animate_valkyrie.py'
       - 'tools/generate_fantasy_audio.py'
       - 'tools/import_ocean_serenity.py'
@@ -455,7 +456,7 @@ jobs:
           function Draw-SafeTitle([string]$text,[float]$size,[float]$centerY) {
             do {
               $font = New-Object System.Drawing.Font('Georgia',$size,[System.Drawing.FontStyle]::Bold,[System.Drawing.GraphicsUnit]::Pixel)
-              if ($g.MeasureString($text,$font).Width -le 1000) { break }
+              if ($g.MeasureString($text,$font).Width -le 720) { break }
               $font.Dispose()
               $size -= 2
             } while ($size -gt 12)
@@ -463,10 +464,10 @@ jobs:
             $g.DrawString($text,$font,$gold,[System.Drawing.PointF]::new(960,$centerY),$format)
             $font.Dispose()
           }
-          Draw-SafeTitle 'MINDCONTROL' 128 435
+          Draw-SafeTitle 'MINDCONTROL' 96 435
           $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(255,215,151,62),2)
-          $g.DrawLine($pen,540,535,1380,535)
-          Draw-SafeTitle 'SHADOW OF RAVENHOLLOW' 61 605
+          $g.DrawLine($pen,620,535,1300,535)
+          Draw-SafeTitle 'SHADOW OF RAVENHOLLOW' 43 605
           $pen.Dispose()
           $format.Dispose()
           $shadow.Dispose()

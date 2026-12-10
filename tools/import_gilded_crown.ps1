@@ -59,3 +59,15 @@ if (Test-Path $log) {
 if ($process.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'GILDED_CROWN_IMPORT_COMPLETE 7' -Quiet)) {
   throw "Gilded Crown import failed validation with editor exit code $($process.ExitCode)"
 }
+
+# The completion marker alone previously allowed builds with missing barmaids.
+foreach ($name in @('StoneWall','BarrelsAndCrate','Planters','Window','Lantern','Banner')) {
+  if (!(Select-String -LiteralPath $log -Pattern "GILDED_CROWN_HD_IMPORTED $name " -Quiet)) {
+    throw "Required HD pub exterior asset missing from import: $name"
+  }
+}
+foreach ($name in @('BarmaidDark','BarmaidBlonde')) {
+  if (!(Select-String -LiteralPath $log -Pattern "GILDED_CROWN_BARMAID_IMPORTED $name 3" -Quiet)) {
+    throw "Required barmaid mesh or animation missing: $name"
+  }
+}
