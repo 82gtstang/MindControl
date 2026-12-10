@@ -972,7 +972,7 @@ namespace CryptSettlements
     const auto Bounds=MaidMesh->GetBounds();
     const double Scale=170./FMath::Max(1.,2.*Bounds.BoxExtent.Z);
     const FVector Lift(0,0,(Bounds.BoxExtent.Z-Bounds.Origin.Z)*Scale);
-    const FVector Start=Pub+FVector(125,-105,DiningFloor)+Lift;
+    const FVector Start=Pub+FVector(160,-145,DiningFloor)+Lift;
     auto* Maid=World->SpawnActor<ASkeletalMeshActor>(Start,FRotator(0,-90,0));
     if(Maid)
     {
@@ -984,11 +984,11 @@ namespace CryptSettlements
      Body->PlayAnimation(Carry,true);
      // A lightweight tankard prop is separate from the untouched costume.
      UStaticMeshComponent* Mug=nullptr;
-     if(Cylinder && Body->GetBoneIndex(TEXT("Hand_L"))!=INDEX_NONE)
+     if(Cylinder && Body->GetBoneIndex(FName(TEXT("Hand_L")))!=INDEX_NONE)
      {
       Mug=NewObject<UStaticMeshComponent>(Maid);
       Maid->AddInstanceComponent(Mug);
-      Mug->SetupAttachment(Body,TEXT("Hand_L"));
+      Mug->SetupAttachment(Body,FName(TEXT("Hand_L")));
       Mug->SetStaticMesh(Cylinder);
       Mug->SetMaterial(0,Oak);
       Mug->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -998,21 +998,46 @@ namespace CryptSettlements
      }
      // Stop on the aisle side of each table and face its patron. Return
      // to the bar between deliveries rather than walking through furniture.
+     TArray<UStaticMeshComponent*> ServedMugs;
+     for(int32 I=0;I<2;++I)
+     {
+      UStaticMeshComponent* Placed=nullptr;
+      if(Cylinder)
+      {
+       const FVector CupAt=Pub+DiningTables[I]+FVector(I==0?29.:-29.,0,87.);
+       if(auto* CupActor=World->SpawnActor<AStaticMeshActor>(CupAt,FRotator::ZeroRotator))
+       {
+        Placed=CupActor->GetStaticMeshComponent();
+        Placed->SetMobility(EComponentMobility::Movable);
+        Placed->SetStaticMesh(Cylinder);
+        Placed->SetMaterial(0,Oak);
+        Placed->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        CupActor->SetActorScale3D(FVector(.09,.09,.13));
+        Placed->SetVisibility(false);
+       }
+      }
+      ServedMugs.Add(Placed);
+     }
      const TArray<FVector> Route={
-      Start,Pub+FVector(125,-245,DiningFloor)+Lift,
-      Pub+FVector(-270,-245,DiningFloor)+Lift,
-      Pub+FVector(125,-245,DiningFloor)+Lift,Start,
-      Pub+FVector(125,-245,DiningFloor)+Lift,
-      Pub+FVector(270,-245,DiningFloor)+Lift,
-      Pub+FVector(125,-245,DiningFloor)+Lift,Start};
+      Start,Pub+FVector(160,-245,DiningFloor)+Lift,
+      Pub+FVector(-300,-245,DiningFloor)+Lift,
+      Pub+FVector(160,-245,DiningFloor)+Lift,Start,
+      Pub+FVector(160,-245,DiningFloor)+Lift,
+      Pub+FVector(300,-245,DiningFloor)+Lift,
+      Pub+FVector(160,-245,DiningFloor)+Lift,Start};
      FTimerHandle MaidTimer;
      World->GetTimerManager().SetTimer(MaidTimer,FTimerDelegate::CreateWeakLambda(Maid,
-      [World,Maid,Body,Mug,Fast,Carry,Serve,Route,Step=1,Wait=0.,bLoaded=true]() mutable
+      [World,Maid,Body,Mug,Fast,Carry,Serve,Route,ServedMugs,Step=1,Wait=0.,bLoaded=true]() mutable
       {
        if(Wait>0.)
        {
         Wait-=.033;
         if(Wait>0.) return;
+        if(Mug) Mug->SetVisibility(false);
+        const int32 ServedIndex=Step==2?0:1;
+        if(ServedMugs.IsValidIndex(ServedIndex) && ServedMugs[ServedIndex])
+         ServedMugs[ServedIndex]->SetVisibility(true);
+        bLoaded=false;
         ++Step;if(Step>=Route.Num()) Step=1;
         Body->PlayAnimation(bLoaded?Carry:Fast,true);
        }
@@ -1025,8 +1050,6 @@ namespace CryptSettlements
         {
          Maid->SetActorRotation(FRotator(0,Step==2?180.:0.,0));
          Body->PlayAnimation(Serve,false);
-         bLoaded=false;
-         if(Mug) Mug->SetVisibility(false);
          Wait=FMath::Max(.75,double(Serve->GetPlayLength()));
          return;
         }
