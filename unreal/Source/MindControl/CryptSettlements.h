@@ -1065,7 +1065,7 @@ namespace CryptSettlements
        const FVector Direction=Delta.GetSafeNormal2D();
        const FVector Next=Here+Direction*FMath::Min(135.*.033,Delta.Size2D());
        if(auto* PC=World->GetFirstPlayerController())
-        if(auto* Pawn=PC->GetPawn())
+        if(APawn* Pawn=PC->GetPawn())
          if(FVector::DistSquared2D(Pawn->GetActorLocation(),Next)<FMath::Square(68.) &&
             FMath::Abs(Pawn->GetActorLocation().Z-Next.Z)<180.)
          {Body->SetPlayRate(0.f);return;}
