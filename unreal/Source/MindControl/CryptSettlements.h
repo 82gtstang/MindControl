@@ -958,122 +958,84 @@ namespace CryptSettlements
    if(PubInterior)
     SpawnPubCharacter(DiningPatrons[I],Pub+At+FVector(0,82,0),FRotator(0,-90,0),123.,67.);
   }
-  // The exact user-supplied rig is imported separately. Do not substitute or
-  // regenerate the costume, skeleton or animation clips when it is absent.
+  // Each approved character has a distinct skeletal asset and separate service lane.
   if(PubInterior)
   {
-   const FString MaidFolder=TEXT("/Game/Environment/GildedCrown/Runtime/Barmaid/");
-   auto* MaidMesh=LoadObject<USkeletalMesh>(nullptr,*(MaidFolder+TEXT("Barmaid.Barmaid")));
-   auto* Fast=LoadObject<UAnimSequence>(nullptr,*(MaidFolder+TEXT("Fast_Walk.Fast_Walk")));
-   auto* Carry=LoadObject<UAnimSequence>(nullptr,*(MaidFolder+TEXT("Serving_Walk.Serving_Walk")));
-   auto* Serve=LoadObject<UAnimSequence>(nullptr,*(MaidFolder+TEXT("Serve_Gesture.Serve_Gesture")));
-   if(MaidMesh && Fast && Carry && Serve)
+   const TCHAR* MaidNames[]={TEXT("BarmaidDark"),TEXT("BarmaidBlonde")};
+   for(int32 I=0;I<2;++I)
    {
-    const auto Bounds=MaidMesh->GetBounds();
+    const TCHAR* Name=MaidNames[I];
+    const FString Folder=FString::Printf(TEXT("/Game/Environment/GildedCrown/Runtime/%s/"),Name);
+    auto* Mesh=LoadObject<USkeletalMesh>(nullptr,*(Folder+FString::Printf(TEXT("%s.%s"),Name,Name)));
+    auto* Walk=LoadObject<UAnimSequence>(nullptr,*(Folder+TEXT("Walk_Fast_Loop.Walk_Fast_Loop")));
+    auto* Clean=LoadObject<UAnimSequence>(nullptr,*(Folder+TEXT("Bend_Clean_Wipe.Bend_Clean_Wipe")));
+    auto* Serve=LoadObject<UAnimSequence>(nullptr,*(Folder+TEXT("Serve_Drinks.Serve_Drinks")));
+    if(!Mesh||!Walk||!Clean||!Serve) continue;
+    const double Side=I==0?-1.:1.;
+    const auto Bounds=Mesh->GetBounds();
     const double Scale=170./FMath::Max(1.,2.*Bounds.BoxExtent.Z);
     const FVector Lift(0,0,(Bounds.BoxExtent.Z-Bounds.Origin.Z)*Scale);
-    const FVector Start=Pub+FVector(160,-145,DiningFloor)+Lift;
+    // Approach the inner side of each dining table from its own aisle.
+    const FVector Start=Pub+FVector(Side*160,-145,DiningFloor)+Lift;
+    const FVector Turn=Pub+FVector(Side*160,-245,DiningFloor)+Lift;
+    const FVector Table=Pub+FVector(Side*300,-245,DiningFloor)+Lift;
     auto* Maid=World->SpawnActor<ASkeletalMeshActor>(Start,FRotator(0,-90,0));
-    if(Maid)
-    {
-     Maid->Tags.Add(TEXT("GildedCrownBarmaid"));
-     auto* Body=Maid->GetSkeletalMeshComponent();
-     Body->SetSkeletalMesh(MaidMesh);
-     Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-     Maid->SetActorScale3D(FVector(Scale));
-     Body->PlayAnimation(Carry,true);
-     // A lightweight tankard prop is separate from the untouched costume.
-     UStaticMeshComponent* Mug=nullptr;
-     if(Cylinder && Body->GetBoneIndex(FName(TEXT("Hand_L")))!=INDEX_NONE)
+    if(!Maid) continue;
+    Maid->Tags.Add(TEXT("GildedCrownBarmaid"));
+    Maid->Tags.Add(FName(Name));
+    auto* Body=Maid->GetSkeletalMeshComponent();
+    Body->SetSkeletalMesh(Mesh);
+    Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Maid->SetActorScale3D(FVector(Scale));
+    Body->PlayAnimation(Walk,true);
+    // A task cycle serves and wipes tables in alternating order. Stagger
+    // the two actors and keep all movement outside the central entrance.
+    const TArray<FVector> Route={Start,Turn,Table,Turn,Start};
+    FTimerHandle MaidTimer;
+    World->GetTimerManager().SetTimer(MaidTimer,FTimerDelegate::CreateWeakLambda(Maid,
+     [World,Maid,Body,Walk,Clean,Serve,Route,Side,Step=1,Wait=I==0?0.:2.5,bWorking=false,bCleaning=I==1]() mutable
      {
-      Mug=NewObject<UStaticMeshComponent>(Maid);
-      Maid->AddInstanceComponent(Mug);
-      Mug->SetupAttachment(Body,FName(TEXT("Hand_L")));
-      Mug->SetStaticMesh(Cylinder);
-      Mug->SetMaterial(0,Oak);
-      Mug->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-      Mug->SetRelativeScale3D(FVector(.09,.09,.13)/Scale);
-      Mug->SetRelativeLocation(FVector(5,0,0)/Scale);
-      Mug->RegisterComponent();
-     }
-     // Stop on the aisle side of each table and face its patron. Return
-     // to the bar between deliveries rather than walking through furniture.
-     TArray<UStaticMeshComponent*> ServedMugs;
-     for(int32 I=0;I<2;++I)
-     {
-      UStaticMeshComponent* Placed=nullptr;
-      if(Cylinder)
+      constexpr double Tick=.033;
+      if(Wait>0.)
       {
-       const FVector CupAt=Pub+DiningTables[I]+FVector(I==0?29.:-29.,0,87.);
-       if(auto* CupActor=World->SpawnActor<AStaticMeshActor>(CupAt,FRotator::ZeroRotator))
-       {
-        Placed=CupActor->GetStaticMeshComponent();
-        Placed->SetMobility(EComponentMobility::Movable);
-        Placed->SetStaticMesh(Cylinder);
-        Placed->SetMaterial(0,Oak);
-        Placed->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        CupActor->SetActorScale3D(FVector(.09,.09,.13));
-        Placed->SetVisibility(false);
-       }
+       Wait-=Tick;
+       if(Wait>0.) return;
       }
-      ServedMugs.Add(Placed);
-     }
-     const TArray<FVector> Route={
-      Start,Pub+FVector(160,-245,DiningFloor)+Lift,
-      Pub+FVector(-300,-245,DiningFloor)+Lift,
-      Pub+FVector(160,-245,DiningFloor)+Lift,Start,
-      Pub+FVector(160,-245,DiningFloor)+Lift,
-      Pub+FVector(300,-245,DiningFloor)+Lift,
-      Pub+FVector(160,-245,DiningFloor)+Lift,Start};
-     FTimerHandle MaidTimer;
-     World->GetTimerManager().SetTimer(MaidTimer,FTimerDelegate::CreateWeakLambda(Maid,
-      [World,Maid,Body,Mug,Fast,Carry,Serve,Route,ServedMugs,Step=1,Wait=0.,bLoaded=true]() mutable
+      if(bWorking)
       {
-       if(Wait>0.)
+       bWorking=false;
+       bCleaning=!bCleaning;
+       ++Step;
+       Body->PlayAnimation(Walk,true);
+      }
+      const FVector Here=Maid->GetActorLocation();
+      const FVector Delta=Route[Step]-Here;
+      if(Delta.SizeSquared2D()<=16.)
+      {
+       if(Step==2)
        {
-        Wait-=.033;
-        if(Wait>0.) return;
-        if(Mug) Mug->SetVisibility(false);
-        const int32 ServedIndex=Step==2?0:1;
-        if(ServedMugs.IsValidIndex(ServedIndex) && ServedMugs[ServedIndex])
-         ServedMugs[ServedIndex]->SetVisibility(true);
-        bLoaded=false;
-        ++Step;if(Step>=Route.Num()) Step=1;
-        Body->PlayAnimation(bLoaded?Carry:Fast,true);
-       }
-       const FVector Here=Maid->GetActorLocation();
-       const FVector Delta=Route[Step]-Here;
-       if(Delta.SizeSquared2D()<=16.)
-       {
-        const bool bDelivery=Step==2 || Step==6;
-        if(bDelivery)
-        {
-         Maid->SetActorRotation(FRotator(0,Step==2?180.:0.,0));
-         Body->PlayAnimation(Serve,false);
-         Wait=FMath::Max(.75,double(Serve->GetPlayLength()));
-         return;
-        }
-        if(Step==4 || Step==8)
-        {
-         bLoaded=true;
-         if(Mug) Mug->SetVisibility(true);
-         Body->PlayAnimation(Carry,true);
-        }
-        ++Step;if(Step>=Route.Num()) Step=1;
+        Maid->SetActorRotation(FRotator(0,Side<0?180.:0.,0));
+        auto* Task=bCleaning?Clean:Serve;
+        Body->PlayAnimation(Task,false);
+        Wait=FMath::Max(.75,double(Task->GetPlayLength()));
+        bWorking=true;
         return;
        }
-       const FVector Direction=Delta.GetSafeNormal2D();
-       const FVector Next=Here+Direction*FMath::Min(135.*.033,Delta.Size2D());
-       if(auto* PC=World->GetFirstPlayerController())
-        if(APawn* Pawn=PC->GetPawn())
-         if(FVector::DistSquared2D(Pawn->GetActorLocation(),Next)<FMath::Square(68.) &&
-            FMath::Abs(Pawn->GetActorLocation().Z-Next.Z)<180.)
-         {Body->SetPlayRate(0.f);return;}
-       Body->SetPlayRate(1.f);
-       Maid->SetActorRotation(Direction.Rotation());
-       Maid->SetActorLocation(Next);
-      }),.033f,true);
-    }
+       ++Step;
+       if(Step>=Route.Num()) Step=1;
+       return;
+      }
+      const FVector Direction=Delta.GetSafeNormal2D();
+      const FVector Next=Here+Direction*FMath::Min((Side<0?125.:135.)*Tick,Delta.Size2D());
+      if(auto* PC=World->GetFirstPlayerController())
+       if(APawn* Pawn=PC->GetPawn())
+        if(FVector::DistSquared2D(Pawn->GetActorLocation(),Next)<FMath::Square(68.) &&
+           FMath::Abs(Pawn->GetActorLocation().Z-Next.Z)<180.)
+        {Body->SetPlayRate(0.f);return;}
+      Body->SetPlayRate(1.f);
+      Maid->SetActorRotation(Direction.Rotation());
+      Maid->SetActorLocation(Next);
+     }),.033f,true);
    }
   }
   for(float X:{-400.f,0.f,400.f}){
