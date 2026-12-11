@@ -1,0 +1,154 @@
+name: MindControl splash-only Android preview
+on:
+  push:
+    branches: [diagnostic/splash-only-apk]
+    paths: ['.github/workflows/splash-only-preview.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  splash-preview:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Render exact committed MindControl splash artwork
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $workflow = Get-Content '.github/workflows/unreal-android.yml'
+          $begin = [Array]::FindIndex([string[]]$workflow,[Predicate[string]]{param($s) $s -match '^\s*\$source = ''D:\\3D\\MindControl_Android_Artwork.zip'''})
+          $end = [Array]::FindIndex([string[]]$workflow,[Predicate[string]]{param($s) $s -match '^\s*\$splash = \$safeSplash\s*$'})
+          if ($begin -lt 0 -or $end -le $begin) { throw 'Exact splash renderer not found' }
+          $renderer = ($workflow[$begin..$end] -join [Environment]::NewLine)
+          & ([scriptblock]::Create($renderer))
+          if (!(Test-Path $splash)) { throw 'Splash renderer failed' }
+          $out = Join-Path $env:GITHUB_WORKSPACE 'splash-preview'
+          New-Item -ItemType Directory -Force "$out\res\drawable-nodpi" | Out-Null
+          Copy-Item -LiteralPath $splash -Destination "$out\res\drawable-nodpi\mindcontrol.png"
+          Copy-Item -LiteralPath $splash -Destination "$out\splashscreen.png"
+      - name: Build isolated Android APK without Unreal or pub assets
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:GITHUB_WORKSPACE 'splash-preview'
+          $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } elseif ($env:ANDROID_SDK_ROOT) { $env:ANDROID_SDK_ROOT } else { Join-Path $env:LOCALAPPDATA 'Android\Sdk' }
+          $tools = Get-ChildItem "$sdk\build-tools" -Directory | Where-Object { $_.Name -match '^\d+\.\d+\.\d+$' -and (Test-Path "$($_.FullName)\aapt2.exe") -and (Test-Path "$($_.FullName)\d8.bat") } | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+          $platform = Get-ChildItem "$sdk\platforms" -Directory | Where-Object { $_.Name -match '^android-\d+$' -and (Test-Path "$($_.FullName)\android.jar") } | Sort-Object { [int]($_.Name -replace 'android-','') } -Descending | Select-Object -First 1
+          if (!$tools -or !$platform) { throw 'Android SDK build tools or platform missing' }
+          $bt = $tools.FullName
+          $jar = Join-Path $platform.FullName 'android.jar'
+          $java = if ($env:JAVA_HOME -and (Test-Path "$env:JAVA_HOME\bin\javac.exe")) { "$env:JAVA_HOME\bin" } elseif (Get-Command javac.exe -ErrorAction SilentlyContinue) { Split-Path (Get-Command javac.exe).Source } else { throw 'JDK not found' }
+          $env:JAVA_HOME = Split-Path $java
+          $env:Path = "$java;$env:Path"
+          $manifest = @'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.mindcontrol.splashpreview">
+            <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="32" />
+            <application android:label="MindControl Splash Preview" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" android:allowBackup="false">
+              <activity android:name=".PreviewActivity" android:exported="true" android:screenOrientation="landscape">
+                <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          '@
+          $manifest | Set-Content "$out\AndroidManifest.xml" -Encoding UTF8
+          $source = @'
+          package com.mindcontrol.splashpreview;
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.view.View;
+          import android.widget.ImageView;
+          public final class PreviewActivity extends Activity {
+            @Override public void onCreate(Bundle state) {
+              super.onCreate(state);
+              getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE |
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+              ImageView image = new ImageView(this);
+              image.setBackgroundColor(0xff30080a);
+              image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+              image.setImageResource(R.drawable.mindcontrol);
+              setContentView(image);
+            }
+          }
+          '@
+          New-Item -ItemType Directory -Force "$out\src","$out\gen","$out\classes","$out\dex" | Out-Null
+          $source | Set-Content "$out\src\PreviewActivity.java" -Encoding ASCII
+          & "$bt\aapt2.exe" compile --dir "$out\res" -o "$out\resources.zip"
+          if ($LASTEXITCODE -ne 0) { throw 'Resource compilation failed' }
+          & "$bt\aapt2.exe" link -I $jar --manifest "$out\AndroidManifest.xml" --java "$out\gen" -o "$out\unsigned.apk" "$out\resources.zip"
+          if ($LASTEXITCODE -ne 0) { throw 'Resource linking failed' }
+          & "$java\javac.exe" -encoding UTF-8 -source 8 -target 8 -classpath $jar -d "$out\classes" "$out\gen\com\mindcontrol\splashpreview\R.java" "$out\src\PreviewActivity.java"
+          if ($LASTEXITCODE -ne 0) { throw 'Java compilation failed' }
+          & "$java\jar.exe" cf "$out\classes.jar" -C "$out\classes" .
+          if ($LASTEXITCODE -ne 0) { throw 'Class archive failed' }
+          & "$bt\d8.bat" --lib $jar --min-api 23 --output "$out\dex" "$out\classes.jar"
+          if ($LASTEXITCODE -ne 0) { throw 'DEX compilation failed' }
+          & "$java\jar.exe" uf "$out\unsigned.apk" -C "$out\dex" classes.dex
+          if ($LASTEXITCODE -ne 0) { throw 'DEX packaging failed' }
+          & "$bt\zipalign.exe" -f 4 "$out\unsigned.apk" "$out\aligned.apk"
+          if ($LASTEXITCODE -ne 0) { throw 'APK alignment failed' }
+          & "$java\keytool.exe" -genkeypair -keystore "$out\preview.jks" -storepass android -keypass android -alias preview -keyalg RSA -keysize 2048 -validity 365 -dname "CN=MindControl Diagnostic"
+          if ($LASTEXITCODE -ne 0) { throw 'Diagnostic signing key failed' }
+          & "$bt\apksigner.bat" sign --ks "$out\preview.jks" --ks-pass pass:android --key-pass pass:android --out "$out\MindControl-Splash-Preview.apk" "$out\aligned.apk"
+          if ($LASTEXITCODE -ne 0) { throw 'APK signing failed' }
+          & "$bt\apksigner.bat" verify "$out\MindControl-Splash-Preview.apk"
+          if ($LASTEXITCODE -ne 0) { throw 'APK signature verification failed' }
+      - name: Launch only on an available Android emulator and capture screenshot
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:GITHUB_WORKSPACE 'splash-preview'
+          $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } elseif ($env:ANDROID_SDK_ROOT) { $env:ANDROID_SDK_ROOT } else { Join-Path $env:LOCALAPPDATA 'Android\Sdk' }
+          $adb = Join-Path $sdk 'platform-tools\adb.exe'
+          $emulator = Join-Path $sdk 'emulator\emulator.exe'
+          $serial = $null
+          if (Test-Path $adb) {
+            $serial = (& $adb devices | Where-Object { $_ -match '^emulator-\d+\s+device\s*$' } | Select-Object -First 1) -replace '\s+device\s*$',''
+          }
+          $started = $false
+          try {
+            if (!$serial -and (Test-Path $emulator)) {
+              $avd = & $emulator -list-avds | Select-Object -First 1
+              if ($avd) {
+                Start-Process -FilePath $emulator -ArgumentList @('-avd',$avd,'-no-window','-no-audio','-no-snapshot-save')
+                $started = $true
+                for ($i=0; $i -lt 60; $i++) {
+                  Start-Sleep -Seconds 5
+                  $serial = (& $adb devices | Where-Object { $_ -match '^emulator-\d+\s+device\s*$' } | Select-Object -First 1) -replace '\s+device\s*$',''
+                  if ($serial -and ((& $adb -s $serial shell getprop sys.boot_completed) -join '').Trim() -eq '1') { break }
+                }
+              }
+            }
+            if (!$serial -or ((& $adb -s $serial shell getprop sys.boot_completed) -join '').Trim() -ne '1') {
+              'APK built; emulator unavailable; launch not verified.' | Set-Content "$out\test-result.txt"
+              Write-Warning 'No booted Android emulator available.'
+              exit 0
+            }
+            & $adb -s $serial install -r "$out\MindControl-Splash-Preview.apk"
+            if ($LASTEXITCODE -ne 0) { throw 'Emulator install failed' }
+            & $adb -s $serial shell am start -W -n com.mindcontrol.splashpreview/.PreviewActivity
+            if ($LASTEXITCODE -ne 0) { throw 'Emulator launch failed' }
+            Start-Sleep -Seconds 3
+            & $adb -s $serial shell screencap -p /data/local/tmp/mindcontrol-splash-preview.png
+            if ($LASTEXITCODE -ne 0) { throw 'Screenshot failed' }
+            & $adb -s $serial pull /data/local/tmp/mindcontrol-splash-preview.png "$out\emulator-screenshot.png"
+            if ($LASTEXITCODE -ne 0) { throw 'Screenshot retrieval failed' }
+            & $adb -s $serial shell dumpsys activity activities | Select-String 'mResumedActivity|topResumedActivity' | Out-File "$out\test-result.txt"
+            Add-Content "$out\test-result.txt" 'Diagnostic activity launched; screenshot needs visual review. This is not the full Unreal startup.'
+          } finally {
+            if ($serial) { & $adb -s $serial shell rm -f /data/local/tmp/mindcontrol-splash-preview.png | Out-Null }
+            if ($started -and $serial) { & $adb -s $serial emu kill | Out-Null }
+          }
+      - name: Upload preview APK and evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MindControl-Splash-Preview
+          path: |
+            splash-preview/MindControl-Splash-Preview.apk
+            splash-preview/splashscreen.png
+            splash-preview/emulator-screenshot.png
+            splash-preview/test-result.txt
+          if-no-files-found: warn
