@@ -21,7 +21,7 @@ jobs:
           $end = [Array]::FindIndex([string[]]$workflow,[Predicate[string]]{param($s) $s -match '^\s*\$splash = \$safeSplash\s*$'})
           if ($begin -lt 0 -or $end -le $begin) { throw 'Exact splash renderer not found' }
           $renderer = ($workflow[$begin..$end] -join [Environment]::NewLine)
-          & ([scriptblock]::Create($renderer))
+          . ([scriptblock]::Create($renderer))
           if (!(Test-Path $splash)) { throw 'Splash renderer failed' }
           $out = Join-Path $env:GITHUB_WORKSPACE 'splash-preview'
           New-Item -ItemType Directory -Force "$out\res\drawable-nodpi" | Out-Null
