@@ -946,6 +946,7 @@ void ACryptMobileHUD::DrawHUD()
     GearControl(Layout.InSatchel(.19f,.79f),Hero->EquippedWeapon==ECryptWeapon::Bow?TEXT("Unequip bow"):TEXT("Equip bow"),Hero->EquippedWeapon==ECryptWeapon::Bow);
     GearControl(Layout.InSatchel(.39f,.79f),Hero->GetArrowLabel());
     if(Hero->MerchantId!=INDEX_NONE) { GearControl(Layout.InSatchel(.59f,.79f),TEXT("Bomb 10g")); GearControl(Layout.InSatchel(.79f,.79f),TEXT("Buy arrows")); }
+    else GearControl(Layout.InSatchel(.59f,.79f),Hero->IsTorchEquipped()?TEXT("Store torch"):TEXT("Equip torch"),Hero->IsTorchEquipped());
    }
    else if(Hero->bSatchelJournal)
    {

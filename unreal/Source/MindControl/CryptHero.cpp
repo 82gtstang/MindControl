@@ -4,6 +4,7 @@
 #include "CryptPrecisionControls.h"
 #include "Sound/SoundBase.h"
 #include "Components/AudioComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Misc/ConfigCacheIni.h"
 #include "CryptMonster.h"
 #include "CryptDungeons.h"
@@ -386,6 +387,7 @@ void ACryptHero::Tick(float DeltaSeconds)
  UpdateFlames(DeltaSeconds);
  UpdateChart();
  UpdateGearVisuals();
+ UpdateTorch();
  AttackCooldown=FMath::Max(0.f,AttackCooldown-DeltaSeconds);
  HurtCooldown=FMath::Max(0.f,HurtCooldown-DeltaSeconds);
  SpellCooldown=FMath::Max(0.f,SpellCooldown-DeltaSeconds);
@@ -1600,6 +1602,7 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
    ArrowType=(ArrowType+1)%3;
    return;
   }
+  if(bGearPage && MerchantId==INDEX_NONE && Layout.HitGear(TouchPoint,Layout.InSatchel(.59f,.79f))) { ToggleTorch(); return; }
   if(bGearPage && MerchantId!=INDEX_NONE && Layout.HitGear(TouchPoint,Layout.InSatchel(.59f,.79f))) { BuyBomb(); return; }
   if(bGearPage && MerchantId!=INDEX_NONE && Layout.HitGear(TouchPoint,Layout.InSatchel(.79f,.79f)))
   {
@@ -2360,6 +2363,59 @@ void ACryptHero::UpdateSwordVisual()
   Part->SetHiddenInGame(false);
   Part->SetVisibility(true);
  }
+}
+void ACryptHero::ToggleTorch()
+{
+ bTorchEquipped=!bTorchEquipped;
+ InspectedItem=bTorchEquipped?TEXT("Torch equipped."):TEXT("Torch stored.");
+ UpdateTorch();
+}
+void ACryptHero::UpdateTorch()
+{
+ const bool bLit=bTorchEquipped && !bSwimmingPool && !bBowAiming && !bPokerOpen;
+ if(!bLit)
+ {
+  if(TorchLight) TorchLight->SetVisibility(false);
+  if(TorchVisual) TorchVisual->SetVisibility(false);
+  return;
+ }
+ FVector Grip=GetActorLocation()+GetActorForwardVector()*35.-GetActorRightVector()*30.+FVector(0,0,35);
+ for(const FName Socket:{FName(TEXT("hand_L")),FName(TEXT("LeftHand")),FName(TEXT("mixamorig:LeftHand")),FName(TEXT("hand_l"))})
+  if(GetMesh()->DoesSocketExist(Socket)) { Grip=GetMesh()->GetSocketLocation(Socket); break; }
+ if(!TorchLight)
+ {
+  TorchLight=NewObject<UPointLightComponent>(this);
+  AddInstanceComponent(TorchLight);
+  TorchLight->SetupAttachment(GetRootComponent());
+  TorchLight->SetMobility(EComponentMobility::Movable);
+  TorchLight->SetLightColor(FLinearColor(1.f,.52f,.18f));
+  TorchLight->SetAttenuationRadius(900.f);
+  TorchLight->SetCastShadows(false);
+  TorchLight->RegisterComponent();
+  // No placeholder: the visible torch requires the native Hunyuan3D asset.
+  if(auto* Asset=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Environment/GildedCrown/Runtime/Torch/Torch.Torch")))
+  {
+   TorchVisual=NewObject<UStaticMeshComponent>(this);
+   AddInstanceComponent(TorchVisual);
+   TorchVisual->SetupAttachment(GetRootComponent());
+   TorchVisual->SetMobility(EComponentMobility::Movable);
+   TorchVisual->SetStaticMesh(Asset);
+   TorchVisual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+   TorchVisual->RegisterComponent();
+  }
+ }
+ if(TorchVisual)
+ {
+  const auto B=TorchVisual->GetStaticMesh()->GetBounds();
+  const double S=65./FMath::Max(1.,2.*B.BoxExtent.Z);
+  TorchVisual->SetWorldScale3D(FVector(S));
+  TorchVisual->SetWorldLocationAndRotation(Grip+FVector(0,0,18)-B.Origin*S,FRotator::ZeroRotator);
+  TorchVisual->SetVisibility(true);
+ }
+ TorchLight->SetWorldLocation(Grip+FVector(0,0,50));
+ const double T=GetWorld()->GetTimeSeconds();
+ TorchLight->SetIntensity(float(2400.+200.*FMath::Sin(T*11.)+130.*FMath::Sin(T*17.)));
+ TorchLight->SetVisibility(true);
 }
 void ACryptHero::UpdateGearVisuals()
 {

@@ -117,7 +117,9 @@ namespace CryptSettlements
    return Component;
   };
   auto* Road = Batch(Cube, Cobble, true);
-  auto* Wall = Batch(Cube, Stone, true);
+  auto* HDStoneMesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Environment/GildedCrown/Runtime/StoneWall/StoneWall.StoneWall"));
+  auto* HDStoneMaterial=HDStoneMesh?HDStoneMesh->GetMaterial(0):nullptr;
+  auto* Wall = Batch(Cube, HDStoneMaterial?HDStoneMaterial:Stone, true);
   auto* Tile = Batch(Cube, Dirt, true);
   auto* Timber = Batch(Cube, Oak, true);
   Wall->ComponentTags.Add(TEXT("FlammableBuilding"));
@@ -205,6 +207,16 @@ namespace CryptSettlements
     }
     if(!Mesh) { UE_LOG(LogTemp,Error,TEXT("Ravenshollow missing mesh: %s"),Name); return false; }
     Component=Batch(Mesh,nullptr,true);
+    if(HDStoneMaterial && (Key==TEXT("General_Store") || Key==TEXT("A2_Armory") || Key==TEXT("Blacksmith_Shop") || Key==TEXT("Sorcerer_Shop")))
+    {
+     for(int32 Slot=0;Slot<Mesh->GetStaticMaterials().Num();++Slot)
+     {
+      const auto& Material=Mesh->GetStaticMaterials()[Slot];
+      const FString Label=Material.MaterialSlotName.ToString()+TEXT(" ")+GetNameSafe(Material.MaterialInterface);
+      if(Label.Contains(TEXT("Limestone")) || Label.Contains(TEXT("StoneWall")))
+       Component->SetMaterial(Slot,HDStoneMaterial);
+     }
+    }
     MedievalBatches.Add(Key,Component);
    }
    const auto Bounds=Component->GetStaticMesh()->GetBounds();
@@ -794,7 +806,7 @@ namespace CryptSettlements
   };
   // The structural collision walls stay in place. Overlay the real textured
   // HD facade meshes in front, keeping the central walk-through clear.
-  auto PlaceHD=[&](const TCHAR* Name,double X,double Y,double Z,double Width,double Height,bool bFloor,bool bPanel)
+  auto PlaceHD=[&](const TCHAR* Name,double X,double Y,double Z,double Width,double Height,bool bFloor,bool bPanel,double FacadeYaw=0.)
   {
    auto* Mesh=LoadPubMesh(Name);
    if(!Mesh){UE_LOG(LogTemp,Error,TEXT("Missing required Gilded Crown HD mesh: %s"),Name);return;}
@@ -802,7 +814,7 @@ namespace CryptSettlements
    if(B.BoxExtent.Z<=0.) return;
    // Orient thin front-facing glTF panels across the world X axis.
    const bool bRotate=B.BoxExtent.Y>B.BoxExtent.X;
-   const FRotator Rot(0,bRotate?-90.:0.,0);
+   const FRotator Rot(0,FacadeYaw+(bRotate?-90.:0.),0);
    const double Span=2.*(bRotate?B.BoxExtent.Y:B.BoxExtent.X);
    const double Depth=2.*(bRotate?B.BoxExtent.X:B.BoxExtent.Y);
    const double WScale=Width/FMath::Max(1.,Span);
@@ -812,7 +824,7 @@ namespace CryptSettlements
    const double SZ=bPanel?HScale:Uniform;
    const double SY=bPanel?FMath::Min(Uniform,24./FMath::Max(1.,Depth)):Uniform;
    const FVector Scale=bRotate?FVector(SY,SX,SZ):FVector(SX,SY,SZ);
-   FVector Center=Pub+FVector(X,Y-Depth*SY*.5,Z);
+   FVector Center=Pub+FVector(X,Y,Z)+FRotator(0,FacadeYaw,0).RotateVector(FVector(0,-Depth*SY*.5,0));
    if(bFloor) Center.Z+=B.BoxExtent.Z*SZ;
    const FVector Location=Center-Rot.RotateVector(B.Origin*Scale);
    SpawnPubMesh(Mesh,Location,Rot,Scale);
@@ -835,6 +847,13 @@ namespace CryptSettlements
    Light->RegisterComponent();
   }
   PlaceHD(TEXT("StoneWall"),0.,-496.,435.,260.,290.,false,true);
+   for(double Y:{-240.,240.})
+   {
+    PlaceHD(TEXT("StoneWall"),-666.,Y,290.,480.,580.,false,true,-90.);
+    PlaceHD(TEXT("StoneWall"),666.,Y,290.,480.,580.,false,true,90.);
+   }
+   for(double X:{-433.333,0.,433.333})
+    PlaceHD(TEXT("StoneWall"),X,496.,290.,433.333,580.,false,true,180.);
   PlaceHD(TEXT("Planters"),-410.,-550.,12.,205.,145.,true,false);
   PlaceHD(TEXT("BarrelsAndCrate"),410.,-550.,12.,230.,150.,true,false);
   auto SpawnPubCharacter=[&](const TCHAR* Name,FVector FloorAt,FRotator Rotation,double Height,double MaxWidth)
@@ -932,7 +951,8 @@ namespace CryptSettlements
    HearthLight->SetLightColor(FLinearColor(1.f,.34f,.08f));
    HearthLight->SetIntensity(3300);HearthLight->SetAttenuationRadius(300);
    HearthLight->SetCastShadows(false);HearthLight->RegisterComponent();
-   SpawnPubCharacter(TEXT("Bartender"),Pub+TableAt+FVector(202,278,12),FRotator(0,-180,0),175.,175.);
+   // Counter position follows the imported local-to-world transform.
+    SpawnPubCharacter(TEXT("Bartender"),Pub+TableAt+FVector(291,-202.4,12),FRotator(0,180,0),170.,65.);
   }
   else
   {
@@ -1037,10 +1057,12 @@ namespace CryptSettlements
     Body->PlayAnimation(Walk,true);
     // A task cycle serves and wipes tables in alternating order. Stagger
     // the two actors and keep all movement outside the central entrance.
-    const TArray<FVector> Route={Start,Turn,Table,Turn,Start};
+    const FVector CenterLane=Pub+FVector(Side*160,45,DiningFloor)+Lift;
+    const FVector CentralTable=Pub+FVector(Side*220,100,DiningFloor)+Lift;
+    const TArray<FVector> Route={Start,Turn,Table,Turn,Start,CenterLane,CentralTable,CenterLane,Start};
     FTimerHandle MaidTimer;
     World->GetTimerManager().SetTimer(MaidTimer,FTimerDelegate::CreateWeakLambda(Maid,
-     [World,Maid,Body,Walk,Clean,Serve,Route,Side,Step=1,Wait=I==0?0.:2.5,bWorking=false,bCleaning=I==1]() mutable
+     [World,Maid,Body,Walk,Clean,Serve,Route,Side,Step=1,Wait=I==0?0.:2.5,bWorking=false]() mutable
      {
       constexpr double Tick=.033;
       if(Wait>0.)
@@ -1051,7 +1073,7 @@ namespace CryptSettlements
       if(bWorking)
       {
        bWorking=false;
-       bCleaning=!bCleaning;
+       // Do not replay the reported swatting clip until it has been repaired.
        ++Step;
        Body->PlayAnimation(Walk,true);
       }
@@ -1059,12 +1081,13 @@ namespace CryptSettlements
       const FVector Delta=Route[Step]-Here;
       if(Delta.SizeSquared2D()<=16.)
       {
-       if(Step==2)
+       if(Step==2 || Step==6)
        {
-        Maid->SetActorRotation(FRotator(0,Side<0?180.:0.,0));
-        auto* Task=bCleaning?Clean:Serve;
+        Maid->SetActorRotation(FRotator(0,Step==2?(Side<0?180.:0.):(Side<0?0.:180.),0));
+        auto* Task=Serve;
         Body->PlayAnimation(Task,false);
-        Wait=FMath::Max(.75,double(Task->GetPlayLength()));
+        Body->SetPlayRate(.8f);
+        Wait=FMath::Max(.75,double(Task->GetPlayLength())/.8);
         bWorking=true;
         return;
        }
@@ -1073,14 +1096,14 @@ namespace CryptSettlements
        return;
       }
       const FVector Direction=Delta.GetSafeNormal2D();
-      const FVector Next=Here+Direction*FMath::Min((Side<0?125.:135.)*Tick,Delta.Size2D());
+      const FVector Next=Here+Direction*FMath::Min(105.*Tick,Delta.Size2D());
       if(auto* PC=World->GetFirstPlayerController())
        if(APawn* Pawn=PC->GetPawn())
         if(FVector::DistSquared2D(Pawn->GetActorLocation(),Next)<FMath::Square(68.) &&
            FMath::Abs(Pawn->GetActorLocation().Z-Next.Z)<180.)
         {Body->SetPlayRate(0.f);return;}
-      Body->SetPlayRate(1.f);
-      Maid->SetActorRotation(Direction.Rotation());
+      Body->SetPlayRate(.85f);
+      Maid->SetActorRotation(FMath::RInterpConstantTo(Maid->GetActorRotation(),Direction.Rotation(),float(Tick),270.f));
       Maid->SetActorLocation(Next);
      }),.033f,true);
    }

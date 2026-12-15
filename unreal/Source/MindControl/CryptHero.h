@@ -94,6 +94,8 @@ public:
  FString GetMerchantStock() const;
  FString GetEquippedGear() const;
  FString GetGearAction() const;
+ bool IsTorchEquipped() const { return bTorchEquipped; }
+ void ToggleTorch();
  bool bGearPage=false;
  int32 MerchantId=INDEX_NONE;
  const class ACryptMonster* GetCombatEnemy() const;
@@ -194,6 +196,10 @@ protected:
  UPROPERTY() class UStaticMeshComponent* BowVisual=nullptr;
  UPROPERTY() class UStaticMeshComponent* ArmorVisual=nullptr;
  UPROPERTY() class UStaticMeshComponent* QuiverVisual=nullptr;
+ UPROPERTY() class UStaticMeshComponent* TorchVisual=nullptr;
+ UPROPERTY() class UPointLightComponent* TorchLight=nullptr;
+ bool bTorchEquipped=false;
+ void UpdateTorch();
  void AddExperience(int32 Points);
  void UpdateGearVisuals();
  void FireBow(bool bPrecise=false,FVector ShotStart=FVector::ZeroVector,FVector ShotDirection=FVector::ForwardVector);
