@@ -1,0 +1,50 @@
+name: Watch tankard export and Android build
+on:
+  push:
+    branches: [diagnostic/watch-tankard-50662917911]
+permissions:
+  actions: read
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 61
+    steps:
+      - name: Check both builds every minute until finished or next scheduled review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -u - <<'PY'
+          import os, time, json, urllib.request
+          api=os.environ['GITHUB_API_URL']+'/repos/'+os.environ['GITHUB_REPOSITORY']+'/actions/runs/'
+          def get(path):
+              req=urllib.request.Request(api+path,headers={'Authorization':'Bearer '+os.environ['GH_TOKEN']})
+              with urllib.request.urlopen(req,timeout=12) as r:
+                  return json.load(r)
+          pending={'50662917911':'Tankard','50662841348':'APK'}
+          last={}
+          failed=[]
+          end=time.monotonic()+3480
+          while pending and time.monotonic()<end:
+              for run,label in list(pending.items()):
+                  try:
+                      info=get(run)
+                      jobs=get(run+'/jobs')['jobs']
+                      active=[step['name'] for job in jobs for step in job.get('steps',[]) if step['status']=='in_progress']
+                      msg=f"{label} {info['conclusion'] or info['status']} {' '.join(active)}"
+                      if info['status']=='completed':
+                          files=get(run+'/artifacts')['artifacts']
+                          msg+=' downloads: '+str([a['name'] for a in files if not a['expired']])
+                          if info['conclusion']!='success' or not any(not a['expired'] for a in files):
+                              failed.append(label)
+                          del pending[run]
+                      if last.get(run)!=msg:
+                          print(time.strftime('%H:%M UTC'),msg)
+                          last[run]=msg
+                          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
+                              print('-',time.strftime('%H:%M UTC'),msg,file=f)
+                  except Exception as exc:
+                      print('Will retry',label,type(exc).__name__)
+              if pending: time.sleep(60)
+          if pending: print('Monitoring window ended, still pending:',list(pending.values()))
+          if failed: raise SystemExit('Check run or missing output: '+str(failed))
+          PY
