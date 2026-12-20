@@ -41,8 +41,18 @@ if ($env:GILDED_CROWN_NATIVE_TEXTURES -eq '1') {
 }
 
 $refHash = (Get-FileHash -Algorithm SHA256 -LiteralPath 'assets\pub3d\Tankard.jpg').Hash.ToLowerInvariant()
-$env:MINDCONTROL_HD_TANKARD_GLB = "D:\3D\MindControl-Exterior\Tankard\$refHash\Tankard.glb"
-if (!(Test-Path $env:MINDCONTROL_HD_TANKARD_GLB)) { throw 'Missing Hunyuan tankard' }
+$cupDir = $env:MC_CUP_INPUT
+if (!$cupDir) {
+  # Standalone pub import also requires a verified model.
+  & 'D:\3D\Hunyuan3D2_WinPortable\python_standalone\python.exe' -s -u tools\render_tankard.py
+  if ($LASTEXITCODE) { throw 'Tankard generation failed' }
+  $cupDir = "D:\3D\MindControl-Exterior\Tankard\$refHash"
+}
+$env:MINDCONTROL_HD_TANKARD_GLB = Join-Path $cupDir 'Tankard.glb'
+$record = Get-Content -LiteralPath (Join-Path $cupDir 'generation.json') -Raw | ConvertFrom-Json
+$digest = (Get-FileHash -Algorithm SHA256 -LiteralPath $env:MINDCONTROL_HD_TANKARD_GLB).Hash
+if ($record.reference -ne $refHash -or $record.sha256 -ne $digest) { throw 'Tankard handoff failed integrity check' }
+Write-Host "Verified tankard handoff $digest"
 $prepare = Join-Path $env:GITHUB_WORKSPACE 'tools\prepare_gilded_crown.py'
 & $blender.FullName -b -t 2 --python-exit-code 1 --python $prepare -- $source $env:GILDED_CROWN_PREPARED_DIR
 if ($LASTEXITCODE -ne 0) { throw "Gilded Crown preparation failed with exit code $LASTEXITCODE" }

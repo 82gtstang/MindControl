@@ -103,8 +103,34 @@ jobs:
           done
           echo "::error::No successful rig for this exact commit after 210 minutes. Check rig workflow triggers and failures; do not treat this as a successful Android build."
           exit 1
+  render-tankard:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+          persist-credentials: false
+      - name: Render and verify Hunyuan3D tankard
+        timeout-minutes: 60
+        shell: powershell
+        run: |
+          & 'D:\3D\Hunyuan3D2_WinPortable\python_standalone\python.exe' -s -u tools\render_tankard.py
+          if ($LASTEXITCODE) { throw 'Hunyuan tankard generation failed' }
+          $key = (Get-FileHash 'assets\pub3d\Tankard.jpg').Hash.ToLowerInvariant()
+          "TANKARD_DIR=D:\3D\MindControl-Exterior\Tankard\$key" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Gilded-Crown-Hunyuan3D-Tankard
+          path: |
+            ${{ env.TANKARD_DIR }}/Tankard.glb
+            ${{ env.TANKARD_DIR }}/generation.json
+          if-no-files-found: error
+          overwrite: true
   package-android:
-    needs: [wait-for-rig, wait-for-pub-models, verify-android-output-paths]
+    needs: [render-tankard, wait-for-rig, wait-for-pub-models, verify-android-output-paths]
     environment: ${{ inputs.play_bundle && 'MindControl' || '' }}
     runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
     timeout-minutes: 360
@@ -411,16 +437,15 @@ jobs:
           run-id: 47369033513
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/GildedCrown-${{ github.run_id }}-${{ github.run_attempt }}/characters
-      - name: Render and verify Hunyuan3D tankard
-        timeout-minutes: 60
-        shell: powershell
-        run: |
-          & 'D:\3D\Hunyuan3D2_WinPortable\python_standalone\python.exe' -s -u tools\render_tankard.py
-          if ($LASTEXITCODE) { throw 'Hunyuan tankard generation failed' }
+      - uses: actions/download-artifact@v4
+        with:
+          name: Gilded-Crown-Hunyuan3D-Tankard
+          path: ${{ runner.temp }}/cup-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Import and validate new Hunyuan3D Gilded Crown meshes
         shell: powershell
         env:
           GILDED_CROWN_NATIVE_TEXTURES: '1'
+          MC_CUP_INPUT: ${{ runner.temp }}/cup-${{ github.run_id }}-${{ github.run_attempt }}
         run: ./tools/import_gilded_crown.ps1
       - name: Install verified MindControl startup artwork and Android launcher icon
         shell: powershell
