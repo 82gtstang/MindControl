@@ -38,14 +38,14 @@ if not name:
     raise RuntimeError('No recognized textured endpoint')
 args=[]
 for p in api[name]['parameters']:
-    key=p['parameter_name']
-    print(key,p.get('parameter_default'),flush=True)
-    if key in ('image','image_prompt','input_image','image_input','image_front'): val=handle_file(str(ref))
-    elif key in ('remove_background','check_box_rembg','rembg'): val=True
-    elif key in ('octree_resolution','octree_res'): val=256
+    param_name=p['parameter_name']
+    print(param_name,p.get('parameter_default'),flush=True)
+    if param_name in ('image','image_prompt','input_image','image_input','image_front'): val=handle_file(str(ref))
+    elif param_name in ('remove_background','check_box_rembg','rembg'): val=True
+    elif param_name in ('octree_resolution','octree_res'): val=256
     elif p.get('parameter_has_default'): val=p['parameter_default']
-    elif 'image' in key or 'prompt' in key: val=None
-    else: raise ValueError(key)
+    elif 'image' in param_name or 'prompt' in param_name: val=None
+    else: raise ValueError(param_name)
     args.append(val)
 print('Submitting',name,flush=True)
 result=client.predict(*args,api_name=name)
