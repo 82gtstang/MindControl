@@ -1,0 +1,57 @@
+name: Recover only the MSI tankard used in APK 50662841348
+on:
+  push:
+    branches: [diagnostic/tankard-match-50662841348]
+permissions:
+  contents: read
+jobs:
+  match:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 10
+    steps:
+      - name: Match cached Hunyuan output to the Unreal import hash
+        shell: powershell
+        run: |
+          @'
+          from pathlib import Path
+          import tempfile, os, hashlib, json, struct, shutil
+          assert os.environ['COMPUTERNAME'].upper()=='MSI'
+          key='e2aeded007aa21a6f8d9d04483b9988b8cdac996f952b656a3bc742f4f549cc5'
+          wanted='2f3aee4392be71c571f6c2c8af3b49ed085600a37689d51b5a1be2046bee84ec'
+          root=Path(r'D:\3D\Hunyuan3D2_WinPortable')
+          dirs=[Path(tempfile.gettempdir())/'gradio',root/'tmp'/'gradio',root/'temp'/'gradio',root/'gradio',root/'Hunyuan3D-2'/'cache',root/'cache',root/'Hunyuan3D-2'/'outputs',root/'outputs']
+          if os.getenv('GRADIO_TEMP_DIR'): dirs.append(Path(os.environ['GRADIO_TEMP_DIR']))
+          for directory in dirs:
+              if not directory.is_dir(): continue
+              for p in directory.rglob('*.glb'):
+                  try:
+                      if not 100000 < p.stat().st_size < 25000000: continue
+                      raw=p.read_bytes()
+                  except OSError: continue
+                  if hashlib.sha256(raw).hexdigest()!=wanted: continue
+                  assert raw[:4]==b'glTF'
+                  doc=json.loads(raw[20:20+struct.unpack_from('<I',raw,12)[0]])
+                  for mesh in doc['meshes']:
+                      for part in mesh['primitives']:
+                          uv=doc['accessors'][part['attributes']['TEXCOORD_0']]
+                          assert uv['count']==doc['accessors'][part['attributes']['POSITION']]['count']>0
+                          color=doc['materials'][part['material']]['pbrMetallicRoughness']['baseColorTexture']
+                          image=doc['images'][doc['textures'][color['index']]['source']]
+                          size=doc['bufferViews'][image['bufferView']]['byteLength']
+                          assert size>0
+                          print('Verified UVs and embedded base color',uv['count'],size)
+                  out=Path(os.environ['RUNNER_TEMP'])/('exact-cup-'+os.environ['GITHUB_RUN_ID'])
+                  out.mkdir(exist_ok=True)
+                  (out/'Tankard.glb').write_bytes(raw)
+                  (out/'generation.json').write_text(json.dumps(dict(reference=key,sha256=wanted,endpoint='/generation_all',run='50662841348')))
+                  print('Matched original MSI tankard',wanted)
+                  raise SystemExit(0)
+          raise SystemExit('Original missing from Hunyuan caches')
+          '@ | & 'D:\3D\Hunyuan3D2_WinPortable\python_standalone\python.exe' -s -u -
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "EXACT_CUP=$env:RUNNER_TEMP\exact-cup-$env:GITHUB_RUN_ID" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tankard-APK-50662841348
+          path: ${{ env.EXACT_CUP }}
+          if-no-files-found: error
