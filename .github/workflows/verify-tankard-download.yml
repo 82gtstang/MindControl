@@ -1,0 +1,30 @@
+name: Verify existing MindControl tankard APK download
+on:
+  push:
+    branches: [diagnostic/verify-tankard-apk-17383526760]
+permissions:
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Download original ZIP, compare SHA256 and check embedded Android game data
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/82gtstang/MindControl/actions/artifacts/17383526760/zip > test.zip
+          echo 'c67fde4a486e5ac644fac46277afaa700f3b0b3da179182cef246edb12c67b39  test.zip' | sha256sum -c -
+          python3 - <<'PY'
+          import zipfile, shutil
+          with zipfile.ZipFile('test.zip') as z:
+              apk, = [name for name in z.namelist() if name.endswith('MindControl-arm64.apk')]
+              with z.open(apk) as src, open('game.apk','wb') as dst:
+                  shutil.copyfileobj(src,dst)
+          with zipfile.ZipFile('game.apk') as package:
+              assert package.getinfo('AndroidManifest.xml').file_size > 0
+              assert package.getinfo('assets/main.obb.png').file_size > 0
+              assert package.testzip() is None
+              print('Verified APK download, CRC and embedded game data',apk)
+          PY
