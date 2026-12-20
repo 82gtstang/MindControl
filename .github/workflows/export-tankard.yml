@@ -1,0 +1,33 @@
+name: Export Hunyuan3D oak tankard
+on:
+  push:
+    branches: [diagnostic/tankard-export-db483a6]
+permissions:
+  contents: read
+jobs:
+  tankard:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            assets/pub3d/Tankard.jpg
+            tools/render_tankard.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Generate or reuse verified textured GLB
+        shell: powershell
+        run: |
+          & 'D:\3D\Hunyuan3D2_WinPortable\python_standalone\python.exe' -s -u tools\render_tankard.py
+          if ($LASTEXITCODE) { throw 'Tankard generation failed' }
+          $key = (Get-FileHash 'assets\pub3d\Tankard.jpg').Hash.ToLowerInvariant()
+          New-Item -ItemType Directory -Path 'export-cup' -Force | Out-Null
+          foreach ($file in @('Tankard.glb','generation.json')) {
+            Copy-Item -LiteralPath "D:\3D\MindControl-Exterior\Tankard\$key\$file" -Destination 'export-cup'
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Gilded-Crown-Hunyuan3D-Tankard
+          path: export-cup/
+          if-no-files-found: error
