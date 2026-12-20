@@ -40,6 +40,9 @@ if ($env:GILDED_CROWN_NATIVE_TEXTURES -eq '1') {
   if ($LASTEXITCODE -ne 0) { throw "Gilded Crown character texture pass failed with exit code $LASTEXITCODE" }
 }
 
+$refHash = (Get-FileHash -Algorithm SHA256 -LiteralPath 'assets\pub3d\Tankard.jpg').Hash.ToLowerInvariant()
+$env:MINDCONTROL_HD_TANKARD_GLB = "D:\3D\MindControl-Exterior\Tankard\$refHash\Tankard.glb"
+if (!(Test-Path $env:MINDCONTROL_HD_TANKARD_GLB)) { throw 'Missing Hunyuan tankard' }
 $prepare = Join-Path $env:GITHUB_WORKSPACE 'tools\prepare_gilded_crown.py'
 & $blender.FullName -b -t 2 --python-exit-code 1 --python $prepare -- $source $env:GILDED_CROWN_PREPARED_DIR
 if ($LASTEXITCODE -ne 0) { throw "Gilded Crown preparation failed with exit code $LASTEXITCODE" }
@@ -61,7 +64,7 @@ if ($process.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log
 }
 
 # The completion marker alone previously allowed builds with missing barmaids.
-foreach ($name in @('StoneWall','BarrelsAndCrate','Planters','Window','Lantern','Banner')) {
+foreach ($name in @('StoneWall','BarrelsAndCrate','Planters','Window','Lantern','Banner','Tankard')) {
   if (!(Select-String -LiteralPath $log -Pattern "GILDED_CROWN_HD_IMPORTED $name " -Quiet)) {
     throw "Required HD pub exterior asset missing from import: $name"
   }

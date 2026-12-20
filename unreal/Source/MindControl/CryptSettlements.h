@@ -11,6 +11,7 @@
 
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
@@ -1055,16 +1056,62 @@ namespace CryptSettlements
     Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Maid->SetActorScale3D(FVector(Scale));
     Body->PlayAnimation(Walk,true);
-    // A task cycle serves and wipes tables in alternating order. Stagger
-    // the two actors and keep all movement outside the central entrance.
+    auto* Tankard=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Environment/GildedCrown/Runtime/Tankard/Tankard.Tankard"));
+    UStaticMeshComponent *Carry=nullptr,*DiningBeer=nullptr,*PokerBeer=nullptr;
+    if(Tankard)
+    {
+     const auto MugBounds=Tankard->GetBounds();
+     const double MugScale=16./FMath::Max(.01,2.*MugBounds.BoxExtent.Z);
+     auto MakeBeer=[&](FVector Base)
+     {
+      auto* Cup=NewObject<UStaticMeshComponent>(Maid);
+      Maid->AddInstanceComponent(Cup);
+      Cup->SetMobility(EComponentMobility::Movable);
+      Cup->SetStaticMesh(Tankard);
+      Cup->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+      Cup->SetGenerateOverlapEvents(false);
+      Cup->SetVisibility(false);
+      Cup->RegisterComponent();
+      Cup->SetWorldScale3D(FVector(MugScale));
+      Cup->SetWorldLocation(Base+(FVector(0,0,MugBounds.BoxExtent.Z)-MugBounds.Origin)*MugScale);
+      return Cup;
+     };
+     DiningBeer=MakeBeer(Pub+DiningTables[I]+FVector(-Side*20,16,81.));
+     PokerBeer=MakeBeer(Pub+TableAt+FVector(Side*75,0,CryptWorld::GildedCrownFeltHeight(true)));
+     FName Grip=NAME_None;
+     for(int32 B=0;B<Body->GetNumBones();++B)
+     {
+      const FName Bone=Body->GetBoneName(B);
+      FString Key=Bone.ToString().ToLower().Replace(TEXT("_"),TEXT("")).Replace(TEXT("."),TEXT("")).Replace(TEXT("-"),TEXT(""));
+      if(Key.EndsWith(TEXT("righthand"))||Key.EndsWith(TEXT("handr"))||Key==TEXT("rhand")||Key.EndsWith(TEXT("wristr"))||Key.EndsWith(TEXT("rightwrist")))
+      {Grip=Bone;break;}
+     }
+     if(!Grip.IsNone())
+     {
+      Carry=MakeBeer(Start);
+      Carry->AttachToComponent(Body,FAttachmentTransformRules::SnapToTargetNotIncludingScale,Grip);
+      Carry->SetAbsolute(false,true,true);
+      Carry->SetWorldScale3D(FVector(MugScale));
+      Carry->SetVisibility(true);
+     }
+     else UE_LOG(LogTemp,Warning,TEXT("No right hand bone on %s"),Name);
+    }
     const FVector CenterLane=Pub+FVector(Side*160,45,DiningFloor)+Lift;
     const FVector CentralTable=Pub+FVector(Side*220,100,DiningFloor)+Lift;
     const TArray<FVector> Route={Start,Turn,Table,Turn,Start,CenterLane,CentralTable,CenterLane,Start};
     FTimerHandle MaidTimer;
     World->GetTimerManager().SetTimer(MaidTimer,FTimerDelegate::CreateWeakLambda(Maid,
-     [World,Maid,Body,Walk,Clean,Serve,Route,Side,Step=1,Wait=I==0?0.:2.5,bWorking=false]() mutable
+     [World,Maid,Body,Walk,Serve,Route,Side,Carry,DiningBeer,PokerBeer,Step=1,Wait=I==0?0.:2.5,bWorking=false]() mutable
      {
       constexpr double Tick=.033;
+      if(Carry && Carry->IsVisible())
+      {
+       const FRotator Facing(0,Maid->GetActorRotation().Yaw,0);
+       Carry->SetWorldRotation(Facing);
+       const auto CupBox=Carry->GetStaticMesh()->GetBounds();
+       const FVector Offset=FVector(9,2,0)-CupBox.Origin*Carry->GetComponentScale().Z;
+       Carry->SetWorldLocation(Body->GetSocketLocation(Carry->GetAttachSocketName())+Facing.RotateVector(Offset));
+      }
       if(Wait>0.)
       {
        Wait-=Tick;
@@ -1073,6 +1120,8 @@ namespace CryptSettlements
       if(bWorking)
       {
        bWorking=false;
+       if(Carry) Carry->SetVisibility(false);
+       if(auto* Served=Step==2?DiningBeer:PokerBeer) Served->SetVisibility(true);
        // Do not replay the reported swatting clip until it has been repaired.
        ++Step;
        Body->PlayAnimation(Walk,true);
@@ -1092,6 +1141,7 @@ namespace CryptSettlements
         return;
        }
        ++Step;
+       if(Carry && (Step==4 || Step==8)) Carry->SetVisibility(true);
        if(Step>=Route.Num()) Step=1;
        return;
       }

@@ -67,7 +67,7 @@ import hashlib
 
 # Import the native textured Hunyuan3D exterior GLBs, not the procedural
 # placeholders. The MSI render workflow retains these exact named outputs.
-exterior_names = ("StoneWall", "BarrelsAndCrate", "Planters", "Window", "Lantern", "Banner")
+exterior_names = ("StoneWall", "BarrelsAndCrate", "Planters", "Window", "Lantern", "Banner", "Tankard")
 exterior_root = Path(os.environ.get("MINDCONTROL_HD_EXTERIOR_ROOT", r"D:\3D\MindControl-Exterior"))
 for name in exterior_names:
     override = os.environ.get("MINDCONTROL_HD_" + name.upper() + "_GLB")

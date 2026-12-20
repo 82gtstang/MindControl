@@ -411,6 +411,12 @@ jobs:
           run-id: 47369033513
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/GildedCrown-${{ github.run_id }}-${{ github.run_attempt }}/characters
+      - name: Render and verify Hunyuan3D tankard
+        timeout-minutes: 60
+        shell: powershell
+        run: |
+          & 'D:\3D\Hunyuan3D2_WinPortable\python_standalone\python.exe' -s -u tools\render_tankard.py
+          if ($LASTEXITCODE) { throw 'Hunyuan tankard generation failed' }
       - name: Import and validate new Hunyuan3D Gilded Crown meshes
         shell: powershell
         env:
@@ -611,7 +617,20 @@ jobs:
         run: |
           $apks = @(Get-ChildItem -LiteralPath $env:MC_ANDROID_ARCHIVE -Filter '*.apk' -Recurse -ErrorAction SilentlyContinue)
           if ($apks.Count -eq 0) { throw 'No APK was produced.' }
-          $apks | ForEach-Object { Write-Host $_.FullName }
+          $cups = @(Get-ChildItem 'unreal\Saved\Cooked\Android*\MindControl\Content\Environment\GildedCrown\Runtime\Tankard\Tankard.uasset' -ErrorAction SilentlyContinue)
+          if (!$cups.Count) { throw 'Missing cooked Android tankard' }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $obbHash = (Get-FileHash 'unreal\Saved\StagedBuilds\Android.obb').Hash
+          foreach ($apk in $apks) {
+            $zip = [IO.Compression.ZipFile]::OpenRead($apk.FullName)
+            try {
+              $stream = $zip.GetEntry('assets/main.obb.png').Open()
+              try {
+                if ((Get-FileHash -InputStream $stream).Hash -ne $obbHash) { throw 'Payload mismatch' }
+              } finally { $stream.Dispose() }
+            } finally { $zip.Dispose() }
+            Write-Host "Verified cooked tankard and matching staged Android payload in $($apk.FullName)"
+          }
       - name: Check GitHub artifact storage DNS
         if: inputs.play_bundle != true
         shell: powershell
