@@ -1,0 +1,83 @@
+name: Blender import and review handoff
+on:
+  push:
+    branches: [render/blender-review-2026-12-25]
+    paths: ['tools/blender-review/**', '.github/workflows/blender-review-handoff.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  wait-environment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Wait for existing environment generation without occupying MSI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 345); do
+            status=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/51737720607" --jq .status)
+            echo "Environment generation: $status"
+            if [ "$status" = completed ]; then exit 0; fi
+            sleep 60
+          done
+          echo "Wait window ended; import available files"
+  wait-props:
+    needs: wait-environment
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Wait for existing individual prop generation without occupying MSI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 345); do
+            status=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/51738038074" --jq .status)
+            echo "Individual prop generation: $status"
+            if [ "$status" = completed ]; then exit 0; fi
+            sleep 60
+          done
+          echo "Wait window ended; import available files"
+  import-environment:
+    needs: wait-environment
+    if: always()
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/blender-review
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Import environment assets into Blender
+        shell: powershell
+        run: |
+          & 'tools/blender-review/import.ps1' 'ReviewBatch-2026-12-25'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Environment-Blender-Import-Report
+          path: blender-report.json
+          if-no-files-found: warn
+  import-props:
+    needs: wait-props
+    if: always()
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/blender-review
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Import individual props into Blender
+        shell: powershell
+        run: |
+          & 'tools/blender-review/import.ps1' 'ReviewProps-2026-12-25'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Individual-Props-Blender-Import-Report
+          path: blender-report.json
+          if-no-files-found: warn
