@@ -1,0 +1,152 @@
+[
+  {
+    "id": "battle-axe",
+    "category": "weapons",
+    "purpose": "Individual original inventory or environment review prototype"
+  },
+  {
+    "id": "longsword",
+    "category": "weapons",
+    "purpose": "Individual original inventory or environment review prototype"
+  },
+  {
+    "id": "shortsword",
+    "category": "weapons",
+    "purpose": "Individual original inventory or environment review prototype"
+  },
+  {
+    "id": "spear",
+    "category": "weapons",
+    "purpose": "Individual original inventory or environment review prototype"
+  },
+  {
+    "id": "longbow",
+    "category": "weapons",
+    "purpose": "Individual original inventory or environment review prototype"
+  },
+  {
+    "id": "quiver",
+    "category": "weapons",
+    "purpose": "Individual original inventory or environment review prototype"
+  },
+  {
+    "id": "round-shield",
+    "category": "weapons",
+    "purpose": "Individual original inventory or environment review prototype"
+  },
+  {
+    "id": "dagger",
+    "category": "weapons",
+    "purpose": "Individual original inventory or environment review prototype"
+  },
+  {
+    "id": "dagger-sheath",
+    "category": "weapons",
+    "purpose": "Individual original inventory or environment review prototype"
+  },
+  {
+    "id": "arrow",
+    "category": "weapons",
+    "purpose": "Individual original inventory or environment review prototype"
+  },
+  {
+    "id": "oak-tankard",
+    "category": "tabletop",
+    "purpose": "Individual original inventory or environment review prototype"
+  },
+  {
+    "id": "glass-ale-mug",
+    "category": "tabletop",
+    "purpose": "Individual original inventory or environment review prototype"
+  },
+  {
+    "id": "pewter-pitcher",
+    "category": "tabletop",
+    "purpose": "Individual original inventory or environment review prototype"
+  },
+  {
+    "id": "apple-bowl",
+    "category": "tabletop",
+    "purpose": "Individual original inventory or environment review prototype"
+  },
+  {
+    "id": "apple",
+    "category": "tabletop",
+    "purpose": "Individual original inventory or environment review prototype"
+  },
+  {
+    "id": "candle-holder",
+    "category": "tabletop",
+    "purpose": "Individual original inventory or environment review prototype"
+  },
+  {
+    "id": "open-spellbook",
+    "category": "tabletop",
+    "purpose": "Individual original inventory or environment review prototype"
+  },
+  {
+    "id": "closed-spellbook",
+    "category": "tabletop",
+    "purpose": "Individual original inventory or environment review prototype"
+  },
+  {
+    "id": "red-potion",
+    "category": "tabletop",
+    "purpose": "Individual original inventory or environment review prototype"
+  },
+  {
+    "id": "purple-potion",
+    "category": "tabletop",
+    "purpose": "Individual original inventory or environment review prototype"
+  },
+  {
+    "id": "blue-potion",
+    "category": "tabletop",
+    "purpose": "Individual original inventory or environment review prototype"
+  },
+  {
+    "id": "mortar-pestle",
+    "category": "tabletop",
+    "purpose": "Individual original inventory or environment review prototype"
+  },
+  {
+    "id": "parchment-scroll",
+    "category": "tabletop",
+    "purpose": "Individual original inventory or environment review prototype"
+  },
+  {
+    "id": "quill-inkwell",
+    "category": "tabletop",
+    "purpose": "Individual original inventory or environment review prototype"
+  },
+  {
+    "id": "treasure-box",
+    "category": "tabletop",
+    "purpose": "Individual original inventory or environment review prototype"
+  },
+  {
+    "id": "balance-scale",
+    "category": "tabletop",
+    "purpose": "Individual original inventory or environment review prototype"
+  },
+  {
+    "id": "empty-tavern-table",
+    "category": "furniture",
+    "purpose": "Empty furniture for placing separate props"
+  },
+  {
+    "id": "empty-weapon-rack",
+    "category": "furniture",
+    "purpose": "Empty furniture for placing separate props"
+  },
+  {
+    "id": "empty-alchemy-workbench",
+    "category": "furniture",
+    "purpose": "Empty furniture for placing separate props"
+  },
+  {
+    "id": "empty-merchant-counter",
+    "category": "furniture",
+    "purpose": "Empty furniture for placing separate props"
+  }
+]
