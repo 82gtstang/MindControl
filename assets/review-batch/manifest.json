@@ -1,0 +1,92 @@
+[
+  {
+    "id": "sorcerer-wall-module",
+    "category": "sorcerer",
+    "purpose": "Original Hunyuan3D review prototype"
+  },
+  {
+    "id": "sorcerer-bookshelf",
+    "category": "sorcerer",
+    "purpose": "Original Hunyuan3D review prototype"
+  },
+  {
+    "id": "sorcerer-alchemy-bench",
+    "category": "sorcerer",
+    "purpose": "Original Hunyuan3D review prototype"
+  },
+  {
+    "id": "sorcerer-crystal-pedestal",
+    "category": "sorcerer",
+    "purpose": "Original Hunyuan3D review prototype"
+  },
+  {
+    "id": "sorcerer-merchant-counter",
+    "category": "sorcerer",
+    "purpose": "Original Hunyuan3D review prototype"
+  },
+  {
+    "id": "sorcerer-npc",
+    "category": "sorcerer",
+    "purpose": "Original Hunyuan3D review prototype"
+  },
+  {
+    "id": "tavern-fireplace",
+    "category": "tavern",
+    "purpose": "Original Hunyuan3D review prototype"
+  },
+  {
+    "id": "tavern-chandelier",
+    "category": "tavern",
+    "purpose": "Original Hunyuan3D review prototype"
+  },
+  {
+    "id": "tavern-table",
+    "category": "tavern",
+    "purpose": "Original Hunyuan3D review prototype"
+  },
+  {
+    "id": "tavern-chair",
+    "category": "tavern",
+    "purpose": "Original Hunyuan3D review prototype"
+  },
+  {
+    "id": "armory-armor-display",
+    "category": "armory",
+    "purpose": "Original Hunyuan3D review prototype"
+  },
+  {
+    "id": "armory-weapon-rack",
+    "category": "armory",
+    "purpose": "Original Hunyuan3D review prototype"
+  },
+  {
+    "id": "dungeon-arch",
+    "category": "dungeon",
+    "purpose": "Original Hunyuan3D review prototype"
+  },
+  {
+    "id": "dungeon-pillar",
+    "category": "dungeon",
+    "purpose": "Original Hunyuan3D review prototype"
+  },
+  {
+    "id": "dungeon-rune-altar",
+    "category": "dungeon",
+    "purpose": "Original Hunyuan3D review prototype"
+  },
+  {
+    "id": "cave-wall",
+    "category": "cave",
+    "purpose": "Original Hunyuan3D review prototype"
+  },
+  {
+    "id": "cave-stalactites",
+    "category": "cave",
+    "purpose": "Original Hunyuan3D review prototype"
+  },
+  {
+    "id": "cave-stalagmites",
+    "category": "cave",
+    "purpose": "Original Hunyuan3D review prototype"
+  }
+]

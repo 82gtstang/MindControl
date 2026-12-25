@@ -1,0 +1,35 @@
+name: MindControl Hunyuan3D review batch
+on:
+  push:
+    branches: [render/review-batch-2026-12-25]
+    paths: ['assets/review-batch/**', '.github/workflows/hunyuan-review-batch.yml']
+permissions:
+  contents: read
+concurrency:
+  group: mindcontrol-hunyuan-review-batch
+  cancel-in-progress: false
+jobs:
+  generate:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: assets/review-batch
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Generate textured GLBs sequentially on MSI and publish to review folder
+        shell: powershell
+        run: |
+          if ($env:COMPUTERNAME -ne 'MSI') { throw 'Expected MSI' }
+          $py = 'D:\3D\Hunyuan3D2_WinPortable\python_standalone\python.exe'
+          if (!(Test-Path -LiteralPath $py)) { throw 'Hunyuan portable Python missing' }
+          & $py -s -u assets/review-batch/render.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: MindControl-Hunyuan3D-Review-Batch
+          path: assets/review-batch/export/
+          if-no-files-found: warn
+          retention-days: 30
