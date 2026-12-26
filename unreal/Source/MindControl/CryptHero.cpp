@@ -353,7 +353,7 @@ void ACryptHero::Tick(float DeltaSeconds)
 {
  Super::Tick(DeltaSeconds);
  UpdateSwordInput();
- if(bPokerOpen){if(auto* Anim=Cast<UCryptHeroAnimInstance>(GetMesh()->GetAnimInstance())) Anim->Advance(DeltaSeconds);TickPoker(DeltaSeconds);return;}
+ if(bPokerOpen){if(auto* Anim=Cast<UCryptHeroAnimInstance>(GetMesh()->GetAnimInstance())) Anim->Advance(DeltaSeconds);if(!bDiceGame)TickPoker(DeltaSeconds);return;}
  if(!bHeardPubWelcome && IsLocallyControlled()) TryPubWelcome();
  UpdateSailing(DeltaSeconds);
  UpdateSwimming(DeltaSeconds);
@@ -787,8 +787,8 @@ void ACryptHero::CalcCamera(float DeltaTime,FMinimalViewInfo& OutResult)
  {
   // Center the camera on seat zero, perpendicular to the table's long X axis.
   // No yaw offset: the felt and community cards must run horizontally on screen.
-  const double Distance=bPokerFurnished?310.:350.;
-  const double Elevation=bPokerFurnished?155.:185.;
+  const double Distance=bDiceGame?174.:(bPokerFurnished?310.:350.);
+  const double Elevation=bDiceGame?132.:(bPokerFurnished?155.:185.);
   const FVector Target=PokerTableSurface+FVector(0,0,35);
   OutResult.Location=PokerTableSurface+FVector(0,-Distance,Elevation);
   OutResult.Rotation=(Target-OutResult.Location).Rotation();
@@ -1071,8 +1071,8 @@ ACryptTownActor* ACryptHero::GetInteractionTarget() const
 
 FString ACryptHero::GetInteractionLabel() const
 {
- if(bPokerOpen) return TEXT("Leave poker");
- if(FindPokerSeat()) return TEXT("Sit at poker table (50 gold)");
+ if(bPokerOpen) return bDiceGame?TEXT("Leave Crown Dice"):TEXT("Leave poker");
+ if(const auto* Seat=FindPokerSeat()) return Seat->ActorHasTag(TEXT("GildedCrownDiceSeat"))?TEXT("Join Crown Dice (free)"):TEXT("Sit at poker table (50 gold)");
  if(SailingShip.IsValid()) return TEXT("Dock near a pier | left stick sails and steers");
  if(FindBoardableShip()) return TEXT("Board sailing ship");
  if(FindSecret()) return TEXT("Inspect loose stone");
@@ -1540,6 +1540,16 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
  const FVector2D TouchPoint(Location.X,Location.Y);
  if(bPokerOpen)
  {
+  if(bDiceGame)
+  {
+   const float U=TouchPoint.X/W,V=TouchPoint.Y/H;
+   const auto Random=[](int n){return FMath::RandRange(0,n-1);};
+   if(CrownDice::leaveButton().hit(U,V)){LeavePoker();return;}
+   if(CrownDice::rollButton().hit(U,V)){if(DiceGame.finished)DiceGame.start();else DiceGame.roll(Random);return;}
+   for(int i=0;i<5;++i)if(CrownDice::die(i).hit(U,V)){DiceGame.toggle(i);return;}
+   for(int i=0;i<CrownDice::Categories;++i)if(CrownDice::category(i).hit(U,V)){DiceGame.score(i,Random);return;}
+   return;
+  }
   const int32 AmountChoice=Layout.PokerRaiseChoice(TouchPoint,bPokerRaiseEntry);
   if(bPokerRaiseEntry || (CanPokerRaise() && AmountChoice!=INDEX_NONE))
   {
@@ -2698,7 +2708,7 @@ void ACryptHero::TickPoker(float DeltaSeconds)
 AActor* ACryptHero::FindPokerSeat() const
 {
  for(TActorIterator<AActor> It(GetWorld());It;++It)
-  if(It->ActorHasTag(TEXT("GildedCrownSeat")) && It->GetRootComponent() &&
+  if((It->ActorHasTag(TEXT("GildedCrownSeat")) || It->ActorHasTag(TEXT("GildedCrownDiceSeat"))) && It->GetRootComponent() &&
      FVector::DistSquared2D(GetActorLocation(),It->GetActorLocation())<FMath::Square(115.) &&
      FMath::Abs(GetActorLocation().Z-It->GetActorLocation().Z)<180.) return *It;
  return nullptr;
@@ -2706,21 +2716,23 @@ AActor* ACryptHero::FindPokerSeat() const
 void ACryptHero::StartPoker()
 {
  auto* Seat=FindPokerSeat();if(!Seat)return;
- if(TreasureCount<50){AppendEvent(TEXT("Poker buy-in requires 50 gold."));return;}
- EndBowAim(false);bInventoryOpen=false;PokerExit=GetActorLocation();TreasureCount-=50;
- Poker.Start([](int n){return FMath::RandRange(0,n-1);},PokerButton++,50);
+ const bool bJoinDice=Seat->ActorHasTag(TEXT("GildedCrownDiceSeat"));
+ if(!bJoinDice && TreasureCount<50){AppendEvent(TEXT("Poker buy-in requires 50 gold."));return;}
+ EndBowAim(false);bInventoryOpen=false;PokerExit=GetActorLocation();bDiceGame=bJoinDice;
+ if(bDiceGame)DiceGame.start();
+ else {TreasureCount-=50;Poker.Start([](int n){return FMath::RandRange(0,n-1);},PokerButton++,50);}
  bPokerOpen=true;PokerDelay=0;ThumbFinger=INDEX_NONE;
  PokerRaiseTarget=0;bPokerRaiseEntry=false;PokerRaiseDigits.Reset();
- PokerTurnInterval=FMath::Max(.65f,PlayPubVoice(TEXT("Bartender"),TEXT("Offer"))+.12f);
+ PokerTurnInterval=bDiceGame?.65f:FMath::Max(.65f,PlayPubVoice(TEXT("Bartender"),TEXT("Offer"))+.12f);
  ConsumeMovementInputVector();
  if(auto* PC=Cast<APlayerController>(GetController())) { PC->FlushPressedKeys(); PC->SetVirtualJoystickVisibility(false); }
  GetCharacterMovement()->StopMovementImmediately();GetCharacterMovement()->DisableMovement();
  const FVector SeatLocation=Seat->GetActorLocation();
- PokerTableSurface=FVector(CryptWorld::GildedCrownX,
+ PokerTableSurface=bDiceGame?SeatLocation+Seat->GetActorForwardVector()*86.:FVector(CryptWorld::GildedCrownX,
   CryptWorld::GildedCrownY+CryptWorld::GildedCrownTableOffsetY,SeatLocation.Z);
  bPokerWasHidden=IsHidden();
  bPokerFurnished=Seat->ActorHasTag(TEXT("GildedCrownFurnished"));
- const double FeltAboveFloor=CryptWorld::GildedCrownFeltHeight(bPokerFurnished);
+ const double FeltAboveFloor=bDiceGame?81.:CryptWorld::GildedCrownFeltHeight(bPokerFurnished);
  const double CapsuleHalfHeight=GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
  const FVector SeatedLocation=SeatLocation+Seat->GetActorRightVector()*5.+FVector(0,0,10.+CapsuleHalfHeight-FeltAboveFloor);
  SetActorLocationAndRotation(SeatedLocation,Seat->GetActorRotation(),false,nullptr,ETeleportType::TeleportPhysics);
@@ -2791,8 +2803,9 @@ void ACryptHero::PokerAction(int32 Choice)
 void ACryptHero::LeavePoker()
 {
  if(!bPokerOpen)return;
- if(!Poker.complete){AppendEvent(TEXT("Finish the current hand before leaving."));return;}
- TreasureCount+=Poker.round.seats[0].stack;bPokerOpen=false;ThumbFinger=INDEX_NONE;
+ if(!bDiceGame && !Poker.complete){AppendEvent(TEXT("Finish the current hand before leaving."));return;}
+ if(!bDiceGame)TreasureCount+=Poker.round.seats[0].stack;
+ bDiceGame=false;bPokerOpen=false;ThumbFinger=INDEX_NONE;
  if(auto* PC=Cast<APlayerController>(GetController())) { PC->FlushPressedKeys(); PC->SetVirtualJoystickVisibility(true); }
  SetActorLocation(PokerExit,false,nullptr,ETeleportType::TeleportPhysics);
  SetActorHiddenInGame(bPokerWasHidden);
