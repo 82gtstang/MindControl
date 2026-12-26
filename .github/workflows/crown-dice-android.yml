@@ -1,3 +1,4 @@
+# Test build: ornate Crown Dice HUD and corrected barmaid return-route turn.
 name: Crown Dice Android test APK
 on:
   workflow_dispatch:
