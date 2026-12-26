@@ -1,0 +1,53 @@
+name: Gilded Crown texture saved Hunyuan mesh in Blender
+on:
+  push:
+    branches: [render/gilded-crown-interior-2026-12-26]
+    paths: ['.github/workflows/gilded-crown-blender-texture.yml']
+permissions:
+  contents: read
+concurrency:
+  group: mindcontrol-hunyuan-review-batch
+  cancel-in-progress: false
+jobs:
+  texture:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: assets/gilded-crown-interior
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Apply embedded oak and burgundy felt textures to validated Hunyuan geometry
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          if($env:COMPUTERNAME -ne 'MSI'){throw 'Expected MSI'}
+          $os=Get-CimInstance Win32_OperatingSystem
+          Write-Host ('Free physical RAM '+[math]::Round($os.FreePhysicalMemory/1MB,2)+' GB')
+          if($os.FreePhysicalMemory -lt 3MB){throw 'Insufficient RAM for safe Blender processing'}
+          $blender=@(Get-ChildItem 'C:\Program Files\Blender Foundation' -Filter blender.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName | Sort-Object -Descending)[0]
+          if(!$blender){$blender=(Get-Command blender.exe -ErrorAction Stop).Source}
+          & $blender -b -t 2 --python-exit-code 1 --python assets/gilded-crown-interior/texture_table_blender.py
+          if($LASTEXITCODE -ne 0){throw 'Blender texture failed; original Hunyuan geometry preserved'}
+      - name: Verify textured table in existing private review gallery
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $summary='D:\3D\MindControl-Hunyuan-Pub\2026-12-26\split-textured-pilot\blender-textured-summary.json'
+          $table=Get-Content -LiteralPath $summary -Raw | ConvertFrom-Json
+          if($table.status -ne 'ready'){throw 'No validated textured output'}
+          $task=Get-ScheduledTask -TaskName 'MindControl-Review-Private-Network' -ErrorAction Stop
+          $dir=@($task.Actions | ForEach-Object {$_.WorkingDirectory} | Where-Object {$_})[0]
+          $uri=[uri](Get-Content -LiteralPath (Join-Path $dir 'Review-Link.txt') -Raw)
+          Add-Type -AssemblyName System.Net.Http
+          $handler=New-Object System.Net.Http.HttpClientHandler
+          $handler.UseProxy=$false
+          $client=New-Object System.Net.Http.HttpClient($handler)
+          $client.Timeout=[TimeSpan]::FromSeconds(180)
+          $client.DefaultRequestHeaders.Add('X-Review',$uri.Fragment.Substring(5))
+          $res=$client.GetAsync($uri.GetLeftPart([UriPartial]::Authority)+'/list').GetAwaiter().GetResult()
+          if(!$res.IsSuccessStatusCode){throw 'Review server HTTP failure'}
+          $data=$res.Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json
+          if($table.glb_sha256 -notin @($data.id)){throw 'Textured table not found in review gallery'}
+          Write-Host "VERIFIED TEXTURED HUNYUAN/BLENDER POKER TABLE IN EXISTING REVIEW GALLERY: $($data.Count) versions"
