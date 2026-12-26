@@ -1,0 +1,62 @@
+name: Repair MindControl gallery display
+on:
+  push:
+    branches: [fix/review-gallery-display-2026-12-25]
+permissions:
+  contents: read
+jobs:
+  gallery:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: Tools/Review/patch_gallery.py
+          sparse-checkout-cone-mode: false
+          lfs: false
+      - name: Update existing private gallery and verify models
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          if ($env:COMPUTERNAME -ne 'MSI') { throw 'Expected MSI' }
+          $candidates=@('D:\3D\MindControl-Review\Review-Link.txt','D:\MindControl-Review\Review-Link.txt',"$env:USERPROFILE\Downloads\MindControl-Review\Review-Link.txt","$env:USERPROFILE\Desktop\MindControl-Review\Review-Link.txt")
+          $task=Get-ScheduledTask -TaskName 'MindControl-Review-Private-Network' -ErrorAction SilentlyContinue
+          if ($task) { foreach ($a in $task.Actions) { if ($a.WorkingDirectory) { $candidates+=Join-Path $a.WorkingDirectory 'Review-Link.txt' } } }
+          $found=@($candidates | Select-Object -Unique | Where-Object { (Test-Path -LiteralPath $_ -PathType Leaf) -and (Test-Path -LiteralPath (Join-Path (Split-Path $_) 'review-network.py')) })
+          if ($found.Count -ne 1) { throw 'Expected exactly one active private review folder' }
+          $dir=Split-Path $found[0]
+          $uri=[uri](Get-Content -LiteralPath $found[0] -Raw)
+          if ($uri.Fragment -notmatch '^#key=') { throw 'Private review link not valid' }
+          $key=$uri.Fragment.Substring(5)
+          $baseUrl=$uri.GetLeftPart([System.UriPartial]::Authority)
+          Add-Type -AssemblyName System.Net.Http
+          $handler=New-Object System.Net.Http.HttpClientHandler
+          $handler.UseProxy=$false
+          $client=New-Object System.Net.Http.HttpClient($handler)
+          $client.Timeout=[TimeSpan]::FromSeconds(180)
+          $client.DefaultRequestHeaders.Add('X-Review',$key)
+          $list=$client.GetAsync($baseUrl+'/list').GetAwaiter().GetResult()
+          if (!$list.IsSuccessStatusCode) { throw 'Gallery model list failed' }
+          $data=$list.Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json
+          $blender=@($data | Where-Object { $_.name -match 'BlenderExports-2026-12-25' })
+          if ($blender.Count -lt 42) { throw 'Expected at least 42 Blender exports' }
+          Write-Host "Server model list verified: $($data.Count) model versions and $($blender.Count) Blender exports"
+          $py='D:\3D\Hunyuan3D2_WinPortable\python_standalone\python.exe'
+          if (!(Test-Path -LiteralPath $py)) { $py=(Get-Command python.exe -ErrorAction Stop).Source }
+          & $py "$env:GITHUB_WORKSPACE\Tools\Review\patch_gallery.py" (Join-Path $dir 'MindControl.html')
+          if ($LASTEXITCODE -ne 0) { throw 'Gallery patch failed' }
+          $page=$client.GetAsync($baseUrl+'/').GetAwaiter().GetResult()
+          $html=$page.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+          if (!$page.IsSuccessStatusCode -or !$html.Contains('MC-GALLERY-REPAIR-2')) { throw 'Updated page not served' }
+          $concept=$client.GetAsync($baseUrl+'/concept').GetAwaiter().GetResult()
+          if (!$concept.IsSuccessStatusCode) { throw 'Mug review read failed' }
+          $old=$concept.Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json
+          $note=''; if ($old -and $old.note) { $note=[string]$old.note }
+          $payload=@{id='mug-v1';state='Approved';note=$note} | ConvertTo-Json -Compress
+          $body=New-Object System.Net.Http.StringContent($payload,[Text.Encoding]::UTF8,'application/json')
+          $saved=$client.PostAsync($baseUrl+'/review',$body).GetAwaiter().GetResult()
+          if (!$saved.IsSuccessStatusCode) { throw 'Could not record existing mug approval' }
+          $verify=$client.GetAsync($baseUrl+'/concept').GetAwaiter().GetResult()
+          $mug=$verify.Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json
+          if ($mug.state -ne 'Approved') { throw 'Mug approval verification failed' }
+          Write-Host 'Patched HTML is live; mug approval saved; existing assets and feedback preserved.'
