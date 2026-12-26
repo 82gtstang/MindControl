@@ -1,0 +1,58 @@
+name: Repair mobile model inspection
+on:
+  push:
+    branches: [fix/review-model-inspect-2026-12-26]
+    paths: ['.github/workflows/review-model-inspect.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: Tools/Review/inspect_click.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Fix image click and verify private gallery without changing feedback
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          if($env:COMPUTERNAME -ne 'MSI'){throw 'Expected MSI'}
+          $task=Get-ScheduledTask -TaskName 'MindControl-Review-Private-Network' -ErrorAction Stop
+          $dir=@($task.Actions | ForEach-Object {$_.WorkingDirectory} | Where-Object {$_})[0]
+          $page=Join-Path $dir 'MindControl.html'
+          if(!(Test-Path -LiteralPath $page)){throw 'Existing gallery HTML missing'}
+          $uri=[uri](Get-Content -LiteralPath (Join-Path $dir 'Review-Link.txt') -Raw)
+          Add-Type -AssemblyName System.Net.Http
+          $handler=New-Object System.Net.Http.HttpClientHandler
+          $handler.UseProxy=$false
+          $client=New-Object System.Net.Http.HttpClient($handler)
+          $client.Timeout=[TimeSpan]::FromSeconds(90)
+          $client.DefaultRequestHeaders.Add('X-Review',$uri.Fragment.Substring(5))
+          $base=$uri.GetLeftPart([UriPartial]::Authority)
+          $before=$client.GetAsync($base+'/list').GetAwaiter().GetResult()
+          if(!$before.IsSuccessStatusCode){throw 'Gallery list unavailable'}
+          $models=$before.Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json
+          Write-Host "Gallery before patch: $($models.Count) model versions"
+          $py='D:\3D\Hunyuan3D2_WinPortable\python_standalone\python.exe'
+          & $py -s Tools/Review/inspect_click.py $page
+          if($LASTEXITCODE -ne 0){throw 'Gallery click patch failed'}
+          $live=$client.GetAsync($base+'/').GetAwaiter().GetResult()
+          $html=$live.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+          if(!$live.IsSuccessStatusCode -or !$html.Contains('MC-INSPECT-PRIORITY-3') -or !$html.Contains('MC-REVIEW-TWO-VIEWS')){throw 'Patched page not live; approval pages must remain'}
+          $response=$client.GetAsync($base+'/list').GetAwaiter().GetResult()
+          if(!$response.IsSuccessStatusCode){throw 'Gallery list failed after patch'}
+          $after=$response.Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json
+          $table=@($after | Where-Object {$_.id -eq '75ad0e1070e796b90d6bc3842c78bc2245a41db18220ab503c99f688216bdca9'})
+          if($table.Count -ne 1){throw 'Expected poker table missing from gallery'}
+          $res=$client.GetAsync($base+'/model/'+$table[0].id,[System.Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
+          if(!$res.IsSuccessStatusCode){throw 'Poker table GLB endpoint failed'}
+          $stream=$res.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
+          $bytes=New-Object byte[] 12
+          $read=0
+          while($read -lt 12){$n=$stream.Read($bytes,$read,12-$read);if($n -le 0){break};$read+=$n}
+          $stream.Dispose();$res.Dispose()
+          if($read -ne 12 -or [Text.Encoding]::ASCII.GetString($bytes,0,4) -ne 'glTF'){throw 'Poker table endpoint did not return GLB'}
+          Write-Host "UPDATED MODEL VIEWER LIVE: $($after.Count) versions; poker-table GLB verified; feedback unchanged by this job"
