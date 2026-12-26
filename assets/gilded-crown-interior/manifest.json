@@ -9,13 +9,19 @@
     "id": "red-leather-poker-chair",
     "size_m": 1.22,
     "axis": "z",
-    "category": "pub-interior"
+    "category": "pub-interior",
+    "reuse_candidates": [
+      "tavern-chair"
+    ]
   },
   {
     "id": "grand-stone-fireplace",
     "size_m": 4.4,
     "axis": "z",
-    "category": "pub-interior"
+    "category": "pub-interior",
+    "reuse_candidates": [
+      "tavern-fireplace"
+    ]
   },
   {
     "id": "oak-arch-support",
@@ -39,19 +45,28 @@
     "id": "iron-candle-chandelier",
     "size_m": 1.4,
     "axis": "z",
-    "category": "pub-interior"
+    "category": "pub-interior",
+    "reuse_candidates": [
+      "tavern-chandelier"
+    ]
   },
   {
     "id": "gilded-crown-pub-sign",
     "size_m": 1.0,
     "axis": "z",
-    "category": "pub-interior"
+    "category": "pub-interior",
+    "reuse_candidates": [
+      "gilded_crown_two_sided_sign"
+    ]
   },
   {
     "id": "crimson-heraldic-banner",
     "size_m": 1.6,
     "axis": "z",
-    "category": "pub-interior"
+    "category": "pub-interior",
+    "reuse_candidates": [
+      "guild_banner"
+    ]
   },
   {
     "id": "bartender-counter",
@@ -75,13 +90,20 @@
     "id": "wall-lantern",
     "size_m": 0.46,
     "axis": "z",
-    "category": "pub-interior"
+    "category": "pub-interior",
+    "reuse_candidates": [
+      "wall_lantern"
+    ]
   },
   {
     "id": "arched-pub-window",
     "size_m": 2.1,
     "axis": "z",
-    "category": "pub-interior"
+    "category": "pub-interior",
+    "reuse_candidates": [
+      "arched_window_left",
+      "arched_window_right"
+    ]
   },
   {
     "id": "timber-wall-bay",
