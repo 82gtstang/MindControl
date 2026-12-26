@@ -1,0 +1,651 @@
+{
+  "name": "Gilded Crown Pub interior review layout",
+  "room_guide_m": [
+    12,
+    16,
+    6.5
+  ],
+  "notes": "Relative placement concept only, not an Unreal level transplant. Verify doorways, stairs, seating and mesh orientation in actual pub before integration. Existing approved beer mug and characters are untouched. Card and coin pieces are separate review props.",
+  "placements": [
+    {
+      "asset": "burgundy-poker-table",
+      "location_m": [
+        0,
+        -1,
+        0
+      ],
+      "yaw_degrees": 0,
+      "scale": 1
+    },
+    {
+      "asset": "red-leather-poker-chair",
+      "location_m": [
+        2.0,
+        -1.0,
+        0
+      ],
+      "yaw_degrees": 90.0,
+      "scale": 1
+    },
+    {
+      "asset": "red-leather-poker-chair",
+      "location_m": [
+        1.0000000000000002,
+        0.2297560733739028,
+        0
+      ],
+      "yaw_degrees": 150.0,
+      "scale": 1
+    },
+    {
+      "asset": "red-leather-poker-chair",
+      "location_m": [
+        -0.9999999999999996,
+        0.2297560733739028,
+        0
+      ],
+      "yaw_degrees": 210.0,
+      "scale": 1
+    },
+    {
+      "asset": "red-leather-poker-chair",
+      "location_m": [
+        -2.0,
+        -0.9999999999999998,
+        0
+      ],
+      "yaw_degrees": 270.0,
+      "scale": 1
+    },
+    {
+      "asset": "red-leather-poker-chair",
+      "location_m": [
+        -1.0000000000000009,
+        -2.2297560733739026,
+        0
+      ],
+      "yaw_degrees": 330.0,
+      "scale": 1
+    },
+    {
+      "asset": "red-leather-poker-chair",
+      "location_m": [
+        1.0000000000000002,
+        -2.2297560733739026,
+        0
+      ],
+      "yaw_degrees": 390.0,
+      "scale": 1
+    },
+    {
+      "asset": "grand-stone-fireplace",
+      "location_m": [
+        0,
+        6.8,
+        0
+      ],
+      "yaw_degrees": 180,
+      "scale": 1
+    },
+    {
+      "asset": "iron-candle-chandelier",
+      "location_m": [
+        0,
+        -1,
+        3.4
+      ],
+      "yaw_degrees": 0,
+      "scale": 1
+    },
+    {
+      "asset": "iron-candle-chandelier",
+      "location_m": [
+        0,
+        3.6,
+        3.4
+      ],
+      "yaw_degrees": 0.0,
+      "scale": 0.8
+    },
+    {
+      "asset": "oak-arch-support",
+      "location_m": [
+        -5.2,
+        -6,
+        0
+      ],
+      "yaw_degrees": 0,
+      "scale": 1
+    },
+    {
+      "asset": "oak-arch-support",
+      "location_m": [
+        -5.2,
+        -2,
+        0
+      ],
+      "yaw_degrees": 0,
+      "scale": 1
+    },
+    {
+      "asset": "oak-arch-support",
+      "location_m": [
+        -5.2,
+        2,
+        0
+      ],
+      "yaw_degrees": 0,
+      "scale": 1
+    },
+    {
+      "asset": "oak-arch-support",
+      "location_m": [
+        -5.2,
+        6,
+        0
+      ],
+      "yaw_degrees": 0,
+      "scale": 1
+    },
+    {
+      "asset": "balcony-railing",
+      "location_m": [
+        -5.2,
+        -5.0,
+        3.0
+      ],
+      "yaw_degrees": 90,
+      "scale": 1
+    },
+    {
+      "asset": "balcony-railing",
+      "location_m": [
+        -5.2,
+        -2.3,
+        3.0
+      ],
+      "yaw_degrees": 90,
+      "scale": 1
+    },
+    {
+      "asset": "balcony-railing",
+      "location_m": [
+        -5.2,
+        0.4,
+        3.0
+      ],
+      "yaw_degrees": 90,
+      "scale": 1
+    },
+    {
+      "asset": "balcony-railing",
+      "location_m": [
+        -5.2,
+        3.1,
+        3.0
+      ],
+      "yaw_degrees": 90,
+      "scale": 1
+    },
+    {
+      "asset": "balcony-railing",
+      "location_m": [
+        -5.2,
+        5.8,
+        3.0
+      ],
+      "yaw_degrees": 90,
+      "scale": 1
+    },
+    {
+      "asset": "timber-wall-bay",
+      "location_m": [
+        -5.2,
+        -5.7,
+        0
+      ],
+      "yaw_degrees": 90,
+      "scale": 1
+    },
+    {
+      "asset": "timber-wall-bay",
+      "location_m": [
+        -5.2,
+        -2.5,
+        0
+      ],
+      "yaw_degrees": 90,
+      "scale": 1
+    },
+    {
+      "asset": "timber-wall-bay",
+      "location_m": [
+        -5.2,
+        0.7,
+        0
+      ],
+      "yaw_degrees": 90,
+      "scale": 1
+    },
+    {
+      "asset": "timber-wall-bay",
+      "location_m": [
+        -5.2,
+        3.9,
+        0
+      ],
+      "yaw_degrees": 90,
+      "scale": 1
+    },
+    {
+      "asset": "arched-pub-window",
+      "location_m": [
+        -5.2,
+        -3,
+        1.1
+      ],
+      "yaw_degrees": 90,
+      "scale": 1
+    },
+    {
+      "asset": "wall-lantern",
+      "location_m": [
+        -4.888,
+        -2,
+        2.1
+      ],
+      "yaw_degrees": 90,
+      "scale": 1
+    },
+    {
+      "asset": "arched-pub-window",
+      "location_m": [
+        -5.2,
+        3,
+        1.1
+      ],
+      "yaw_degrees": 90,
+      "scale": 1
+    },
+    {
+      "asset": "wall-lantern",
+      "location_m": [
+        -4.888,
+        4,
+        2.1
+      ],
+      "yaw_degrees": 90,
+      "scale": 1
+    },
+    {
+      "asset": "crimson-heraldic-banner",
+      "location_m": [
+        -4.888,
+        2.4,
+        3.5
+      ],
+      "yaw_degrees": 90,
+      "scale": 1
+    },
+    {
+      "asset": "oak-arch-support",
+      "location_m": [
+        5.2,
+        -6,
+        0
+      ],
+      "yaw_degrees": 180,
+      "scale": 1
+    },
+    {
+      "asset": "oak-arch-support",
+      "location_m": [
+        5.2,
+        -2,
+        0
+      ],
+      "yaw_degrees": 180,
+      "scale": 1
+    },
+    {
+      "asset": "oak-arch-support",
+      "location_m": [
+        5.2,
+        2,
+        0
+      ],
+      "yaw_degrees": 180,
+      "scale": 1
+    },
+    {
+      "asset": "oak-arch-support",
+      "location_m": [
+        5.2,
+        6,
+        0
+      ],
+      "yaw_degrees": 180,
+      "scale": 1
+    },
+    {
+      "asset": "balcony-railing",
+      "location_m": [
+        5.2,
+        -5.0,
+        3.0
+      ],
+      "yaw_degrees": 90,
+      "scale": 1
+    },
+    {
+      "asset": "balcony-railing",
+      "location_m": [
+        5.2,
+        -2.3,
+        3.0
+      ],
+      "yaw_degrees": 90,
+      "scale": 1
+    },
+    {
+      "asset": "balcony-railing",
+      "location_m": [
+        5.2,
+        0.4,
+        3.0
+      ],
+      "yaw_degrees": 90,
+      "scale": 1
+    },
+    {
+      "asset": "balcony-railing",
+      "location_m": [
+        5.2,
+        3.1,
+        3.0
+      ],
+      "yaw_degrees": 90,
+      "scale": 1
+    },
+    {
+      "asset": "balcony-railing",
+      "location_m": [
+        5.2,
+        5.8,
+        3.0
+      ],
+      "yaw_degrees": 90,
+      "scale": 1
+    },
+    {
+      "asset": "timber-wall-bay",
+      "location_m": [
+        5.2,
+        -5.7,
+        0
+      ],
+      "yaw_degrees": -90,
+      "scale": 1
+    },
+    {
+      "asset": "timber-wall-bay",
+      "location_m": [
+        5.2,
+        -2.5,
+        0
+      ],
+      "yaw_degrees": -90,
+      "scale": 1
+    },
+    {
+      "asset": "timber-wall-bay",
+      "location_m": [
+        5.2,
+        0.7,
+        0
+      ],
+      "yaw_degrees": -90,
+      "scale": 1
+    },
+    {
+      "asset": "timber-wall-bay",
+      "location_m": [
+        5.2,
+        3.9,
+        0
+      ],
+      "yaw_degrees": -90,
+      "scale": 1
+    },
+    {
+      "asset": "arched-pub-window",
+      "location_m": [
+        5.2,
+        -3,
+        1.1
+      ],
+      "yaw_degrees": -90,
+      "scale": 1
+    },
+    {
+      "asset": "wall-lantern",
+      "location_m": [
+        4.888,
+        -2,
+        2.1
+      ],
+      "yaw_degrees": -90,
+      "scale": 1
+    },
+    {
+      "asset": "arched-pub-window",
+      "location_m": [
+        5.2,
+        3,
+        1.1
+      ],
+      "yaw_degrees": -90,
+      "scale": 1
+    },
+    {
+      "asset": "wall-lantern",
+      "location_m": [
+        4.888,
+        4,
+        2.1
+      ],
+      "yaw_degrees": -90,
+      "scale": 1
+    },
+    {
+      "asset": "crimson-heraldic-banner",
+      "location_m": [
+        4.888,
+        2.4,
+        3.5
+      ],
+      "yaw_degrees": -90,
+      "scale": 1
+    },
+    {
+      "asset": "curved-staircase",
+      "location_m": [
+        -4.2,
+        4.3,
+        0
+      ],
+      "yaw_degrees": 0,
+      "scale": 1
+    },
+    {
+      "asset": "bartender-counter",
+      "location_m": [
+        3.6,
+        3.8,
+        0
+      ],
+      "yaw_degrees": 90,
+      "scale": 1
+    },
+    {
+      "asset": "back-bar-shelves",
+      "location_m": [
+        5.25,
+        3.8,
+        0
+      ],
+      "yaw_degrees": 90,
+      "scale": 1
+    },
+    {
+      "asset": "bar-stool",
+      "location_m": [
+        2.7,
+        2.5,
+        0
+      ],
+      "yaw_degrees": 0,
+      "scale": 1
+    },
+    {
+      "asset": "bar-stool",
+      "location_m": [
+        2.7,
+        3.6,
+        0
+      ],
+      "yaw_degrees": 0,
+      "scale": 1
+    },
+    {
+      "asset": "bar-stool",
+      "location_m": [
+        2.7,
+        4.7,
+        0
+      ],
+      "yaw_degrees": 0,
+      "scale": 1
+    },
+    {
+      "asset": "gilded-crown-pub-sign",
+      "location_m": [
+        -3.4,
+        -5.0,
+        2.1
+      ],
+      "yaw_degrees": 0,
+      "scale": 1
+    },
+    {
+      "asset": "round-side-table",
+      "location_m": [
+        -3.4,
+        -3.7,
+        0
+      ],
+      "yaw_degrees": 0,
+      "scale": 1
+    },
+    {
+      "asset": "bar-stool",
+      "location_m": [
+        -4.1,
+        -3.7,
+        0
+      ],
+      "yaw_degrees": 0,
+      "scale": 1
+    },
+    {
+      "asset": "bar-stool",
+      "location_m": [
+        -2.7,
+        -3.7,
+        0
+      ],
+      "yaw_degrees": 0,
+      "scale": 1
+    },
+    {
+      "asset": "round-side-table",
+      "location_m": [
+        3.5,
+        -3.7,
+        0
+      ],
+      "yaw_degrees": 0,
+      "scale": 1
+    },
+    {
+      "asset": "bar-stool",
+      "location_m": [
+        2.8,
+        -3.7,
+        0
+      ],
+      "yaw_degrees": 0,
+      "scale": 1
+    },
+    {
+      "asset": "bar-stool",
+      "location_m": [
+        4.2,
+        -3.7,
+        0
+      ],
+      "yaw_degrees": 0,
+      "scale": 1
+    },
+    {
+      "asset": "round-side-table",
+      "location_m": [
+        -2.5,
+        2.5,
+        0
+      ],
+      "yaw_degrees": 0,
+      "scale": 1
+    },
+    {
+      "asset": "bar-stool",
+      "location_m": [
+        -3.2,
+        2.5,
+        0
+      ],
+      "yaw_degrees": 0,
+      "scale": 1
+    },
+    {
+      "asset": "bar-stool",
+      "location_m": [
+        -1.8,
+        2.5,
+        0
+      ],
+      "yaw_degrees": 0,
+      "scale": 1
+    },
+    {
+      "asset": "gold-coin-stacks",
+      "location_m": [
+        0,
+        -1.1,
+        0.82
+      ],
+      "yaw_degrees": 0,
+      "scale": 1
+    },
+    {
+      "asset": "fantasy-playing-cards",
+      "location_m": [
+        0.35,
+        -1.0,
+        0.82
+      ],
+      "yaw_degrees": 0,
+      "scale": 1
+    }
+  ]
+}
