@@ -1,0 +1,43 @@
+name: Inspect MSI Hunyuan shape-only and review setup
+on:
+  push:
+    branches: [diagnostic/hunyuan-resource-check-2026-12-26]
+    paths: ['.github/workflows/hunyuan-shape-options.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 5
+    steps:
+      - name: Verify installed shape-only options and review gallery
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          if($env:COMPUTERNAME -ne 'MSI'){throw 'Expected MSI'}
+          $app='D:\3D\Hunyuan3D2_WinPortable\Hunyuan3D-2\gradio_app.py'
+          if(!(Test-Path -LiteralPath $app)){throw 'Hunyuan app missing'}
+          Select-String -LiteralPath $app -Pattern 'add_argument\(|disable_tex|low_vram|offload|def shape_generation|def generation_all|profile|ShapePipeline|PaintPipeline' | Select-Object -First 100 | ForEach-Object {Write-Host ('LINE '+$_.LineNumber+' '+$_.Line.Trim())}
+          $ports=@(Get-NetTCPConnection -State Listen -LocalPort 8080,8081 -ErrorAction SilentlyContinue)
+          foreach($p in $ports){
+            $proc=Get-CimInstance Win32_Process -Filter ('ProcessId='+$p.OwningProcess)
+            $cmd=$proc.CommandLine
+            Write-Host ('Port '+$p.LocalPort+' PID '+$p.OwningProcess+' HunyuanGradio='+[bool]($cmd -match 'gradio_app\.py' -and $cmd -match 'Hunyuan3D'))
+            if($cmd -match '(?i)gradio_app\.py'){
+              $m=[regex]::Matches($cmd,'--(?:disable_tex|low_vram_mode|profile|subfolder|port|device)(?:\s+[A-Za-z0-9_.-]+)?')
+              $m | ForEach-Object {Write-Host ('OPTION '+$_.Value)}
+            }
+          }
+          $task=Get-ScheduledTask -TaskName 'MindControl-Review-Private-Network' -ErrorAction Stop
+          $dir=@($task.Actions | ForEach-Object {$_.WorkingDirectory} | Where-Object {$_})[0]
+          $uri=[uri](Get-Content -LiteralPath (Join-Path $dir 'Review-Link.txt') -Raw)
+          Add-Type -AssemblyName System.Net.Http
+          $handler=New-Object System.Net.Http.HttpClientHandler
+          $handler.UseProxy=$false
+          $client=New-Object System.Net.Http.HttpClient($handler)
+          $client.Timeout=[TimeSpan]::FromSeconds(45)
+          $client.DefaultRequestHeaders.Add('X-Review',$uri.Fragment.Substring(5))
+          $resp=$client.GetAsync($uri.GetLeftPart([UriPartial]::Authority)+'/list').GetAwaiter().GetResult()
+          if(!$resp.IsSuccessStatusCode){throw 'Review gallery HTTP failure'}
+          $data=$resp.Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json
+          Write-Host ('REVIEW GALLERY ONLINE: '+@($data).Count+' versions; '+@($data | Where-Object {$_.review.state -eq 'Approved'}).Count+' approved')
