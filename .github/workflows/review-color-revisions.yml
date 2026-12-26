@@ -37,7 +37,8 @@ jobs:
           function Get-Models {
             $r=$client.GetAsync($base+'/list').GetAwaiter().GetResult()
             if(!$r.IsSuccessStatusCode){throw 'Review list unavailable'}
-            [Text.Encoding]::UTF8.GetString($r.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()) | ConvertFrom-Json
+            $parsed=[Text.Encoding]::UTF8.GetString($r.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()) | ConvertFrom-Json
+            foreach($item in $parsed){Write-Output $item}
           }
           function Save-Review($payload) {
             $body=New-Object System.Net.Http.StringContent(($payload | ConvertTo-Json -Depth 12 -Compress),[Text.Encoding]::UTF8,'application/json')
@@ -55,6 +56,7 @@ jobs:
           $report=Join-Path $stage 'report.json'
           $models=@(Get-Models)
           $requests=@($models | Where-Object {$_.review.fixStatus -eq 'Requested'})
+          if($requests.Count -eq 0){Write-Host 'No pending fixes';exit 0}
           [IO.File]::WriteAllText($snapshot,(ConvertTo-Json -InputObject @($requests) -Depth 12),[Text.UTF8Encoding]::new($false))
           $candidates=@(Get-ChildItem 'C:\Program Files\Blender Foundation' -Filter blender.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName)
           $cmd=Get-Command blender.exe -ErrorAction SilentlyContinue
@@ -78,12 +80,13 @@ jobs:
             $new=$indexed[$row.new_id];$old=$indexed[$row.source_id]
             if(!$new -or !$old){Write-Warning "Revision not yet indexed: $($row.new_id.Substring(0,8))";continue}
             $p=Review-Payload $new
-            $p['revisionOf']=$row.source_id;$p['revisionStatus']='Fixed';$p['revisionDescription']=$row.description
+            $p['revisionOf']=$row.source_id;$p['revisionStatus']=$row.revision_status;$p['revisionDescription']=$row.description
+            if($row.related){$p['relatedModels']=$row.related}
             Save-Review $p
             if($old.review.fixRequestId -eq $row.request_id){
               $p=Review-Payload $old
               $p['fixedBy']=@(@($p['fixedBy'])+@($row.new_id) | Where-Object {$_} | Select-Object -Unique)
-              $p['fixStatus']='Fixed';$p['fixRequested']=$false
+              $p['fixStatus']=$row.revision_status;$p['fixRequested']=$false
               Save-Review $p
             }
             $registered++
