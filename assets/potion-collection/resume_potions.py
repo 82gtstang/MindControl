@@ -45,7 +45,7 @@ def connect():
         except Exception as e:
             print('Hunyuan connection failed on port',port,type(e).__name__,flush=True)
     raise ConnectionError('No textured Hunyuan endpoint accepted a connection')
-class GenerationTimeout(RuntimeError):pass
+class BatchStop(RuntimeError):pass
 def generate_worker(ref, raw, meta, asset_name, key):
     try:
         client,params,endpoint=connect()
@@ -75,11 +75,6 @@ def generate_worker(ref, raw, meta, asset_name, key):
             status=job.status()
             print('HUNYUAN HEARTBEAT',asset_name,'elapsed_s',int(elapsed),'status',str(status.code),'rank',status.rank,'queue',status.queue_size,flush=True)
         except Exception as e:print('HUNYUAN HEARTBEAT',asset_name,int(elapsed),'status unavailable',type(e).__name__,flush=True)
-        if elapsed>=720:
-            try: job.cancel()
-            except Exception:pass
-            print('HUNYUAN TIMEOUT — stopping batch rather than filling queue',flush=True)
-            os._exit(75)
         time.sleep(15)
     result=job.result()
     for p in paths(result):
@@ -169,13 +164,10 @@ def main():
                 if raw.exists() or meta.exists():
                     target=target/('retry-'+str(time.time_ns()));target.mkdir()
                     raw=target/(name+'-hunyuan.glb');meta=target/'generation.json'
-                # Give every submission an independent watchdog process. If the server stalls,
-                # do not submit further requests or wait for the Gradio executor at shutdown.
+                # Wait for the current submission to finish before sending the next.
                 cmd=[sys.executable,'-s','-u',str(Path(__file__).resolve()),'--worker',str(ref),str(raw),str(meta),name,key]
-                try:child=subprocess.run(cmd,timeout=780)
-                except subprocess.TimeoutExpired:raise GenerationTimeout('Hunyuan worker exceeded 13 minutes')
-                if child.returncode==76:raise GenerationTimeout('Existing Hunyuan API unavailable; stopping without polling or restarting')
-                if child.returncode==75:raise GenerationTimeout('Hunyuan request exceeded 12 minutes; no further requests queued')
+                child=subprocess.run(cmd)
+                if child.returncode==76:raise BatchStop('Existing Hunyuan API unavailable; stopping without polling or restarting')
                 if child.returncode:raise RuntimeError('Hunyuan worker failed: '+str(child.returncode))
                 if not raw.is_file() or verify(raw)!=json.loads(meta.read_text())['sha256']:raise RuntimeError('Worker did not publish validated raw GLB')
             output=EXPORT/name/(name+'-blender.glb')
@@ -187,7 +179,7 @@ def main():
             # Stage outside gallery so no partial exports can be imported.
             staging=target/(output.stem+'-staging.glb')
             if staging.exists(): staging=target/(output.stem+'-'+str(time.time_ns())+'-staging.glb')
-            subprocess.run([str(blender),'-b','-t','2','--python-exit-code','1','--python',str(HERE/'refine.py'),'--',str(raw),str(blend),str(staging),name,str(asset['height_m'])],check=True,timeout=300)
+            subprocess.run([str(blender),'-b','-t','2','--python-exit-code','1','--python',str(HERE/'refine.py'),'--',str(raw),str(blend),str(staging),name,str(asset['height_m'])],check=True)
             result_checksum=verify(staging)
             output.parent.mkdir(parents=True,exist_ok=True)
             part=output.with_suffix('.part');shutil.copyfile(staging,part)
@@ -196,10 +188,10 @@ def main():
             row.update(status='ready',source_sha256=verify(raw),glb_sha256=result_checksum,output=str(output),blend=str(blend))
             output.with_suffix('.json').write_text(json.dumps(row,indent=2),encoding='utf8')
             print('POTION READY FOR REVIEW',name,flush=True)
-        except GenerationTimeout as e:
-            row.update(status='timeout',error=str(e));results.append(row)
+        except BatchStop as e:
+            row.update(status='not-connected',error=str(e));results.append(row)
             (OUT/'retry-summary.json').write_text(json.dumps(results,indent=2),encoding='utf8')
-            print('STOPPING RETRY BATCH:',str(e),flush=True);raise SystemExit(75)
+            print('STOPPING RETRY BATCH:',str(e),flush=True);raise SystemExit(76)
         except Exception as e:
             row.update(status='failed',error=str(e));traceback.print_exc()
         results.append(row)
