@@ -1,0 +1,78 @@
+name: Fix latest window candle request and reimport
+on:
+  push:
+    branches: [fix/review-revisions-2026-12-26]
+    paths: ['.github/workflows/review-window-candles.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mindcontrol-hunyuan-review-batch
+  cancel-in-progress: false
+jobs:
+  refine:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: Tools/Review
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Add detailed candle objects to revised arched window
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          if($env:COMPUTERNAME -ne 'MSI'){throw 'Expected MSI'}
+          $task=Get-ScheduledTask -TaskName 'MindControl-Review-Private-Network'
+          $dir=@($task.Actions | ForEach-Object {$_.WorkingDirectory} | Where-Object {$_})[0]
+          $uri=[uri](Get-Content -LiteralPath (Join-Path $dir 'Review-Link.txt') -Raw)
+          Add-Type -AssemblyName System.Net.Http
+          $handler=New-Object System.Net.Http.HttpClientHandler
+          $handler.UseProxy=$false
+          $client=New-Object System.Net.Http.HttpClient($handler)
+          $client.Timeout=[TimeSpan]::FromSeconds(120)
+          $client.DefaultRequestHeaders.Add('X-Review',$uri.Fragment.Substring(5))
+          $base=$uri.GetLeftPart([UriPartial]::Authority)
+          function Get-Models {
+            $r=$client.GetAsync($base+'/list').GetAwaiter().GetResult()
+            if(!$r.IsSuccessStatusCode){throw 'Review list unavailable'}
+            $parsed=[Text.Encoding]::UTF8.GetString($r.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()) | ConvertFrom-Json
+            foreach($item in $parsed){Write-Output $item}
+          }
+          function Save-Review($payload) {
+            $body=New-Object System.Net.Http.StringContent(($payload | ConvertTo-Json -Depth 12 -Compress),[Text.Encoding]::UTF8,'application/json')
+            $r=$client.PostAsync($base+'/review',$body).GetAwaiter().GetResult()
+            if(!$r.IsSuccessStatusCode){throw 'Could not persist revision metadata'}
+          }
+          function Review-Payload($m) {
+            $p=[ordered]@{id=$m.id;state='Pending';note=''}
+            if($m.review){foreach($prop in $m.review.PSObject.Properties){$p[$prop.Name]=$prop.Value}}
+            return $p
+          }
+          $stage=Join-Path 'D:\3D\MindControl-Review-Fix-Staging\2026-12-26' $env:GITHUB_RUN_ID
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          $snapshot=Join-Path $stage 'requests.json'
+          $report=Join-Path $stage 'report.json'
+          $models=@(Get-Models)
+          $requests=@($models | Where-Object {$_.review.fixStatus -eq 'Requested'})
+          if($requests.Count -eq 0){Write-Host 'No pending fixes';exit 0}
+          [IO.File]::WriteAllText($snapshot,(ConvertTo-Json -InputObject @($requests) -Depth 12),[Text.UTF8Encoding]::new($false))
+          $candidates=@(Get-ChildItem 'C:\Program Files\Blender Foundation' -Filter blender.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName)
+          $cmd=Get-Command blender.exe -ErrorAction SilentlyContinue
+          if($cmd){$candidates+=$cmd.Source}
+          $blender=$candidates | Sort-Object -Descending | Select-Object -First 1
+          if(!$blender){throw 'Blender unavailable'}
+          $free=(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory/1MB
+          if($free -lt 3){throw 'Less than 3 GB RAM free; not risking MSI lockup'}
+          $archive=Join-Path $dir 'Versions'
+          if(!(Test-Path $archive)){throw 'Review archive unavailable'}
+          Write-Host "BLENDER REVISION START: $($requests.Count) queued requests; adding candles to newly requested window."
+          & $blender -b -t 2 --python-exit-code 1 --python Tools/Review/window_candles.py -- $archive 'D:\3D\MindControl-Exterior' $snapshot $report
+          $exit=$LASTEXITCODE
+          if(!(Test-Path $report)){throw 'Blender produced no report'}
+          $py='D:\3D\Hunyuan3D2_WinPortable\python_standalone\python.exe'
+          & $py -s Tools/Review/register_revisions.py $dir 'D:\3D\MindControl-Review-Fix-Staging\2026-12-26'
+          if($LASTEXITCODE -ne 0){throw 'Revision registration failed'}
+          if($exit -ne 0){throw 'Blender did not produce a corrected window'}
+          Write-Host 'WINDOW CANDLE REVISION REGISTERED'
