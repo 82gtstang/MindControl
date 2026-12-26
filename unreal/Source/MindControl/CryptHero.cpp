@@ -1545,9 +1545,9 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
    const float U=TouchPoint.X/W,V=TouchPoint.Y/H;
    const auto Random=[](int n){return FMath::RandRange(0,n-1);};
    if(CrownDice::leaveButton().hit(U,V)){LeavePoker();return;}
-   if(CrownDice::rollButton().hit(U,V)){if(DiceGame.finished)DiceGame.start();else DiceGame.roll(Random);return;}
+   if(CrownDice::rollButton().hit(U,V)){if(DiceGame.finished)DiceGame.start();else DiceGame.roll(Random);RefreshCrownDiceMeshes();return;}
    for(int i=0;i<5;++i)if(CrownDice::die(i).hit(U,V)){DiceGame.toggle(i);return;}
-   for(int i=0;i<CrownDice::Categories;++i)if(CrownDice::category(i).hit(U,V)){DiceGame.score(i,Random);return;}
+   for(int i=0;i<CrownDice::Categories;++i)if(CrownDice::category(i).hit(U,V)){DiceGame.score(i,Random);RefreshCrownDiceMeshes();return;}
    return;
   }
   const int32 AmountChoice=Layout.PokerRaiseChoice(TouchPoint,bPokerRaiseEntry);
@@ -2713,13 +2713,31 @@ AActor* ACryptHero::FindPokerSeat() const
      FMath::Abs(GetActorLocation().Z-It->GetActorLocation().Z)<180.) return *It;
  return nullptr;
 }
+void ACryptHero::RefreshCrownDiceMeshes()
+{
+ // Face normals match the six physical dice faces created in CryptSettlements.
+ const FVector Normals[]={FVector::UpVector,FVector::ForwardVector,FVector::RightVector,
+  -FVector::RightVector,-FVector::ForwardVector,-FVector::UpVector};
+ for(TActorIterator<AActor> It(GetWorld());It;++It)
+ {
+  if(!It->ActorHasTag(TEXT("GildedCrownPhysicalDie")))continue;
+  for(int32 D=0;D<5;++D)
+  {
+   if(!It->ActorHasTag(FName(*FString::Printf(TEXT("CrownDie%d"),D))))continue;
+   const int32 Value=DiceGame.dice[D]>0?DiceGame.dice[D]:D+1;
+   const FQuat Rotation=FQuat::FindBetweenNormals(Normals[FMath::Clamp(Value,1,6)-1],FVector::UpVector);
+   It->SetActorRotation(Rotation,ETeleportType::TeleportPhysics);
+   break;
+  }
+ }
+}
 void ACryptHero::StartPoker()
 {
  auto* Seat=FindPokerSeat();if(!Seat)return;
  const bool bJoinDice=Seat->ActorHasTag(TEXT("GildedCrownDiceSeat"));
  if(!bJoinDice && TreasureCount<50){AppendEvent(TEXT("Poker buy-in requires 50 gold."));return;}
  EndBowAim(false);bInventoryOpen=false;PokerExit=GetActorLocation();bDiceGame=bJoinDice;
- if(bDiceGame)DiceGame.start();
+ if(bDiceGame){DiceGame.start();RefreshCrownDiceMeshes();}
  else {TreasureCount-=50;Poker.Start([](int n){return FMath::RandRange(0,n-1);},PokerButton++,50);}
  bPokerOpen=true;PokerDelay=0;ThumbFinger=INDEX_NONE;
  PokerRaiseTarget=0;bPokerRaiseEntry=false;PokerRaiseDigits.Reset();
@@ -2817,3 +2835,4 @@ void ACryptHero::LeavePoker()
  }
  GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 }
+
