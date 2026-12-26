@@ -1,0 +1,111 @@
+name: Gilded Crown pub Hunyuan3D interior batch
+on:
+  push:
+    branches: [render/gilded-crown-interior-2026-12-26]
+    paths: ['.github/workflows/gilded-crown-interior.yml']
+permissions:
+  contents: read
+concurrency:
+  group: mindcontrol-hunyuan-review-batch
+  cancel-in-progress: false
+jobs:
+  generate:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: assets/gilded-crown-interior
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Start or reuse private Hunyuan Gradio server
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          if ($env:COMPUTERNAME -ne 'MSI') { throw 'Expected MSI' }
+          function Find-Hunyuan {
+            foreach ($port in @(8081,8080)) {
+              foreach ($route in @('/gradio_api/info','/info')) {
+                try {
+                  $api=Invoke-RestMethod -Uri ('http://127.0.0.1:'+$port+$route) -TimeoutSec 5
+                  if ($api.named_endpoints.PSObject.Properties.Name -contains '/generation_all') { return $port }
+                } catch {}
+              }
+            }
+            return $null
+          }
+          $ready=Find-Hunyuan
+          if (!$ready) {
+            $existing=@(Get-CimInstance Win32_Process | Where-Object {$_.Name -match 'python' -and $_.CommandLine -match '(?i)gradio_app\.py|api_server\.py'})
+            if ($existing.Count -eq 0) {
+              if (Get-NetTCPConnection -State Listen -LocalPort 8081 -ErrorAction SilentlyContinue) { throw 'Port 8081 occupied by another service; not stopping it' }
+              $original='D:\3D\Start_Hunyuan3D_Fixed.cmd'
+              $src=[IO.File]::ReadAllText($original)
+              $old='"%HYROOT%\python_standalone\python.exe" "%HYROOT%\WinScripts-GUI\py\launcher.en.py"'
+              $new='cd /d "%HYROOT%\Hunyuan3D-2"'+[Environment]::NewLine+'"%HYROOT%\python_standalone\python.exe" -s -u gradio_app.py --model_path tencent/Hunyuan3D-2 --subfolder hunyuan3d-dit-v2-0 --texgen_model_path tencent/Hunyuan3D-2 --port 8081 --host 127.0.0.1 --low_vram_mode --profile 5'
+              if (!$src.Contains($old)) { throw 'Fixed launcher differs from verified original' }
+              $cmd='D:\3D\Start-Hunyuan3D-Review-Headless.cmd'
+              $headless=$src.Replace($old,$new).Replace([Environment]::NewLine+'pause',[Environment]::NewLine+'rem no pause for runner')
+              if (Test-Path -LiteralPath $cmd) {
+                if ([IO.File]::ReadAllText($cmd) -ne $headless) { throw 'Existing headless launcher differs; not overwriting' }
+              } else { [IO.File]::WriteAllText($cmd,$headless,[Text.Encoding]::ASCII) }
+              $review=Get-ScheduledTask -TaskName 'MindControl-Review-Private-Network' -ErrorAction Stop
+              $identity=$review.Principal.UserId
+              $taskName='MindControl-Hunyuan-Review-Headless'
+              $action=New-ScheduledTaskAction -Execute 'cmd.exe' -Argument ('/d /s /c ""'+$cmd+'" >> "D:\3D\Hunyuan3D-Review-Headless.log" 2>&1"') -WorkingDirectory 'D:\3D'
+              $principal=New-ScheduledTaskPrincipal -UserId $identity -LogonType Interactive -RunLevel Limited
+              $settings=New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Seconds 0) -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+              if (!(Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue)) {
+                Register-ScheduledTask -TaskName $taskName -Action $action -Principal $principal -Settings $settings | Out-Null
+              }
+              Start-ScheduledTask -TaskName $taskName
+              Write-Host 'HUNYUAN HEADLESS START REQUESTED: localhost 8081, low VRAM. Original GUI launcher unchanged.'
+            } else { Write-Host 'Existing Hunyuan process detected; not loading a second GPU model.' }
+            for ($i=0;$i -lt 100;$i++) {
+              $ready=Find-Hunyuan
+              if ($ready) { break }
+              if (($i % 3) -eq 0) { Write-Host "Waiting for local Gradio endpoint, poll $i" }
+              Start-Sleep -Seconds 10
+            }
+          }
+          if (!$ready) { throw 'Hunyuan Gradio unavailable after startup wait; no assets falsely reported as generated' }
+          Write-Host "HUNYUAN GRADIO READY ON PORT $ready"
+      - name: Generate each interior model through Hunyuan and Blender
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $py='D:\3D\Hunyuan3D2_WinPortable\python_standalone\python.exe'
+          $candidates=@(Get-ChildItem 'C:\Program Files\Blender Foundation' -Filter blender.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName)
+          $cmd=Get-Command blender.exe -ErrorAction SilentlyContinue
+          if($cmd){$candidates+=$cmd.Source}
+          $blender=$candidates | Sort-Object -Descending | Select-Object -First 1
+          if(!$blender){throw 'Blender not found'}
+          Write-Host 'PUB HUNYUAN BATCH STARTED'
+          & $py -s -u assets/gilded-crown-interior/render.py $blender
+          $code=$LASTEXITCODE
+          $root='D:\3D\MindControl-Exterior\GildedCrownInterior-2026-12-26'
+          $count=@(Get-ChildItem $root -Recurse -File -Filter *.glb -ErrorAction SilentlyContinue).Count
+          if($count -gt 0){
+            & $blender -b -t 2 --python-exit-code 1 --python assets/gilded-crown-interior/assemble.py -- $root assets/gilded-crown-interior/layout.json 'D:\3D\MindControl-Blender\GildedCrownInterior-2026-12-26\Room-Layout.blend'
+          }
+          if($code -ne 0){exit $code}
+      - name: Verify published private pub GLBs
+        if: always()
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $task=Get-ScheduledTask -TaskName 'MindControl-Review-Private-Network' -ErrorAction Stop
+          $dir=@($task.Actions | ForEach-Object {$_.WorkingDirectory} | Where-Object {$_})[0]
+          $uri=[uri](Get-Content -LiteralPath (Join-Path $dir 'Review-Link.txt') -Raw)
+          Add-Type -AssemblyName System.Net.Http
+          $handler=New-Object System.Net.Http.HttpClientHandler
+          $handler.UseProxy=$false
+          $client=New-Object System.Net.Http.HttpClient($handler)
+          $client.Timeout=[TimeSpan]::FromSeconds(180)
+          $client.DefaultRequestHeaders.Add('X-Review',$uri.Fragment.Substring(5))
+          $response=$client.GetAsync($uri.GetLeftPart([UriPartial]::Authority)+'/list').GetAwaiter().GetResult()
+          if(!$response.IsSuccessStatusCode){throw 'Review server unavailable'}
+          $data=$response.Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json
+          $pub=@($data | Where-Object {$_.name -match 'GildedCrownInterior-2026-12-26'})
+          Write-Host "PUB GALLERY VERIFIED: $($pub.Count) interior GLBs; $($data.Count) total versions"
+          if($pub.Count -lt 18){throw 'Interior batch incomplete; completed assets retained'}
