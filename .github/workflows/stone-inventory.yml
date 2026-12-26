@@ -1,0 +1,20 @@
+name: MindControl stone review inventory
+on:
+  push:
+    branches: [render/stone-texture-review-2026-12-25]
+    paths: ['.github/workflows/stone-inventory.yml']
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 5
+    steps:
+      - name: Inventory existing GLB assets on MSI
+        shell: powershell
+        run: |
+          if ($env:COMPUTERNAME -ne 'MSI') { throw 'Expected MSI' }
+          $root='D:\3D\MindControl-Exterior'
+          $files=@(Get-ChildItem $root -Recurse -File -Filter *.glb)
+          Write-Host "GLB inventory: $($files.Count)"
+          foreach ($f in $files) { Write-Host ('GLB '+$f.FullName.Substring($root.Length+1)) }
