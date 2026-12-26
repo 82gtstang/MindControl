@@ -1,4 +1,4 @@
-name: MindControl direct potion generation and review
+name: MindControl potion rendering without custom timeouts
 on:
   push:
     branches: [render/potion-retry-2026-12-26]
@@ -11,7 +11,6 @@ concurrency:
 jobs:
   potions:
     runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
-    timeout-minutes: 200
     steps:
       - uses: actions/checkout@v4
         with:
