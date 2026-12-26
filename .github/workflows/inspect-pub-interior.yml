@@ -1,0 +1,47 @@
+name: Inspect Gilded Crown pub project and Hunyuan server
+on:
+  push:
+    branches: [render/gilded-crown-interior-2026-12-26]
+    paths: ['.github/workflows/inspect-pub-interior.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            .github/workflows
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Locate pub integration points and check Hunyuan ports
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          if ($env:COMPUTERNAME -ne 'MSI') { throw 'Expected MSI' }
+          Write-Host 'Repository pub files and integration scripts:'
+          git ls-tree -r --name-only HEAD | Where-Object { $_ -match '(?i)(gilded|pub|tavern|poker|\.uproject$|build.*\.py$|world.*\.py$)' } | Select-Object -First 120
+          foreach ($p in @(8080,8081)) {
+            $l=@(Get-NetTCPConnection -State Listen -LocalPort $p -ErrorAction SilentlyContinue)
+            Write-Host "HUNYUAN PORT $p listener count $($l.Count)"
+            foreach($s in $l){ $pr=Get-CimInstance Win32_Process -Filter "ProcessId=$($s.OwningProcess)"; Write-Host "HUNYUAN PORT $p process $($pr.Name)" }
+          }
+          $py='D:\3D\Hunyuan3D2_WinPortable\python_standalone\python.exe'
+          $probe=@'
+          import urllib.request
+          for port in (8081,8080):
+              for path in ('/gradio_api/info','/info'):
+                  try:
+                      with urllib.request.urlopen(f'http://127.0.0.1:{port}{path}',timeout=4) as r:
+                          raw=r.read(150000).decode('utf8',errors='replace')
+                          print('HUNYUAN API',port,path,'generation_all' in raw,'shape_generation' in raw,flush=True)
+                          break
+                  except Exception as e:print('API PROBE',port,path,type(e).__name__,flush=True)
+          '@
+          $file=Join-Path $env:RUNNER_TEMP 'pub_hunyuan_probe.py'
+          [IO.File]::WriteAllText($file,$probe,(New-Object Text.UTF8Encoding($false)))
+          & $py -s -u $file
+          Write-Host 'Existing pub review models:'
+          Get-ChildItem 'D:\3D\MindControl-Exterior' -Recurse -File -Filter *.glb | Where-Object { $_.Name -match '(?i)(tavern|pub|poker|chandelier|fireplace)' } | Select-Object -ExpandProperty Name
