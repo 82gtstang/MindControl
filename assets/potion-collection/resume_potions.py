@@ -34,22 +34,23 @@ def paths(x):
     elif isinstance(x,str) and x.lower().endswith('.glb'):
         yield Path(x)
 def connect():
-    import urllib.request
+    # Connect only to the existing service; no launcher, memory check or readiness wait.
     for port in (8081,8080):
-        url=f'http://127.0.0.1:{port}/'
-        for route in ('gradio_api/info','info'):
-            try:
-                with urllib.request.urlopen(url+route,timeout=5) as r:
-                    info=json.loads(r.read())
-                if '/generation_all' not in info.get('named_endpoints',{}):continue
-                c=Client(url,verbose=False)
-                api=c.view_api(return_format='dict',print_info=False)['named_endpoints']
-                if '/generation_all' in api:return c,api['/generation_all']['parameters'],'/generation_all'
-            except Exception:continue
-    raise RuntimeError('Hunyuan Gradio textured endpoint not available on 8081 or 8080')
+        try:
+            client=Client(f'http://127.0.0.1:{port}/',verbose=False)
+            api=client.view_api(return_format='dict',print_info=False)['named_endpoints']
+            endpoint=next((k for k in ('/generation_all','/generate_all','/gen_textured_shape','/generate_textured_shape','/generation_all_1') if k in api),None)
+            if endpoint:return client,api[endpoint]['parameters'],endpoint
+            print('No textured endpoint on port',port,flush=True)
+        except Exception as e:
+            print('Hunyuan connection failed on port',port,type(e).__name__,flush=True)
+    raise ConnectionError('No textured Hunyuan endpoint accepted a connection')
 class GenerationTimeout(RuntimeError):pass
 def generate_worker(ref, raw, meta, asset_name, key):
-    client,params,endpoint=connect()
+    try:
+        client,params,endpoint=connect()
+    except ConnectionError as e:
+        print(str(e),flush=True);raise SystemExit(76)
     print('HUNYUAN CONNECTED',endpoint,flush=True)
     args=[]
     for p in params:
@@ -173,6 +174,7 @@ def main():
                 cmd=[sys.executable,'-s','-u',str(Path(__file__).resolve()),'--worker',str(ref),str(raw),str(meta),name,key]
                 try:child=subprocess.run(cmd,timeout=780)
                 except subprocess.TimeoutExpired:raise GenerationTimeout('Hunyuan worker exceeded 13 minutes')
+                if child.returncode==76:raise GenerationTimeout('Existing Hunyuan API unavailable; stopping without polling or restarting')
                 if child.returncode==75:raise GenerationTimeout('Hunyuan request exceeded 12 minutes; no further requests queued')
                 if child.returncode:raise RuntimeError('Hunyuan worker failed: '+str(child.returncode))
                 if not raw.is_file() or verify(raw)!=json.loads(meta.read_text())['sha256']:raise RuntimeError('Worker did not publish validated raw GLB')
