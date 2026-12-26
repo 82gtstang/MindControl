@@ -4,6 +4,12 @@
 namespace CrownDice {
 inline constexpr int Seats=4, Categories=6;
 inline constexpr const char* Labels[Categories]={"Twin runes","Three runes","Four runes","Trail","Crown","Treasure"};
+// Shared pip pattern for the world dice and touch HUD.
+inline constexpr bool pip(int face,int x,int y) {
+ const bool center=x==0&&y==0,corner=x!=0&&y!=0,diagonal=corner&&x==y;
+ switch(face){case 1:return center;case 2:return diagonal;case 3:return center||diagonal;
+ case 4:return corner;case 5:return center||corner;case 6:return x!=0;default:return false;}
+}
 struct Game {
  std::array<int,5> dice{};
  std::array<bool,5> held{};
@@ -51,3 +57,4 @@ inline Rect category(int i){return {.23f+(i%3)*.18f,.51f+(i/3)*.115f,.17f,.095f}
 inline Rect rollButton(){return {.24f,.79f,.25f,.115f};}
 inline Rect leaveButton(){return {.51f,.79f,.25f,.115f};}
 }
+
