@@ -1,0 +1,45 @@
+name: Verify and recover private review link
+on:
+  push:
+    branches: [fix/review-access-2026-12-25]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 6
+    steps:
+      - name: Verify private gallery and encrypt current link for owner
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          if ($env:COMPUTERNAME -ne 'MSI') { throw 'Expected MSI' }
+          $task=Get-ScheduledTask -TaskName 'MindControl-Review-Private-Network' -ErrorAction Stop
+          $dirs=@($task.Actions | ForEach-Object {$_.WorkingDirectory} | Where-Object {$_})
+          $dirs+= 'D:\3D\MindControl-Review'
+          $paths=@($dirs | Select-Object -Unique | ForEach-Object {Join-Path $_ 'Review-Link.txt'} | Where-Object {Test-Path -LiteralPath $_})
+          if ($paths.Count -ne 1) { throw 'Expected one private review link' }
+          $link=(Get-Content -LiteralPath $paths[0] -Raw).Trim()
+          $uri=[uri]$link
+          if ($uri.Fragment -notmatch '^#key=[A-Za-z0-9_-]{20,}$' -or $uri.Host -notmatch '^100\.') { throw 'Unexpected link format' }
+          $key=$uri.Fragment.Substring(5)
+          Add-Type -AssemblyName System.Net.Http
+          $handler=New-Object System.Net.Http.HttpClientHandler
+          $handler.UseProxy=$false
+          $client=New-Object System.Net.Http.HttpClient($handler)
+          $client.Timeout=[TimeSpan]::FromSeconds(120)
+          $client.DefaultRequestHeaders.Add('X-Review',$key)
+          $url=$uri.GetLeftPart([UriPartial]::Authority)
+          $resp=$client.GetAsync($url+'/list').GetAwaiter().GetResult()
+          if (!$resp.IsSuccessStatusCode) { throw 'Stored key not accepted by the live server' }
+          $data=$resp.Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json
+          Write-Host "Current access key accepted; $($data.Count) models."
+          $rsa=New-Object System.Security.Cryptography.RSACryptoServiceProvider
+          $public=New-Object System.Security.Cryptography.RSAParameters
+          $public.Modulus=[Convert]::FromBase64String('7acWke3nGrT1FhhFN90ZKEnnCbZ57rRhzN/jm4saYnwxxffr7c1XKE0w3PPAyas9FG8P95ic3t0jlVPrENCQkrdSS5L2c50MzxnZABkio3lvLwGMsvAhXP9w1pI56mqSLPndaWCMvvrXob8Jic2hg7rWuyw77p5sAScxRdAg/RG2t8lBxDlyOO7so6DtbZ1rz9oGJJC6sESGVg98AlcrwT0/o0gOveqtjskMJYrvp1BgvUOrz+2902+KzBq35NUlGZVOzSidsFD20iC3BBOPEIoDVwODu3rCsOSfY9QLwdxk3Pp7jeaEwi67Ifd1hFDlc0ccFHjNPcFIs9Rc6aED+fk2OrWcSqOGBj6hryuKZehgCF+2HqKQ+hBAk8LdPDKC3TR9uQISmf8ZZGb3A3YSA1UVnuZHkh4X3Lze12KuuGGczYkqslAvvCUTw6BhcWQrh0uu6J1N3ZwC6hIobSZeIwWgHkiE/ctRDxn65QKYoiSiBYOWAEmf66/AILDE2lYd')
+          $public.Exponent=[Convert]::FromBase64String('AQAB')
+          $rsa.ImportParameters($public)
+          $cipher=$rsa.Encrypt([Text.Encoding]::UTF8.GetBytes($link),$true)
+          Write-Host ('OWNER_ENCRYPTED_LINK='+[Convert]::ToBase64String($cipher))
+          $rsa.Dispose()
+          $client.Dispose()
