@@ -1,4 +1,4 @@
-name: Read private review correction requests
+name: Reconcile revisions and read new private correction requests
 on:
   push:
     branches: [fix/review-revisions-2026-12-26]
@@ -8,8 +8,13 @@ permissions:
 jobs:
   export:
     runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: Tools/Review/register_revisions.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - name: Read and encrypt saved correction notes; no private notes in logs
         shell: powershell
         run: |
@@ -17,6 +22,9 @@ jobs:
           if($env:COMPUTERNAME -ne 'MSI'){throw 'Expected MSI'}
           $task=Get-ScheduledTask -TaskName 'MindControl-Review-Private-Network' -ErrorAction Stop
           $dir=@($task.Actions | ForEach-Object {$_.WorkingDirectory} | Where-Object {$_})[0]
+          $py='D:\3D\Hunyuan3D2_WinPortable\python_standalone\python.exe'
+          & $py -s Tools/Review/register_revisions.py $dir 'D:\3D\MindControl-Review-Fix-Staging\2026-12-26'
+          if($LASTEXITCODE -ne 0){Write-Warning 'Some revision metadata could not be reconciled'}
           $uri=[uri](Get-Content -LiteralPath (Join-Path $dir 'Review-Link.txt') -Raw)
           Add-Type -AssemblyName System.Net.Http
           $handler=New-Object System.Net.Http.HttpClientHandler
@@ -27,7 +35,7 @@ jobs:
           $base=$uri.GetLeftPart([UriPartial]::Authority)
           $r=$client.GetAsync($base+'/list').GetAwaiter().GetResult()
           if(!$r.IsSuccessStatusCode){throw 'Gallery list failed'}
-          $models=$r.Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json
+          $models=[Text.Encoding]::UTF8.GetString($r.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()) | ConvertFrom-Json
           $notes=@($models | Where-Object {$_.review -and ![string]::IsNullOrWhiteSpace([string]$_.review.note)} | ForEach-Object {[ordered]@{id=$_.id;name=$_.name;review=$_.review}})
           $c=$client.GetAsync($base+'/concept').GetAwaiter().GetResult()
           if($c.IsSuccessStatusCode){
@@ -42,7 +50,7 @@ jobs:
           $enc=$aes.CreateEncryptor();$cipher=$enc.TransformFinalBlock($plain,0,$plain.Length)
           $tag=$mac.ComputeHash([byte[]]($aes.IV+$cipher))
           $rsa=New-Object System.Security.Cryptography.RSACryptoServiceProvider
-          $rsa.FromXmlString('<RSAKeyValue><Modulus>lXBs+n8AyGA6OZYVuPv0hBSY6tUR1UjitGIHYydMuoFeZatECYfZ79XquNU2UMvhIgOHwPkC8NcusbE2iVcngCxhXz3lKrOwd7o5wOnc4tRjrAd0GZNrohigmukOWY2zElosqW0Zl+PA3hVp1uq1yS2YZihTPMms0LfWW84t2NIr8t94wL04gSSHiK2EYo4rKw+6ovzULsnuZ/wlKK/fGSSpbjhCZs7anAxq6M/Wcd7NXdGQKHBvrLA1K5+kUblFgKe21H8Bsw+cW1pF261zjngv9ru3VoiULk0Jv5qqL8Pl8nI3oHn+em0wRNW53TU46hxGZBoh+x7o8jcMMpc7fQ==</Modulus><Exponent>AQAB</Exponent></RSAKeyValue>')
+          $rsa.FromXmlString('<RSAKeyValue><Modulus>qF4VzJDcNVwl703/41MbjC06NlxPvNMRKcSFfJ56hcox2nguacWK8ZJ+2e8lULk3w+qtWVoxXOtBQ/p0dhuwXnj5Wo8XlsWcXUhTy8dC7c/Pzd7Vt8u9dH/3tw4yzajqsck2MCxqqhwok6ZLgE8HBVFiqCoMRejwVcmqFw2SPyYzZecqY99WGraOosUXjeWPU2aE8YzwBWZOAx21sOpdcp8CtBeZ2X73goHVyGmICVDuFthdWGXCTp7Hn4IoqUmouILQcdIk3KY6BqT8CXMQnIbgKAqXKvRbyd6dSdBEzUCd2hR/B9ksgqJBqLqJ746Fs0UO/fkST+GScfLuoKiTnw==</Modulus><Exponent>AQAB</Exponent></RSAKeyValue>')
           $keys=$rsa.Encrypt([byte[]]($aes.Key+$mac.Key),$true)
           Write-Host ('NOTE_COUNT '+$notes.Count)
           Write-Host ('NOTE_KEYS '+[Convert]::ToBase64String($keys))
