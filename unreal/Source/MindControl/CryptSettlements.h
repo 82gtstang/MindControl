@@ -1132,10 +1132,9 @@ namespace CryptSettlements
     const FVector Start=Pub+FVector(Side*160,-145,DiningFloor)+Lift;
     const FVector Turn=Pub+FVector(Side*160,-245,DiningFloor)+Lift;
     const FVector Table=Pub+FVector(Side*300,-245,DiningFloor)+Lift;
-    // The approved barmaid assets were reported facing backward in the APK.
-    // Keep the correction local to these two imported rigs, not global NPCs.
-    constexpr double MaidMeshYawCorrection=180.;
-    auto* Maid=World->SpawnActor<ASkeletalMeshActor>(Start,FRotator(0,-90.+MaidMeshYawCorrection,0));
+    // The existing rig faces correctly on its outward walk. Preserve its alignment;
+    // correct the return-route turnaround rather than reversing the mesh.
+    auto* Maid=World->SpawnActor<ASkeletalMeshActor>(Start,FRotator(0,-90,0));
     if(!Maid) continue;
     Maid->Tags.Add(TEXT("GildedCrownBarmaid"));
     Maid->Tags.Add(FName(Name));
@@ -1189,12 +1188,12 @@ namespace CryptSettlements
     const TArray<FVector> Route={Start,Turn,Table,Turn,Start,CenterLane,CentralTable,CenterLane,Start};
     FTimerHandle MaidTimer;
     World->GetTimerManager().SetTimer(MaidTimer,FTimerDelegate::CreateWeakLambda(Maid,
-     [World,Maid,Body,Walk,Serve,Route,Side,Carry,DiningBeer,PokerBeer,MaidMeshYawCorrection,Step=1,Wait=I==0?0.:2.5,bWorking=false]() mutable
+     [World,Maid,Body,Walk,Serve,Route,Side,Carry,DiningBeer,PokerBeer,Step=1,Wait=I==0?0.:2.5,bWorking=false]() mutable
      {
       constexpr double Tick=.033;
       if(Carry && Carry->IsVisible())
       {
-       const FRotator Facing(0,Maid->GetActorRotation().Yaw-MaidMeshYawCorrection,0);
+       const FRotator Facing(0,Maid->GetActorRotation().Yaw,0);
        Carry->SetWorldRotation(Facing);
        const auto CupBox=Carry->GetStaticMesh()->GetBounds();
        const FVector Offset=FVector(9,2,0)-CupBox.Origin*Carry->GetComponentScale().Z;
@@ -1220,7 +1219,7 @@ namespace CryptSettlements
       {
        if(Step==2 || Step==6)
        {
-        Maid->SetActorRotation(FRotator(0,(Step==2?(Side<0?180.:0.):(Side<0?0.:180.))+MaidMeshYawCorrection,0));
+        Maid->SetActorRotation(FRotator(0,Step==2?(Side<0?180.:0.):(Side<0?0.:180.),0));
         auto* Task=Serve;
         Body->PlayAnimation(Task,false);
         Body->SetPlayRate(.8f);
@@ -1242,10 +1241,10 @@ namespace CryptSettlements
         {Body->SetPlayRate(0.f);return;}
       // Face the next waypoint before translating, so a return route never
       // moves the barmaid backward while she is still turning toward it.
-      const FRotator TargetFacing(0,Direction.Rotation().Yaw+MaidMeshYawCorrection,0);
+      const FRotator TargetFacing(0,Direction.Rotation().Yaw,0);
       const FRotator NewFacing=FMath::RInterpConstantTo(Maid->GetActorRotation(),TargetFacing,float(Tick),270.f);
       Maid->SetActorRotation(NewFacing);
-      if(FMath::Abs(FMath::FindDeltaAngleDegrees(NewFacing.Yaw,TargetFacing.Yaw))>10.)
+      if(FMath::Abs(FMath::FindDeltaAngleDegrees(NewFacing.Yaw,TargetFacing.Yaw))>5.)
       {Body->SetPlayRate(0.f);return;}
       Body->SetPlayRate(.85f);
       Maid->SetActorLocation(Next);
