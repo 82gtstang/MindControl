@@ -1,0 +1,29 @@
+name: Diagnose potion Hunyuan launcher
+on:
+  push:
+    branches: [render/potion-retry-2026-12-26]
+    paths: ['.github/workflows/potion-launcher-diagnose.yml']
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 5
+    steps:
+      - name: Find existing Hunyuan service, launcher and available RAM
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          if($env:COMPUTERNAME -ne 'MSI'){throw 'Expected MSI'}
+          $os=Get-CimInstance Win32_OperatingSystem
+          Write-Host ('RAM free {0:N2} GB; virtual free {1:N2} GB' -f ($os.FreePhysicalMemory/1MB),($os.FreeVirtualMemory/1MB))
+          $listeners=@(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object LocalPort -in 8080,8081)
+          foreach($l in $listeners){$p=Get-CimInstance Win32_Process -Filter "ProcessId=$($l.OwningProcess)";Write-Host "PORT $($l.LocalPort) $($p.Name) PID $($p.ProcessId)"}
+          Get-CimInstance Win32_Process | Where-Object {$_.Name -match 'python|gradio|hunyuan' -and $_.CommandLine -match '(?i)hunyuan|gradio_app|api_server'} | ForEach-Object {Write-Host "HUNYUAN PROCESS $($_.ProcessId) $($_.Name)"}
+          Get-ScheduledTask | Where-Object {$_.TaskName -match '(?i)hunyuan'} | ForEach-Object {Write-Host "HUNYUAN TASK $($_.TaskName) $($_.State)"; foreach($a in $_.Actions){ Write-Host "TASK EXECUTABLE $($a.Execute) WORKDIR $($a.WorkingDirectory)" }}
+          foreach($root in @('D:\3D','D:\3D\Hunyuan3D2_WinPortable')){
+            Get-ChildItem -LiteralPath $root -File -ErrorAction SilentlyContinue | Where-Object {$_.Name -match '(?i)(hunyuan|headless|launch|start)' -and $_.Extension -in '.cmd','.bat','.ps1','.exe','.log'} | ForEach-Object {Write-Host "LAUNCHER $($_.FullName)"}
+          }
+          $log='D:\3D\Hunyuan3D-Review-Headless.log'
+          if(Test-Path $log){Get-Content $log -Tail 50 | Where-Object {$_ -match '(?i)exit|error|traceback|running on|startup complete|out of memory'} | ForEach-Object {if($_.Length -lt 300){Write-Host $_}}}
+          Write-Host 'READ-ONLY HEALTH CHECK COMPLETE'
