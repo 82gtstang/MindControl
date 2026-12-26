@@ -22,7 +22,7 @@ jobs:
           $ErrorActionPreference='Stop'
           if ($env:COMPUTERNAME -ne 'MSI') { throw 'Expected MSI' }
           Write-Host 'Repository pub files and integration scripts:'
-          git ls-tree -r --name-only HEAD | Where-Object { $_ -match '(?i)(gilded|pub|tavern|poker|\.uproject$|build.*\.py$|world.*\.py$)' } | Select-Object -First 120
+          Get-ChildItem $env:GITHUB_WORKSPACE -Recurse -File | Where-Object { $_.Name -match '(?i)(gilded|pub|tavern|poker|\.uproject$|build.*\.py$|world.*\.py$)' -and $_.FullName -notmatch '\\assets\\potion-collection\\' } | Select-Object -First 120 | ForEach-Object { Write-Host $_.FullName.Substring($env:GITHUB_WORKSPACE.Length+1) }
           foreach ($p in @(8080,8081)) {
             $l=@(Get-NetTCPConnection -State Listen -LocalPort $p -ErrorAction SilentlyContinue)
             Write-Host "HUNYUAN PORT $p listener count $($l.Count)"
