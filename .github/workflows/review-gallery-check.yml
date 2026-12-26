@@ -1,0 +1,45 @@
+name: Verify 42 Blender GLBs in MindControl review gallery
+on:
+  push:
+    branches: [diagnostic/review-gallery-check-2026-12-25]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 5
+    steps:
+      - name: Verify gallery files and local server without changing approvals
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          if ($env:COMPUTERNAME -ne 'MSI') { throw 'Expected MSI' }
+          $root='D:\3D\MindControl-Exterior\BlenderExports-2026-12-25'
+          $files=@(Get-ChildItem -LiteralPath $root -Filter '*.glb' -Recurse -File)
+          $verified=@($files | Where-Object {
+            $meta=[IO.Path]::ChangeExtension($_.FullName,'.json')
+            if (!(Test-Path -LiteralPath $meta)) { return $false }
+            $record=Get-Content -LiteralPath $meta -Raw | ConvertFrom-Json
+            return ((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash -ieq $record.glb_sha256)
+          })
+          Write-Host "Review folder GLBs: $($files.Count); verified: $($verified.Count)"
+          if ($verified.Count -ne 42) { throw 'Expected 42 verified review exports' }
+          $processes=@(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^python.*\.exe$' -and $_.CommandLine -match 'review\.py' })
+          Write-Host "Review Python processes: $($processes.Count)"
+          foreach ($p in $processes) {
+            if ($p.CommandLine -match 'MindControl-Exterior') { Write-Host 'Review process explicitly references default model root' }
+          }
+          $listeners=@(Get-NetTCPConnection -LocalPort 8787 -State Listen -ErrorAction SilentlyContinue)
+          Write-Host "Gallery port 8787 listeners: $($listeners.Count)"
+          $pageOK=$false
+          foreach ($l in $listeners) {
+            $hostAddress=$l.LocalAddress
+            if ($hostAddress -eq '0.0.0.0' -or $hostAddress -eq '::') { $hostAddress='127.0.0.1' }
+            if ($hostAddress -match ':') { $hostAddress="[$hostAddress]" }
+            try {
+              $response=Invoke-WebRequest -Uri "http://${hostAddress}:8787/" -UseBasicParsing -TimeoutSec 4
+              if ($response.StatusCode -eq 200 -and $response.Content -match 'Model gallery|MindControl') { $pageOK=$true }
+            } catch {}
+          }
+          Write-Host "Gallery page responding: $pageOK"
+          if (!$pageOK) { Write-Host 'Review webpage must be started on MSI before phone can see exports.' }
