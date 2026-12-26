@@ -1,0 +1,130 @@
+name: Gilded Crown low-memory textured pilot
+on:
+  push:
+    branches: [render/gilded-crown-interior-2026-12-26]
+    paths: ['.github/workflows/gilded-crown-textured-pilot.yml']
+permissions:
+  contents: read
+concurrency:
+  group: mindcontrol-hunyuan-review-batch
+  cancel-in-progress: false
+jobs:
+  textured-pilot:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: assets/gilded-crown-interior
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Restart only Hunyuan with full texture pipeline and low-memory profile
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          if($env:COMPUTERNAME -ne 'MSI'){throw 'Expected MSI'}
+          $original='D:\3D\Start_Hunyuan3D_Fixed.cmd'
+          $src=[IO.File]::ReadAllText($original)
+          $old='"%HYROOT%\python_standalone\python.exe" "%HYROOT%\WinScripts-GUI\py\launcher.en.py"'
+          $new='cd /d "%HYROOT%\Hunyuan3D-2"'+[Environment]::NewLine+'"%HYROOT%\python_standalone\python.exe" -s -u gradio_app.py --model_path tencent/Hunyuan3D-2 --subfolder hunyuan3d-dit-v2-0 --texgen_model_path tencent/Hunyuan3D-2 --port 8081 --host 127.0.0.1 --low_vram_mode --profile 5'
+          if(!$src.Contains($old)){throw 'Original launcher differs; refusing to modify'}
+          $cmd='D:\3D\Start-Hunyuan3D-Review-LowMemory-Textured.cmd'
+          $headless=$src.Replace($old,$new).Replace([Environment]::NewLine+'pause',[Environment]::NewLine+'rem no pause for runner')
+          if(Test-Path -LiteralPath $cmd){
+            if([IO.File]::ReadAllText($cmd) -ne $headless){throw 'Existing headless launcher differs'}
+          }else{[IO.File]::WriteAllText($cmd,$headless,[Text.Encoding]::ASCII)}
+          $review=Get-ScheduledTask -TaskName 'MindControl-Review-Private-Network' -ErrorAction Stop
+          $taskName='MindControl-Hunyuan-LowMemory-Textured'
+          $action=New-ScheduledTaskAction -Execute 'cmd.exe' -Argument ('/d /s /c ""'+$cmd+'" >> "D:\3D\Hunyuan3D-Review-LowMemory-Textured.log" 2>&1"') -WorkingDirectory 'D:\3D'
+          $principal=New-ScheduledTaskPrincipal -UserId $review.Principal.UserId -LogonType Interactive -RunLevel Limited
+          $settings=New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Seconds 0) -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+          if(!(Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue)){
+            Register-ScheduledTask -TaskName $taskName -Action $action -Principal $principal -Settings $settings | Out-Null
+          }
+          $ports=@(Get-NetTCPConnection -State Listen -LocalPort 8080,8081 -ErrorAction SilentlyContinue)
+          $owners=@($ports | Select-Object -ExpandProperty OwningProcess -Unique)
+          foreach($owner in $owners){
+            $p=Get-CimInstance Win32_Process -Filter ('ProcessId='+$owner)
+            if($p.Name -notmatch '^python(w)?\.exe$' -or $p.CommandLine -notmatch 'gradio_app\.py' -or $p.CommandLine -notmatch 'Hunyuan3D'){
+              throw 'A port is owned by an unrelated service; refusing to stop it'
+            }
+          }
+          # Only stop verified Hunyuan Gradio listeners. Never touch the review server.
+          foreach($owner in $owners){Stop-Process -Id $owner -Force -ErrorAction Stop; Write-Host "Stopped verified Hunyuan process $owner"}
+          for($i=0;$i -lt 12;$i++){
+            $os=Get-CimInstance Win32_OperatingSystem
+            if($os.FreePhysicalMemory -ge 4MB -and $os.FreeVirtualMemory -ge 10MB){break}
+            Start-Sleep -Seconds 5
+          }
+          $os=Get-CimInstance Win32_OperatingSystem
+          Write-Host ('RAM before Hunyuan load: '+[math]::Round($os.FreePhysicalMemory/1MB,2)+' GB available')
+          if($os.FreePhysicalMemory -lt 4MB -or $os.FreeVirtualMemory -lt 10MB){throw 'Insufficient memory after stopping Hunyuan; not starting another process'}
+          if(Get-NetTCPConnection -State Listen -LocalPort 8080,8081 -ErrorAction SilentlyContinue){throw 'A listener restarted unexpectedly; refusing duplicate GPU model'}
+          Start-ScheduledTask -TaskName $taskName
+          Write-Host 'HUNYUAN TEXTURE ENABLED: profile 5, low VRAM, port 8081'
+          $ready=$false
+          for($i=0;$i -lt 200;$i++){
+            foreach($route in @('/gradio_api/info','/info')){
+              try{
+                $api=Invoke-RestMethod -Uri ('http://127.0.0.1:8081'+$route) -TimeoutSec 5
+                if($api.named_endpoints.PSObject.Properties.Name -contains '/generation_all'){$ready=$true;break}
+              }catch{}
+            }
+            if($ready){break}
+            if(($i%6) -eq 0){Write-Host "Waiting for textured server, poll $i"}
+            Start-Sleep -Seconds 10
+          }
+          if(!$ready){throw 'Textured Gradio endpoint never became ready'}
+          $os=Get-CimInstance Win32_OperatingSystem
+          Write-Host ('RAM after load: '+[math]::Round($os.FreePhysicalMemory/1MB,2)+' GB; virtual free '+[math]::Round($os.FreeVirtualMemory/1MB,2)+' GB')
+          if($os.FreePhysicalMemory -lt 1MB -or $os.FreeVirtualMemory -lt 5MB){throw 'Insufficient memory for safe textured submission'}
+          Write-Host 'HUNYUAN TEXTURE ENDPOINT READY'
+      - name: Generate and publish one textured poker table through Hunyuan and Blender
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $py='D:\3D\Hunyuan3D2_WinPortable\python_standalone\python.exe'
+          $blender=@(Get-ChildItem 'C:\Program Files\Blender Foundation' -Filter blender.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName | Sort-Object -Descending)[0]
+          if(!$blender){$blender=(Get-Command blender.exe -ErrorAction Stop).Source}
+          $task=Get-ScheduledTask -TaskName 'MindControl-Review-Private-Network' -ErrorAction Stop
+          $reviewDir=@($task.Actions | ForEach-Object {$_.WorkingDirectory} | Where-Object {$_})[0]
+          & $py -s -u assets/gilded-crown-interior/render_texture_pilot.py $blender $reviewDir
+          if($LASTEXITCODE -ne 0){throw 'Textured pilot failed; no untextured GLB published'}
+          $summary='D:\3D\MindControl-Hunyuan-Pub\2026-12-26\texture-pilot-summary.json'
+          $results=Get-Content -LiteralPath $summary -Raw | ConvertFrom-Json
+          $table=@($results | Where-Object {$_.name -eq 'burgundy-poker-table' -and $_.status -in @('ready','reused')})
+          if($table.Count -ne 1){throw 'No validated poker-table output'}
+          Write-Host 'TEXTURED POKER TABLE VALIDATED'
+      - name: Verify private review gallery
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $task=Get-ScheduledTask -TaskName 'MindControl-Review-Private-Network' -ErrorAction Stop
+          $dir=@($task.Actions | ForEach-Object {$_.WorkingDirectory} | Where-Object {$_})[0]
+          $uri=[uri](Get-Content -LiteralPath (Join-Path $dir 'Review-Link.txt') -Raw)
+          $summary='D:\3D\MindControl-Hunyuan-Pub\2026-12-26\texture-pilot-summary.json'
+          $table=@((Get-Content -LiteralPath $summary -Raw | ConvertFrom-Json) | Where-Object {$_.name -eq 'burgundy-poker-table' -and $_.status -in @('ready','reused')})[0]
+          Add-Type -AssemblyName System.Net.Http
+          $handler=New-Object System.Net.Http.HttpClientHandler
+          $handler.UseProxy=$false
+          $client=New-Object System.Net.Http.HttpClient($handler)
+          $client.Timeout=[TimeSpan]::FromSeconds(180)
+          $client.DefaultRequestHeaders.Add('X-Review',$uri.Fragment.Substring(5))
+          $res=$client.GetAsync($uri.GetLeftPart([UriPartial]::Authority)+'/list').GetAwaiter().GetResult()
+          if(!$res.IsSuccessStatusCode){throw 'Review server HTTP error'}
+          $data=$res.Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json
+          if($table.glb_sha256 -notin @($data.id)){throw 'Table GLB not found in review gallery'}
+          Write-Host "TEXTURED TABLE PRESENT IN REVIEW GALLERY: $($data.Count) versions"
+      - name: Release pilot server after failure
+        if: failure()
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Continue'
+          # Only stop the dedicated pilot server if it belongs to the validated low-memory profile.
+          $ports=@(Get-NetTCPConnection -State Listen -LocalPort 8081 -ErrorAction SilentlyContinue)
+          foreach($owner in @($ports | Select-Object -ExpandProperty OwningProcess -Unique)){
+            $p=Get-CimInstance Win32_Process -Filter ('ProcessId='+$owner)
+            if($p.Name -match '^python(w)?\.exe$' -and $p.CommandLine -match 'gradio_app\.py' -and $p.CommandLine -match '--profile 5' -and $p.CommandLine -match '--low_vram_mode'){Stop-Process -Id $owner -Force; Write-Host 'Released failed pilot Hunyuan process'}
+          }
+          $task=Get-ScheduledTask -TaskName 'MindControl-Hunyuan-LowMemory-Textured' -ErrorAction SilentlyContinue
+          if($task -and $task.State -eq 'Running'){Stop-ScheduledTask -TaskName $task.TaskName}
