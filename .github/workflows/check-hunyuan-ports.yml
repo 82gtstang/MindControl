@@ -1,0 +1,50 @@
+name: Check MSI Hunyuan listener health
+on:
+  push:
+    branches: [fix/hunyuan-ports-2026-12-26]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 5
+    steps:
+      - name: Identify ports and Hunyuan availability
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          if ($env:COMPUTERNAME -ne 'MSI') { throw 'Expected MSI' }
+          $root='D:\3D\Hunyuan3D2_WinPortable'
+          foreach ($port in @(8080,8081)) {
+            $listeners=@(Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue)
+            Write-Host "PORT ${port}: $($listeners.Count) listening sockets"
+            foreach($l in $listeners) {
+              $p=Get-CimInstance Win32_Process -Filter "ProcessId=$($l.OwningProcess)"
+              $kind='other'; if ($p.CommandLine -match '(?i)gradio_app\.py') {$kind='Hunyuan Gradio'} elseif ($p.CommandLine -match '(?i)api_server\.py|api\.py|uvicorn') {$kind='API server'}
+              Write-Host "PORT ${port}: PID $($p.ProcessId) executable $($p.Name) kind $kind"
+            }
+          }
+          & nvidia-smi --query-gpu=name,utilization.gpu,memory.used,memory.total --format=csv,noheader
+          $py=Join-Path $root 'python_standalone\python.exe'
+          $probe=@'
+          import urllib.request,json
+          from gradio_client import Client
+          for port in (8080,8081):
+              url=f'http://127.0.0.1:{port}/'
+              try:
+                  with urllib.request.urlopen(url,timeout=8) as resp:
+                      print('HTTP',port,resp.status,flush=True)
+              except Exception as e:print('HTTP',port,type(e).__name__,flush=True);continue
+              try:
+                  c=Client(url,verbose=False)
+                  a=c.view_api(return_format='dict',print_info=False)['named_endpoints']
+                  print('GRADIO',port,'shape_generation','/shape_generation' in a,'generation_all','/generation_all' in a,flush=True)
+              except Exception as e:print('GRADIO',port,type(e).__name__,flush=True)
+          '@
+          $file=Join-Path $env:RUNNER_TEMP 'hunyuan-port-check.py'
+          [IO.File]::WriteAllText($file,$probe,(New-Object Text.UTF8Encoding($false)))
+          & $py -s -u $file
+          Write-Host 'FIXED LAUNCHER:'
+          foreach($f in @('D:\3D\Start_Hunyuan3D_Fixed.cmd',(Join-Path $root 'Start_Hunyuan3D_Fixed.cmd'))) {
+            if(Test-Path -LiteralPath $f) { Write-Host "FIXED LAUNCHER EXISTS: $f" }
+          }
