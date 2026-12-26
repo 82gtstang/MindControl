@@ -91,15 +91,54 @@ def generate_worker(ref, raw, meta, asset_name, key):
             print('HUNYUAN RAW READY',asset_name,flush=True);return
         except Exception as e:print('Rejected result',str(e),flush=True)
     raise RuntimeError('No validated textured GLB returned')
+def reuse_existing(asset, review_dir):
+    """Choose textured, non-denied gallery assets by deliberate filename aliases.
+    Read the archived original; never create a duplicate or change review feedback."""
+    aliases=[asset['id'],*asset.get('reuse_candidates', [])]
+    archive=review_dir/'Versions'
+    feedback=review_dir/'feedback.json'
+    notes=json.loads(feedback.read_text(encoding='utf-8-sig')) if feedback.is_file() else {}
+    if not archive.is_dir():raise RuntimeError('Cannot audit existing gallery; refusing to duplicate assets')
+    import re
+    def norm(x):return re.sub(r'[^a-z0-9]', '', x.lower())
+    wanted={norm(x) for x in aliases}
+    candidates=[]
+    for item in archive.glob('*.txt'):
+        source=item.read_text(encoding='utf8').strip()
+        path=Path(source)
+        stem=norm(path.stem)
+        if not (stem in wanted or any(stem==a+'blender' or stem==a+'hunyuan' or stem==a+'textured' or stem==a+'refined' or (stem.startswith(a+'blender') and stem[len(a+'blender'):].isdigit()) for a in wanted) or (norm(path.parent.name) in wanted and any(stem.startswith(a) for a in wanted))):continue
+        state=notes.get(item.stem,{}).get('state','Pending')
+        if state=='Denied':continue
+        glb=item.with_suffix('.glb')
+        if not glb.is_file():continue
+        candidates.append((state=='Approved','blender' in stem,glb.stat().st_mtime_ns,glb,source,state))
+    for _,__,___,glb,source,state in sorted(candidates,reverse=True):
+        try:
+            if verify(glb)!=glb.stem:continue
+        except Exception: continue
+        print('REUSING EXISTING PUB ASSET',asset['id'],source,state,flush=True)
+        return {'name':asset['id'],'status':'reused','output':str(glb),'glb_sha256':glb.stem,'existing_gallery_name':source,'review_state':state}
+    print('NO VALID NON-DENIED EXISTING MATCH',asset['id'],flush=True)
+    return None
 def main():
     assert os.environ.get('COMPUTERNAME','').upper()=='MSI', 'Expected MSI runner'
     blender=Path(sys.argv[1])
+    review_dir=Path(sys.argv[2])
+    if not (review_dir/'Versions').is_dir():raise RuntimeError('Existing gallery must be accessible before rendering')
     manifest=json.loads((HERE/'manifest.json').read_text(encoding='utf8'))
     source_refs={}
     for path in HERE.glob('refs_*_*.json'):source_refs.update(json.loads(path.read_text(encoding='utf8')))
     refs=HERE/'refs';refs.mkdir(exist_ok=True)
     results=[]
+    remaining=[]
     for asset in manifest:
+        reuse=reuse_existing(asset,review_dir)
+        if reuse:results.append(reuse)
+        else:remaining.append(asset)
+    (OUT/'retry-summary.json').write_text(json.dumps(results,indent=2),encoding='utf8')
+    print('PUB REUSE AUDIT:',len(results),'existing; ',len(remaining),'new',flush=True)
+    for asset in remaining:
         name=asset['id']
         ref=refs/(name+'-retry.png')
         # Materialize an actual RGBA image, not palette mode; preserve the original reference.
@@ -155,7 +194,7 @@ def main():
             row.update(status='failed',error=str(e));traceback.print_exc()
         results.append(row)
         (OUT/'retry-summary.json').write_text(json.dumps(results,indent=2),encoding='utf8')
-    print('PUB INTERIOR SUMMARY',sum(x['status']=='ready' for x in results),'of',len(manifest),'ready',flush=True)
+    print('PUB INTERIOR SUMMARY',sum(x['status'] in ('ready','reused') for x in results),'of',len(manifest),'ready',flush=True)
     if any(x['status']=='failed' for x in results):raise SystemExit(1)
 if __name__=='__main__':
     if len(sys.argv)>1 and sys.argv[1]=='--worker':
