@@ -1,0 +1,95 @@
+name: Correct requested geometry and independent props for review
+on:
+  push:
+    branches: [fix/review-revisions-2026-12-26]
+    paths: ['.github/workflows/review-geometry-revisions.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mindcontrol-hunyuan-review-batch
+  cancel-in-progress: false
+jobs:
+  refine:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: Tools/Review
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Correct table geometry, walls and separate furniture props
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          if($env:COMPUTERNAME -ne 'MSI'){throw 'Expected MSI'}
+          $task=Get-ScheduledTask -TaskName 'MindControl-Review-Private-Network'
+          $dir=@($task.Actions | ForEach-Object {$_.WorkingDirectory} | Where-Object {$_})[0]
+          $uri=[uri](Get-Content -LiteralPath (Join-Path $dir 'Review-Link.txt') -Raw)
+          Add-Type -AssemblyName System.Net.Http
+          $handler=New-Object System.Net.Http.HttpClientHandler
+          $handler.UseProxy=$false
+          $client=New-Object System.Net.Http.HttpClient($handler)
+          $client.Timeout=[TimeSpan]::FromSeconds(120)
+          $client.DefaultRequestHeaders.Add('X-Review',$uri.Fragment.Substring(5))
+          $base=$uri.GetLeftPart([UriPartial]::Authority)
+          function Get-Models {
+            $r=$client.GetAsync($base+'/list').GetAwaiter().GetResult()
+            if(!$r.IsSuccessStatusCode){throw 'Review list unavailable'}
+            $parsed=[Text.Encoding]::UTF8.GetString($r.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()) | ConvertFrom-Json
+            foreach($item in $parsed){Write-Output $item}
+          }
+          function Save-Review($payload) {
+            $body=New-Object System.Net.Http.StringContent(($payload | ConvertTo-Json -Depth 12 -Compress),[Text.Encoding]::UTF8,'application/json')
+            $r=$client.PostAsync($base+'/review',$body).GetAwaiter().GetResult()
+            if(!$r.IsSuccessStatusCode){throw 'Could not persist revision metadata'}
+          }
+          function Review-Payload($m) {
+            $p=[ordered]@{id=$m.id;state='Pending';note=''}
+            if($m.review){foreach($prop in $m.review.PSObject.Properties){$p[$prop.Name]=$prop.Value}}
+            return $p
+          }
+          $stage=Join-Path 'D:\3D\MindControl-Review-Fix-Staging\2026-12-26' $env:GITHUB_RUN_ID
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          $snapshot=Join-Path $stage 'requests.json'
+          $report=Join-Path $stage 'report.json'
+          $models=@(Get-Models)
+          $requests=@($models | Where-Object {$_.review.fixStatus -eq 'Requested'})
+          if($requests.Count -eq 0){Write-Host 'No pending fixes';exit 0}
+          [IO.File]::WriteAllText($snapshot,(ConvertTo-Json -InputObject @($requests) -Depth 12),[Text.UTF8Encoding]::new($false))
+          $candidates=@(Get-ChildItem 'C:\Program Files\Blender Foundation' -Filter blender.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName)
+          $cmd=Get-Command blender.exe -ErrorAction SilentlyContinue
+          if($cmd){$candidates+=$cmd.Source}
+          $blender=$candidates | Sort-Object -Descending | Select-Object -First 1
+          if(!$blender){throw 'Blender unavailable'}
+          $free=(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory/1MB
+          if($free -lt 3){throw 'Less than 3 GB RAM free; not risking MSI lockup'}
+          $archive=Join-Path $dir 'Versions'
+          if(!(Test-Path $archive)){throw 'Review archive unavailable'}
+          Write-Host "BLENDER REVISION START: $($requests.Count) queued requests; applying targeted geometry and independent furniture revisions."
+          & $blender -b -t 2 --python-exit-code 1 --python Tools/Review/geometry_revisions.py -- $archive 'D:\3D\MindControl-Exterior' $snapshot $report
+          $exit=$LASTEXITCODE
+          if(!(Test-Path $report)){throw 'Blender produced no report'}
+          $rows=@(Get-Content -LiteralPath $report -Raw | ConvertFrom-Json)
+          $ready=@($rows | Where-Object {$_.status -eq 'ready'})
+          $models=@(Get-Models)
+          $indexed=@{};foreach($m in $models){$indexed[$m.id]=$m}
+          $registered=0
+          foreach($row in $ready){
+            $new=$indexed[$row.new_id];$old=$indexed[$row.source_id]
+            if(!$new -or !$old){Write-Warning "Revision not yet indexed: $($row.new_id.Substring(0,8))";continue}
+            $p=Review-Payload $new
+            $p['revisionOf']=$row.source_id;$p['revisionStatus']=$row.revision_status;$p['revisionDescription']=$row.description
+            if($row.related){$p['relatedModels']=$row.related}
+            Save-Review $p
+            if($old.review.fixRequestId -eq $row.request_id){
+              $p=Review-Payload $old
+              $p['fixedBy']=@(@($p['fixedBy'])+@($row.new_id) | Where-Object {$_} | Select-Object -Unique)
+              $p['fixStatus']=$row.revision_status;$p['fixRequested']=$false
+              Save-Review $p
+            }
+            $registered++
+          }
+          Write-Host "REVIEW REVISIONS REGISTERED: $registered of $($ready.Count); $(@($rows | Where-Object status -eq 'deferred').Count) unidentified; $(@($rows | Where-Object status -eq 'failed').Count) failed."
+          if($exit -ne 0 -or $registered -eq 0 -or $registered -ne $ready.Count){throw 'One or more revisions not completed; originals retained'}
