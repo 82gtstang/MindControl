@@ -295,7 +295,7 @@ void ACryptMobileHUD::DrawHUD()
    Frame(R.x*W,R.y*H,R.w*W,R.h*H,Fill,Bronze);
    Text(T,R.x+R.w*.5f,R.y+R.h*.5f,.88f,Gold);
   };
-  DrawRect(FLinearColor(.018f,.035f,.029f,.88f),W*.20f,H*.06f,W*.60f,H*.88f);
+  DrawRect(FLinearColor(.018f,.035f,.029f,.72f),W*.20f,H*.06f,W*.60f,H*.88f);
   Text(TEXT("CROWN DICE"),.5f,.095f,1.25f,Gold);
   const TCHAR* Names[]={TEXT("You"),TEXT("Maela"),TEXT("Garrick"),TEXT("Neris")};
   for(int i=0;i<CrownDice::Seats;++i)
@@ -304,7 +304,21 @@ void ACryptMobileHUD::DrawHUD()
   for(int i=0;i<5;++i)
   {
    const auto R=CrownDice::die(i);
-   Button(R,Game.dice[i]?FString::FromInt(Game.dice[i]):FString(TEXT("-")),Game.held[i]?FLinearColor(.15f,.32f,.15f):FLinearColor(.16f,.12f,.065f));
+   if(Game.dice[i]>0)
+   {
+    Frame(R.x*W,R.y*H,R.w*W,R.h*H,FLinearColor(.88f,.77f,.56f),Game.held[i]?FLinearColor(.32f,.81f,.35f):Bronze);
+    const float Radius=FMath::Min(R.w*W,R.h*H)*.085f;
+    for(int X=-1;X<=1;++X)for(int Y=-1;Y<=1;++Y)if(CrownDice::pip(Game.dice[i],X,Y))
+    {
+     const float Px=(R.x+R.w*(.5f+X*.26f))*W,Py=(R.y+R.h*(.5f+Y*.26f))*H;
+     for(int Row=-FMath::CeilToInt(Radius);Row<=FMath::CeilToInt(Radius);++Row)
+     {
+      const float Half=FMath::Sqrt(FMath::Max(0.f,Radius*Radius-Row*Row));
+      if(Half>0)DrawRect(FLinearColor(.04f,.025f,.015f),Px-Half,Py+Row,Half*2.f,1.2f);
+     }
+    }
+   }
+   else Button(R,TEXT("-"),FLinearColor(.16f,.12f,.065f));
    if(Game.held[i])Text(TEXT("HELD"),R.x+R.w*.5f,.445f,.65f,Gold);
   }
   if(Game.finished)
@@ -1159,3 +1173,4 @@ void ACryptMobileHUD::DrawHUD()
    DrawText(Lines[Index],Gold,W*.25f,Top+Index*20*S,nullptr,1.25f*S,false);
  }
 }
+
