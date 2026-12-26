@@ -1,0 +1,27 @@
+name: MSI inspect separate Hunyuan shape and paint pipelines
+on:
+  push:
+    branches: [diagnostic/hunyuan-resource-check-2026-12-26]
+    paths: ['.github/workflows/hunyuan-separate-pipeline-inspect.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 5
+    steps:
+      - name: Read installed pipeline interfaces and memory usage
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          if($env:COMPUTERNAME -ne 'MSI'){throw 'Expected MSI'}
+          $root='D:\3D\Hunyuan3D2_WinPortable\Hunyuan3D-2'
+          $app=Get-Content -LiteralPath (Join-Path $root 'gradio_app.py')
+          foreach($n in 1..80+160..370+697..836){
+            if($n -le $app.Count){Write-Host ("APP {0}: {1}" -f $n,$app[$n-1])}
+          }
+          $os=Get-CimInstance Win32_OperatingSystem
+          Write-Host ('MEMORY now free '+[math]::Round($os.FreePhysicalMemory/1MB,2)+' GB; virtual free '+[math]::Round($os.FreeVirtualMemory/1MB,2)+' GB')
+          Get-Process | Sort-Object PrivateMemorySize64 -Descending | Select-Object -First 15 ProcessName,Id,@{Name='PrivateGB';Expression={[math]::Round($_.PrivateMemorySize64/1GB,2)}},@{Name='WorkingGB';Expression={[math]::Round($_.WorkingSet64/1GB,2)}} | Format-Table
+          Get-ChildItem 'D:\3D\huggingface\hub' -Directory -Filter 'models--tencent--Hunyuan3D*' -ErrorAction SilentlyContinue | ForEach-Object {Write-Host ('CACHED '+$_.Name)}
+          Get-NetTCPConnection -State Listen -LocalPort 8080,8081,8787,8788 -ErrorAction SilentlyContinue | Select-Object LocalPort,OwningProcess | Format-Table
