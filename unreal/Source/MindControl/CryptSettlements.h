@@ -1009,6 +1009,45 @@ namespace CryptSettlements
   for(int32 I=0;I<2;++I)
   {
    const FVector At=DiningTables[I];
+   if(I==0)
+   {
+    // Convert the existing left dining footprint instead of obstructing the pub's
+    // entrance, poker seats, stairs or service aisle. Seat zero faces north.
+    const FVector Seats[]={FVector(0,-86,0),FVector(86,0,0),FVector(0,86,0),FVector(-86,0,0)};
+    const TCHAR* Names[]={TEXT("Maela"),TEXT("Garrick"),TEXT("Neris")};
+    const TCHAR* ExistingModels[]={TEXT("Elf0"),TEXT("Dwarf0"),TEXT("Artisan0")};
+    PubPart(DiningWood,At+FVector(0,0,76),FVector(116,116,10));
+    PubPart(DiningWood,At+FVector(0,0,35),FVector(27,27,70));
+    for(int32 Seat=0;Seat<4;++Seat)
+    {
+     const FVector Off=Seats[Seat],Chair=At+Off,Dir=Off.GetSafeNormal2D();
+     const FRotator Face=(-Off).Rotation();
+     PubPart(DiningChairs,Chair+FVector(0,0,42),FVector(43,43,8),Face);
+     PubPart(DiningChairs,Chair+Dir*20+FVector(0,0,67),FVector(7,43,44),Face);
+     for(double X:{-1.,1.})for(double Y:{-1.,1.})
+      PubPart(DiningChairs,Chair+Face.RotateVector(FVector(X*17.,Y*17.,20)),FVector(7,7,40),Face);
+     if(Seat==0)
+     {
+      if(auto* Marker=World->SpawnActor<ATargetPoint>(Pub+Chair+FVector(0,0,81),Face))
+       Marker->Tags.Add(TEXT("GildedCrownDiceSeat"));
+      continue;
+     }
+     // Prefer dedicated approved seated rigs when imported; use distinct existing
+     // town character meshes as temporary visual stand-ins, never the poker players.
+     if(!SpawnPubCharacter(Names[Seat-1],Pub+Chair,Face,123.,67.))
+     {
+      const TCHAR* Asset=ExistingModels[Seat-1];
+      const FString Path=FString::Printf(TEXT("/Game/Characters/Town/Settlers/%s.%s"),Asset,Asset);
+      if(auto* Mesh=LoadObject<UStaticMesh>(nullptr,*Path))
+      {
+       const auto B=Mesh->GetBounds();
+       const double Scale=FMath::Min(135./FMath::Max(1.,2.*B.BoxExtent.Z),50./FMath::Max(1.,2.*FMath::Max(B.BoxExtent.X,B.BoxExtent.Y)));
+       SpawnPubMesh(Mesh,Pub+Chair+FVector(0,0,46.+(B.BoxExtent.Z-B.Origin.Z)*Scale*.70),Face,FVector(Scale,Scale,Scale*.70));
+      }
+     }
+    }
+    continue;
+   }
    PubPart(DiningWood,At+FVector(0,0,76),FVector(94,94,10));
    PubPart(DiningWood,At+FVector(0,0,35),FVector(24,24,70));
    for(double Side:{-1.,1.})
