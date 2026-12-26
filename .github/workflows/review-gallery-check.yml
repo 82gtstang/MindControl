@@ -29,8 +29,8 @@ jobs:
           foreach ($p in $processes) {
             if ($p.CommandLine -match 'MindControl-Exterior') { Write-Host 'Review process explicitly references default model root' }
           }
-          $listeners=@(Get-NetTCPConnection -LocalPort 8787 -State Listen -ErrorAction SilentlyContinue)
-          Write-Host "Gallery port 8787 listeners: $($listeners.Count)"
+          $listeners=@(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $processes.ProcessId -contains $_.OwningProcess })
+          Write-Host "Review Python TCP listeners: $($listeners.Count)"
           Add-Type -AssemblyName System.Net.Http
           $handler=New-Object System.Net.Http.HttpClientHandler
           $handler.UseProxy=$false
@@ -43,7 +43,8 @@ jobs:
             if ($hostAddress -match ':') { $hostAddress="[$hostAddress]" }
             try {
               Write-Host "Listener belongs to review Python process: $($processes.ProcessId -contains $l.OwningProcess)"
-              $response=$client.GetAsync("http://${hostAddress}:8787/").GetAwaiter().GetResult()
+              Write-Host "Review Python listening port: $($l.LocalPort)"
+              $response=$client.GetAsync("http://${hostAddress}:$($l.LocalPort)/").GetAwaiter().GetResult()
               $body=$response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
               Write-Host "Gallery HTTP status: $([int]$response.StatusCode); bytes: $($body.Length)"
               if ($response.IsSuccessStatusCode -and $body -match 'Model gallery|MindControl') { $pageOK=$true }
