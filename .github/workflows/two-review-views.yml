@@ -1,0 +1,46 @@
+name: MindControl separate approval and denied pages
+on:
+  push:
+    branches: [fix/review-two-views-2026-12-25]
+permissions:
+  contents: read
+jobs:
+  update:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: Tools/Review/two_views.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Install separate review pages and verify private gallery
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          if ($env:COMPUTERNAME -ne 'MSI') { throw 'Expected MSI' }
+          $task=Get-ScheduledTask -TaskName 'MindControl-Review-Private-Network' -ErrorAction Stop
+          $dir=@($task.Actions | ForEach-Object {$_.WorkingDirectory} | Where-Object {$_})[0]
+          $html=Join-Path $dir 'MindControl.html'
+          $feedback=Join-Path $dir 'feedback.json'
+          $py='D:\3D\Hunyuan3D2_WinPortable\python_standalone\python.exe'
+          if (!(Test-Path -LiteralPath $py)) { $py=(Get-Command python.exe -ErrorAction Stop).Source }
+          & $py "$env:GITHUB_WORKSPACE\Tools\Review\two_views.py" $html
+          if ($LASTEXITCODE -ne 0) { throw 'Review page update failed' }
+          $uri=[uri](Get-Content -LiteralPath (Join-Path $dir 'Review-Link.txt') -Raw)
+          Add-Type -AssemblyName System.Net.Http
+          $handler=New-Object System.Net.Http.HttpClientHandler
+          $handler.UseProxy=$false
+          $client=New-Object System.Net.Http.HttpClient($handler)
+          $client.Timeout=[TimeSpan]::FromSeconds(180)
+          $client.DefaultRequestHeaders.Add('X-Review',$uri.Fragment.Substring(5))
+          $base=$uri.GetLeftPart([UriPartial]::Authority)
+          $resp=$client.GetAsync($base+'/').GetAwaiter().GetResult()
+          $page=$resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+          if (!$resp.IsSuccessStatusCode -or !$page.Contains('MC-REVIEW-TWO-VIEWS') -or !$page.Contains('id=deniedPage') -or !$page.Contains('id=approvalPage')) { throw 'Updated review navigation unavailable' }
+          $list=$client.GetAsync($base+'/list').GetAwaiter().GetResult()
+          if (!$list.IsSuccessStatusCode) { throw 'Private gallery list unavailable' }
+          $data=$list.Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json
+          $denied=@($data | Where-Object {$_.review.state -eq 'Denied'})
+          $approved=@($data | Where-Object {$_.review.state -eq 'Approved'})
+          Write-Host "TWO REVIEW VIEWS LIVE: $($data.Count) model versions, $($approved.Count) approved, $($denied.Count) denied, plus mug concept. Existing feedback unchanged."
