@@ -1,0 +1,20 @@
+name: Crown Dice rules test
+on:
+  push:
+    branches: [feature/gilded-crown-dice-table]
+    paths:
+      - 'unreal/Source/MindControl/GildedCrownDice.h'
+      - 'tests/crown-dice/**'
+      - '.github/workflows/crown-dice-tests.yml'
+  workflow_dispatch:
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and test dice rules without MSI
+        run: |
+          g++ -std=c++17 -Wall -Wextra -pedantic -Iunreal/Source/MindControl tests/crown-dice/test.cpp -o /tmp/crown-dice-test
+          /tmp/crown-dice-test
