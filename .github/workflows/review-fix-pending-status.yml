@@ -1,0 +1,43 @@
+name: Show Fix Pending status in review gallery
+on:
+  push:
+    branches: [fix/review-revisions-2026-12-26]
+    paths: ['.github/workflows/review-fix-pending-status.yml']
+permissions:
+  contents: read
+jobs:
+  update:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: Tools/Review/fix_pending.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Install and verify Fix Pending status without restarting server
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          if($env:COMPUTERNAME -ne 'MSI'){throw 'Expected MSI'}
+          $task=Get-ScheduledTask -TaskName 'MindControl-Review-Private-Network' -ErrorAction Stop
+          $dir=@($task.Actions | ForEach-Object {$_.WorkingDirectory} | Where-Object {$_})[0]
+          $uri=[uri](Get-Content -LiteralPath (Join-Path $dir 'Review-Link.txt') -Raw)
+          $py='D:\3D\Hunyuan3D2_WinPortable\python_standalone\python.exe'
+          & $py -s Tools/Review/fix_pending.py (Join-Path $dir 'MindControl.html')
+          if($LASTEXITCODE -ne 0){throw 'Review page patch failed'}
+          Add-Type -AssemblyName System.Net.Http
+          $handler=New-Object System.Net.Http.HttpClientHandler
+          $handler.UseProxy=$false
+          $client=New-Object System.Net.Http.HttpClient($handler)
+          $client.Timeout=[TimeSpan]::FromSeconds(90)
+          $client.DefaultRequestHeaders.Add('X-Review',$uri.Fragment.Substring(5))
+          $base=$uri.GetLeftPart([UriPartial]::Authority)
+          $page=$client.GetAsync($base+'/').GetAwaiter().GetResult()
+          $html=$page.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+          if(!$page.IsSuccessStatusCode -or !$html.Contains('MC-FIX-PENDING-5') -or !$html.Contains('MC-INSPECT-PRIORITY-3')){throw 'Updated page not served'}
+          $r=$client.GetAsync($base+'/list').GetAwaiter().GetResult()
+          if(!$r.IsSuccessStatusCode){throw 'Review list unavailable'}
+          $data=[Text.Encoding]::UTF8.GetString($r.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()) | ConvertFrom-Json
+          $count=@($data | Where-Object {$_.review.fixStatus -eq 'Requested'}).Count
+          Write-Host "FIX PENDING LIVE: $count requests; decisions untouched."
