@@ -7,7 +7,7 @@ permissions:
   contents: read
 concurrency:
   group: mindcontrol-hunyuan-review-batch
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   generate:
     runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
@@ -61,7 +61,7 @@ jobs:
               Start-ScheduledTask -TaskName $taskName
               Write-Host 'HUNYUAN HEADLESS START REQUESTED: localhost 8081, low VRAM. Original GUI launcher unchanged.'
             } else { Write-Host 'Existing Hunyuan process detected; not loading a second GPU model.' }
-            for ($i=0;$i -lt 100;$i++) {
+            for ($i=0;$i -lt 220;$i++) {
               $ready=Find-Hunyuan
               if ($ready) { break }
               if (($i % 3) -eq 0) { Write-Host "Waiting for local Gradio endpoint, poll $i" }
@@ -81,11 +81,15 @@ jobs:
           $blender=$candidates | Sort-Object -Descending | Select-Object -First 1
           if(!$blender){throw 'Blender not found'}
           Write-Host 'PUB HUNYUAN BATCH STARTED'
-          & $py -s -u assets/gilded-crown-interior/render.py $blender
+          $task=Get-ScheduledTask -TaskName 'MindControl-Review-Private-Network' -ErrorAction Stop
+          $reviewDir=@($task.Actions | ForEach-Object {$_.WorkingDirectory} | Where-Object {$_})[0]
+          if (!$reviewDir -or !(Test-Path (Join-Path $reviewDir 'Versions'))) { throw 'Cannot audit existing gallery' }
+          & $py -s -u assets/gilded-crown-interior/render.py $blender $reviewDir
           $code=$LASTEXITCODE
           $root='D:\3D\MindControl-Exterior\GildedCrownInterior-2026-12-26'
           $count=@(Get-ChildItem $root -Recurse -File -Filter *.glb -ErrorAction SilentlyContinue).Count
-          if($count -gt 0){
+          $summary='D:\3D\MindControl-Hunyuan-Pub\2026-12-26\retry-summary.json'
+          if(Test-Path -LiteralPath $summary){
             & $blender -b -t 2 --python-exit-code 1 --python assets/gilded-crown-interior/assemble.py -- $root assets/gilded-crown-interior/layout.json 'D:\3D\MindControl-Blender\GildedCrownInterior-2026-12-26\Room-Layout.blend'
           }
           if($code -ne 0){exit $code}
@@ -108,4 +112,10 @@ jobs:
           $data=$response.Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json
           $pub=@($data | Where-Object {$_.name -match 'GildedCrownInterior-2026-12-26'})
           Write-Host "PUB GALLERY VERIFIED: $($pub.Count) interior GLBs; $($data.Count) total versions"
-          if($pub.Count -lt 18){throw 'Interior batch incomplete; completed assets retained'}
+          $summary='D:\3D\MindControl-Hunyuan-Pub\2026-12-26\retry-summary.json'
+          if(!(Test-Path -LiteralPath $summary)){throw 'No completed or reused interior assets'}
+          $results=Get-Content -LiteralPath $summary -Raw | ConvertFrom-Json
+          $complete=@($results | Where-Object {$_.status -in @('ready','reused') -and $_.glb_sha256 -in @($data.id)})
+          $reused=@($complete | Where-Object {$_.status -eq 'reused'}).Count
+          Write-Host "PUB GALLERY VERIFIED: $($complete.Count) of 18 matched; $reused reused; $($complete.Count-$reused) new"
+          if($complete.Count -lt 18){throw 'Interior batch incomplete; completed assets retained'}
