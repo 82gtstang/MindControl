@@ -1,0 +1,55 @@
+name: Hunyuan3D potion retry diagnostics
+on:
+  push:
+    branches: [render/potion-retry-2026-12-26]
+    paths: ['.github/workflows/potion-retry-diagnostics.yml']
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 5
+    steps:
+      - name: Inspect local Hunyuan server and queue without stopping jobs
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          if ($env:COMPUTERNAME -ne 'MSI') { throw 'Expected MSI' }
+          $root='D:\3D\Hunyuan3D2_WinPortable'
+          $py=Join-Path $root 'python_standalone\python.exe'
+          $listener=@(Get-NetTCPConnection -State Listen -LocalPort 8081 -ErrorAction SilentlyContinue)
+          Write-Host "Hunyuan listener count: $($listener.Count)"
+          foreach($l in $listener) {
+            $p=Get-CimInstance Win32_Process -Filter "ProcessId=$($l.OwningProcess)"
+            Write-Host "Listener PID=$($p.ProcessId) executable=$($p.Name)"
+            $args=$p.CommandLine
+            if ($args -match '(?i)gradio_app\.py') { Write-Host 'Hunyuan gradio_app.py process detected' }
+            $first=Get-Process -Id $p.ProcessId
+            Start-Sleep 5
+            $second=Get-Process -Id $p.ProcessId
+            Write-Host "Hunyuan CPU seconds in five seconds: $([math]::Round($second.CPU-$first.CPU,2)); WorkingSet MB: $([math]::Round($second.WorkingSet64/1MB))"
+          }
+          & nvidia-smi --query-gpu=name,utilization.gpu,memory.used,memory.total --format=csv,noheader
+          Write-Host 'Hunyuan launcher candidates (names only):'
+          Get-ChildItem $root -File -Filter *.cmd -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name
+          Get-ChildItem 'D:\3D' -File -Filter '*Hunyuan*.cmd' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name
+          $probe=@'
+          import urllib.request,json
+          from gradio_client import Client
+          for route in ('/queue/status','/gradio_api/queue/status'):
+              try:
+                  with urllib.request.urlopen('http://127.0.0.1:8081'+route,timeout=6) as r:
+                      j=json.loads(r.read())
+                      print('QUEUE',route,{k:v for k,v in j.items() if k in ('queue_size','avg_event_process_time','avg_event_concurrent_process_time','rank','msg')},flush=True)
+              except Exception as e: print('QUEUE unavailable',route,type(e).__name__,flush=True)
+          c=Client('http://127.0.0.1:8081/',verbose=False)
+          a=c.view_api(return_format='dict',print_info=False)['named_endpoints']
+          print('ENDPOINTS',list(a),flush=True)
+          for key in a:
+              if 'gen' in key or 'shape' in key or 'texture' in key:
+                  print('API',key,[(p['parameter_name'],p.get('parameter_default'),p.get('parameter_has_default')) for p in a[key]['parameters']],flush=True)
+          '@
+          $file=Join-Path $env:RUNNER_TEMP 'potion_hunyuan_diagnostic.py'
+          [IO.File]::WriteAllText($file,$probe,(New-Object Text.UTF8Encoding($false)))
+          & $py -s -u $file
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
