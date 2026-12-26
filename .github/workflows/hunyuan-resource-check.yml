@@ -1,0 +1,41 @@
+name: MSI lightweight Hunyuan health check
+on:
+  push:
+    branches: [diagnostic/hunyuan-resource-check-2026-12-26]
+    paths: ['.github/workflows/hunyuan-resource-check.yml']
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 5
+    steps:
+      - name: Inspect memory, GPU and existing Hunyuan process (read only)
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Continue'
+          if ($env:COMPUTERNAME -ne 'MSI') { throw 'Expected MSI' }
+          $os=Get-CimInstance Win32_OperatingSystem
+          Write-Host ('RAM total {0:N1} GB; free {1:N2} GB; virtual free {2:N2} GB' -f ($os.TotalVisibleMemorySize/1MB),($os.FreePhysicalMemory/1MB),($os.FreeVirtualMemory/1MB))
+          Get-CimInstance Win32_PageFileUsage | Select-Object AllocatedBaseSize,CurrentUsage,PeakUsage | Format-Table
+          Get-CimInstance Win32_LogicalDisk -Filter "DriveType=3" | Where-Object {$_.DeviceID -in @('C:','D:')} | Select-Object DeviceID,@{Name='FreeGB';Expression={[math]::Round($_.FreeSpace/1GB,2)}} | Format-Table
+          Get-Process -Name python,pythonw,blender -ErrorAction SilentlyContinue | Select-Object Id,ProcessName,CPU,@{Name='RAM_GB';Expression={[math]::Round($_.WorkingSet64/1GB,2)}},@{Name='Private_GB';Expression={[math]::Round($_.PrivateMemorySize64/1GB,2)}} | Format-Table
+          Get-NetTCPConnection -State Listen -LocalPort 8080,8081 -ErrorAction SilentlyContinue | Select-Object LocalPort,OwningProcess | Format-Table
+          $smi=Get-Command nvidia-smi.exe -ErrorAction SilentlyContinue
+          if ($smi) {
+            & $smi.Source --query-gpu=name,memory.total,memory.used,utilization.gpu,utilization.memory,temperature.gpu --format=csv
+            & $smi.Source --query-compute-apps=pid,used_memory --format=csv
+          }
+          foreach ($port in @(8080,8081)) {
+            foreach($route in @('/gradio_api/info','/info')) {
+              try {
+                $response=Invoke-RestMethod ('http://127.0.0.1:'+$port+$route) -TimeoutSec 6
+                if($response.named_endpoints){Write-Host "GRADIO port $port available"; $response.named_endpoints.PSObject.Properties.Name | ForEach-Object {Write-Host "ENDPOINT $_"}; break}
+              } catch {}
+            }
+          }
+          $log='D:\3D\Hunyuan3D-Review-Headless.log'
+          if(Test-Path -LiteralPath $log) {
+            Get-Content -LiteralPath $log -Tail 100 | Where-Object {$_ -match '(?i)out of memory|cuda error|allocation failed|traceback|[0-9]+/[0-9]+\s*\['} | ForEach-Object { if($_.Length -lt 300) {Write-Host $_} }
+          }
+          Write-Host 'HEALTH CHECK COMPLETE; no processes stopped and no renders submitted'
