@@ -1,0 +1,32 @@
+name: Identify port 8080 owner safely
+on:
+  push:
+    branches: [fix/hunyuan-port-owner-2026-12-26]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 5
+    steps:
+      - name: Inspect service and specific port forwarding rules
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          if ($env:COMPUTERNAME -ne 'MSI') { throw 'Expected MSI' }
+          foreach($p in @(8080,8081)) {
+            $listeners=@(Get-NetTCPConnection -State Listen -LocalPort $p -ErrorAction SilentlyContinue)
+            foreach($l in $listeners) {
+              $proc=Get-CimInstance Win32_Process -Filter "ProcessId=$($l.OwningProcess)"
+              Write-Host "PORT $p PID $($proc.ProcessId) EXE $($proc.Name) ADDRESS $($l.LocalAddress)"
+              Get-CimInstance Win32_Service -Filter "ProcessId=$($l.OwningProcess)" | ForEach-Object { Write-Host "SERVICE $($_.Name) $($_.DisplayName) $($_.State)" }
+            }
+            if (!$listeners.Count) { Write-Host "PORT $p AVAILABLE" }
+          }
+          Write-Host 'PORTPROXY 8080 and 8081 rules:'
+          & netsh interface portproxy show all | Where-Object { $_ -match '\s(8080|8081)(\s|$)' }
+          $launcher='D:\3D\Start_Hunyuan3D_Fixed.cmd'
+          if (Test-Path -LiteralPath $launcher) {
+            Write-Host 'FIXED LAUNCHER relevant startup lines:'
+            Get-Content -LiteralPath $launcher | Where-Object { $_ -match '(?i)(gradio_app|api_server|--port|8080|8081|python\.exe|launcher\.py)' -and $_ -notmatch '(?i)(password|token|secret|key=)' } | ForEach-Object { Write-Host $_ }
+          }
