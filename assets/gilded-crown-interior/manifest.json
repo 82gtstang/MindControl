@@ -1,0 +1,110 @@
+[
+  {
+    "id": "burgundy-poker-table",
+    "size_m": 0.8,
+    "axis": "z",
+    "category": "pub-interior"
+  },
+  {
+    "id": "red-leather-poker-chair",
+    "size_m": 1.22,
+    "axis": "z",
+    "category": "pub-interior"
+  },
+  {
+    "id": "grand-stone-fireplace",
+    "size_m": 4.4,
+    "axis": "z",
+    "category": "pub-interior"
+  },
+  {
+    "id": "oak-arch-support",
+    "size_m": 3.2,
+    "axis": "z",
+    "category": "pub-interior"
+  },
+  {
+    "id": "balcony-railing",
+    "size_m": 1.15,
+    "axis": "z",
+    "category": "pub-interior"
+  },
+  {
+    "id": "curved-staircase",
+    "size_m": 2.8,
+    "axis": "z",
+    "category": "pub-interior"
+  },
+  {
+    "id": "iron-candle-chandelier",
+    "size_m": 1.4,
+    "axis": "z",
+    "category": "pub-interior"
+  },
+  {
+    "id": "gilded-crown-pub-sign",
+    "size_m": 1.0,
+    "axis": "z",
+    "category": "pub-interior"
+  },
+  {
+    "id": "crimson-heraldic-banner",
+    "size_m": 1.6,
+    "axis": "z",
+    "category": "pub-interior"
+  },
+  {
+    "id": "bartender-counter",
+    "size_m": 1.1,
+    "axis": "z",
+    "category": "pub-interior"
+  },
+  {
+    "id": "back-bar-shelves",
+    "size_m": 2.45,
+    "axis": "z",
+    "category": "pub-interior"
+  },
+  {
+    "id": "bar-stool",
+    "size_m": 0.76,
+    "axis": "z",
+    "category": "pub-interior"
+  },
+  {
+    "id": "wall-lantern",
+    "size_m": 0.46,
+    "axis": "z",
+    "category": "pub-interior"
+  },
+  {
+    "id": "arched-pub-window",
+    "size_m": 2.1,
+    "axis": "z",
+    "category": "pub-interior"
+  },
+  {
+    "id": "timber-wall-bay",
+    "size_m": 3.2,
+    "axis": "z",
+    "category": "pub-interior"
+  },
+  {
+    "id": "gold-coin-stacks",
+    "size_m": 0.15,
+    "axis": "max",
+    "category": "pub-interior"
+  },
+  {
+    "id": "fantasy-playing-cards",
+    "size_m": 0.1,
+    "axis": "max",
+    "category": "pub-interior"
+  },
+  {
+    "id": "round-side-table",
+    "size_m": 0.77,
+    "axis": "z",
+    "category": "pub-interior"
+  }
+]
