@@ -1,0 +1,733 @@
+name: Crown Dice Android test APK
+on:
+  workflow_dispatch:
+    inputs:
+      play_bundle:
+        description: Build a signed Google Play bundle
+        type: boolean
+        default: false
+  push:
+    branches: [feature/gilded-crown-dice-table]
+    paths: ['.github/workflows/crown-dice-android.yml']
+jobs:
+  crown-dice-rules:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and test dice scoring and pip patterns
+        run: |
+          g++ -std=c++17 -Wall -Wextra -pedantic -Iunreal/Source/MindControl tests/crown-dice/test.cpp -o /tmp/crown-dice-test
+          /tmp/crown-dice-test
+          printf '#include "GildedCrownDice.h"\n#include <cassert>\nint main(){for(int v=0;v<=6;++v){int n=0;for(int x=-1;x<=1;++x)for(int y=-1;y<=1;++y)n+=CrownDice::pip(v,x,y);assert(n==v);}}\n' > /tmp/crown-pips.cpp
+          g++ -std=c++17 -Iunreal/Source/MindControl /tmp/crown-pips.cpp -o /tmp/crown-pips
+          /tmp/crown-pips
+  verify-android-output-paths:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      verified: ${{ steps.paths.outputs.verified }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify only untracked Android output folders are eligible for cleanup
+        id: paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          for path in unreal/PackagedAndroid unreal/Saved/StagedBuilds unreal/Saved/Cooked/Android unreal/Saved/Cooked/Android_ASTC unreal/Saved/Cooked/Android_ETC2 unreal/Saved/Cooked/Android_Multi unreal/Intermediate/Android unreal/Binaries/Android; do
+            tracked=$(git ls-files -- "$path")
+            if [ -n "$tracked" ]; then
+              echo "::error::Refusing cleanup of tracked path: $path"
+              exit 1
+            fi
+          done
+          echo "verified=true" >> "$GITHUB_OUTPUT"
+  wait-for-pub-models:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    permissions:
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PUB_RUN: '47369033513'
+    steps:
+      - name: Require successful Hunyuan3D character generation before importing
+        shell: bash
+        run: |
+          set -euo pipefail
+          api="https://api.github.com/repos/$GITHUB_REPOSITORY/actions/runs/$PUB_RUN"
+          for attempt in $(seq 1 560); do
+            if ! response=$(curl -fsSL --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$api"); then
+              sleep 30
+              continue
+            fi
+            status=$(jq -r .status <<<"$response")
+            conclusion=$(jq -r '.conclusion // "pending"' <<<"$response")
+            echo "Hunyuan3D run $PUB_RUN: $status:$conclusion ($attempt/560)"
+            if [[ "$status" == completed ]]; then
+              if [[ "$conclusion" != success ]]; then
+                echo "::error::Hunyuan3D generation failed; refusing to use older NPC models."
+                exit 1
+              fi
+              artifacts=$(curl -fsSL --retry 3 -H "Authorization: Bearer $GH_TOKEN" "$api/artifacts")
+              jq -e '[.artifacts[] | select(.name=="Hunyuan3D-Gilded-Crown-Characters" and .expired==false)] | length==1' <<<"$artifacts"
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "::error::Timed out waiting for the new pub character set."
+          exit 1
+  wait-for-rig:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      rig_run: ${{ steps.find.outputs.rig_run }}
+    steps:
+      - name: Reuse only a successful rig with identical animation and FBX inputs
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          paths=(assets/ocean3d/OceanSerenity.fbx tools/animate_valkyrie.py)
+          expected=()
+          for file in "${paths[@]}"; do
+            expected+=("$(gh api "repos/$GITHUB_REPOSITORY/contents/$file?ref=$GITHUB_SHA" --jq .sha)")
+          done
+          result=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ocean-serenity-rig.yml/runs?status=success&per_page=50" --jq '.workflow_runs[] | [.id,.head_sha]|@tsv' || true)
+          while IFS=$'\t' read -r id sha; do
+            [[ -n "${id:-}" && -n "${sha:-}" ]] || continue
+            match=1
+            for i in "${!paths[@]}"; do
+              actual=$(gh api "repos/$GITHUB_REPOSITORY/contents/${paths[$i]}?ref=$sha" --jq .sha 2>/dev/null || true)
+              [[ "$actual" == "${expected[$i]}" ]] || match=0
+            done
+            [[ "$match" == 1 ]] || continue
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" | jq -e '.artifacts[] | select(.name=="OceanSerenity-Experimental-Rig-FBX" and .expired==false)' >/dev/null; then
+              echo "rig_run=$id" >> "$GITHUB_OUTPUT"
+              echo "Reusable exact-input rig run $id"
+              exit 0
+            fi
+          done <<< "$result"
+          echo 'No identical unexpired rig found; MSI will bake current verified source instead.'
+          echo 'rig_run=' >> "$GITHUB_OUTPUT"
+  render-tankard:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+          persist-credentials: false
+      - name: Render and verify Hunyuan3D tankard
+        timeout-minutes: 60
+        shell: powershell
+        run: |
+          & 'D:\3D\Hunyuan3D2_WinPortable\python_standalone\python.exe' -s -u tools\render_tankard.py
+          if ($LASTEXITCODE) { throw 'Hunyuan tankard generation failed' }
+          $key = (Get-FileHash 'assets\pub3d\Tankard.jpg').Hash.ToLowerInvariant()
+          "TANKARD_DIR=D:\3D\MindControl-Exterior\Tankard\$key" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Gilded-Crown-Hunyuan3D-Tankard
+          path: |
+            ${{ env.TANKARD_DIR }}/Tankard.glb
+            ${{ env.TANKARD_DIR }}/generation.json
+          if-no-files-found: error
+          overwrite: true
+  package-android:
+    needs: [render-tankard, wait-for-rig, wait-for-pub-models, verify-android-output-paths, crown-dice-rules]
+    environment: ${{ inputs.play_bundle && 'MindControl' || '' }}
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 360
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: Verify Unreal 5.7 and Android toolchain
+        shell: powershell
+        run: |
+          $engine = "C:\Users\82gts\Epic Games\UE_5.7"
+          $uat = Join-Path $engine 'Engine\Build\BatchFiles\RunUAT.bat'
+          if (!(Test-Path $uat)) { throw "Unreal Engine not found at $engine. Set UE_ROOT as a system environment variable and restart the runner service." }
+          $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } elseif ($env:ANDROID_SDK_ROOT) { $env:ANDROID_SDK_ROOT } else { Join-Path $env:LOCALAPPDATA 'Android\Sdk' }
+          if (!(Test-Path $sdk)) { throw "Android SDK not found at $sdk. Set ANDROID_HOME as a system environment variable accessible to the runner service." }
+          "UE_ROOT=$engine" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "ANDROID_HOME=$sdk" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "ANDROID_SDK_ROOT=$sdk" | Out-File -FilePath $env:GITHUB_ENV -Append
+          Write-Host "Unreal Engine: $engine"
+          Write-Host "Android SDK: $sdk"
+      - name: Reclaim disposable Android packaging outputs and check disk space
+        shell: powershell
+        env:
+          MC_PATHS_VERIFIED: ${{ needs.verify-android-output-paths.outputs.verified }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $projectRoot = Join-Path $env:GITHUB_WORKSPACE 'unreal'
+          $driveRoot = [IO.Path]::GetPathRoot($projectRoot)
+          $before = [IO.DriveInfo]::new($driveRoot).AvailableFreeSpace
+          Write-Host ("Build drive {0}: {1:N2} GiB free before cleanup" -f $driveRoot, ($before / 1GB))
+          # Use only known, reproducible Android output directories. Never touch
+          # game Content, saved player data, SDK, signing keys or other D: files.
+          $folders = @('PackagedAndroid','Saved\StagedBuilds','Saved\Cooked\Android','Saved\Cooked\Android_ASTC','Saved\Cooked\Android_ETC2','Saved\Cooked\Android_Multi','Intermediate\Android','Binaries\Android')
+          $scratch = 'D:\MindControl-CI-Android'
+          $owner = Join-Path $scratch '.mindcontrol-ci-owned'
+          $useSSD = $false
+          if (Test-Path 'D:\') {
+            $d = [IO.DriveInfo]::new('D:\')
+            Write-Host ("D: format {0}; {1:N2} GiB free" -f $d.DriveFormat, ($d.AvailableFreeSpace / 1GB))
+            if ($d.DriveFormat -eq 'NTFS' -and $d.AvailableFreeSpace -ge 25GB) {
+              if (!(Test-Path -LiteralPath $scratch)) {
+                New-Item -ItemType Directory -Path $scratch | Out-Null
+                Set-Content -LiteralPath $owner -Value 'MindControl generated Android outputs only'
+              }
+              $rootItem = Get-Item -LiteralPath $scratch -Force
+              if (($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -or !(Test-Path -LiteralPath $owner -PathType Leaf)) {
+                throw "Refusing to use unowned or linked scratch directory: $scratch"
+              }
+              $useSSD = $true
+            }
+          }
+          # The Linux preflight verified this exact checkout with real Git.
+          if ($env:MC_PATHS_VERIFIED -ne 'true') { throw 'Android output paths were not verified.' }
+          foreach ($folder in $folders) {
+            $target = Join-Path $projectRoot $folder
+            $external = Join-Path $scratch ($folder -replace '\\','_')
+            if (Test-Path -LiteralPath $target) {
+              $item = Get-Item -LiteralPath $target -Force
+              if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                if ($item.LinkType -ne 'Junction' -or @($item.Target).Count -ne 1 -or @($item.Target)[0] -ne $external -or !(Test-Path -LiteralPath $owner)) {
+                  throw "Refusing to clean unknown linked output: $target"
+                }
+                # rmdir without /s removes the junction itself, not its contents.
+                cmd.exe /d /c "rmdir ""$target"""
+                if ($LASTEXITCODE -ne 0) { throw "Could not remove old CI junction: $target" }
+              } else {
+                Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction Stop
+              }
+            }
+            if ($useSSD) {
+              if (Test-Path -LiteralPath $external) {
+                $item = Get-Item -LiteralPath $external -Force
+                if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Refusing to clean linked scratch output: $external" }
+                Remove-Item -LiteralPath $external -Recurse -Force
+              }
+              New-Item -ItemType Directory -Path $external -Force | Out-Null
+              New-Item -ItemType Directory -Path (Split-Path $target -Parent) -Force | Out-Null
+              New-Item -ItemType Junction -Path $target -Target $external | Out-Null
+              Write-Host "Android output redirected: $target -> $external"
+            }
+          }
+          $archive = if ($useSSD) { Join-Path $scratch 'PackagedAndroid' } else { Join-Path $projectRoot 'PackagedAndroid' }
+          "MC_ANDROID_ARCHIVE=$archive" | Out-File -FilePath $env:GITHUB_ENV -Append
+          $after = [IO.DriveInfo]::new($driveRoot).AvailableFreeSpace
+          Write-Host ("Build drive {0}: {1:N2} GiB free after cleanup; recovered {2:N2} GiB" -f $driveRoot, ($after / 1GB), (($after-$before) / 1GB))
+          if ($useSSD) {
+            $gradle = Join-Path $scratch 'GradleCache'
+            New-Item -ItemType Directory -Path $gradle -Force | Out-Null
+            "GRADLE_USER_HOME=$gradle" | Out-File -FilePath $env:GITHUB_ENV -Append
+            Write-Host ("D: free after cleanup: {0:N2} GiB" -f ([IO.DriveInfo]::new('D:\').AvailableFreeSpace / 1GB))
+            if ($after -lt 6GB) { throw "Free at least 6 GiB on C: for editor and temporary files." }
+          } elseif ($after -lt 25GB) {
+            throw "Free at least 25 GiB on the MSI build drive, or connect the D: NTFS SSD with 25 GiB free."
+          }
+      - name: Build Windows editor target for cooking
+        shell: powershell
+        run: |
+          $build = Join-Path $env:UE_ROOT 'Engine\Build\BatchFiles\Build.bat'
+          $project = Join-Path $env:GITHUB_WORKSPACE 'unreal\MindControl.uproject'
+          & $build MindControlEditor Win64 Development "-Project=$project" -WaitMutex -NoHotReload -NoXGE -MaxParallelActions=1
+          if ($LASTEXITCODE -ne 0) { throw "MindControlEditor build failed with exit code $LASTEXITCODE" }
+          $receipt = Join-Path $env:GITHUB_WORKSPACE 'unreal\Binaries\Win64\MindControlEditor.target'
+          if (!(Test-Path $receipt)) { throw "Editor target receipt missing: $receipt" }
+      - name: Obtain rigged Ocean Serenity with identical inputs, or bake current source
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFIED_RIG_RUN: ${{ needs.wait-for-rig.outputs.rig_run }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $source=Join-Path $env:GITHUB_WORKSPACE 'assets\ocean3d\OceanSerenity.fbx'
+          $expected='ff1d7f378a5fa9d84377cc5f98634df517dfaa48a693dcb0b524b82d625abf4b'
+          if((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -ine $expected){throw 'Unexpected character source checksum'}
+          $dir=Join-Path $env:RUNNER_TEMP "CrownDiceRig-$env:GITHUB_RUN_ID"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $fbx=$null
+          if($env:VERIFIED_RIG_RUN){
+            $headers=@{Authorization="Bearer $env:GH_TOKEN";Accept='application/vnd.github+json'}
+            $api='https://api.github.com/repos/82gtstang/MindControl'
+            $arts=Invoke-RestMethod -Uri "$api/actions/runs/$env:VERIFIED_RIG_RUN/artifacts" -Headers $headers
+            $artifact=$arts.artifacts | Where-Object {$_.name -eq 'OceanSerenity-Experimental-Rig-FBX' -and !$_.expired} | Select-Object -First 1
+            if($artifact){
+              $zip=Join-Path $dir 'rig.zip'
+              Invoke-WebRequest -Uri "$api/actions/artifacts/$($artifact.id)/zip" -Headers $headers -OutFile $zip
+              Expand-Archive -LiteralPath $zip -DestinationPath $dir -Force
+              $fbx=Get-ChildItem $dir -Filter '*.fbx' -Recurse | Select-Object -First 1 -ExpandProperty FullName
+            }
+          }
+          if(!$fbx){
+            $blender=Get-ChildItem 'C:\Program Files\Blender Foundation' -Filter blender.exe -Recurse | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+            if(!$blender){throw 'Blender unavailable for rig bake'}
+            $fbx=Join-Path $dir 'OceanSerenity.fbx'
+            & $blender -b -t 2 --python-exit-code 1 --python tools/animate_valkyrie.py -- $source $fbx
+            if($LASTEXITCODE -ne 0 -or !(Test-Path $fbx)){throw 'Animation bake failed'}
+          }
+          if((Get-Item $fbx).Length -lt 1024){throw 'Invalid FBX'}
+          "OCEAN_FBX=$fbx" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Import Ocean Serenity skeletal mesh into Unreal project
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $editor = Join-Path $env:UE_ROOT 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
+          $project = Join-Path $env:GITHUB_WORKSPACE 'unreal\MindControl.uproject'
+          $script = Join-Path $env:GITHUB_WORKSPACE 'tools\import_ocean_serenity.py'
+          $log = Join-Path $env:RUNNER_TEMP 'OceanSerenity-UnrealImport.log'
+          if (!(Test-Path $editor)) { throw "Unreal Editor missing: $editor" }
+          $arguments = @(
+            "`"$project`""
+            '-run=pythonscript'
+            '-Interchange.FeatureFlags.Import.FBX=False'
+            "-script=`"$script`""
+            '-unattended'
+            '-nop4'
+            '-nosplash'
+            '-nullrhi'
+            "-abslog=`"$log`""
+          )
+          $process = Start-Process -FilePath $editor -ArgumentList $arguments -PassThru
+          # Wait for Unreal itself; Android tooling can leave a child process running.
+          $process.WaitForExit()
+          Write-Host "Unreal Editor exit code: $($process.ExitCode)"
+          if (Test-Path $log) {
+            Write-Host '=== Unreal FBX import diagnostic lines ==='
+            Get-Content $log | Where-Object { $_ -match 'LogPython|LogInterchange|LogWindows: Error|LogAssetTools|LogFbx|Error:|Assertion failed|OCEAN_IMPORT|LogSlate' } | Select-Object -Last 120 | ForEach-Object { Write-Host $_ }
+            Write-Host '=== End of Unreal log ==='
+            Get-Content $log -Tail 65 | ForEach-Object { Write-Host $_ }
+          } else { Write-Warning "Unreal import log not found: $log" }
+          $mesh = Join-Path $env:GITHUB_WORKSPACE 'unreal\Content\Characters\OceanSerenity\OceanSerenity.uasset'
+          if (!(Test-Path $mesh)) { throw "Expected skeletal mesh missing: $mesh" }
+          if ((Get-Item $mesh).Length -lt 4096) { throw "Imported skeletal mesh is suspiciously small: $mesh" }
+          $animationDir = Join-Path $env:GITHUB_WORKSPACE 'unreal\Content\Characters\OceanSerenity'
+          $missingAnimations = @()
+          foreach ($clip in @('Idle','Walk','Run','WalkDiagonal','RunDiagonal','Jump','Attack','Spin','SwordAttack','WalkSwordAttack','RunSwordAttack','PokerSit')) {
+            $asset = Join-Path $animationDir "OceanSerenityOcean_$clip.uasset"
+            if (!(Test-Path $asset)) { $missingAnimations += $clip }
+          }
+          if ($missingAnimations.Count -gt 0) {
+            throw "Ocean Serenity animation import incomplete. Missing clips: $($missingAnimations -join ', '). UE 5.7 Interchange post-import crash may be interrupting animation import."
+          }
+          Write-Host 'Verified the required Valkyrie clips, including the seated poker animation.'
+          if ($process.ExitCode -ne 0) {
+            # UE 5.7 Interchange can assert in Slate/ContentBrowser AFTER saving
+            # the mesh. Permit only this specific post-save crash, and let the
+            # subsequent Android cook validate whether assets are usable.
+            $raw = if (Test-Path $log) { Get-Content $log -Raw } else { '' }
+            $saved = $raw.Contains('Moving output files for package: /Game/Characters/OceanSerenity/OceanSerenity') -and $raw.Contains('OceanSerenity.uasset')
+            $knownCrash = $raw.Contains('Assertion failed: CurrentApplication.IsValid()') -and $raw.Contains('UnrealEditor-ContentBrowser.dll')
+            if (-not ($process.ExitCode -eq 3 -and $saved -and $knownCrash)) {
+              throw "Unreal Ocean Serenity import failed with unexpected exit $($process.ExitCode)"
+            }
+            Write-Warning 'Known UE 5.7 post-save Content Browser assertion detected; mesh file exists. Continuing to cook for asset validation.'
+          }
+          Write-Host "Ocean Serenity skeletal mesh asset exists: $mesh"
+      - name: Import the townsperson mesh
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $editor = Join-Path $env:UE_ROOT 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
+          $project = Join-Path $env:GITHUB_WORKSPACE 'unreal\MindControl.uproject'
+          $script = Join-Path $env:GITHUB_WORKSPACE 'tools\import_townsperson.py'
+          $log = Join-Path $env:RUNNER_TEMP 'Townsperson-UnrealImport.log'
+          $arguments = @(
+            "`"$project`""
+            '-Interchange.FeatureFlags.Import.FBX=False'
+            "-ExecutePythonScript=`"$script`""
+            '-unattended'
+            '-nop4'
+            '-nosplash'
+            '-nullrhi'
+            "-abslog=`"$log`""
+          )
+          $process = Start-Process -FilePath $editor -ArgumentList $arguments -PassThru
+          # Wait for Unreal itself; Android tooling can leave a child process running.
+          $process.WaitForExit()
+          $mesh = Join-Path $env:GITHUB_WORKSPACE 'unreal\Content\Characters\Town\Townsperson.uasset'
+          $raw = if (Test-Path $log) { Get-Content $log -Raw } else { '' }
+          $imported = $process.ExitCode -eq 0 -and $raw.Contains('TOWNSPERSON_IMPORT_SUCCESS')
+          $saved = $raw.Contains('Moving output files for package: /Game/Characters/Town/Townsperson') -and $raw.Contains('Townsperson.uasset')
+          $knownCrash = $raw.Contains('Assertion failed: CurrentApplication.IsValid()') -and $raw.Contains('UnrealEditor-ContentBrowser.dll')
+          $savedBeforeKnownCrash = $process.ExitCode -eq 3 -and $saved -and $knownCrash
+          if (!(Test-Path $mesh) -or (Get-Item $mesh).Length -lt 4096 -or !($imported -or $savedBeforeKnownCrash)) {
+            if (Test-Path $log) { Get-Content $log -Tail 120 }
+            throw "Townsperson import failed with exit code $($process.ExitCode)"
+          }
+          $settlers = Join-Path (Split-Path $mesh) 'Settlers'
+          foreach ($identity in @('Villager','Artisan','Elf','Dwarf','Halfling','Wizard')) {
+            foreach ($frame in 0..4) {
+              $frameAsset = Join-Path $settlers "$identity$frame.uasset"
+              if (!(Test-Path $frameAsset)) { throw "Missing cooked NPC source $frameAsset" }
+            }
+          }
+          if (!$raw.Contains('SETTLEMENT_PEOPLE_IMPORT_SUCCESS')) { throw 'Settlement NPC import did not finish' }
+          Write-Host "Verified townsperson and 30 settlement NPC mesh frames"
+      - name: Import environment materials
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $editor = Join-Path $env:UE_ROOT 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
+          $project = Join-Path $env:GITHUB_WORKSPACE 'unreal\MindControl.uproject'
+          $script = Join-Path $env:GITHUB_WORKSPACE 'unreal\Tools\build_environment_materials.py'
+          $log = Join-Path $env:RUNNER_TEMP 'MindControl-EnvironmentImport.log'
+          $materials = Join-Path $env:GITHUB_WORKSPACE 'unreal\Content\Environment\MindControl'
+          if (Test-Path -LiteralPath $materials) { Remove-Item -LiteralPath $materials -Recurse -Force }
+          $arguments = @(
+            ('"{0}"' -f $project)
+            '-run=pythonscript'
+            ('-script="{0}"' -f $script)
+            '-ini:Engine:[ConsoleVariables]:Interchange.FeatureFlags.Import.Enable=0'
+            '-unattended'
+            '-nop4'
+            '-nosplash'
+            '-nullrhi'
+            '-AllowCommandletAudio'
+            ('-abslog="{0}"' -f $log)
+          )
+          $process = Start-Process -FilePath $editor -ArgumentList $arguments -PassThru
+          # Wait for Unreal itself; Android tooling can leave a child process running.
+          $process.WaitForExit()
+          $missing = @('M_Grass','M_CastleStone','M_Cobblestone','M_Dirt','M_River','M_Waterfall','T_Satchel','T_FantasyControls','T_MovementRing','T_MovementKnob','T_ActionRing','T_ActionKnob','M_MobileAtmosphereSky') | Where-Object {
+            !(Test-Path (Join-Path $materials "$_.uasset"))
+          }
+          if ($process.ExitCode -ne 0 -or $missing -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'MOBILE_SKY_MATERIAL_SUCCESS' -Quiet) -or !(Select-String -Path $log -Pattern 'FANTASY_CONTROLS_IMPORT_SUCCESS' -Quiet)) {
+            if (Test-Path $log) { Get-Content $log -Tail 100 }
+            throw "Environment material import failed with exit code $($process.ExitCode)"
+          }
+      - name: Prepare seven refined hanging shop signs
+        shell: powershell
+        run: ./tools/prepare_shop_signs.ps1
+      - name: Generate and import medieval meshes
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $blender = Get-ChildItem 'C:\Program Files\Blender Foundation' -Filter blender.exe -Recurse | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$blender) { throw 'Blender not found' }
+          $env:MEDIEVAL_ASSET_DIR = Join-Path $env:LOCALAPPDATA 'MindControl\MedievalAndroid'
+          $env:MEDIEVAL_RESUME = '1'
+          $env:MEDIEVAL_SKIP_PREVIEWS = '1'
+          & $blender.FullName -b -t 2 --python-exit-code 1 --python tools/build_medieval_assets.py -- "$env:MEDIEVAL_ASSET_DIR"
+          if ($LASTEXITCODE -ne 0) { throw 'Medieval mesh generation failed' }
+          $editor = Join-Path $env:UE_ROOT 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
+          $project = Join-Path $env:GITHUB_WORKSPACE 'unreal\MindControl.uproject'
+          $script = Join-Path $env:GITHUB_WORKSPACE 'tools\import_medieval_assets.py'
+          $log = Join-Path $env:RUNNER_TEMP 'MedievalImport.log'
+          $arguments = @(
+            ('"{0}"' -f $project)
+            '-run=pythonscript'
+            ('-script="{0}"' -f $script)
+            '-Interchange.FeatureFlags.Import.FBX=False'
+            '-unattended'
+            '-nop4'
+            '-nullrhi'
+            ('-abslog="{0}"' -f $log)
+          )
+          Remove-Item $log -Force -ErrorAction SilentlyContinue
+          $process = Start-Process -FilePath $editor -ArgumentList $arguments -PassThru
+          # Wait for Unreal itself; Android tooling can leave a child process running.
+          $process.WaitForExit()
+          if ($process.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'MEDIEVAL_IMPORT_COMPLETE 29' -Quiet) -or !(Select-String -Path $log -Pattern 'SHOP_SIGN_IMPORT_COMPLETE 7' -Quiet)) {
+            if (Test-Path $log) { Get-Content $log -Tail 120 }
+            throw "Medieval import failed: $($process.ExitCode)"
+          }
+      # Props are generated directly from the checked-out source by the import script.
+      - uses: actions/download-artifact@v4
+        with:
+          name: Hunyuan3D-Gilded-Crown-Characters
+          run-id: 47369033513
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/GildedCrown-${{ github.run_id }}-${{ github.run_attempt }}/characters
+      - uses: actions/download-artifact@v4
+        with:
+          name: Gilded-Crown-Hunyuan3D-Tankard
+          path: ${{ runner.temp }}/cup-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Import and validate new Hunyuan3D Gilded Crown meshes
+        shell: powershell
+        env:
+          GILDED_CROWN_NATIVE_TEXTURES: '1'
+          MC_CUP_INPUT: ${{ runner.temp }}/cup-${{ github.run_id }}-${{ github.run_attempt }}
+        run: ./tools/import_gilded_crown.ps1
+      - name: Install verified MindControl startup artwork and Android launcher icon
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $source = 'D:\3D\MindControl_Android_Artwork.zip'
+          if (!(Test-Path -LiteralPath $source)) { throw "Place the approved artwork ZIP at $source before packaging." }
+          $expected = '318a38f7f4f130e8f797ae7bb639674ea200eaf443a7d404b8ab4cf977ca6d89'
+          if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant() -cne $expected) { throw 'Artwork archive checksum mismatch' }
+          $temp = Join-Path $env:RUNNER_TEMP "MindControlArtwork-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          Expand-Archive -LiteralPath $source -DestinationPath $temp -Force
+          $root = Join-Path $env:GITHUB_WORKSPACE 'unreal\Build\Android\res'
+          $drawable = Join-Path $root 'drawable'
+          New-Item -ItemType Directory -Force $drawable | Out-Null
+          $splash = Join-Path $temp 'splashscreen_landscape.png'
+          # Keep both title lines inside the central safe area on narrow foldables
+          # and wide landscape phones. Retain the approved scenery and launcher icons.
+          Add-Type -AssemblyName System.Drawing
+          $original = [System.Drawing.Image]::FromFile($splash)
+          $canvas = New-Object System.Drawing.Bitmap(1920,1080)
+          $g = [System.Drawing.Graphics]::FromImage($canvas)
+          $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+          $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+          $g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAliasGridFit
+          $g.DrawImage($original,0,0,1920,1080)
+          # Replace the old lettering with a softly feathered dark-red title field.
+          for ($y=215; $y -lt 765; $y++) {
+            $fade = [Math]::Min(1.0,[Math]::Min(($y-215)/85.0,(765-$y)/90.0))
+            $alpha = [int](255*[Math]::Max(0.0,$fade))
+            $brush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb($alpha,48,8,10))
+            $g.FillRectangle($brush,0,$y,1920,1)
+            $brush.Dispose()
+          }
+          $gold = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255,250,207,115))
+          $shadow = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255,32,5,5))
+          $format = New-Object System.Drawing.StringFormat
+          $format.Alignment = [System.Drawing.StringAlignment]::Center
+          $format.LineAlignment = [System.Drawing.StringAlignment]::Center
+          function Draw-SafeTitle([string]$text,[float]$size,[float]$centerY) {
+            do {
+              $font = New-Object System.Drawing.Font('Georgia',$size,[System.Drawing.FontStyle]::Bold,[System.Drawing.GraphicsUnit]::Pixel)
+              if ($g.MeasureString($text,$font).Width -le 720) { break }
+              $font.Dispose()
+              $size -= 2
+            } while ($size -gt 12)
+            $g.DrawString($text,$font,$shadow,[System.Drawing.PointF]::new(963,$centerY+4),$format)
+            $g.DrawString($text,$font,$gold,[System.Drawing.PointF]::new(960,$centerY),$format)
+            $font.Dispose()
+          }
+          Draw-SafeTitle 'MINDCONTROL' 96 435
+          $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(255,215,151,62),2)
+          $g.DrawLine($pen,620,535,1300,535)
+          Draw-SafeTitle 'SHADOW OF RAVENHOLLOW' 43 605
+          $pen.Dispose()
+          $format.Dispose()
+          $shadow.Dispose()
+          $gold.Dispose()
+          $g.Dispose()
+          $original.Dispose()
+          $safeSplash = Join-Path $temp 'splashscreen_safe_landscape.png'
+          $canvas.Save($safeSplash,[System.Drawing.Imaging.ImageFormat]::Png)
+          $canvas.Dispose()
+          $splash = $safeSplash
+          Copy-Item -LiteralPath $splash -Destination (Join-Path $drawable 'splashscreen_landscape.png') -Force
+          Copy-Item -LiteralPath $splash -Destination (Join-Path $drawable 'downloadimageh.png') -Force
+          foreach ($density in @('mdpi','hdpi','xhdpi','xxhdpi','xxxhdpi')) {
+            $name = "drawable-$density"
+            $dest = Join-Path $root $name
+            New-Item -ItemType Directory -Force $dest | Out-Null
+            Copy-Item -LiteralPath (Join-Path $temp "$name\icon.png") -Destination (Join-Path $dest 'icon.png') -Force
+          }
+          $config = Join-Path $env:GITHUB_WORKSPACE 'unreal\Config\DefaultEngine.ini'
+          $ini = [IO.File]::ReadAllText($config)
+          $section = '[/Script/AndroidRuntimeSettings.AndroidRuntimeSettings]'
+          if (!$ini.Contains($section)) { throw 'Android settings section not found' }
+          if ($ini -match '(?m)^bShowLaunchImage=.*$') {
+            $ini = [regex]::Replace($ini,'(?m)^bShowLaunchImage=.*$','bShowLaunchImage=True')
+          } else {
+            $ini = $ini.Replace($section,($section + [Environment]::NewLine + 'bShowLaunchImage=True'))
+          }
+          [IO.File]::WriteAllText($config,$ini)
+          Write-Host 'Approved gold-and-red splash and five launcher icon densities staged for Android packaging.'
+
+      - name: Build and package Android APK
+        timeout-minutes: 70
+        if: inputs.play_bundle != true
+        shell: powershell
+        run: |
+          $uat = Join-Path $env:UE_ROOT 'Engine\Build\BatchFiles\RunUAT.bat'
+          $project = Join-Path $env:GITHUB_WORKSPACE 'unreal\MindControl.uproject'
+          $output = $env:MC_ANDROID_ARCHIVE
+          if (!(Test-Path $project)) { throw "Unreal project not found: $project" }
+          & $uat BuildCookRun -project="$project" -noP4 -platform=Android -clientconfig=Development -nocompileeditor -unattended -build -NoXGE -cook -AdditionalCookerOptions="-noxgeshadercompile" -CookDir="$env:GITHUB_WORKSPACE\unreal\Content\Environment\MindControl" -stage -pak -package -archive -archivedirectory="$output" -utf8output
+          if ($LASTEXITCODE -ne 0) { throw "Unreal BuildCookRun failed with exit code $LASTEXITCODE" }
+      - name: Build and verify signed Google Play bundle
+        if: inputs.play_bundle == true
+        shell: powershell
+        env:
+          PLAY_UPLOAD_KEYSTORE: ${{ secrets.PLAY_UPLOAD_KEYSTORE }}
+          PLAY_UPLOAD_STORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_STORE_PASSWORD }}
+          PLAY_UPLOAD_KEY_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS }}
+          PLAY_UPLOAD_KEY_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($name in @('PLAY_UPLOAD_KEYSTORE', 'PLAY_UPLOAD_STORE_PASSWORD', 'PLAY_UPLOAD_KEY_ALIAS', 'PLAY_UPLOAD_KEY_PASSWORD')) {
+            if (-not [Environment]::GetEnvironmentVariable($name)) {
+              throw "Configure the $name GitHub Actions secret for the Play build."
+            }
+          }
+          if (!(Test-Path (Join-Path $env:ANDROID_HOME 'platforms\android-36\android.jar'))) {
+            throw 'Install Android SDK Platform 36 on the Windows runner.'
+          }
+          $uat = Join-Path $env:UE_ROOT 'Engine\Build\BatchFiles\RunUAT.bat'
+          $project = Join-Path $env:GITHUB_WORKSPACE 'unreal\MindControl.uproject'
+          $output = $env:MC_ANDROID_ARCHIVE
+          $config = Join-Path $env:GITHUB_WORKSPACE 'unreal\Config\DefaultEngine.ini'
+          $key = Join-Path $env:GITHUB_WORKSPACE 'unreal\Build\Android\MindControlPlayUpload.keystore'
+          $original = [IO.File]::ReadAllBytes($config)
+          $utf8 = New-Object System.Text.UTF8Encoding($false)
+          if (Test-Path $key) { throw 'The temporary Play keystore filename is already in use.' }
+          try {
+            New-Item -ItemType Directory -Path (Split-Path $key) -Force | Out-Null
+            [IO.File]::WriteAllBytes($key, [Convert]::FromBase64String($env:PLAY_UPLOAD_KEYSTORE))
+            $ini = $utf8.GetString($original)
+            if ($ini -notmatch '(?m)^TargetSDKVersion=\d+') { throw 'Android target SDK setting is missing.' }
+            $ini = $ini -replace '(?m)^TargetSDKVersion=\d+', 'TargetSDKVersion=36'
+            $ini += @"
+
+          [/Script/AndroidPlatformEditor.AndroidSDKSettings]
+          SDKAPILevel=android-36
+
+          [/Script/AndroidRuntimeSettings.AndroidRuntimeSettings]
+          bEnableBundle=True
+          KeyStore=MindControlPlayUpload.keystore
+          KeyAlias=$env:PLAY_UPLOAD_KEY_ALIAS
+          KeyStorePassword=$env:PLAY_UPLOAD_STORE_PASSWORD
+          KeyPassword=$env:PLAY_UPLOAD_KEY_PASSWORD
+          "@
+            [IO.File]::WriteAllText($config, $ini, $utf8)
+            & $uat BuildCookRun -project="$project" -noP4 -platform=Android -clientconfig=Shipping -distribution -nocompileeditor -unattended -build -cook -CookDir="$env:GITHUB_WORKSPACE\unreal\Content\Environment\MindControl" -stage -pak -package -archive -archivedirectory="$output" -utf8output
+            if ($LASTEXITCODE -ne 0) { throw "Unreal Play bundle build failed with exit code $LASTEXITCODE" }
+            $bundles = @(Get-ChildItem -LiteralPath $output -Filter '*.aab' -Recurse)
+            if ($bundles.Count -ne 1) { throw "Expected one Play bundle, found $($bundles.Count)." }
+            $jarsigner = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin\jarsigner.exe' } else { (Get-Command jarsigner.exe).Source }
+            $verification = & $jarsigner '-J-Duser.language=en' -verify $bundles[0].FullName
+            if ($LASTEXITCODE -ne 0 -or $verification -notcontains 'jar verified.') { throw 'Play bundle signature verification failed.' }
+          } finally {
+            [IO.File]::WriteAllBytes($config, $original)
+            if (Test-Path $key) { Remove-Item -LiteralPath $key -Force }
+            $gradle = Join-Path $env:GITHUB_WORKSPACE 'unreal\Intermediate\Android'
+            if (Test-Path $gradle) { Remove-Item -LiteralPath $gradle -Recurse -Force }
+          }
+      - name: Upload signed Google Play bundle
+        if: inputs.play_bundle == true
+        uses: actions/upload-artifact@v4
+        with:
+          retention-days: 3
+          name: MindControl-Google-Play-AAB
+          path: ${{ env.MC_ANDROID_ARCHIVE }}/**/*.aab
+          if-no-files-found: error
+      - name: Preserve Unreal build logs on failure
+        if: failure() && inputs.play_bundle != true
+        shell: powershell
+        run: |
+          $diagnostics = Join-Path $env:GITHUB_WORKSPACE 'unreal-build-diagnostics'
+          New-Item -ItemType Directory -Path $diagnostics -Force | Out-Null
+          $root = Join-Path $env:APPDATA 'Unreal Engine\AutomationTool\Logs'
+          if (Test-Path $root) {
+            Get-ChildItem -Path $root -File -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in @('.txt', '.log') } | ForEach-Object {
+              $relative = $_.FullName.Substring($root.Length).TrimStart([char]92)
+              $destination = Join-Path $diagnostics $relative
+              New-Item -ItemType Directory -Path (Split-Path $destination) -Force | Out-Null
+              Copy-Item $_.FullName $destination -Force -ErrorAction SilentlyContinue
+            }
+          }
+          # Preserve UnrealEditor-Cmd logs that are outside AutomationTool's log tree.
+          foreach ($fileName in @('Townsperson-UnrealImport.log', 'MindControl-EnvironmentImport.log', 'MedievalImport.log', 'GildedCrownImport.log')) {
+            $source = Join-Path $env:RUNNER_TEMP $fileName
+            if (Test-Path $source) {
+              Copy-Item -LiteralPath $source -Destination (Join-Path $diagnostics $fileName) -Force
+            }
+          }
+      - name: Upload Unreal diagnostic logs
+        if: failure() && inputs.play_bundle != true
+        uses: actions/upload-artifact@v4
+        with:
+          retention-days: 3
+          name: MindControl-Unreal-Build-Logs
+          path: unreal-build-diagnostics/**
+          if-no-files-found: warn
+      - name: Verify APK exists
+        if: inputs.play_bundle != true
+        shell: powershell
+        run: |
+          $apks = @(Get-ChildItem -LiteralPath $env:MC_ANDROID_ARCHIVE -Filter '*.apk' -Recurse -ErrorAction SilentlyContinue)
+          if ($apks.Count -eq 0) { throw 'No APK was produced.' }
+          $cups = @(Get-ChildItem 'unreal\Saved\Cooked\Android*\MindControl\Content\Environment\GildedCrown\Runtime\Tankard\Tankard.uasset' -ErrorAction SilentlyContinue)
+          if (!$cups.Count) { throw 'Missing cooked Android tankard' }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $obbHash = (Get-FileHash 'unreal\Saved\StagedBuilds\Android.obb').Hash
+          foreach ($apk in $apks) {
+            $zip = [IO.Compression.ZipFile]::OpenRead($apk.FullName)
+            try {
+              $stream = $zip.GetEntry('assets/main.obb.png').Open()
+              try {
+                if ((Get-FileHash -InputStream $stream).Hash -ne $obbHash) { throw 'Payload mismatch' }
+              } finally { $stream.Dispose() }
+            } finally { $zip.Dispose() }
+            Write-Host "Verified cooked tankard and matching staged Android payload in $($apk.FullName)"
+          }
+      - name: Check GitHub artifact storage DNS
+        if: inputs.play_bundle != true
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($hostName in @('results-receiver.actions.githubusercontent.com', 'productionresultssa13.blob.core.windows.net')) {
+            $resolved = $false
+            for ($attempt = 1; $attempt -le 5; $attempt++) {
+              try {
+                $addresses = [System.Net.Dns]::GetHostAddresses($hostName)
+                if ($addresses.Count -gt 0) {
+                  Write-Host "$hostName resolves to $($addresses[0])"
+                  $resolved = $true
+                  break
+                }
+              } catch {
+                Write-Warning "DNS attempt $attempt for $hostName failed: $_"
+              }
+              Start-Sleep -Seconds (5 * $attempt)
+            }
+            if (-not $resolved) { Write-Warning "DNS still unavailable for $hostName; artifact upload may fail. Check runner DNS, firewall, and proxy." }
+          }
+      - name: Upload Android APK
+        if: inputs.play_bundle != true
+        id: upload_apk
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          retention-days: 3
+          name: MindControl-CrownDice-Android-APK
+          path: ${{ env.MC_ANDROID_ARCHIVE }}/**/*.apk
+          if-no-files-found: error
+      - name: Retry Android APK upload after network failure
+        if: steps.upload_apk.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          retention-days: 3
+          name: MindControl-CrownDice-Android-APK-Retry
+          path: ${{ env.MC_ANDROID_ARCHIVE }}/**/*.apk
+          if-no-files-found: error
+      - name: Detach owned Android scratch junctions
+        if: always()
+        shell: powershell
+        run: |
+          $root = Join-Path $env:GITHUB_WORKSPACE 'unreal'
+          $scratch = 'D:\MindControl-CI-Android'
+          if (!(Test-Path -LiteralPath (Join-Path $scratch '.mindcontrol-ci-owned') -PathType Leaf)) { return }
+          foreach ($folder in @('PackagedAndroid','Saved\StagedBuilds','Saved\Cooked\Android','Saved\Cooked\Android_ASTC','Saved\Cooked\Android_ETC2','Saved\Cooked\Android_Multi','Intermediate\Android','Binaries\Android')) {
+            $target = Join-Path $root $folder
+            $external = Join-Path $scratch ($folder -replace '\\','_')
+            $item = Get-Item -LiteralPath $target -Force -ErrorAction SilentlyContinue
+            if ($item -and $item.LinkType -eq 'Junction' -and @($item.Target).Count -eq 1 -and @($item.Target)[0] -eq $external) {
+              cmd.exe /d /c "rmdir ""$target"""
+              if ($LASTEXITCODE -ne 0) { Write-Warning "Could not detach CI junction: $target" }
+            }
+          }
