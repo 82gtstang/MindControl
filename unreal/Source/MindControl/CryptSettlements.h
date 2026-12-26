@@ -1018,6 +1018,52 @@ namespace CryptSettlements
     const TCHAR* ExistingModels[]={TEXT("Elf0"),TEXT("Dwarf0"),TEXT("Artisan0")};
     PubPart(DiningWood,At+FVector(0,0,76),FVector(116,116,10));
     PubPart(DiningWood,At+FVector(0,0,35),FVector(27,27,70));
+    auto* DiceFelt=Batch(Cylinder?Cylinder:Cube,Color(FLinearColor(.035f,.22f,.095f)),false);
+    PubPart(DiceFelt,At+FVector(0,0,82),FVector(105,105,2));
+    // Test geometries use the existing engine meshes: five actual world dice
+    // with six pip faces, synchronized to the free Crown Dice seat.
+    auto* Ivory=Color(FLinearColor(.91f,.79f,.56f));
+    auto* Ink=Color(FLinearColor(.025f,.018f,.012f));
+    const FVector FaceNormal[]={FVector::UpVector,-FVector::UpVector,FVector::ForwardVector,-FVector::ForwardVector,FVector::RightVector,-FVector::RightVector};
+    const int32 Faces[]={1,6,2,5,3,4};
+    if(Cube&&Sphere)
+    for(int32 D=0;D<5;++D)
+    {
+     const FVector DieAt=Pub+At+FVector((D-2)*15.,-10.,88.);
+     if(auto* Die=World->SpawnActor<AStaticMeshActor>(DieAt,FRotator::ZeroRotator))
+     {
+      Die->Tags.Add(TEXT("GildedCrownPhysicalDie"));
+      Die->Tags.Add(FName(*FString::Printf(TEXT("CrownDie%d"),D)));
+      auto* Body=Die->GetStaticMeshComponent();Body->SetMobility(EComponentMobility::Movable);
+      Body->SetStaticMesh(Cube);if(Ivory)Body->SetMaterial(0,Ivory);
+      Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);Die->SetActorScale3D(FVector(.10));
+      for(int32 F=0;F<6;++F)
+      {
+       const FVector N=FaceNormal[F];
+       const FVector U=FMath::Abs(N.Z)>.5?FVector::ForwardVector:FVector::UpVector;
+       const FVector V=FVector::CrossProduct(N,U).GetSafeNormal();
+       for(int32 X=-1;X<=1;++X)for(int32 Y=-1;Y<=1;++Y)
+       {
+        if(!CrownDice::pip(Faces[F],X,Y))continue;
+        auto* Dot=NewObject<UStaticMeshComponent>(Die);Die->AddInstanceComponent(Dot);
+        Dot->SetupAttachment(Body);Dot->SetMobility(EComponentMobility::Movable);
+        Dot->SetStaticMesh(Sphere);if(Ink)Dot->SetMaterial(0,Ink);
+        Dot->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Dot->SetRelativeLocation(N*50.2+U*(X*27.)+V*(Y*27.));
+        Dot->SetRelativeScale3D(FVector(.115,.115,.028));
+        Dot->SetRelativeRotation(FQuat::FindBetweenNormals(FVector::UpVector,N).Rotator());
+        Dot->RegisterComponent();
+       }
+      }
+     }
+    }
+    auto* DiceTitle=NewObject<UTextRenderComponent>(District);
+    District->AddInstanceComponent(DiceTitle);DiceTitle->SetupAttachment(Root);
+    DiceTitle->SetRelativeLocation(Pub+At+FVector(0,55,111));
+    DiceTitle->SetRelativeRotation(FRotator(0,-90,0));
+    DiceTitle->SetHorizontalAlignment(EHTA_Center);DiceTitle->SetVerticalAlignment(EVRTA_TextCenter);
+    DiceTitle->SetTextRenderColor(FColor(255,203,97));DiceTitle->SetWorldSize(12);
+    DiceTitle->SetText(FText::FromString(TEXT("CROWN DICE")));DiceTitle->RegisterComponent();
     for(int32 Seat=0;Seat<4;++Seat)
     {
      const FVector Off=Seats[Seat],Chair=At+Off,Dir=Off.GetSafeNormal2D();
@@ -1788,3 +1834,4 @@ namespace CryptSettlements
   Update();
  }
 }
+
