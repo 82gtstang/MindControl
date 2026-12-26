@@ -1,0 +1,39 @@
+name: Release Hunyuan port 8080
+on:
+  push:
+    branches: [fix/hunyuan-port-owner-2026-12-26]
+    paths: ['.github/workflows/release-hunyuan-port.yml']
+permissions:
+  contents: read
+jobs:
+  release:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 5
+    steps:
+      - name: Back up and remove only the conflicting portproxy rule
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          if ($env:COMPUTERNAME -ne 'MSI') { throw 'Expected MSI' }
+          $lines=@(& netsh interface portproxy show v4tov4)
+          $rule=@($lines | Where-Object { $_ -match '^\s*0\.0\.0\.0\s+8080\s+172\.31\.224\.18\s+8080\s*$' })
+          if ($rule.Count -ne 1) { throw 'Exact identified forwarding rule no longer matches; leaving network unchanged' }
+          $listeners=@(Get-NetTCPConnection -State Listen -LocalPort 8080 -ErrorAction SilentlyContinue)
+          if ($listeners.Count -ne 1) { throw 'Listener changed; leaving network unchanged' }
+          $owner=Get-CimInstance Win32_Service -Filter "ProcessId=$($listeners[0].OwningProcess)" | Where-Object Name -eq 'iphlpsvc'
+          if (!$owner) { throw 'Port owner is no longer IP Helper; leaving network unchanged' }
+          $backup='D:\3D\Restore-Hunyuan-Port8080-Forwarding.cmd'
+          $restore=@('@echo off','netsh interface portproxy add v4tov4 listenaddress=0.0.0.0 listenport=8080 connectaddress=172.31.224.18 connectport=8080 protocol=tcp','pause')
+          if (!(Test-Path -LiteralPath $backup)) { [IO.File]::WriteAllLines($backup,$restore,[Text.Encoding]::ASCII) }
+          $saved=[IO.File]::ReadAllText($backup)
+          if (!$saved.Contains($restore[1])) { throw 'Restore command not verified; no changes made' }
+          & netsh interface portproxy delete v4tov4 listenaddress=0.0.0.0 listenport=8080 protocol=tcp
+          if ($LASTEXITCODE -ne 0) { throw 'Could not remove forwarding rule' }
+          $free=$false
+          for ($i=0;$i -lt 15;$i++) {
+            if (!(Get-NetTCPConnection -State Listen -LocalPort 8080 -ErrorAction SilentlyContinue)) { $free=$true;break }
+            Start-Sleep 2
+          }
+          if (!$free) { throw 'Rule removed but port remains occupied; no Windows services stopped' }
+          Write-Host 'PORT 8080 VERIFIED FREE. IP Helper still running; restore command saved on MSI.'
+          Write-Host "IP Helper status: $((Get-Service iphlpsvc).Status)"
