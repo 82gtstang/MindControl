@@ -19,7 +19,7 @@ rows=[]
 for p in sorted(stage.glob('*/report.json')):
     try:
         snaps=json.loads((p.parent/'requests.json').read_text(encoding='utf-8-sig'))
-        notes={x['id']:(x.get('review') or {}).get('note') for x in snaps}
+        notes={x['id']:(x.get('review') or {}).get('note') for x in snaps if isinstance(x,dict) and 'id' in x}
         for x in json.loads(p.read_text(encoding='utf-8-sig')):
             if x.get('status')=='ready':
                 x['_snapshot_note']=notes.get(x['source_id']);rows.append(x)
