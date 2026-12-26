@@ -1,0 +1,47 @@
+[
+  {
+    "id": "emerald-antidote",
+    "height_m": 0.18,
+    "category": "potions"
+  },
+  {
+    "id": "amber-stamina",
+    "height_m": 0.25,
+    "category": "potions"
+  },
+  {
+    "id": "turquoise-frost",
+    "height_m": 0.23,
+    "category": "potions"
+  },
+  {
+    "id": "golden-sun-elixir",
+    "height_m": 0.19,
+    "category": "potions"
+  },
+  {
+    "id": "triangular-poison",
+    "height_m": 0.21,
+    "category": "potions"
+  },
+  {
+    "id": "spiral-fire-elixir",
+    "height_m": 0.23,
+    "category": "potions"
+  },
+  {
+    "id": "violet-shadow",
+    "height_m": 0.24,
+    "category": "potions"
+  },
+  {
+    "id": "opal-moon-elixir",
+    "height_m": 0.22,
+    "category": "potions"
+  },
+  {
+    "id": "rose-charm",
+    "height_m": 0.18,
+    "category": "potions"
+  }
+]
