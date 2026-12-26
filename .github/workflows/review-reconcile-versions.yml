@@ -25,3 +25,5 @@ jobs:
           $py='D:\3D\Hunyuan3D2_WinPortable\python_standalone\python.exe'
           & $py -s Tools/Review/register_revisions.py $dir 'D:\3D\MindControl-Review-Fix-Staging\2026-12-26'
           if($LASTEXITCODE -ne 0){throw 'Revision registration failed'}
+
+# Retry after filtering obsolete invalid snapshots.
