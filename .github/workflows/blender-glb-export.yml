@@ -1,0 +1,45 @@
+name: MindControl Blender GLB export
+on:
+  push:
+    branches: [render/blender-glb-export-2026-12-25]
+    paths: ['tools/blender-export/**', '.github/workflows/blender-glb-export.yml']
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/blender-export
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Export Blender models as self-contained textured GLBs for review
+        shell: powershell
+        run: |
+          if ($env:COMPUTERNAME -ne 'MSI') { throw 'Expected MSI' }
+          $candidates = @(Get-ChildItem 'C:\Program Files\Blender Foundation' -Filter blender.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName)
+          $cmd = Get-Command blender.exe -ErrorAction SilentlyContinue
+          if ($cmd) { $candidates += $cmd.Source }
+          $valid = @()
+          foreach ($candidate in ($candidates | Select-Object -Unique)) {
+            $line = (& $candidate --version 2>&1 | Select-Object -First 1)
+            if ($line -match '^Blender\s+(\d+)\.(\d+)') {
+              $valid += [pscustomobject]@{ Path=$candidate; Major=[int]$Matches[1]; Minor=[int]$Matches[2] }
+            }
+          }
+          $blender = $valid | Sort-Object Major,Minor -Descending | Select-Object -First 1 -ExpandProperty Path
+          if (!$blender) { throw 'Blender not found' }
+          & $blender -b -t 2 --python-exit-code 1 --python tools/blender-export/export_glb.py -- 'D:\3D\MindControl-Blender' 'D:\3D\MindControl-Exterior\BlenderExports-2026-12-25' "$env:GITHUB_WORKSPACE\blender-glbs"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: MindControl-Blender-GLBs
+          path: |
+            blender-glbs/ReviewBatch-2026-12-25/
+            blender-glbs/ReviewProps-2026-12-25/
+            blender-glbs/export-report.json
+          if-no-files-found: error
+          retention-days: 30
