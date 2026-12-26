@@ -1,0 +1,70 @@
+name: MindControl stone texture refinements
+on:
+  push:
+    branches: [render/stone-texture-review-2026-12-25]
+    paths: ['.github/workflows/stone-textures.yml']
+permissions:
+  contents: read
+jobs:
+  refine:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/stone-textures
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Refine identified stone GLBs in Blender
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          if ($env:COMPUTERNAME -ne 'MSI') { throw 'Expected MSI' }
+          $candidates=@(Get-ChildItem 'C:\Program Files\Blender Foundation' -Filter blender.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName)
+          $cmd=Get-Command blender.exe -ErrorAction SilentlyContinue
+          if ($cmd) { $candidates += $cmd.Source }
+          $valid=@()
+          foreach ($candidate in ($candidates | Select-Object -Unique)) {
+            $line=(& $candidate --version 2>&1 | Select-Object -First 1)
+            if ($line -match '^Blender\s+(\d+)\.(\d+)') { $valid += [pscustomobject]@{Path=$candidate;Major=[int]$Matches[1];Minor=[int]$Matches[2]} }
+          }
+          $blender=$valid | Sort-Object Major,Minor -Descending | Select-Object -First 1 -ExpandProperty Path
+          if (!$blender) { throw 'Blender not found' }
+          $root='D:\3D\MindControl-Exterior'
+          $out=Join-Path $root 'StoneTextures-2026-12-25'
+          $report='D:\3D\MindControl-Stone-Texture-Reports\2026-12-25\report.json'
+          Write-Host 'STONE JOB STARTED: refining named stone surfaces on MSI'
+          & $blender -b -t 2 --python-exit-code 1 --python tools/stone-textures/refine.py -- $root $out $report
+          $code=$LASTEXITCODE
+          if (!(Test-Path -LiteralPath $report)) { throw 'No texture report produced' }
+          $rows=Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
+          $ready=@($rows | Where-Object status -eq 'textured')
+          $failed=@($rows | Where-Object status -eq 'failed')
+          Write-Host "Stone revision count: $($ready.Count); failures: $($failed.Count)"
+          if ($ready.Count -eq 0) { throw 'No stone revisions completed' }
+          $task=Get-ScheduledTask -TaskName 'MindControl-Review-Private-Network' -ErrorAction Stop
+          $dir=@($task.Actions | ForEach-Object {$_.WorkingDirectory} | Where-Object {$_})[0]
+          $htmlPath=Join-Path $dir 'MindControl.html'
+          $html=[IO.File]::ReadAllText($htmlPath)
+          $old='Number(/BlenderExports-2026-12-25/i.test(b.name))-Number(/BlenderExports-2026-12-25/i.test(a.name))'
+          $new='(2*Number(/StoneTextures-2026-12-25/i.test(b.name))+Number(/BlenderExports-2026-12-25/i.test(b.name)))-(2*Number(/StoneTextures-2026-12-25/i.test(a.name))+Number(/BlenderExports-2026-12-25/i.test(a.name)))'
+          if ($html.Contains($old)) {
+            $backup=$htmlPath+'.before-stone-sort'
+            if (!(Test-Path -LiteralPath $backup)) { Copy-Item -LiteralPath $htmlPath -Destination $backup }
+            $html=$html.Replace($old,$new)
+            [IO.File]::WriteAllText($htmlPath,$html,(New-Object Text.UTF8Encoding($false)))
+          }
+          $uri=[uri](Get-Content -LiteralPath (Join-Path $dir 'Review-Link.txt') -Raw)
+          Add-Type -AssemblyName System.Net.Http
+          $handler=New-Object System.Net.Http.HttpClientHandler
+          $handler.UseProxy=$false
+          $client=New-Object System.Net.Http.HttpClient($handler)
+          $client.Timeout=[TimeSpan]::FromSeconds(180)
+          $client.DefaultRequestHeaders.Add('X-Review',$uri.Fragment.Substring(5))
+          $resp=$client.GetAsync($uri.GetLeftPart([UriPartial]::Authority)+'/list').GetAwaiter().GetResult()
+          if (!$resp.IsSuccessStatusCode) { throw 'Private gallery list unavailable' }
+          $data=$resp.Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json
+          $stone=@($data | Where-Object {$_.name -match 'StoneTextures-2026-12-25'})
+          Write-Host "GALLERY VERIFIED: $($stone.Count) stone revisions, $($data.Count) total versions"
+          if ($stone.Count -lt $ready.Count) { throw 'Not every revision appeared in gallery' }
+          if ($code -ne 0) { throw 'Some assets need additional review; successful revisions retained' }
