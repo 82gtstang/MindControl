@@ -1,0 +1,61 @@
+name: Add Fix buttons and queue saved corrections
+on:
+  push:
+    branches: [fix/review-revisions-2026-12-26]
+    paths: ['.github/workflows/review-fix-request-buttons.yml']
+permissions:
+  contents: read
+jobs:
+  update:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: Tools/Review/revision_markers.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Install Fix buttons, preserve approval states, queue existing notes
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          if($env:COMPUTERNAME -ne 'MSI'){throw 'Expected MSI'}
+          $task=Get-ScheduledTask -TaskName 'MindControl-Review-Private-Network' -ErrorAction Stop
+          $dir=@($task.Actions | ForEach-Object {$_.WorkingDirectory} | Where-Object {$_})[0]
+          $uri=[uri](Get-Content -LiteralPath (Join-Path $dir 'Review-Link.txt') -Raw)
+          $py='D:\3D\Hunyuan3D2_WinPortable\python_standalone\python.exe'
+          & $py -s Tools/Review/revision_markers.py (Join-Path $dir 'MindControl.html')
+          if($LASTEXITCODE -ne 0){throw 'Review page patch failed'}
+          Add-Type -AssemblyName System.Net.Http
+          $handler=New-Object System.Net.Http.HttpClientHandler
+          $handler.UseProxy=$false
+          $client=New-Object System.Net.Http.HttpClient($handler)
+          $client.Timeout=[TimeSpan]::FromSeconds(90)
+          $client.DefaultRequestHeaders.Add('X-Review',$uri.Fragment.Substring(5))
+          $base=$uri.GetLeftPart([UriPartial]::Authority)
+          $page=$client.GetAsync($base+'/').GetAwaiter().GetResult()
+          $html=$page.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+          if(!$page.IsSuccessStatusCode -or !$html.Contains('MC-FIX-REQUESTS-4') -or !$html.Contains('MC-INSPECT-PRIORITY-3')){throw 'Updated page not served'}
+          $r=$client.GetAsync($base+'/list').GetAwaiter().GetResult()
+          if(!$r.IsSuccessStatusCode){throw 'Model list unavailable'}
+          $data=[Text.Encoding]::UTF8.GetString($r.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()) | ConvertFrom-Json
+          $queued=0
+          foreach($m in @($data | Where-Object {$_.review -and ![string]::IsNullOrWhiteSpace([string]$_.review.note) -and !$_.review.fixedBy})){
+            $old=$m.review
+            if($old.fixStatus -eq 'Requested'){continue}
+            $payload=[ordered]@{}
+            foreach($property in $old.PSObject.Properties){$payload[$property.Name]=$property.Value}
+            $payload['id']=$m.id
+            $payload['fixStatus']='Requested';$payload['fixRequested']=$true
+            $payload['fixRequestedAt']=[DateTime]::UtcNow.ToString('o')
+            $payload['fixRequestId']=[Guid]::NewGuid().ToString('n')
+            $body=New-Object System.Net.Http.StringContent(($payload | ConvertTo-Json -Depth 10 -Compress),[Text.Encoding]::UTF8,'application/json')
+            $save=$client.PostAsync($base+'/review',$body).GetAwaiter().GetResult()
+            if(!$save.IsSuccessStatusCode){throw 'Could not persist a fix request'}
+            $queued++
+          }
+          $verify=$client.GetAsync($base+'/list').GetAwaiter().GetResult()
+          if(!$verify.IsSuccessStatusCode){throw 'Could not verify persisted requests'}
+          $now=[Text.Encoding]::UTF8.GetString($verify.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()) | ConvertFrom-Json
+          $count=@($now | Where-Object {$_.review.fixStatus -eq 'Requested'}).Count
+          Write-Host "FIX BUTTONS LIVE: $($now.Count) model versions; $count fix requests stored; $queued newly queued; original states and notes preserved."
