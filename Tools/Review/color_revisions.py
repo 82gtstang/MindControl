@@ -36,7 +36,7 @@ def eligible(entry):
     note=str(entry.get('review',{}).get('note','')).lower()
     if not note.strip() or entry.get('review',{}).get('fixStatus') not in ('Requested',None):return False
     if re.search(r'separate|other side|each side|legs|broken|books|candles',note):return False
-    return 'color' in note or 'texture' in note or 'detail' in note
+    return 'color' in note or 'texture' in note or 'detail' in note or 'look like wood' in note
 def alias_inventory(entries):
     targets={}
     for e in entries:
@@ -196,23 +196,24 @@ def publish(e,p,k,name):
     row={'source_id':key,'new_id':h,'status':'ready','revision_status':'Fixed','description':'Enhanced '+k+' color, embedded albedo and surface-normal texture','output':str(dst),'blend':str(blend),'request_id':ref}
     dst.with_suffix('.json').write_text(json.dumps(row,indent=2),encoding='utf8')
     return row
-eligible_entries=[e for e in notes if eligible(e)]
-aliases=alias_inventory(eligible_entries)
-rows=[]
-for e in eligible_entries:
-    k=kind(e['name']) or kind(aliases.get(e['id'],''))
-    if k and 'stone color' in e['review']['note'].lower() and k != 'window': k='stone'
-    if k is None:
-        rows.append({'source_id':e['id'],'status':'deferred','reason':'Unidentified asset; requires inspection before recoloring'})
-        continue
-    p=archive/(e['id']+'.glb')
-    try:
-        if not p.is_file() or sha(p)!=e['id']:raise RuntimeError('Source version missing or changed')
-        print('REVISION START',e['id'][:8],k,flush=True)
-        row=publish(e,p,k,aliases.get(e['id'],e['name']));rows.append(row)
-        print('REVISION READY',e['id'][:8],row['new_id'][:8],k,flush=True)
-    except Exception as err:
-        rows.append({'source_id':e['id'],'status':'failed','reason':str(err)});print('REVISION FAILED',e['id'][:8],str(err),flush=True)
-    report.write_text(json.dumps(rows,indent=2),encoding='utf8');gc.collect()
-report.write_text(json.dumps(rows,indent=2),encoding='utf8')
-print('COLOR REVISION SUMMARY',sum(r['status']=='ready' for r in rows),'ready;',sum(r['status']=='deferred' for r in rows),'need identity;',sum(r['status']=='failed' for r in rows),'failed',flush=True)
+if __name__ == '__main__':
+    eligible_entries=[e for e in notes if eligible(e)]
+    aliases=alias_inventory(eligible_entries)
+    rows=[]
+    for e in eligible_entries:
+        k=kind(e['name']) or kind(aliases.get(e['id'],''))
+        if k and 'stone color' in e['review']['note'].lower() and k != 'window': k='stone'
+        if k is None:
+            rows.append({'source_id':e['id'],'status':'deferred','reason':'Unidentified asset; requires inspection before recoloring'})
+            continue
+        p=archive/(e['id']+'.glb')
+        try:
+            if not p.is_file() or sha(p)!=e['id']:raise RuntimeError('Source version missing or changed')
+            print('REVISION START',e['id'][:8],k,flush=True)
+            row=publish(e,p,k,aliases.get(e['id'],e['name']));rows.append(row)
+            print('REVISION READY',e['id'][:8],row['new_id'][:8],k,flush=True)
+        except Exception as err:
+            rows.append({'source_id':e['id'],'status':'failed','reason':str(err)});print('REVISION FAILED',e['id'][:8],str(err),flush=True)
+        report.write_text(json.dumps(rows,indent=2),encoding='utf8');gc.collect()
+    report.write_text(json.dumps(rows,indent=2),encoding='utf8')
+    print('COLOR REVISION SUMMARY',sum(r['status']=='ready' for r in rows),'ready;',sum(r['status']=='deferred' for r in rows),'need identity;',sum(r['status']=='failed' for r in rows),'failed',flush=True)
