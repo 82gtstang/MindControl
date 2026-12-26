@@ -1,0 +1,53 @@
+name: Read private review correction requests
+on:
+  push:
+    branches: [fix/review-revisions-2026-12-26]
+    paths: ['.github/workflows/review-feedback-private.yml']
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 5
+    steps:
+      - name: Read and encrypt saved correction notes; no private notes in logs
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          if($env:COMPUTERNAME -ne 'MSI'){throw 'Expected MSI'}
+          $task=Get-ScheduledTask -TaskName 'MindControl-Review-Private-Network' -ErrorAction Stop
+          $dir=@($task.Actions | ForEach-Object {$_.WorkingDirectory} | Where-Object {$_})[0]
+          $uri=[uri](Get-Content -LiteralPath (Join-Path $dir 'Review-Link.txt') -Raw)
+          Add-Type -AssemblyName System.Net.Http
+          $handler=New-Object System.Net.Http.HttpClientHandler
+          $handler.UseProxy=$false
+          $client=New-Object System.Net.Http.HttpClient($handler)
+          $client.Timeout=[TimeSpan]::FromSeconds(90)
+          $client.DefaultRequestHeaders.Add('X-Review',$uri.Fragment.Substring(5))
+          $base=$uri.GetLeftPart([UriPartial]::Authority)
+          $r=$client.GetAsync($base+'/list').GetAwaiter().GetResult()
+          if(!$r.IsSuccessStatusCode){throw 'Gallery list failed'}
+          $models=$r.Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json
+          $notes=@($models | Where-Object {$_.review -and ![string]::IsNullOrWhiteSpace([string]$_.review.note)} | ForEach-Object {[ordered]@{id=$_.id;name=$_.name;review=$_.review}})
+          $c=$client.GetAsync($base+'/concept').GetAwaiter().GetResult()
+          if($c.IsSuccessStatusCode){
+            $mug=$c.Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json
+            if($mug -and ![string]::IsNullOrWhiteSpace([string]$mug.note)){$notes+=@{id='mug-v1';name='Glass ale mug concept';review=$mug}}
+          }
+          $json=ConvertTo-Json -InputObject @($notes) -Depth 10 -Compress
+          $plain=[Text.Encoding]::UTF8.GetBytes($json)
+          $aes=[System.Security.Cryptography.Aes]::Create()
+          $aes.KeySize=256;$aes.GenerateKey();$aes.GenerateIV()
+          $mac=New-Object System.Security.Cryptography.HMACSHA256
+          $enc=$aes.CreateEncryptor();$cipher=$enc.TransformFinalBlock($plain,0,$plain.Length)
+          $tag=$mac.ComputeHash([byte[]]($aes.IV+$cipher))
+          $rsa=New-Object System.Security.Cryptography.RSACryptoServiceProvider
+          $rsa.FromXmlString('<RSAKeyValue><Modulus>lXBs+n8AyGA6OZYVuPv0hBSY6tUR1UjitGIHYydMuoFeZatECYfZ79XquNU2UMvhIgOHwPkC8NcusbE2iVcngCxhXz3lKrOwd7o5wOnc4tRjrAd0GZNrohigmukOWY2zElosqW0Zl+PA3hVp1uq1yS2YZihTPMms0LfWW84t2NIr8t94wL04gSSHiK2EYo4rKw+6ovzULsnuZ/wlKK/fGSSpbjhCZs7anAxq6M/Wcd7NXdGQKHBvrLA1K5+kUblFgKe21H8Bsw+cW1pF261zjngv9ru3VoiULk0Jv5qqL8Pl8nI3oHn+em0wRNW53TU46hxGZBoh+x7o8jcMMpc7fQ==</Modulus><Exponent>AQAB</Exponent></RSAKeyValue>')
+          $keys=$rsa.Encrypt([byte[]]($aes.Key+$mac.Key),$true)
+          Write-Host ('NOTE_COUNT '+$notes.Count)
+          Write-Host ('NOTE_KEYS '+[Convert]::ToBase64String($keys))
+          Write-Host ('NOTE_IV '+[Convert]::ToBase64String($aes.IV))
+          Write-Host ('NOTE_HMAC '+[Convert]::ToBase64String($tag))
+          $encoded=[Convert]::ToBase64String($cipher)
+          for($i=0;$i -lt $encoded.Length;$i+=1800){Write-Host ('NOTE_DATA '+$encoded.Substring($i,[Math]::Min(1800,$encoded.Length-$i)))}
+          $rsa.Dispose();$aes.Dispose();$mac.Dispose()
