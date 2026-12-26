@@ -4,6 +4,7 @@
 #include "CryptQuestData.h"
 #include "CryptCombat.h"
 #include "GildedCrownTable.h"
+#include "GildedCrownDice.h"
 #include "CryptHero.generated.h"
 enum class ECryptThumbAction : uint8
 {
@@ -33,7 +34,9 @@ public:
  UFUNCTION(BlueprintCallable) void Interact();
  UFUNCTION(BlueprintCallable) void EquipSword(bool bEquip);
  void DefeatedRoadRaider();
- bool bPokerOpen=false;
+ bool bPokerOpen=false; // Shared seated pub-game modal.
+ bool bDiceGame=false;
+ CrownDice::Game DiceGame;
  GildedCrown::Table Poker;
  FVector PokerExit=FVector::ZeroVector;
  FVector PokerTableSurface=FVector::ZeroVector;
