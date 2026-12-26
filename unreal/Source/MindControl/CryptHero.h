@@ -52,6 +52,7 @@ public:
  void TryPubWelcome();
  int32 PokerButton=0;
  void StartPoker();
+ void RefreshCrownDiceMeshes();
  void PokerAction(int32 Choice);
  int32 PokerRaiseTarget=0;
  bool bPokerRaiseEntry=false;
@@ -307,4 +308,5 @@ protected:
  void SetOceanClipRate(float Rate);
  void PlayOceanAction(class UAnimSequence* Sequence, float Duration);
 };
+
 
