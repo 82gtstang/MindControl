@@ -1,5 +1,5 @@
 from pathlib import Path
-import sys, shutil
+import sys, shutil, os, stat, time
 p=Path(sys.argv[1])
 s=p.read_text(encoding='utf-8')
 if 'MC-GALLERY-REPAIR-2' in s:
@@ -56,5 +56,27 @@ cn("#retry").onclick=syncMC;syncMC();setInterval(syncMC,120000);
 ''' + s[end:]
 backup=p.with_name(p.name+'.before-gallery-repair')
 if not backup.exists():shutil.copy2(p,backup)
-tmp=p.with_name(p.name+'.repair.tmp');tmp.write_text(s,encoding='utf-8');tmp.replace(p)
+tmp=p.with_name(p.name+'.repair.tmp');tmp.write_text(s,encoding='utf-8')
+# Windows may deny replacement if a downloaded HTML file is read-only or held open.
+if not p.stat().st_mode & stat.S_IWRITE:
+    p.chmod(p.stat().st_mode | stat.S_IWRITE)
+for attempt in range(10):
+    try:
+        tmp.replace(p)
+        break
+    except PermissionError:
+        time.sleep(.5)
+else:
+    # Some installed directories allow writes to existing files but deny rename/delete.
+    # Preserve the original backup and validate the full write.
+    with p.open('r+b') as f:
+        f.seek(0)
+        f.write(tmp.read_bytes())
+        f.truncate()
+        f.flush()
+        os.fsync(f.fileno())
+    if p.read_bytes()!=tmp.read_bytes():
+        raise RuntimeError('Updated gallery failed integrity check')
+    try: tmp.unlink()
+    except OSError: pass
 print('Gallery repair 2 installed; original HTML backed up')
