@@ -1,0 +1,68 @@
+name: Gilded Crown fully textured Hunyuan isolated-stage pilot
+on:
+  push:
+    branches: [render/gilded-crown-interior-2026-12-26]
+    paths: ['.github/workflows/gilded-crown-split-textured.yml']
+permissions:
+  contents: read
+concurrency:
+  group: mindcontrol-hunyuan-review-batch
+  cancel-in-progress: false
+jobs:
+  textured:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: assets/gilded-crown-interior
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Hunyuan geometry then Hunyuan texture then Blender (one process at a time)
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          if($env:COMPUTERNAME -ne 'MSI'){throw 'Expected MSI'}
+          if(Get-NetTCPConnection -State Listen -LocalPort 8080,8081 -ErrorAction SilentlyContinue){throw 'Another service is on Hunyuan ports; refusing concurrent GPU model'}
+          $other=@(Get-CimInstance Win32_Process | Where-Object {$_.Name -match 'python' -and $_.CommandLine -match '(?i)gradio_app\.py|api_server\.py|render_split_texture\.py'})
+          if($other.Count -gt 0){throw 'Another Hunyuan job is already active'}
+          $os=Get-CimInstance Win32_OperatingSystem
+          Write-Host ('RAM free before load: '+[math]::Round($os.FreePhysicalMemory/1MB,2)+' GB; commit free '+[math]::Round($os.FreeVirtualMemory/1MB,2)+' GB')
+          if($os.FreePhysicalMemory -lt 6MB -or $os.FreeVirtualMemory -lt 12MB){throw 'Insufficient memory for safe isolated pilot'}
+          $env:MC_BLENDER=@(Get-ChildItem 'C:\Program Files\Blender Foundation' -Filter blender.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName | Sort-Object -Descending)[0]
+          if(!$env:MC_BLENDER){$env:MC_BLENDER=(Get-Command blender.exe -ErrorAction Stop).Source}
+          $env:MC_SCRIPT=(Resolve-Path 'assets/gilded-crown-interior/render_split_texture.py').Path
+          $original='D:\3D\Start_Hunyuan3D_Fixed.cmd'
+          $src=[IO.File]::ReadAllText($original)
+          $old='"%HYROOT%\python_standalone\python.exe" "%HYROOT%\WinScripts-GUI\py\launcher.en.py"'
+          $new='cd /d "%HYROOT%\Hunyuan3D-2"'+[Environment]::NewLine+'"%HYROOT%\python_standalone\python.exe" -s -u "%MC_SCRIPT%"'+[Environment]::NewLine+'exit /b %errorlevel%'
+          if(!$src.Contains($old)){throw 'Original Hunyuan launcher differs; not changing it'}
+          $temp=Join-Path $env:RUNNER_TEMP ('hunyuan-textured-isolated-'+$env:GITHUB_RUN_ID+'.cmd')
+          [IO.File]::WriteAllText($temp,$src.Replace($old,$new),[Text.Encoding]::ASCII)
+          try {
+            & cmd.exe /d /c $temp
+            if($LASTEXITCODE -ne 0){throw "Hunyuan/Blender isolated pilot failed: $LASTEXITCODE"}
+          } finally {
+            Remove-Item -LiteralPath $temp -ErrorAction SilentlyContinue
+          }
+      - name: Verify fully textured GLB in review gallery
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $summary='D:\3D\MindControl-Hunyuan-Pub\2026-12-26\split-textured-pilot\summary.json'
+          $table=Get-Content -LiteralPath $summary -Raw | ConvertFrom-Json
+          if($table.status -ne 'ready' -or $table.name -ne 'burgundy-poker-table'){throw 'No verified table'}
+          $task=Get-ScheduledTask -TaskName 'MindControl-Review-Private-Network' -ErrorAction Stop
+          $dir=@($task.Actions | ForEach-Object {$_.WorkingDirectory} | Where-Object {$_})[0]
+          $uri=[uri](Get-Content -LiteralPath (Join-Path $dir 'Review-Link.txt') -Raw)
+          Add-Type -AssemblyName System.Net.Http
+          $handler=New-Object System.Net.Http.HttpClientHandler
+          $handler.UseProxy=$false
+          $client=New-Object System.Net.Http.HttpClient($handler)
+          $client.Timeout=[TimeSpan]::FromSeconds(180)
+          $client.DefaultRequestHeaders.Add('X-Review',$uri.Fragment.Substring(5))
+          $res=$client.GetAsync($uri.GetLeftPart([UriPartial]::Authority)+'/list').GetAwaiter().GetResult()
+          if(!$res.IsSuccessStatusCode){throw 'Review server HTTP error'}
+          $data=$res.Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json
+          if($table.glb_sha256 -notin @($data.id)){throw 'Textured GLB not visible in gallery'}
+          Write-Host "VERIFIED FULLY TEXTURED POKER TABLE IN REVIEW GALLERY: $($data.Count) versions"
