@@ -1,0 +1,76 @@
+name: MindControl Hunyuan3D potion collection
+on:
+  push:
+    branches: [render/potion-collection-2026-12-25]
+    paths: ['.github/workflows/potion-collection.yml']
+permissions:
+  contents: read
+concurrency:
+  group: mindcontrol-hunyuan-review-batch
+  cancel-in-progress: false
+jobs:
+  potions:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: assets/potion-collection
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Prioritize new potion collection in existing review gallery
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          if ($env:COMPUTERNAME -ne 'MSI') { throw 'Expected MSI' }
+          $task=Get-ScheduledTask -TaskName 'MindControl-Review-Private-Network' -ErrorAction Stop
+          $dir=@($task.Actions | ForEach-Object {$_.WorkingDirectory} | Where-Object {$_})[0]
+          $path=Join-Path $dir 'MindControl.html'
+          $html=[IO.File]::ReadAllText($path)
+          $old='(2*Number(/StoneTextures-2026-12-25/i.test(b.name))+Number(/BlenderExports-2026-12-25/i.test(b.name)))-(2*Number(/StoneTextures-2026-12-25/i.test(a.name))+Number(/BlenderExports-2026-12-25/i.test(a.name)))'
+          $new='(3*Number(/PotionCollection-2026-12-25/i.test(b.name))+2*Number(/StoneTextures-2026-12-25/i.test(b.name))+Number(/BlenderExports-2026-12-25/i.test(b.name)))-(3*Number(/PotionCollection-2026-12-25/i.test(a.name))+2*Number(/StoneTextures-2026-12-25/i.test(a.name))+Number(/BlenderExports-2026-12-25/i.test(a.name)))'
+          if ($html.Contains($old)) {
+            $backup=$path+'.before-potion-sort'
+            if (!(Test-Path -LiteralPath $backup)) { Copy-Item -LiteralPath $path -Destination $backup }
+            [IO.File]::WriteAllText($path,$html.Replace($old,$new),(New-Object Text.UTF8Encoding($false)))
+          }
+          Write-Host 'Existing gallery ready for new potion GLBs.'
+      - name: Generate each potion through Hunyuan3D and refine in Blender
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $py='D:\3D\Hunyuan3D2_WinPortable\python_standalone\python.exe'
+          if (!(Test-Path -LiteralPath $py)) { throw 'Hunyuan portable Python missing' }
+          $candidates=@(Get-ChildItem 'C:\Program Files\Blender Foundation' -Filter blender.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName)
+          $cmd=Get-Command blender.exe -ErrorAction SilentlyContinue
+          if ($cmd) { $candidates+=$cmd.Source }
+          $valid=@()
+          foreach ($candidate in ($candidates | Select-Object -Unique)) {
+            $line=(& $candidate --version 2>&1 | Select-Object -First 1)
+            if ($line -match '^Blender\s+(\d+)\.(\d+)') { $valid += [pscustomobject]@{Path=$candidate;Major=[int]$Matches[1];Minor=[int]$Matches[2]} }
+          }
+          $blender=$valid | Sort-Object Major,Minor -Descending | Select-Object -First 1 -ExpandProperty Path
+          if (!$blender) { throw 'Blender not found' }
+          Write-Host 'POTION BATCH STARTED on MSI'
+          & $py -s -u assets/potion-collection/render.py $blender
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify private review page lists completed GLBs
+        if: always()
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $task=Get-ScheduledTask -TaskName 'MindControl-Review-Private-Network' -ErrorAction Stop
+          $dir=@($task.Actions | ForEach-Object {$_.WorkingDirectory} | Where-Object {$_})[0]
+          $uri=[uri](Get-Content -LiteralPath (Join-Path $dir 'Review-Link.txt') -Raw)
+          Add-Type -AssemblyName System.Net.Http
+          $handler=New-Object System.Net.Http.HttpClientHandler
+          $handler.UseProxy=$false
+          $client=New-Object System.Net.Http.HttpClient($handler)
+          $client.Timeout=[TimeSpan]::FromSeconds(180)
+          $client.DefaultRequestHeaders.Add('X-Review',$uri.Fragment.Substring(5))
+          $response=$client.GetAsync($uri.GetLeftPart([UriPartial]::Authority)+'/list').GetAwaiter().GetResult()
+          if (!$response.IsSuccessStatusCode) { throw 'Private gallery not available' }
+          $data=$response.Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json
+          $potions=@($data | Where-Object {$_.name -match 'PotionCollection-2026-12-25'})
+          Write-Host "POTION GALLERY VERIFIED: $($potions.Count) potion GLBs; $($data.Count) model versions total"
+          if ($potions.Count -lt 9) { throw 'Not all nine potions are available; successful exports preserved' }
