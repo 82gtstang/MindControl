@@ -1,5 +1,6 @@
 """Register previously exported versions and preserve current user decisions."""
 import sys, json, urllib.request, urllib.parse, urllib.error
+from datetime import datetime,timezone
 from pathlib import Path
 folder=Path(sys.argv[1]);stage=Path(sys.argv[2]);link=(folder/'Review-Link.txt').read_text().strip()
 uri=urllib.parse.urlsplit(link);key=urllib.parse.parse_qs(uri.fragment)['key'][0];base=uri.scheme+'://'+uri.netloc
@@ -16,7 +17,12 @@ def register(m,fields):
     api('/review',note);m['review']=note
 rows=[]
 for p in sorted(stage.glob('*/report.json')):
-    try:rows.extend(x for x in json.loads(p.read_text(encoding='utf-8-sig')) if x.get('status')=='ready')
+    try:
+        snaps=json.loads((p.parent/'requests.json').read_text(encoding='utf-8-sig'))
+        notes={x['id']:(x.get('review') or {}).get('note') for x in snaps}
+        for x in json.loads(p.read_text(encoding='utf-8-sig')):
+            if x.get('status')=='ready':
+                x['_snapshot_note']=notes.get(x['source_id']);rows.append(x)
     except (OSError,ValueError):continue
 models=api('/list');indexed={m['id']:m for m in models}
 n=0;fail=0;oldfixed=0
@@ -31,7 +37,14 @@ for r in rows:
         register(new,fields)
         cur=old.get('review') or {}
         # Do not clear a newer correction request on the original.
-        if cur.get('fixRequestId')==r.get('request_id') and r.get('request_id'):
+        same_request=bool(r.get('request_id') and cur.get('fixRequestId')==r.get('request_id'))
+        repeated_before_export=False
+        if cur.get('fixStatus')=='Requested' and r.get('_snapshot_note') is not None and cur.get('note')==r['_snapshot_note']:
+            try:
+                request_time=datetime.fromisoformat(cur['fixRequestedAt'].replace('Z','+00:00')).timestamp()
+                repeated_before_export=request_time<=Path(r['output']).stat().st_mtime
+            except (ValueError,KeyError,OSError,TypeError):pass
+        if same_request or repeated_before_export:
             fixed=cur.get('fixedBy') or []
             if isinstance(fixed,str):fixed=[fixed]
             register(old,{'fixedBy':list(dict.fromkeys(fixed+[r['new_id']])),'fixStatus':status,'fixRequested':False})
