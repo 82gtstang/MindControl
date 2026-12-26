@@ -11,21 +11,53 @@ concurrency:
 jobs:
   potions:
     runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
-    timeout-minutes: 150
+    timeout-minutes: 200
     steps:
       - uses: actions/checkout@v4
         with:
           sparse-checkout: assets/potion-collection
           sparse-checkout-cone-mode: false
           persist-credentials: false
-      - name: Verify Hunyuan3D textured API available on MSI
+      - name: Start existing low-memory Hunyuan task and wait for textured API
         shell: powershell
         run: |
           $ErrorActionPreference='Stop'
           if($env:COMPUTERNAME -ne 'MSI'){throw 'Expected MSI'}
-          $py='D:\3D\Hunyuan3D2_WinPortable\python_standalone\python.exe'
-          & $py -s -c "import sys;sys.path.insert(0,'assets/potion-collection');import resume_potions as p;c,params,endpoint=p.connect();print('HUNYUAN TEXTURED API VERIFIED',endpoint)"
-          if($LASTEXITCODE -ne 0){throw 'Hunyuan textured API not responding'}
+          function Test-Hunyuan {
+            foreach($port in @(8081,8080)){
+              foreach($route in @('/gradio_api/info','/info')){
+                try{
+                  $res=Invoke-RestMethod ("http://127.0.0.1:"+$port+$route) -TimeoutSec 5
+                  if($res.named_endpoints.PSObject.Properties.Name -contains '/generation_all'){return $port}
+                }catch{}
+              }
+            }
+            return 0
+          }
+          $port=Test-Hunyuan
+          if(!$port){
+            $task=Get-ScheduledTask -TaskName 'MindControl-Hunyuan-LowMemory-Textured' -ErrorAction Stop
+            if($task.Actions.Arguments -notmatch '(?i)Start-Hunyuan3D-Review-LowMemory-Textured\.cmd'){throw 'Existing Hunyuan task action not verified; no new process started'}
+            $listeners=@(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object LocalPort -in 8080,8081)
+            $workers=@(Get-CimInstance Win32_Process | Where-Object {$_.Name -match '^python(w)?\.exe$' -and $_.CommandLine -match '(?i)gradio_app\.py|api_server\.py|hunyuan3d.*launch.*\.py'})
+            if($task.State -eq 'Running' -or $workers.Count -gt 0){
+              Write-Host 'Hunyuan worker already running; waiting without starting a duplicate'
+            }else{
+              if($listeners.Count -gt 0){throw 'Existing port listener detected; not starting competing Hunyuan service'}
+              $free=(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory/1MB
+              if($free -lt 6){throw 'Insufficient free memory to safely start Hunyuan'}
+              Start-ScheduledTask -TaskName $task.TaskName
+              Write-Host 'STARTED EXISTING LOW-MEMORY HUNYUAN TASK'
+            }
+            for($i=0;$i -lt 90;$i++){
+              Start-Sleep -Seconds 20
+              $port=Test-Hunyuan
+              if($port){break}
+              if($i%3 -eq 0){Write-Host "Waiting for Hunyuan model load: $($i*20+20) seconds"}
+            }
+          }
+          if(!$port){throw 'Hunyuan API did not become ready; no generation requests submitted'}
+          Write-Host "HUNYUAN TEXTURED API VERIFIED ON PORT $port"
       - name: Generate missing potions and refine in Blender
         shell: powershell
         run: |
