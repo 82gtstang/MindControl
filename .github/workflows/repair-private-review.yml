@@ -1,0 +1,141 @@
+name: Repair private MindControl review network access
+on:
+  push:
+    branches: [fix/review-network-2026-12-25]
+permissions:
+  contents: read
+jobs:
+  repair:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 8
+    steps:
+      - name: Configure and verify private review server on MSI
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          if ($env:COMPUTERNAME -ne 'MSI') { throw 'Expected MSI' }
+          $candidates=@('D:\3D\MindControl-Review\review.py','D:\MindControl-Review\review.py',"$env:USERPROFILE\Downloads\MindControl-Review\review.py","$env:USERPROFILE\Desktop\MindControl-Review\review.py")
+          foreach ($p in @(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'review\.py' })) {
+            if ($p.CommandLine -match '(?i)([A-Z]:\\[^"]*?\\review\.py)') { $candidates += $Matches[1] }
+          }
+          $found=@($candidates | Select-Object -Unique | Where-Object {
+            (Test-Path -LiteralPath $_ -PathType Leaf) -and (Test-Path -LiteralPath (Join-Path (Split-Path $_) 'MindControl.html'))
+          })
+          if ($found.Count -ne 1) { throw "Expected one installed MindControl review folder; found $($found.Count). Original files not changed." }
+          $original=$found[0]
+          $dir=Split-Path $original
+          $src=Get-Content -LiteralPath $original -Raw
+          if ($src -notmatch 'ThreadingHTTPServer' -or $src -notmatch 'def scan\(' -or $src -notmatch 'MindControl-Exterior' -or $src -notmatch 'feedback\.json') { throw 'Installed review script differs from expected; refusing to patch' }
+          $marker="if __name__=='__main__':"
+          $i=$src.LastIndexOf($marker)
+          if ($i -lt 0) { throw 'Expected review startup block not found' }
+          $startup=@'
+          if __name__=='__main__':
+              ip=sys.argv[2]
+              port=int(sys.argv[3])
+              address=ipaddress.ip_address(ip)
+              permitted=[ipaddress.ip_network(n) for n in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16','100.64.0.0/10')]
+              if not any(address in network for network in permitted):
+                  raise ValueError('Only a selected private LAN or Tailscale address is allowed')
+              server=ThreadingHTTPServer((ip,port),Handler)
+              url=f'http://{ip}:{port}/#key={key}'
+              link=base/'Review-Link.txt'
+              tmp=link.with_suffix('.tmp')
+              tmp.write_text(url,encoding='utf8')
+              tmp.replace(link)
+              print('Watching',root,'\nPrivate review link:',url,flush=True)
+              server.serve_forever()
+          '@
+          $network=Join-Path $dir 'review-network.py'
+          $utf8=New-Object System.Text.UTF8Encoding($false)
+          [IO.File]::WriteAllText($network,($src.Substring(0,$i)+$startup),$utf8)
+          $launch=Join-Path $dir 'Start-Review-Network.ps1'
+          $launcher=@'
+          $ErrorActionPreference='Stop'
+          Set-Location -LiteralPath $PSScriptRoot
+          $ip=$null
+          $tailscale=Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.InterfaceAlias -match 'Tailscale' -and $_.IPAddress -match '^100\.' -and $_.AddressState -eq 'Preferred' } | Select-Object -First 1
+          if ($tailscale) { $ip=$tailscale.IPAddress }
+          if (!$ip) {
+            $routes=Get-NetRoute -DestinationPrefix '0.0.0.0/0' -AddressFamily IPv4 | Sort-Object RouteMetric
+            foreach ($route in $routes) {
+              $candidate=Get-NetIPAddress -InterfaceIndex $route.InterfaceIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.AddressState -eq 'Preferred' -and $_.IPAddress -match '^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)' } | Select-Object -First 1
+              if ($candidate) { $ip=$candidate.IPAddress; break }
+            }
+          }
+          if (!$ip) { throw 'No private LAN or Tailscale address found' }
+          $port=8788
+          while (Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue) {
+            $port++
+            if ($port -gt 8798) { throw 'No review port available' }
+          }
+          $py='D:\3D\Hunyuan3D2_WinPortable\python_standalone\python.exe'
+          if (!(Test-Path -LiteralPath $py)) { $py=(Get-Command python.exe -ErrorAction Stop).Source }
+          & $py -s -u "$PSScriptRoot\review-network.py" 'D:\3D\MindControl-Exterior' $ip $port
+          '@
+          [IO.File]::WriteAllText($launch,$launcher,$utf8)
+          $cmd=Join-Path $dir 'Start-Review-Network.cmd'
+          [IO.File]::WriteAllLines($cmd,@('@echo off','powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Start-Review-Network.ps1"','pause'),$utf8)
+          $py='D:\3D\Hunyuan3D2_WinPortable\python_standalone\python.exe'
+          if (!(Test-Path -LiteralPath $py)) { $py=(Get-Command python.exe -ErrorAction Stop).Source }
+          & $py -m py_compile $network
+          if ($LASTEXITCODE -ne 0) { throw 'Network review script did not compile' }
+          Write-Host 'Private-network review launcher installed; original script and feedback preserved.'
+          $link=Join-Path $dir 'Review-Link.txt'
+          $started=Get-Date
+          $taskName='MindControl-Review-Private-Network'
+          $identity=[System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+          $reviewProcs=@(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match '(?i)(^|[\\/" ])review\.py([" ]|$)' -and $_.Name -match 'python' })
+          foreach ($p in $reviewProcs) {
+            $owner=Invoke-CimMethod -InputObject $p -MethodName GetOwner -ErrorAction SilentlyContinue
+            if ($owner.ReturnValue -eq 0 -and $owner.User) { $identity="$($owner.Domain)\$($owner.User)"; break }
+          }
+          $action=New-ScheduledTaskAction -Execute 'cmd.exe' -Argument ('/c ""'+$cmd+'""') -WorkingDirectory $dir
+          $principal=New-ScheduledTaskPrincipal -UserId $identity -LogonType Interactive -RunLevel Limited
+          $settings=New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Seconds 0) -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+          if (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) { throw 'Review network task already exists; not replacing it automatically' }
+          Register-ScheduledTask -TaskName $taskName -Action $action -Principal $principal -Settings $settings | Out-Null
+          Start-ScheduledTask -TaskName $taskName
+          $ready=$false
+          for ($n=0;$n -lt 40;$n++) {
+            if ((Test-Path -LiteralPath $link) -and (Get-Item -LiteralPath $link).LastWriteTime -ge $started.AddSeconds(-2)) { $ready=$true; break }
+            Start-Sleep -Seconds 2
+          }
+          if (!$ready) { throw 'Launcher installed, but interactive task did not produce a new private link. Open Start-Review-Network.cmd on MSI.' }
+          $uri=[uri](Get-Content -LiteralPath $link -Raw)
+          $hostIP=$uri.Host
+          $port=$uri.Port
+          $key=$uri.Fragment.Substring(5)
+          Add-Type -AssemblyName System.Net.Http
+          $httpHandler=New-Object System.Net.Http.HttpClientHandler
+          $httpHandler.UseProxy=$false
+          $client=New-Object System.Net.Http.HttpClient($httpHandler)
+          $client.Timeout=[TimeSpan]::FromSeconds(90)
+          $client.DefaultRequestHeaders.Add('X-Review',$key)
+          $baseUrl='http://'+$hostIP+':'+$port
+          $page=$client.GetAsync($baseUrl+'/').GetAwaiter().GetResult()
+          if (!$page.IsSuccessStatusCode) { throw 'New review page did not respond' }
+          $list=$client.GetAsync($baseUrl+'/list').GetAwaiter().GetResult()
+          if (!$list.IsSuccessStatusCode) { throw 'Authenticated gallery list failed' }
+          $data=$list.Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json
+          $blender=@($data | Where-Object { $_.name -match 'BlenderExports-2026-12-25' })
+          Write-Host "Private gallery page verified; $($data.Count) model versions; $($blender.Count) Blender exports listed."
+          Write-Host "Network type: $(if ($hostIP -match '^100\.') {'Tailscale'} else {'private LAN'}); port: $port"
+          if ($blender.Count -ne 42) { throw 'Gallery did not list every Blender version; original review data preserved.' }
+          try {
+            $interface=Get-NetIPAddress -IPAddress $hostIP -AddressFamily IPv4 | Select-Object -First 1
+            if ($interface.InterfaceAlias -match 'Tailscale') { $remote='100.64.0.0/10' } else { $remote='LocalSubnet' }
+            $name='MindControl-Review-Private-Network'
+            if (!(Get-NetFirewallRule -Name $name -ErrorAction SilentlyContinue)) {
+              New-NetFirewallRule -Name $name -DisplayName 'MindControl private review gallery' -Direction Inbound -Action Allow -Protocol TCP -LocalAddress $hostIP -LocalPort $port -RemoteAddress $remote -InterfaceAlias $interface.InterfaceAlias -Profile Any | Out-Null
+            }
+            Write-Host 'Narrow private-interface firewall rule verified.'
+          } catch { Write-Host 'Could not add firewall rule; remote access from phone may require Windows firewall permission.' }
+          foreach ($p in $reviewProcs) {
+            $oldListener=@(Get-NetTCPConnection -OwningProcess $p.ProcessId -State Listen -ErrorAction SilentlyContinue | Where-Object { $_.LocalAddress -eq '127.0.0.1' -and $_.LocalPort -eq 8787 })
+            if ($oldListener.Count -eq 1) {
+              Stop-Process -Id $p.ProcessId -ErrorAction SilentlyContinue
+              Write-Host 'Stopped old loopback-only review server; its key is invalidated.'
+            }
+          }
+          Write-Host 'New private link is saved locally in Review-Link.txt next to the review launcher; access key not logged.'
