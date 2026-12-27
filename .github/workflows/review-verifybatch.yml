@@ -1,0 +1,82 @@
+name: Verify all gallery revisions
+on:
+  push:
+    branches: [fix/review-revisions-2026-12-26]
+    paths: ['.github/workflows/review-verifybatch.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mindcontrol-hunyuan-review-batch
+  cancel-in-progress: false
+jobs:
+  refine:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: Tools/Review
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Read requested model edits
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          if($env:COMPUTERNAME -ne 'MSI'){throw 'Expected MSI'}
+          $task=Get-ScheduledTask -TaskName 'MindControl-Review-Private-Network'
+          $dir=@($task.Actions | ForEach-Object {$_.WorkingDirectory} | Where-Object {$_})[0]
+          $py='D:\3D\Hunyuan3D2_WinPortable\python_standalone\python.exe'
+          $archive=Join-Path $dir 'Versions'
+          $root='D:\3D\MindControl-Exterior'
+          @'
+          """Register previously exported versions and preserve current user decisions."""
+          import sys, json, urllib.request, urllib.parse, urllib.error
+          from datetime import datetime,timezone
+          from pathlib import Path
+          folder=Path(sys.argv[1]);link=(folder/'Review-Link.txt').read_text().strip()
+          uri=urllib.parse.urlsplit(link);key=urllib.parse.parse_qs(uri.fragment)['key'][0];base=uri.scheme+'://'+uri.netloc
+          opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+          def api(path,payload=None):
+              body=None if payload is None else json.dumps(payload,ensure_ascii=True).encode('utf-8')
+              req=urllib.request.Request(base+path,data=body,headers={'X-Review':key,'Content-Type':'application/json'})
+              with opener.open(req,timeout=120) as r:return json.load(r)
+          def register(m,fields):
+              note=dict(m.get('review') or {})
+              note['id']=m['id'];note['state']=note.get('state') if note.get('state') in ('Pending','Approved','Denied') else 'Pending'
+              note['note']=note.get('note') if isinstance(note.get('note'),str) else ''
+              note.update(fields)
+              api('/review',note);m['review']=note
+          
+          def pending(m):
+              r=m.get('review') or {}
+              return r.get('fixStatus')=='Requested' or (not r.get('fixStatus') and r.get('fixRequested') is True)
+          
+          import struct,hashlib
+          idx={m['id']:m for m in api('/list')}
+          order=list(json.load(open('Tools/Review/targets.json')))
+          good=0
+          for k,m in idx.items():
+           if pending(m):print('OPEN',k[:12],m['review'].get('note','')[:90])
+           if k[:12] not in order:continue
+           i=order.index(k[:12]);r=m['review']
+           try:
+              h=r['fixedBy'][-1];new=idx[h];assert new['review']['revisionOf']==k
+              p=folder/'Versions'/(h+'.glb')
+              assert hashlib.sha256(p.read_bytes()).hexdigest()==h
+              with open(p,'rb') as f:
+                  magic,ver,size,n,t=struct.unpack('<4sIIII',f.read(20));doc=json.loads(f.read(n))
+              assert size==p.stat().st_size and doc['meshes']
+              assert not pending(m) and r.get('note')==json.load(open('Tools/Review/targets.json'))[k[:12]]
+              if i<9:assert any(a.get('alphaMode')=='BLEND' for a in doc['materials'])
+              if i<7:assert any('Liquid' in a.get('name','') for a in doc['nodes'])
+              if i in [16,18,20]:print('GROUPS',i,len(new['review'].get('relatedModels',[])))
+              print('PASS',i,r['state'],len(doc['meshes']),len(doc.get('images',[])))
+              good+=1
+           except Exception as ex:print('CHECK',i,type(ex).__name__,str(ex)[:80])
+          page=(folder/'MindControl.html').read_text(encoding='utf8')
+          print('VIEWER',[t for t in ['alphaMode','GLTFLoader','model-viewer','gl.BLEND','baseColorFactor'] if t in page])
+          print('VERIFIED',good,'OPEN',sum(pending(m) for m in idx.values()))
+          if good!=38:sys.exit(1)
+          '@ | & $py -s - $dir $root
+          if($LASTEXITCODE){throw 'Inspection failed'}
