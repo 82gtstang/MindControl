@@ -5,6 +5,8 @@
 #include "CryptDungeons.h"
 #include "CryptHudLayout.h"
 #include "CryptWorldLayout.h"
+#include "RavenshollowPlan.h"
+#include "InputCoreTypes.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/Texture2D.h"
@@ -180,25 +182,47 @@ void ACryptMobileHUD::DrawHUD()
  };
  const ACryptHero* Hero=Cast<ACryptHero>(GetOwningPawn());
  if(!Hero) return;
- // Local map: render actual town geometry inside a circular compass, not a static mockup.
- const auto RavenCompass=[&](bool bAtPoker)
+ // North is +X. Both scales use the same live roads, footprints, quest targets and walls.
+ const float CompassRadius=FMath::Min(float(Layout.MapSize.Y)*.5f,H*.125f);
+ const FVector2D CompassCenter(W-CompassRadius-20*S,CompassRadius+15*S);
+ const auto InRaven=[](double X,double Y)
  {
-  const float R=FMath::Min(Layout.MapSize.Y*.5f,H*.125f);
-  const FVector2D C(W-R-20*S,R+15*S);
+  return X>=-42500. && X<=-4000. && Y>=-14600. && Y<=12800.;
+ };
+ const auto RavenCompass=[&](bool bAtPoker,bool bAtlas=false)
+ {
+  const float R=CompassRadius,Inner=R-7*S;
+  const FVector2D C=CompassCenter;
   const FVector P=bAtPoker?FVector(CryptWorld::GildedCrownX,CryptWorld::GildedCrownY,0):Hero->GetActorLocation();
-  const double Zoom=4200.;
-  const float Inner=R-7*S;
-  const auto Disk=[&](FVector2D O,float Radius,FLinearColor Color)
+  // Fit the page in the clear space between the log, action buttons and quick slots.
+  const float LeftEdge=Layout.LogOrigin.X+Layout.LogSize.X+8*S;
+  const float RightEdge=Layout.Bag.X-Layout.Radius-8*S;
+  const float K=bAtlas?FMath::Min((RightEdge-LeftEdge)/1000.f,H*.77f/680.f):S;
+  if(K<=0.f) return;
+  const FVector2D Page((LeftEdge+RightEdge)*.5f-500*K,H*.49f-340*K);
+  const auto At=[&](double X,double Y)->FVector2D
   {
-   for(int32 Y=-FMath::CeilToInt(Radius);Y<=FMath::CeilToInt(Radius);++Y)
-   {
-    const double Half=FMath::Sqrt(FMath::Max(0.,double(Radius)*Radius-double(Y)*Y));
-    if(Half>0.) DrawRect(Color,O.X-Half,O.Y+Y,Half*2.,1.2f);
-   }
+   if(bAtlas) return Page+FVector2D(28.+(Y+14600.)*944./27400.,44.+(-4000.-X)*550./38500.)*K;
+   return C+FVector2D(Y-P.Y,P.X-X)*(Inner/4200.);
   };
-  const auto At=[&](const FVector& V){return C+FVector2D(V.Y-P.Y,P.X-V.X)*(Inner/Zoom);};
+  const auto Inside=[&](FVector2D V,float Pad)
+  {
+   if(bAtlas) return V.X>=Page.X+Pad && V.X<=Page.X+1000*K-Pad && V.Y>=Page.Y+Pad && V.Y<=Page.Y+615*K-Pad;
+   return (V-C).SizeSquared()<FMath::Square(Inner-Pad);
+  };
+  const auto Disk=[&](FVector2D V,float Radius,FLinearColor Color)
+  {
+   Canvas->K2_DrawPolygon(nullptr,V,FVector2D(Radius,Radius),Radius<12*K?8:56,Color);
+  };
   const auto Segment=[&](FVector2D A,FVector2D B,FLinearColor Color,float Width)
   {
+   if(bAtlas)
+   {
+    if(Inside(A,0) && Inside(B,0)) DrawLine(A.X,A.Y,B.X,B.Y,Color,Width*K);
+    return;
+   }
+   if(FMath::Min(A.X,B.X)>C.X+Inner || FMath::Max(A.X,B.X)<C.X-Inner ||
+      FMath::Min(A.Y,B.Y)>C.Y+Inner || FMath::Max(A.Y,B.Y)<C.Y-Inner) return;
    const FVector2D D=B-A,Q=A-C;
    const double AA=D.SizeSquared();
    if(AA<.001) return;
@@ -209,75 +233,251 @@ void ACryptMobileHUD::DrawHUD()
    const double T0=FMath::Max(0.,(-BB-Root)/(2.*AA)),T1=FMath::Min(1.,(-BB+Root)/(2.*AA));
    if(T0<T1) Stroke(A+D*T0,A+D*T1,Color,Width);
   };
-  const auto FillPlot=[&](FVector2D A,FVector2D B,FLinearColor Color)
+  const FLinearColor Paper(.90f,.71f,.40f),Sepia(.082f,.034f,.012f),Water(.038f,.30f,.46f);
+  const FLinearColor Stone(.42f,.39f,.35f),Road(.90f,.74f,.46f),Roof(.45f,.15f,.046f);
+  if(bAtlas)
   {
-   const float Left=FMath::Min(A.X,B.X),Right=FMath::Max(A.X,B.X);
-   const int32 Top=FMath::CeilToInt(FMath::Max(FMath::Min(A.Y,B.Y),C.Y-Inner));
-   const int32 Bottom=FMath::FloorToInt(FMath::Min(FMath::Max(A.Y,B.Y),C.Y+Inner));
-   for(int32 Y=Top;Y<=Bottom;++Y)
+   Frame(Page.X,Page.Y,1000*K,680*K,Paper,Sepia);
+   DrawRect(Sepia,Page.X+8*K,Page.Y+8*K,984*K,610*K);
+   DrawRect(FLinearColor(.50f,.54f,.22f),Page.X+11*K,Page.Y+11*K,978*K,604*K);
+  }
+  else
+  {
+   Disk(C+FVector2D(2*S,3*S),R+2*S,FLinearColor(0,0,0,.7f));
+   Disk(C,R,Bronze);Disk(C,R-2*S,Gold);Disk(C,R-4*S,Sepia);
+   Disk(C,Inner,FLinearColor(.19f,.27f,.105f));
+  }
+
+  // Bound the number of leaf marks independently of the 3D foliage density.
+  const int32 Step=bAtlas?FMath::Max(1,(CryptWorld::RavenTrees.Num()+383)/384):1;
+  int32 Marks=0;
+  for(int32 I=0;I<CryptWorld::RavenTrees.Num() && (bAtlas || Marks<80);I+=Step)
+  {
+   const auto& T=CryptWorld::RavenTrees[I];
+   if(!bAtlas && (FMath::Abs(T.X-P.X)>4200. || FMath::Abs(T.Y-P.Y)>4200.)) continue;
+   const FVector2D V=At(T.X,T.Y);
+   if(!Inside(V,7*K)) continue;
+   if(bAtlas)
    {
-    const double DY=Y-C.Y,Half=FMath::Sqrt(FMath::Max(0.,double(Inner)*Inner-DY*DY));
-    const double L=FMath::Max(double(Left),C.X-Half),U=FMath::Min(double(Right),C.X+Half);
-    if(U>L) DrawRect(Color,L,Y,U-L,1.1f);
+    Disk(V,(4+I%3)*K,FLinearColor(.061f,.19f,.042f));
+    Disk(V-FVector2D(1,2)*K,3.5f*K,FLinearColor(.19f,.36f,.058f));
+   }
+   else DrawRect(FLinearColor(.34f,.46f,.13f),V.X-2*K,V.Y-2*K,4*K,4*K);
+   ++Marks;
+  }
+  for(const auto& Lane:CryptWorld::RavenRoads)
+  {
+   const auto A=At(Lane.A.X,Lane.A.Y),B=At(Lane.B.X,Lane.B.Y);
+   if(!bAtlas) Segment(A,B,Sepia,5.f);
+   Segment(A,B,Road,bAtlas?5.f:3.f);
+  }
+  // The harbor is an ellipse. Only scan its visible slice on the compass.
+  const auto Haven=At(-37200,-10400);
+  const auto Radius=At(-41190,-6830)-Haven;
+  if(bAtlas) Canvas->K2_DrawPolygon(nullptr,Haven,Radius,40,Water);
+  else if(FMath::Abs(Haven.X-C.X)<Inner+Radius.X && FMath::Abs(Haven.Y-C.Y)<Inner+Radius.Y)
+  {
+   const float Band=3*S;
+   for(double Y=FMath::Max(C.Y-Inner,Haven.Y-Radius.Y);Y<FMath::Min(C.Y+Inner,Haven.Y+Radius.Y);Y+=Band)
+   {
+    const double Half=Radius.X*FMath::Sqrt(FMath::Max(0.,1.-FMath::Square((Y-Haven.Y)/Radius.Y)));
+    Segment({Haven.X-Half,Y},{Haven.X+Half,Y},Water,3.25f);
+   }
+  }
+  for(int32 I=0;I<40;++I)
+  {
+   const double Span=(RavenPlan::RiverEast-RavenPlan::RiverWest)/40.;
+   const double A=RavenPlan::RiverWest+I*Span,B=A+Span;
+   const auto U=At(CryptWorld::RavenCanalX(A),A),V=At(CryptWorld::RavenCanalX(B),B);
+   Segment(U,V,Water,bAtlas?17.f:15.f);
+   Segment(U,V,FLinearColor(.13f,.51f,.64f),bAtlas?9.f:8.f);
+  }
+  for(double Y:RavenPlan::Bridges)
+  {
+   const double X=CryptWorld::RavenCanalX(Y);
+   const auto A=At(X-760,Y),B=At(X+760,Y);
+   Segment(A,B,Sepia,bAtlas?15.f:9.f);
+   Segment(A,B,Paper,bAtlas?11.f:6.f);
+  }
+  for(double X:{-35900.,-37200.,-38500.})
+   Segment(At(X,-8700),At(X,-7000),Roof,6.f);
+
+  const auto Wall=[&](const auto& Points,int32 Opening,bool bWaterGate)
+  {
+   for(int32 I=0;I<UE_ARRAY_COUNT(Points);++I)
+   {
+    const auto V=At(Points[I].x,Points[I].y);
+    if(I>0)
+    {
+     const auto U=At(Points[I-1].x,Points[I-1].y);
+     const auto Run=[&](FVector2D A,FVector2D B)
+     {
+      Segment(A,B,Sepia,bAtlas?10.f:6.f);Segment(A,B,Stone,bAtlas?7.f:4.f);
+     };
+     if(I-1!=Opening) Run(U,V);
+     else if(bWaterGate)
+     {
+      Run(U,U+(V-U)*.25);
+      Run(V,V+(U-V)*.25);
+     }
+    }
+    if(Inside(V,10*K))
+    {
+     Disk(V,(bAtlas?9:5)*K,Sepia);
+     Disk(V,(bAtlas?7:4)*K,Stone);
+    }
    }
   };
-  Disk(C+FVector2D(2*S,3*S),R+2*S,FLinearColor(0,0,0,.7f));
-  Disk(C,R,Bronze);Disk(C,R-2*S,Gold);Disk(C,R-4*S,FLinearColor(.09f,.065f,.04f));
-  Disk(C,Inner,FLinearColor(.19f,.27f,.105f));
-  for(const auto& T:CryptWorld::RavenTrees)
-  {
-   const auto V=At(FVector(T.X,T.Y,0));
-   if((V-C).Size()<Inner-3*S) Disk(V,2.4f*S,FLinearColor(.31f,.42f,.13f));
-  }
-  for(const auto& Road:CryptWorld::RavenRoads)
-  {
-   Segment(At(Road.A),At(Road.B),FLinearColor(.17f,.13f,.09f),5.f);
-   Segment(At(Road.A),At(Road.B),FLinearColor(.64f,.57f,.42f),3.f);
-  }
+  Wall(RavenPlan::WestWall,RavenPlan::Quay,false);Wall(RavenPlan::EastWall,RavenPlan::WaterGate,true);
+
   for(const auto& Plot:CryptWorld::RavenPlots)
   {
-   const auto A=At(FVector(Plot.Min.X,Plot.Min.Y,0)),B=At(FVector(Plot.Max.X,Plot.Max.Y,0));
-   FillPlot(A,B,FLinearColor(.17f,.12f,.08f));
-   const FVector2D Low(FMath::Min(A.X,B.X),FMath::Min(A.Y,B.Y)),High(FMath::Max(A.X,B.X),FMath::Max(A.Y,B.Y));
-   if(High.X-Low.X>2*S && High.Y-Low.Y>2*S)
+   const auto A=At(Plot.Max.X,Plot.Min.Y),B=At(Plot.Min.X,Plot.Max.Y);
+   if(!Inside((A+B)*.5,0)) continue;
+   if(Inside(A,K) && Inside(B,K) && Inside({A.X,B.Y},K) && Inside({B.X,A.Y},K))
    {
-    FillPlot(Low+FVector2D(S,S),High-FVector2D(S,S),FLinearColor(.54f,.40f,.30f));
-    Segment(FVector2D(Low.X,(Low.Y+High.Y)*.5),FVector2D(High.X,(Low.Y+High.Y)*.5),FLinearColor(.78f,.61f,.43f),.8f);
+    DrawRect(Sepia,A.X,A.Y,B.X-A.X,B.Y-A.Y);
+    if(B.X-A.X>2*K && B.Y-A.Y>2*K)
+    {
+     DrawRect(Roof,A.X+K,A.Y+K,B.X-A.X-2*K,B.Y-A.Y-2*K);
+     if(bAtlas && B.X-A.X>10*K && B.Y-A.Y>6*K)
+     {
+      DrawRect(FLinearColor(.63f,.26f,.09f),A.X+K,A.Y+K,B.X-A.X-2*K,(B.Y-A.Y)*.5f-K);
+      DrawRect(Sepia,B.X-6*K,A.Y-2*K,4*K,5*K);
+     }
+    }
+   }
+   else if(!bAtlas)
+   {
+    // Only the clipped edge buildings need horizontal slices.
+    for(double Y=A.Y;Y<B.Y;Y+=2*K) Segment({A.X,Y},{B.X,Y},Roof,2.1f);
+   }
+   Segment({A.X,(A.Y+B.Y)*.5},{B.X,(A.Y+B.Y)*.5},Paper,1.f);
+  }
+  const auto Pub=At(CryptWorld::GildedCrownX,CryptWorld::GildedCrownY);
+  if(bAtlas)
+  {
+   UFont* Font=GEngine?GEngine->GetMediumFont():nullptr;
+   const auto Label=[&](const TCHAR* Name,FVector2D Pos,float MaxWidth,float Height,FLinearColor Color)
+   {
+    float TW=0,TH=0;
+    GetTextSize(Name,TW,TH,Font,1.f);
+    const float Size=K*FMath::Min(MaxWidth/FMath::Max(1.f,TW),Height/FMath::Max(1.f,TH));
+    DrawText(Name,Color,Pos.X-TW*Size*.5f,Pos.Y-TH*Size*.5f,Font,Size,false);
+   };
+   const FLinearColor Shop(.17f,.023f,.17f),Service(.012f,.083f,.16f),Key(.14f,.060f,.009f);
+   const FLinearColor Rose(.93f,.47f,.95f),Sky(.46f,.86f,1.f);
+   const auto Plate=[&](FVector2D Pos,float Width,const TCHAR* Name,FLinearColor Fill,FLinearColor Edge)
+   {
+    const auto TL=Pos-FVector2D(Width*.5,18)*K;
+    DrawRect(Sepia,TL.X-2*K,TL.Y-2*K,(Width+4)*K,41*K);
+    DrawRect(Edge,TL.X,TL.Y,Width*K,36*K);
+    DrawRect(Fill,TL.X+2*K,TL.Y+2*K,(Width-4)*K,32*K);
+    Label(Name,Pos,Width-14,25,FLinearColor::White);
+   };
+   const auto Pin=[&](FVector2D Point,const TCHAR* Name,float Width,int DX,int DY,FLinearColor Color)
+   {
+    const FVector2D Pos=Point+FVector2D(DX,DY)*K;
+    const auto Edge=Color==Shop?Rose:Color==Service?Sky:Gold;
+    Segment(Point,Pos,Sepia,5);Segment(Point,Pos,Edge,2);
+    Disk(Point,8*K,Sepia);Disk(Point,5*K,Edge);
+    Plate(Pos,Width,Name,Color,Edge);
+   };
+   const auto Planned=[&](RavenPlan::Point V){ return At(V.x,V.y); };
+   Frame(Page.X+24*K,Page.Y+24*K,304*K,56*K,Paper,Sepia);
+   Label(TEXT("Town of Ravenshollow"),Page+FVector2D(176,52)*K,256,30,Sepia);
+
+   const FVector2D North=Page+FVector2D(934,68)*K;
+   Disk(North,42*K,Sepia);Disk(North,39*K,Paper);
+   Segment(North-FVector2D(24,0)*K,North+FVector2D(24,0)*K,Sepia,2);
+   Segment(North-FVector2D(0,12)*K,North+FVector2D(0,27)*K,Sepia,3);
+   for(int32 Sign:{-1,1}) Segment(North-FVector2D(0,13)*K,North+FVector2D(8*Sign,8)*K,Sepia,4);
+   Label(TEXT("N"),North-FVector2D(0,25)*K,24,23,Sepia);
+
+   const auto Square=At(CryptWorld::RavenMarketX,0);
+   Disk(Square,20*K,Paper);Disk(Square,13*K,Water);
+   const auto Falls=Planned(RavenPlan::Falls);
+   Disk(Falls,17*K,Water);
+   for(int32 I=-1;I<=1;++I) Segment(Falls+FVector2D(7*I,-28)*K,Falls+FVector2D(5*I,4)*K,Sky,4);
+   for(int32 I=0;I<8;++I)
+   {
+    const auto V=Planned(RavenPlan::Stall(I));
+    DrawRect(I%2?Roof:Service,V.X-6*K,V.Y-4*K,12*K,8*K);
+    DrawRect(Paper,V.X-K,V.Y-4*K,2*K,8*K);
+   }
+   Icon(EIcon::Castle,At(CryptWorld::Castle.X,CryptWorld::Castle.Y),23*K,Gold);
+   Pin(At(CryptWorld::Castle.X,CryptWorld::Castle.Y),TEXT("Castle"),112,0,40,Key);
+   Pin(Planned(RavenPlan::Shops[0]),TEXT("Armory"),116,-86,-8,Shop);
+   Pin(Planned(RavenPlan::Shops[1]),TEXT("Blacksmith"),150,-106,0,Shop);
+   Pin(Planned(RavenPlan::Shops[2]),TEXT("Sorcerer"),134,-98,0,Shop);
+   Pin(Planned(RavenPlan::Store),TEXT("General Store"),178,-115,2,Shop);
+   Pin(At(CryptWorld::InnX,CryptWorld::InnY),TEXT("Stag Inn"),120,-14,-41,Key);
+   Pin(Planned(RavenPlan::Guild),TEXT("Guild Hall"),132,30,38,Service);
+   Pin(Planned(RavenPlan::Temple),TEXT("Temple"),108,4,-38,Key);
+   Pin(Square,TEXT("Market"),105,-95,-27,Key);
+   Pin(Pub,TEXT("Gilded Crown"),168,118,29,Key);
+   Pin(At(-37200,-7900),TEXT("Harbor"),108,-95,0,Service);
+   Pin(Planned(RavenPlan::Gate),TEXT("Main Gate"),146,102,11,Key);
+   Pin(Planned(RavenPlan::Mill),TEXT("Mill"),72,64,0,Key);
+   const TCHAR* Legend[]={TEXT("Shops"),TEXT("Services"),TEXT("Key sites"),TEXT("Homes"),TEXT("Road"),TEXT("Wall"),TEXT("Water"),TEXT("Bridge")};
+   const FLinearColor Chips[]={Shop,Service,Key,Roof,Road,Stone,Water,Paper};
+   for(int32 I=0;I<UE_ARRAY_COUNT(Legend);++I)
+   {
+    const auto Pos=Page+FVector2D(30+122*I,648)*K;
+    DrawRect(Sepia,Pos.X-11*K,Pos.Y-10*K,22*K,20*K);
+    DrawRect(Chips[I],Pos.X-9*K,Pos.Y-8*K,18*K,16*K);
+    if(I==7) DrawRect(Sepia,Pos.X-9*K,Pos.Y-2*K,18*K,4*K);
+    Label(Legend[I],Pos+FVector2D(61,0)*K,80,21,Sepia);
    }
   }
-  for(int32 I=0;I<32;++I)
+  else
   {
-   const double A=-9200.+18400.*I/32.,B=-9200.+18400.*(I+1)/32.;
-   Segment(At(FVector(CryptWorld::RavenCanalX(A),A,0)),At(FVector(CryptWorld::RavenCanalX(B),B,0)),FLinearColor(.25f,.56f,.67f),4.f);
+   const auto Fountain=At(CryptWorld::RavenMarketX,0.);
+   if(Inside(Fountain,9*S))
+   {
+    Disk(Fountain,9*S,Paper);
+    Disk(Fountain,7*S,Water);
+   }
+   if(Inside(Pub,12*S))
+   {
+    Icon(EIcon::Town,Pub,7*S,Gold);
+    const float Sign=Pub.X>C.X?1.f:-1.f;
+    const auto LabelAt=Pub+FVector2D(21*Sign*S,0);
+    const auto Tag=Inside(LabelAt,15*S)?LabelAt:Pub-FVector2D(21*Sign*S,0);
+    if(Inside(Tag,15*S))
+    {
+     DrawRect(Sepia,Tag.X-13*S,Tag.Y-6*S,26*S,12*S);
+     DrawText(TEXT("Pub"),Gold,Tag.X-12*S,Tag.Y-6*S,nullptr,.72f*S,false);
+    }
+   }
   }
-  const auto Pub=At(FVector(CryptWorld::GildedCrownX,CryptWorld::GildedCrownY,0));
-  if((Pub-C).Size()<Inner-12*S)
-  {
-   Icon(EIcon::Town,Pub,7*S,Gold);
-   DrawRect(FLinearColor(.035f,.025f,.012f,.95f),Pub.X+8*S,Pub.Y-5*S,26*S,12*S);
-   DrawText(TEXT("Pub"),Gold,Pub.X+9*S,Pub.Y-5*S,nullptr,.72f*S,false);
-  }
-  TArray<FCryptQuestMarker> Markers;Hero->GetQuestMapMarkers(Markers);
+  TArray<FCryptQuestMarker> Markers;
+  Hero->GetQuestMapMarkers(Markers);
   for(const auto& M:Markers)
   {
-   const auto V=At(M.Location);
-   if((V-C).Size()<Inner-5*S) Disk(V,2.5f*S,Gold);
+   if(!InRaven(M.Location.X,M.Location.Y)) continue;
+   const auto V=At(M.Location.X,M.Location.Y);
+   if(!Inside(V,8*K)) continue;
+   Disk(V,(bAtlas?8:4)*K,Sepia);Disk(V,(bAtlas?5:2.5f)*K,Gold);
   }
-  const auto Player=At(Hero->GetActorLocation());
-  if((Player-C).Size()<Inner-7*S)
+  const FVector Position=Hero->GetActorLocation(),Forward=Hero->GetActorForwardVector();
+  const auto Player=At(Position.X,Position.Y);
+  if(Inside(Player,7*K))
   {
-   const FVector F=Hero->GetActorForwardVector();
-   const FVector2D Dir=FVector2D(F.Y,-F.X).GetSafeNormal(),Side(-Dir.Y,Dir.X);
-   Stroke(Player+Dir*6*S,Player-Dir*4*S+Side*3*S,FLinearColor::White,1.5f);
-   Stroke(Player+Dir*6*S,Player-Dir*4*S-Side*3*S,FLinearColor::White,1.5f);
-   Stroke(Player-Dir*4*S+Side*3*S,Player-Dir*4*S-Side*3*S,FLinearColor::White,1.5f);
+   const FVector2D Dir=FVector2D(Forward.Y,-Forward.X).GetSafeNormal(),Side(-Dir.Y,Dir.X);
+   const float D=(bAtlas?2.f:1.f)*K;
+   Disk(Player,7*D,Sepia);
+   const auto Tip=Player+Dir*6*D,Back=Player-Dir*4*D;
+   for(int32 Sign:{-1,1}) Segment(Tip,Back+Side*(Sign*3*D),FLinearColor::White,bAtlas?3.f:1.5f);
+   Segment(Back+Side*3*D,Back-Side*3*D,FLinearColor::White,bAtlas?3.f:1.5f);
   }
+  if(bAtlas) return;
   const TCHAR* Compass[]={TEXT("N"),TEXT("E"),TEXT("S"),TEXT("W")};
   const FVector2D Axes[]={FVector2D(0,-1),FVector2D(1,0),FVector2D(0,1),FVector2D(-1,0)};
   for(int32 I=0;I<4;++I)
   {
    const auto V=C+Axes[I]*(R-2*S);
-   Disk(V,8*S,Bronze);Disk(V,6.5f*S,FLinearColor(.045f,.032f,.02f));
+   Disk(V,8*S,Bronze);Disk(V,6.5f*S,Sepia);
    float TW=0,TH=0;GetTextSize(Compass[I],TW,TH,nullptr,.8f*S);
    DrawText(Compass[I],Gold,V.X-TW*.5f,V.Y-TH*.5f,nullptr,.8f*S,false);
   }
@@ -829,24 +1029,49 @@ void ACryptMobileHUD::DrawHUD()
    Stroke(Point+Direction*5*S,Point-Direction*3*S-Across*3*S,FLinearColor::White);
   }
  }
- else if(Hero->GetActorLocation().X>-41500 && Hero->GetActorLocation().X<-4300 && FMath::Abs(Hero->GetActorLocation().Y)<14000)
+ else if(InRaven(Hero->GetActorLocation().X,Hero->GetActorLocation().Y))
  {
-  RavenCompass(false);
+  bool bShowAtlas=false;
+  if(!Hero->bInventoryOpen && SatchelOpen<=0.f && Hero->Dialogue.IsEmpty())
+  {
+   // A momentary hold on the compass needs no input mode changes or sticky menu state.
+   if(auto* Controller=GetOwningPlayerController())
+   {
+    const auto OnCompass=[&](float X,float Y){return (FVector2D(X,Y)-CompassCenter).SizeSquared()<FMath::Square(CompassRadius);};
+    float X=0,Y=0;
+    for(int32 I=0;I<=int32(ETouchIndex::Touch10) && !bShowAtlas;++I)
+    {
+     bool bDown=false;
+     Controller->GetInputTouchState(ETouchIndex::Type(I),X,Y,bDown);
+     bShowAtlas=bDown && OnCompass(X,Y);
+    }
+    if(Controller->IsInputKeyDown(EKeys::LeftMouseButton) && Controller->GetMousePosition(X,Y))
+     bShowAtlas|=OnCompass(X,Y);
+   }
+   if(!bShowAtlas)
+   {
+    const TCHAR* Hint=TEXT("Hold for map");
+    float TW=0,TH=0;
+    GetTextSize(Hint,TW,TH,nullptr,.94f*S);
+    const float X=CompassCenter.X-CompassRadius-TW-16*S;
+    DrawRect(Ink,X-6*S,CompassCenter.Y-TH*.5f-3*S,TW+12*S,TH+6*S);
+    DrawText(Hint,Gold,X,CompassCenter.Y-TH*.5f,nullptr,.94f*S,false);
+   }
+  }
+  RavenCompass(false,bShowAtlas);
  }
  else
  {
  const FLinearColor RiverColor(.31f,.72f,.88f);
  Frame(Origin.X,Origin.Y,Size.X,Size.Y,FLinearColor(.068f,.115f,.080f,.97f),Bronze);
  const FVector HeroPosition=Hero->GetActorLocation();
- const bool bRaven=HeroPosition.X>-41500 && HeroPosition.X<-4300 && FMath::Abs(HeroPosition.Y)<14000;
- const bool bOverview=!bRaven && (HeroPosition.X<CryptWorld::West || HeroPosition.X>CryptWorld::East ||
-  FMath::Abs(HeroPosition.Y)>CryptWorld::North);
- if(bRaven) DrawText(TEXT("RAVENSHOLLOW"),Gold,Origin.X+17*S,Origin.Y+4*S,nullptr,.83f*S,false);
+ const bool bOverview=HeroPosition.X<CryptWorld::West || HeroPosition.X>CryptWorld::East ||
+  FMath::Abs(HeroPosition.Y)>CryptWorld::North;
  if(bOverview)
   DrawText(TEXT("WORLD"),Gold,Origin.X+17*S,Origin.Y+4*S,nullptr,.83f*S,false);
  const auto ToMap=[&](const FVector& Location)
  {
-  const FVector2D Unit=bRaven?FVector2D(FMath::Clamp((Location.Y+14200.)/23800.,0.,1.),FMath::Clamp((-4200.-Location.X)/37500.,0.,1.)):CryptWorld::MapPoint(Location,bOverview);
+  const FVector2D Unit=CryptWorld::MapPoint(Location,bOverview);
   return Origin+FVector2D(8*S+Unit.X*(Size.X-16*S),8*S+Unit.Y*(Size.Y-16*S));
  };
  const auto MapLine=[&](const FVector2D& A,const FVector2D& B,const FLinearColor& Color,float Thickness)
@@ -865,32 +1090,6 @@ void ACryptMobileHUD::DrawHUD()
    DrawText(FString::FromInt(Index+1),FLinearColor::White,Point.X+5*S,Point.Y-6*S,nullptr,.78f*S,false);
   }
  }
- if(bRaven)
- {
-  const FLinearColor Road(.65f,.57f,.38f);
-  for(const auto& R:CryptWorld::RavenRoads) MapLine(ToMap(R.A),ToMap(R.B),Road,1.5f);
-  for(const auto& B:CryptWorld::RavenPlots)
-  {
-   const auto A=ToMap(FVector(B.Min.X,B.Min.Y,0)), C=ToMap(FVector(B.Max.X,B.Max.Y,0));
-   DrawRect(FLinearColor(.6f,.39f,.21f),FMath::Min(A.X,C.X),FMath::Min(A.Y,C.Y),FMath::Abs(A.X-C.X),FMath::Abs(A.Y-C.Y));
-  }
-  FVector2D Prev=ToMap(FVector(CryptWorld::RavenCanalX(-9200),-9200,0));
-  for(int32 I=1;I<=32;++I)
-  {
-   const double Y=-9200.+18400.*I/32.;
-   const auto Next=ToMap(FVector(CryptWorld::RavenCanalX(Y),Y,0));
-   MapLine(Prev,Next,RiverColor,3.f);Prev=Next;
-  }
-  const FVector2D CastlePoint=ToMap(FVector(CryptWorld::Castle.X,0,0));
-  const FVector2D Market=ToMap(FVector(CryptWorld::RavenMarketX,0,0));
-  Icon(EIcon::Castle,CastlePoint,6*S,Gold);
-  Icon(EIcon::Town,Market,5*S,Gold);
-  Icon(EIcon::Bag,ToMap(FVector(CryptWorld::InnX,CryptWorld::InnY,0)),4.5f*S,Gold);
-  DrawText(TEXT("Castle"),FLinearColor::White,CastlePoint.X+7*S,CastlePoint.Y-5*S,nullptr,.7f*S,false);
-  DrawText(TEXT("Market"),FLinearColor::White,Market.X+7*S,Market.Y-5*S,nullptr,.7f*S,false);
- }
- else
- {
  for(const FVector2D Hill : {FVector2D(-3250,-2800),FVector2D(3400,-2950),FVector2D(-3300,3200),FVector2D(4330,3200)})
  {
   for(int32 Ring=1;Ring<=3;++Ring)
@@ -953,14 +1152,12 @@ void ACryptMobileHUD::DrawHUD()
  Landmark(FVector2D(1120.f,CryptWorld::TownNorth-1080.f),TEXT("Chimney treasure"),23.f,EIcon::Bag);
  Landmark(CryptWorld::Castle,TEXT("Castle"),-23.f,EIcon::Castle);
  if(bOverview) Landmark(FVector2D(CryptWorld::RavenMarketX,0),TEXT("Ravenshollow"),7.f,EIcon::Town);
- }
  DrawText(TEXT("N"),FLinearColor::White,Origin.X+9*S,Origin.Y+4*S,nullptr,.9f*S,false);
 
  TArray<FCryptQuestMarker> Markers;
  Hero->GetQuestMapMarkers(Markers);
  for(const FCryptQuestMarker& Marker : Markers)
  {
-  if(bRaven && (Marker.Location.X<-41500 || Marker.Location.X>-4300 || FMath::Abs(Marker.Location.Y)>14000)) continue;
   const FVector2D Point=ToMap(Marker.Location);
   const FVector2D A=Point+FVector2D(0,-5*S),B=Point+FVector2D(5*S,0);
   const FVector2D C=Point+FVector2D(0,5*S),D=Point+FVector2D(-5*S,0);
@@ -972,7 +1169,7 @@ void ACryptMobileHUD::DrawHUD()
  const FVector Position=Hero->GetActorLocation();
  const FVector Forward=Hero->GetActorForwardVector();
  const FVector2D Player=ToMap(Position);
- const FVector2D Direction=(bRaven?FVector2D(Forward.Y,-Forward.X):FVector2D(Forward.X,-Forward.Y)).GetSafeNormal();
+ const FVector2D Direction=FVector2D(Forward.X,-Forward.Y).GetSafeNormal();
  const FVector2D Side(-Direction.Y,Direction.X);
  const FVector2D Tip=Player+Direction*8*S;
  const FVector2D Left=Player-Direction*4*S-Side*4*S;

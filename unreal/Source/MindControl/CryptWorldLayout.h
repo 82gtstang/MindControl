@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "RavenshollowPlan.h"
 
 namespace CryptWorld
 {
@@ -12,14 +13,14 @@ namespace CryptWorld
  inline constexpr float East=13200.f;
  inline constexpr float South=-5500.f;
  inline constexpr float North=5500.f;
- inline const FVector2D Castle(4540+CastleOffsetX,0);
+ inline const FVector2D Castle(RavenPlan::Castle.x,RavenPlan::Castle.y);
  // Ravenshollow inn: upstairs room spawn, one-time relocation for old saves.
- inline constexpr float InnX=-19500.f, InnY=2100.f, InnGround=-20.f;
+ inline constexpr float InnX=RavenPlan::Inn.x, InnY=RavenPlan::Inn.y, InnGround=-20.f;
  inline FVector InnBedroom(double HalfHeight) { return FVector(InnX-730,InnY+205,InnGround+340+HalfHeight+4); }
  inline constexpr float CastleWallRadius=1200.f, MoatInner=1380.f, MoatOuter=1940.f, MoatSurface=-125.f;
  inline double CastleRadius(double X,double Y) { return FMath::Max(FMath::Abs(X-Castle.X),FMath::Abs(Y-Castle.Y)); }
- inline constexpr float RavenMarketX=-24500.f;
- inline constexpr float GildedCrownX=-26000.f, GildedCrownY=2500.f;
+ inline constexpr float RavenMarketX=RavenPlan::Market.x;
+ inline constexpr float GildedCrownX=RavenPlan::Pub.x, GildedCrownY=RavenPlan::Pub.y;
  inline constexpr float GildedCrownTableOffsetY=100.f;
  inline constexpr const TCHAR* GildedCrownPlayers[]={TEXT("Borin"),TEXT("Elira"),TEXT("Thorn"),TEXT("Raven"),TEXT("Kellan")};
  inline constexpr double GildedCrownFeltHeight(bool bFurnished) { return bFurnished?12.+85.45*.8:93.; }
@@ -30,9 +31,9 @@ namespace CryptWorld
    FMath::Sin(Angle)*(bFurnished?94.4:158.),0);
  }
  inline constexpr float RavenWaterZ=-110.f;
- inline double RavenCanalX(double Y) { return -32500.+Y*.30+550.*FMath::Sin(Y/2300.); }
- inline double RavenHarborRadius(double X,double Y) { return FMath::Sqrt(FMath::Square((X+37200.)/3800.)+FMath::Square((Y+10400.)/3400.)); }
- inline bool RavenWater(double X,double Y) { return (FMath::Abs(Y)<9200 && FMath::Abs(X-RavenCanalX(Y))<580.) || RavenHarborRadius(X,Y)<1.04; }
+ inline double RavenCanalX(double Y) { return RavenPlan::Canal(Y); }
+ inline double RavenHarborRadius(double X,double Y) { return FMath::Sqrt(RavenPlan::Harbor2({X,Y})); }
+ inline bool RavenWater(double X,double Y) { return RavenPlan::InChannel({X,Y},580.) || RavenHarborRadius(X,Y)<1.04; }
  struct FRavenRoad { FVector A,B; };
  inline TArray<FRavenRoad> RavenRoads;
  inline TArray<FBox2D> RavenPlots;

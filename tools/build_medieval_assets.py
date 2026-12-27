@@ -1,14 +1,20 @@
 import bpy, math, os, sys, random, hashlib, json
 from mathutils import Vector
 import numpy as np
+from pathlib import Path
+scripts=Path(__file__).resolve().parent
+sys.path.insert(0,str(scripts))
+import crown_joinery as C
+signature=hashlib.sha256(b"".join((scripts/f).read_bytes() for f in
+   ("build_medieval_assets.py","ravenshollow_assets.py","crown_joinery.py"))).hexdigest()
 out=os.path.abspath(sys.argv[sys.argv.index("--")+1])
 os.makedirs(out,exist_ok=True)
 random.seed(42)
 def mat(name,color,rough=.8,metal=0):
  m=bpy.data.materials.new(name); m.diffuse_color=(*color,1); m.use_nodes=True
  p=m.node_tree.nodes.get("Principled BSDF"); p.inputs["Base Color"].default_value=(*color,1); p.inputs["Roughness"].default_value=rough; p.inputs["Metallic"].default_value=metal
- if any(k in name.lower() for k in ("oak","plaster","limestone","terracotta","iron","leather")):
-  n=1024; rng=np.random.default_rng(sum(map(ord,name)))
+ if any(k in name.lower() for k in ("oak","plaster","limestone","shingle","iron","leather")):
+  n=256 if "shingle" in name.lower() else 1024; rng=np.random.default_rng(sum(map(ord,name)))
   y,x=np.mgrid[0:n,0:n].astype(np.float32)/n
   noise=rng.random((n,n),dtype=np.float32)-.5
   grain=np.sin(2*np.pi*(x*48+.6*np.sin(y*15)+.18*np.sin(y*73)))
@@ -25,8 +31,11 @@ def mat(name,color,rough=.8,metal=0):
    else:
     nm=m.node_tree.nodes.new("ShaderNodeNormalMap");nm.inputs["Strength"].default_value=.65;m.node_tree.links.new(tex.outputs["Color"],nm.inputs["Color"]);m.node_tree.links.new(nm.outputs["Normal"],p.inputs["Normal"])
  return m
-wood=mat("Weathered oak",(.16,.075,.035)); plaster=mat("Lime plaster",(.68,.56,.39)); stone=mat("Limestone",(.32,.31,.28)); clay=[mat("Terracotta %d"%i,(.30+i*.035,.105+i*.012,.045)) for i in range(5)]
-iron=mat("Forged iron",(.24,.26,.28),.38,.8); glass=mat("Amber glass",(.55,.33,.08),.3); leather=mat("Leather",(.22,.09,.04))
+wood=mat("Weathered oak",(.16,.075,.035)); plaster=mat("Lime plaster",(.68,.56,.39)); stone=mat("Limestone",(.32,.31,.28))
+iron=mat("Forged iron",(.24,.26,.28),.38,.8); glass=mat("Amber glass",(.82,.42,.082),.3); leather=mat("Leather",(.22,.09,.04))
+glass.node_tree.nodes.get("Principled BSDF").inputs["Emission Color"].default_value=(1,.30,.035,1)
+glass.node_tree.nodes.get("Principled BSDF").inputs["Emission Strength"].default_value=1.15
+
 def box(n,p,d,m,rot=(0,0,0),bevel=.012):
  # Direct mesh creation avoids thousands of context-changing bpy operators.
  import bmesh
@@ -43,8 +52,10 @@ def box(n,p,d,m,rot=(0,0,0),bevel=.012):
    co=mesh.vertices[mesh.loops[li].vertex_index].co
    uv.data[li].uv=(co[u],co[v])
  o=bpy.data.objects.new(n,mesh);bpy.context.collection.objects.link(o);o.location=p;o.rotation_euler=rot;o.data.materials.append(m)
- if bevel:
-  b=o.modifiers.new("Rounded edges","BEVEL");b.width=bevel;b.segments=2
+ # Small field hardware and mullions are viewed in dense, repeated
+ # streets. Keep a single chamfer on visible timbers and simple tiny trim.
+ if bevel and (not C.groups or min(d)>.095 or bevel>=.025):
+  b=o.modifiers.new("Rounded edges","BEVEL");b.width=bevel;b.segments=1 if C.groups else 2
   o.modifiers.new("Weighted normals","WEIGHTED_NORMAL")
  return o
 def beam(n,a,b,w,m):
@@ -52,7 +63,6 @@ def beam(n,a,b,w,m):
 def reset(): bpy.ops.object.select_all(action="SELECT");bpy.ops.object.delete(use_global=False)
 def cached(n):
  resume=os.environ.get("MEDIEVAL_RESUME")=="1"
- signature=hashlib.sha256(open(__file__,"rb").read()+open(os.path.join(os.path.dirname(__file__),"ravenshollow_assets.py"),"rb").read()).hexdigest()
  extensions=[".blend",".glb",".fbx"]
  if os.environ.get("MEDIEVAL_SKIP_PREVIEWS")!="1":
   extensions.append(".png")
@@ -68,8 +78,8 @@ def cached(n):
   except (OSError,ValueError,KeyError): pass
  return False
 def export(n):
+ finish_joinery()
  resume=os.environ.get("MEDIEVAL_RESUME")=="1"
- signature=hashlib.sha256(open(__file__,"rb").read()+open(os.path.join(os.path.dirname(__file__),"ravenshollow_assets.py"),"rb").read()).hexdigest()
  extensions=[".blend",".glb",".fbx"]
  if os.environ.get("MEDIEVAL_SKIP_PREVIEWS")!="1":
   extensions.append(".png")
@@ -142,16 +152,12 @@ def sphere(n,p,d,m):
  for f in o.data.polygons:f.use_smooth=True
 def building(name,w,d,h,rise,stories=3,dormers=0):
  if cached(name): return
- reset()
+ roof=begin_house(name)
  # Full-size timber and masonry structure with open entrance.
  # Three full stories with progressively projecting timber upper levels.
  story=h/stories
  cottage=name.startswith("H5_Cottage")
  basew,based=w,d
- amber=mat("Lantern luminous amber",(.9,.48,.12),.4)
- shader=amber.node_tree.nodes.get("Principled BSDF")
- shader.inputs["Emission Color"].default_value=(1,.38,.08,1)
- shader.inputs["Emission Strength"].default_value=2.0
  door=1.8 if cottage else 2.8
  for level in range(stories):
   z=level*story; W=w+level*.55; D=d+level*.35
@@ -192,16 +198,10 @@ def building(name,w,d,h,rise,stories=3,dormers=0):
      for k in range(5):
       box("Lead mullion",(x-.56+k*.28,y+side*.27,z+story*.56),(.065,.09,1.48),iron)
       box("Lead crossbar",(x,y+side*.27,z+story*.56-.7+k*.35),(1.20,.09,.065),iron)
-  for side in (-1,1):
-   for yy in (-D*.28,D*.28):
-    xx=side*(W/2-.35);zz=z+story*.72
-    box("Lantern wall bracket",(xx,yy,zz+.22),(.38,.08,.08),iron)
-    box("Lantern glowing glass",(xx-side*.18,yy,zz),(.16,.18,.28),amber)
-    for dx in (-.09,.09):
-     for dy in (-.1,.1):
-      box("Lantern cage",(xx-side*.18+dx,yy+dy,zz),(.025,.025,.32),iron)
-    for dz in (-.17,.17):
-     box("Lantern cap",(xx-side*.18,yy,zz+dz),(.23,.25,.05),iron)
+  timber_bays(W,D,z,story)
+  if level:
+   for x in (-W*.32,W*.32):
+    planter(x,-D/2-.56,z+story*.56-.84)
   if level<stories-1:
    count=math.ceil(story/.16)
    direction=1 if level%2==0 else -1
@@ -236,27 +236,17 @@ def building(name,w,d,h,rise,stories=3,dormers=0):
    for dx in (-.62,.62):
     for dy in (-.29,.29):
      box("Table leg",(-W*.30+dx,-D*.28+dy,z+.4),(.11,.11,.8),wood)
+   C.chair(-W*30,-D*28+78,math.pi,z*100+16)
+   C.hanging((-W*30-52,-D*28,z*100+88),14,3.5)
    for j in range(9):
     yy=-run/2+j*run/8
     beam("Baluster",(shaft_left-.08,yy,z+.16),(shaft_left-.08,yy,z+.95),.055,wood)
    beam("Landing railing",(shaft_left-.08,-run/2,z+.95),(shaft_left-.08,run/2,z+.95),.09,wood)
   elif cottage:
-   box("Dining tabletop",(-W*.18,0,.82),(2.2,1.1,.13),wood)
-   for x in (-W*.18-.9,-W*.18+.9):
-    for yy in (-.4,.4): box("Dining leg",(x,yy,.4),(.14,.14,.8),wood)
-   for yy in (-.95,.95):
-    box("Dining bench",(-W*.18,yy,.47),(2.1,.4,.12),wood)
-    for x in (-W*.18-.8,-W*.18+.8): box("Bench leg",(x,yy,.23),(.15,.32,.46),wood)
+   dining(-W*.249,0)
    box("Hearth",(-W*.32,D*.35,.3),(2.1,1.3,.6),stone)
  w+=(stories-1)*.55;d+=(stories-1)*.35
- for side in (-1,1):
-  angle=math.atan2(rise,d/2)
-  box("Roof deck",(0,side*d/4,h+rise/2),(w+.65,math.hypot(d/2,rise)+.4,.16),wood,(-side*angle,0,0))
-  for row in range(int((d/2+.3)/.32)+1):
-   y=side*(row+.5)*.32
-   for col in range(int((w+.65)/.42)+1):
-    x=-w/2-.3+col*.42+(row%2)*.12
-    box("Overlapping fired clay tile",(x,y,h+rise-abs(y)*rise/(d/2)+.12),(.43,.46,.065+random.uniform(-.008,.008)),random.choice(clay),(-side*angle,0,random.uniform(-.015,.015)),.008)
+ pitched_roof(w,d,h,rise,roof)
  for j in range(dormers):
   x=(j-(dormers-1)/2)*2.6
   y=-d*.30
@@ -268,7 +258,7 @@ def building(name,w,d,h,rise,stories=3,dormers=0):
   box("Dormer crossbar",(x,y-.56,z+.72),(.94,.05,.055),iron)
   for side in (-1,1):
    box("Dormer cheek",(x+side*.79,y+.28,z+.55),(.14,1.25,1.3),wood)
-   box("Dormer pitched roof",(x+side*.46,y+.22,z+1.55),(1.12,1.65,.15),clay[2],(0,side*.48,0))
+   box("Dormer pitched roof",(x+side*.46,y+.22,z+1.55),(1.12,1.65,.15),roof[1],(0,side*.48,0))
  # Closed solid gable prisms, matching the uppermost wall and roof footprint.
  for side in (-1,1):
   x=side*w/2
@@ -282,6 +272,7 @@ def building(name,w,d,h,rise,stories=3,dormers=0):
   for loop in mesh.loops:
    v=mesh.vertices[loop.vertex_index].co;uv.data[loop.index].uv=(v.y/d+.5,(v.z-h)/rise)
   ob=bpy.data.objects.new("Closed solid gable",mesh);bpy.context.collection.objects.link(ob);ob.data.materials.append(plaster)
+  x+=side*.18
   for edge in (-1,1): beam("Gable rafter",(x,0,h+rise),(x,edge*d/2,h),.2,wood)
   beam("Gable sill",(x,-d/2,h),(x,d/2,h),.2,wood)
   beam("Gable king post",(x,0,h),(x,0,h+rise),.2,wood)
@@ -299,38 +290,42 @@ def building(name,w,d,h,rise,stories=3,dormers=0):
   for j in range(5): box("Lead mullion",(x-.56+j*.28,-d/2-.41,1.8),(.065,.10,1.40),iron)
   for j in range(5): box("Lead crossbar",(x,-d/2-.41,1.14+j*.33),(1.20,.10,.065),iron)
   box("Window sill",(x,-d/2-.4,1.06),(1.45,.4,.13),stone)
+  if name not in ("Blacksmith_Shop","Town_Temple"): planter(x,-d/2-.53,1)
+ for sign in (-1,1):
+  xx=sign*(door*50+49)
+  C.rod((xx,-d*50-22,276),(xx,-d*50-54,276),3)
+  C.lantern((xx,-d*50-54,246))
  for side in (-1,1):
   for row in range(4):
    for col in range(int(w/.48)):
     x=-w/2+.24+col*.48+(row%2)*.12
     if side<0 and abs(x)<door/2+.2: continue
-    box("Individual foundation block",(x,side*(d/2+.18),.12+row*.22),(.46,.22,.205),stone)
+    C.block((100*x,side*(d*50+18),12+row*22),(46,22,20.5),"Fieldstone",rubble=True)
  for side in (-1,1):
   for row in range(int(h/.28)):
    for j in range(int(d/.65)):
     yy=-d/2+.33+j*.65+(row%2)*.16
-    box("Interior stone course",(side*(w/2-.19),yy,.14+row*.28),(.10,.63,.265),stone,bevel=.014)
+    C.block((side*(w*50-19),yy*100,14+row*28),(10,63,26.5),"Fieldstone",rubble=True)
   for yy in (() if side==1 and stories>1 else (-d*.32,0,d*.32)):
    box("Interior oak pillar",(side*(w/2-.38),yy,h/2),(.35,.35,h),wood)
-   box("Lantern frame",(side*(w/2-.65),yy,2.4),(.23,.23,.35),iron)
-   box("Lantern amber pane",(side*(w/2-.78),yy,2.4),(.035,.17,.25),glass)
- if not cottage:
+   C.rod((side*(w*50-52),yy*100,270),(side*(w*50-72),yy*100,270),3)
+   C.lantern((side*(w*50-72),yy*100,240))
+ if not cottage and name!="Town_Temple":
   for x in (-w*.32,0):
    for z in (.45,1.05,1.65,2.25): box("Display shelf",(x,d/2-.6,z),(w*.28,.65,.09),wood)
    for dx in (-w*.13,w*.13): box("Shelf upright",(x+dx,d/2-.6,1.35),(.1,.65,2.7),wood)
-  box("Merchant counter",(-w*.10,-.6,.55),(w*.25,.85,1.1),wood)
- if cottage:
-  foliage=mat("Ivy green",(.08,.24,.035))
-  blossom=mat("Rose blossom",(.65,.12,.18))
-  for x in (-w*.32,w*.32):
-   box("Oak flower planter",(x,-d/2-.48,.88),(1.5,.48,.32),wood)
-   for j in range(12):
-    xx=x-.62+j*.11
-    beam("Flower stem",(xx,-d/2-.48,1.02),(xx,-d/2-.48,1.28),.018,foliage)
-    sphere("Flower",(xx,-d/2-.48,1.28),(.13,.13,.09),blossom)
-   for j in range(32):
-    z=.3+j*.095
-    sphere("Ivy leaf",(x+math.sin(j*.7)*.23,-d/2-.24,z),(.16,.06,.12),foliage)
+   if name=="Guild_Hall":
+    for row in range(4):
+     for j in range(9):
+      C.block((100*x-146+37*j,50*d-58,68+row*60),(33,36,37),("Planks","Walnut","Leather")[j%3])
+  if name!="Guild_Hall":
+   # Leave the doorway and central aisle open, including approach to stairs.
+   x=-w*.252
+   box("Merchant counter",(x,-.6,.55),(w*.25,.85,1.1),wood)
+   C.block((x*100,-60,113),(w*25+16,94,7),"Walnut",1.2)
+   C.block((x*100,-106,113),(w*25+12,3,2),"Brass")
+   C.hanging((x*100-w*9,-60,117),21,4)
+   C.chair(x*100,20,math.pi,16)
  if name=="A2_Armory":
   for x in (-w*.34,-w*.15,0):
    yy=d*.22
@@ -350,35 +345,28 @@ def building(name,w,d,h,rise,stories=3,dormers=0):
    for row in range(4):
     for j in range(9):
      x=(-w*.32 if side<0 else 0)-w*.12+j*w*.03
-     z=.57+row*.6
-     sphere("Potion bottle",(x,d/2-.6,z),(.15,.15,.22),glass)
-     box("Potion cork",(x,d/2-.6,z+.14),(.055,.055,.07),wood)
+     C.bottle(x*100,d*50-60,49.5+60*row,("Emerald","Sapphire","Honey","Claret")[(row+j)%4])
  if name=="Blacksmith_Shop":
   box("Stone forge",(-w*.25,d*.3,.65),(2,1.8,1.3),stone)
   box("Anvil stand",(-1,0,.5),(.8,.8,1),wood)
   box("Anvil",(-1,0,1.1),(1.1,.45,.25),iron)
  if name=="Town_Temple":
-  # Distinct bell tower and steep spire, with carved stone cornices.
-  for side in (-1,1):
-   box("Belfry side",(side*1.7,d*.27,h+1.4),(.30,3.5,3.2),stone)
-   box("Belfry jamb",(side*1.4,d*.27-1.7,h+1.4),(.45,.35,3.2),stone)
-   box("Belfry jamb",(side*1.4,d*.27+1.7,h+1.4),(.45,.35,3.2),stone)
-  box("Belfry cornice",(0,d*.27,h+3.1),(3.9,3.9,.35),stone)
-  for side in (-1,1):
-   box("Steep spire",(side*.95,d*.27,h+4.65),(3.6,4,.22),clay[2],(0,-side*.95,0))
-  beam("Temple finial",(0,d*.27,h+6),(0,d*.27,h+7),.12,iron)
+  chapel(d,h,roof)
  if name=="General_Store":
   for x in (-4.5,-3,-1.5,0):
    for row in range(3):
     for j in range(3):
      box("Merchandise crate",(x+j*.45-.45,d/2-.70,.63+row*.60),(.39,.38,.32),wood)
  if name=="Guild_Hall":
-  for x in (-3,0,3):
-   box("Council table",(x,.6,.86),(2.2,1.05,.16),wood)
-   for dx in (-.9,.9):
-    for dy in (-.4,.4): box("Council table leg",(x+dx,.6+dy,.39),(.14,.14,.78),wood)
+  for x in (-4,2):
+   dining(x,.6,"Claret" if x<0 else "Sapphire",4)
+   C.herald(100*x,d*50-110,335,0,77,115,"Sapphire")
+  for side in (-1,1):
+   C.herald(side*250,-d*50-58,641,0,120,218,"Sapphire")
  if cottage or name=="Blacksmith_Shop":
   for side in (-1,1):
+   box("Capstone side",(w*.25+side*.64,d*.15,h+rise+1.23),(.36,1.64,.24),stone)
+   box("Capstone end",(w*.25,d*.15+side*.64,h+rise+1.23),(.94,.36,.24),stone)
    box("Hollow chimney side",(w*.25+side*.6,d*.15,h+rise),(.2,1.4,2.6),stone)
    box("Hollow chimney end",(w*.25,d*.15+side*.6,h+rise),(1,.2,2.6),stone)
  export(name)

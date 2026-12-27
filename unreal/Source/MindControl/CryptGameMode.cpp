@@ -88,7 +88,7 @@ namespace
   }
   // Blend the entire expanded Ravenshollow footprint into the surrounding hills.
   const float TownOutsideX=FMath::Max3(0.f,-39000.f-X,X+4500.f);
-  const float TownOutsideY=FMath::Max(0.f,FMath::Abs(Y-CryptSettlements::DistrictNorth)-9200.f);
+  const float TownOutsideY=FMath::Max(0.f,FMath::Abs(Y-CryptSettlements::DistrictNorth)-12000.f);
   const float TownBlend=1.f-FMath::SmoothStep(0.f,4200.f,FMath::Sqrt(TownOutsideX*TownOutsideX+TownOutsideY*TownOutsideY));
   Height=FMath::Lerp(Height,-20.f,TownBlend);
   for(const auto& River : CryptWorld::Rivers)
@@ -134,7 +134,7 @@ namespace
   const double Trench=FMath::SmoothStep(1320.,1380.,CR)*(1.-FMath::SmoothStep(1940.,2040.,CR));
   Height=FMath::Lerp(Height,-470.f,static_cast<float>(Trench));
   // Ravenshollow's curved lower river and harbor are cut into the ground, not laid over it.
-  const double Canal= (1.-FMath::SmoothStep(390.,690.,FMath::Abs(X-CryptWorld::RavenCanalX(Y))))*(1.-FMath::SmoothStep(9000.,9700.,FMath::Abs(static_cast<double>(Y))));
+  const double Canal= (1.-FMath::SmoothStep(390.,690.,FMath::Abs(X-CryptWorld::RavenCanalX(Y))))*FMath::SmoothStep(RavenPlan::RiverWest-280.,RavenPlan::RiverWest+320.,double(Y))*(1.-FMath::SmoothStep(RavenPlan::RiverEast-320.,RavenPlan::RiverEast+280.,double(Y)));
   const double Harbor=1.-FMath::SmoothStep(.90,1.10,CryptWorld::RavenHarborRadius(X,Y));
   Height=FMath::Lerp(Height,-420.f,static_cast<float>(FMath::Max(Canal,Harbor)));
   return FMath::Lerp(Height,-420.f,static_cast<float>(1.-FMath::SmoothStep(.72,1.12,CryptWorld::PoolRadius(X,Y))));
@@ -215,8 +215,8 @@ namespace
   Eastings.AddUnique(-39000.f);
   Eastings.AddUnique(-6600.f);
   Eastings.AddUnique(-4500.f);
-  Northings.AddUnique(CryptSettlements::DistrictNorth-9200.f);
-  Northings.AddUnique(CryptSettlements::DistrictNorth+9200.f);
+  Northings.AddUnique(CryptSettlements::DistrictNorth-12000.f);
+  Northings.AddUnique(CryptSettlements::DistrictNorth+12000.f);
   for(const auto& P : CryptDungeons::EntrancePoints)
   {
    for(float X=P.X-300;X<=P.X+300;X+=100) Eastings.AddUnique(X);
@@ -251,7 +251,7 @@ namespace
    Eastings.AddUnique(static_cast<float>(CryptWorld::Castle.X)+Offset);
   for(float Offset:{-2040.f,-1940.f,-1380.f,-1320.f,-700.f,700.f,1320.f,1380.f,1940.f,2040.f})
    Northings.AddUnique(Offset);
-  for(float Y=-9600;Y<=9600;Y+=300.f)
+  for(float Y=-10500;Y<=11700;Y+=300.f)
   {
    Northings.AddUnique(Y);
    const float X=static_cast<float>(CryptWorld::RavenCanalX(Y));
@@ -321,7 +321,7 @@ namespace
       const int32 D=C+1;
       const bool bRoad=TileX>=MainRoadStart && TileX<CryptWorld::MainRoadEnd && FMath::Abs(TileY)<MainRoadHalfWidth;
       const bool bApron=TileX>=CastleApronStart && TileX<CastleApronEnd && FMath::Abs(TileY)<CastleApronHalfWidth;
-      const bool bTown=Grass && TileX>-39000 && TileX<-4500 && FMath::Abs(TileY)<9200;
+      const bool bTown=Grass && TileX>-39000 && TileX<-4500 && FMath::Abs(TileY)<12000;
       auto& Section=Paving && (bRoad || bApron)?PavingTriangles:
         bTown?TownTriangles:(!Overworld && Dirt && IsDirt(TileX,TileY))?DirtTriangles:Triangles;
       Section.Append({A,C,B,B,C,D});
@@ -396,10 +396,10 @@ namespace
    Add(Parts,(Bottom+Top)*.5,FVector(Width,Width,Span.Size()),FRotationMatrix::MakeFromZ(Span).Rotator());
   };
   FRandomStream Random(142887);
-  const auto Plant=[&](float X,float Y,bool bGarden=false)
+  const auto Plant=[&](float X,float Y)
   {
    if((X>-6800.f && X<CryptWorld::MainRoadEnd+400.f && FMath::Abs(Y)<590.f) ||
-      (!bGarden && X>-40500.f && X<-3100.f && FMath::Abs(Y)<10400.f) ||
+      (X>-40800.f && X<-3100.f && FMath::Abs(Y)<12700.f) ||
       (X>510.f && X<4280.f && Y>CryptWorld::TownNorth-1770.f && Y<CryptWorld::TownNorth+1700.f) ||
       (FMath::Abs(X-CryptWorld::TownRoadX)<550.f && Y>0 && Y<CryptWorld::TownNorth) ||
       (CryptWorld::CastleRadius(X,Y)<2100.) ||
@@ -411,7 +411,7 @@ namespace
    if(!World->LineTraceSingleByChannel(Ground,FVector(X,Y,3500),FVector(X,Y,-1800),ECC_Visibility) ||
       Ground.ImpactNormal.Z<.73 || Ground.ImpactPoint.Z<-490. || FMath::Abs(Ground.ImpactPoint.Z-TerrainHeight(X,Y))>35.) return;
    const FVector Foot=Ground.ImpactPoint-FVector(0,0,24);
-   const float Height=bGarden?Random.FRandRange(300,460):Random.FRandRange(385,850);
+   const float Height=Random.FRandRange(385,850);
    const float Stem=Height*Random.FRandRange(.046f,.070f);
    const FVector Lean(Random.FRandRange(-35,35),Random.FRandRange(-35,35),0);
    const bool bPine=Random.FRand()<.53f;
@@ -457,7 +457,6 @@ namespace
     const float Y=Island.Center.Y+Radius*FMath::Sin(Angle);
     if(TerrainHeight(X,Y)>CryptWorld::SeaLevel+100.f) Plant(X,Y);
    }
-  for(const auto& P:CryptWorld::RavenTrees) Plant(P.X,P.Y,true);
   for(float X=-5900.f;X<=12600.f;X+=930.f)
    for(float Y=-6000.f;Y<=6200.f;Y+=950.f)
     if(Random.FRand()<.78f)
@@ -663,7 +662,7 @@ namespace
   TArray<FVector> V,N; TArray<FVector2D> UV; TArray<int32> T;
   for(int32 I=0;I<=100;++I)
   {
-   const float Y=-9400.f+188.f*I;
+   const float Y=static_cast<float>(RavenPlan::RiverWest+(RavenPlan::RiverEast-RavenPlan::RiverWest)*I/100.);
    const float X=static_cast<float>(CryptWorld::RavenCanalX(Y));
    for(float Side:{-1.f,1.f})
    {

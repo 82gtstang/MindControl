@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Gilded Crown double hall, oak stage and barmaid duet
+run-name: Ravenshollow • walled town, furnished streets and riverside gardens
 on:
   workflow_dispatch:
     inputs:
@@ -17,6 +17,10 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
+      - name: Verify Ravenshollow doors, bridges, merchant routes and planting clearances
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/ravenshollow/test.cpp -o /tmp/raven-town
+          /tmp/raven-town
       - name: Test service, stage steps, synchronized dance, return trips and player clearance
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/pub-service/test.cpp -o /tmp/pub-service
@@ -436,6 +440,10 @@ jobs:
           $env:MEDIEVAL_SKIP_PREVIEWS = '1'
           & $blender.FullName -b -t 2 --python-exit-code 1 --python tools/build_medieval_assets.py -- "$env:MEDIEVAL_ASSET_DIR"
           if ($LASTEXITCODE -ne 0) { throw 'Medieval mesh generation failed' }
+          & $blender.FullName -b -t 2 --python-exit-code 1 --python tests/ravenshollow/check_interiors.py -- "$env:MEDIEVAL_ASSET_DIR"
+          if ($LASTEXITCODE -ne 0) { throw 'Ravenshollow entrance or stair blocked' }
+          & $blender.FullName -b -t 2 --python-exit-code 1 --python tools/raven_grove.py -- "$env:MEDIEVAL_ASSET_DIR"
+          if ($LASTEXITCODE -ne 0) { throw 'Ravenshollow grove generation failed' }
           $editor = Join-Path $env:UE_ROOT 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
           $project = Join-Path $env:GITHUB_WORKSPACE 'unreal\MindControl.uproject'
           $script = Join-Path $env:GITHUB_WORKSPACE 'tools\import_medieval_assets.py'
@@ -454,7 +462,7 @@ jobs:
           $process = Start-Process -FilePath $editor -ArgumentList $arguments -PassThru
           # Wait for Unreal itself; Android tooling can leave a child process running.
           $process.WaitForExit()
-          if ($process.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'MEDIEVAL_IMPORT_COMPLETE 29' -Quiet) -or !(Select-String -Path $log -Pattern 'SHOP_SIGN_IMPORT_COMPLETE 7' -Quiet)) {
+          if ($process.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'MEDIEVAL_IMPORT_COMPLETE 39' -Quiet) -or !(Select-String -Path $log -Pattern 'SHOP_SIGN_IMPORT_COMPLETE 7' -Quiet)) {
             if (Test-Path $log) { Get-Content $log -Tail 120 }
             throw "Medieval import failed: $($process.ExitCode)"
           }
@@ -672,6 +680,11 @@ jobs:
           if ($apks.Count -eq 0) { throw 'No APK was produced.' }
           $cups = @(Get-ChildItem 'unreal\Saved\Cooked\Android*\MindControl\Content\Environment\GildedCrown\Runtime\Tankard\Tankard.uasset' -ErrorAction SilentlyContinue)
           if (!$cups.Count) { throw 'Missing cooked Android tankard' }
+          $townMeshes = @('Stag_Inn','Guild_Hall','Town_Temple','General_Store','A2_Armory','Blacksmith_Shop','Sorcerer_Shop','Market_Fountain','Market_Stall_Green','Market_Stall_Red','Market_Stall_Ochre','H5_Cottage','H5_Cottage_OneStory','H5_Cottage_TwoStory','Grove_Oak','Grove_Elm','Grove_Birch','Grove_Pine','Grove_Willow','Grove_Hazel','Grove_Juniper','Grove_Rose','Grove_Heather')
+          foreach ($asset in $townMeshes) {
+            $cooked = @(Get-ChildItem "unreal\Saved\Cooked\Android*\MindControl\Content\Environment\MindControl\Medieval\$asset\$asset.uasset" -ErrorAction SilentlyContinue)
+            if (!$cooked.Count) { throw "Missing cooked Ravenshollow mesh $asset" }
+          }
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $obbHash = (Get-FileHash 'unreal\Saved\StagedBuilds\Android.obb').Hash
           foreach ($apk in $apks) {

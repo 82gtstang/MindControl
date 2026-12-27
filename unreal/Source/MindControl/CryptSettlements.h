@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CryptWorldLayout.h"
+#include "RavenGardens.h"
 #include "CryptHero.h"
 #include "CryptDungeons.h"
 #include "Components/PointLightComponent.h"
@@ -75,11 +76,11 @@ namespace CryptSettlements
   int32 SpellSlot = INDEX_NONE;
  };
 
- inline void SpawnMerchant(UWorld* World,FVector Floor,int32 Id)
+ inline void SpawnMerchant(UWorld* World,FVector Floor,int32 Id,double Yaw=-90.)
  {
   auto* Mesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Characters/Town/Townsperson.Townsperson"));
   if(!Mesh) return;
-  auto* Merchant=World->SpawnActor<AStaticMeshActor>(Floor,FRotator(0,-90,0));
+  auto* Merchant=World->SpawnActor<AStaticMeshActor>(Floor,FRotator(0,Yaw,0));
   if(!Merchant) return;
   auto* Body=Merchant->GetStaticMeshComponent();
   Body->SetMobility(EComponentMobility::Movable);
@@ -191,7 +192,7 @@ namespace CryptSettlements
   // Entrance and plot records drive actual pedestrian routes and garden placement.
   struct FRavenDoor { FVector Threshold, Outside; };
   TArray<FRavenDoor> Doors;
-  TArray<FVector> ShopAccess;
+  TArray<FRavenDoor> ShopAccess;
   TArray<FBox2D> PlotBounds;
   CryptWorld::RavenRoads.Reset();
   CryptWorld::RavenPlots.Reset();
@@ -200,13 +201,14 @@ namespace CryptSettlements
    PlotBounds.Add(FBox2D(FVector2D(Base.X,Base.Y)-Half,FVector2D(Base.X,Base.Y)+Half));
    Doors.Add({Threshold,Threshold+Front*340.});
   };
-  const auto DetectDoor=[&](FVector Base,FVector2D Half)
+  const auto DetectDoor=[&](FVector Base,FVector2D Half,FVector Extents,FRotator Orientation)
   {
    // Use actual collision geometry instead of assuming the GLB front direction.
    FCollisionQueryParams Query(SCENE_QUERY_STAT(RavenshollowDoor),true);
-   for(FVector Front:{FVector(0,-1,0),FVector(0,1,0),FVector(-1,0,0),FVector(1,0,0)})
+   for(FVector Axis:{FVector(0,-1,0),FVector(0,1,0),FVector(-1,0,0),FVector(1,0,0)})
    {
-    const double Extent=FMath::Abs(Front.X)*Half.X+FMath::Abs(Front.Y)*Half.Y;
+    const FVector Front=Orientation.RotateVector(Axis);
+    const double Extent=FMath::Abs(Axis.X)*Extents.X+FMath::Abs(Axis.Y)*Extents.Y;
     const FVector Side(-Front.Y,Front.X,0);
     for(float Offset:{0.f,-40.f,40.f,-80.f,80.f,-120.f,120.f})
     {
@@ -221,7 +223,8 @@ namespace CryptSettlements
      if(Clear) { RecordDoor(Base,Half,Front,P-Front*45); return; }
     }
    }
-   RecordDoor(Base,Half,FVector(0,-1,0),Base-FVector(0,Half.Y-30,0));
+   const FVector FallbackFront=Orientation.RotateVector(FVector(0,-1,0));
+   RecordDoor(Base,Half,FallbackFront,Base+FallbackFront*(Extents.Y-45));
    UE_LOG(LogTemp,Warning,TEXT("Ravenshollow entrance fallback at %s"),*Base.ToString());
   };
   // Canonical names produced by the import script. Keep legacy path as a migration fallback.
@@ -259,8 +262,9 @@ namespace CryptSettlements
    if(Base.X<-4500 && !Key.StartsWith(TEXT("Market_")))
    {
     const FVector E=Bounds.BoxExtent;
-    const FVector R=Rotation.RotateVector(FVector(E.X,E.Y,0));
-    DetectDoor(Base,FVector2D(FMath::Abs(R.X),FMath::Abs(R.Y)));
+    const FVector A=Rotation.RotateVector(FVector(E.X,0,0)).GetAbs();
+    const FVector B=Rotation.RotateVector(FVector(0,E.Y,0)).GetAbs();
+    DetectDoor(Base,FVector2D(A.X+B.X,A.Y+B.Y),E,Rotation);
     if(Key!=TEXT("Stag_Inn"))
     {
      auto* Light=NewObject<UPointLightComponent>(District);
@@ -277,77 +281,101 @@ namespace CryptSettlements
    }
    return true;
   };
-  constexpr float Spacing = 6500;
-  constexpr float EntryX = -4500;
-  constexpr float StartX = -8850;
-  constexpr float MinX = -39000;
-  constexpr float HalfY = 9200;
-  // Leave the eastern terrain strip and its existing dungeon ramp unobstructed.
-  // Terrain is now the town ground, allowing real river and moat cutouts.
-  // Ravenshollow: fortified perimeter, open east/west gates and crenellated towers.
-  auto* Fortification=Batch(Cube,Stone,true);
-  const auto WallRun=[&](FVector A,FVector B)
+  // Cut the harbour entrance and channel arch out of the perimeter itself.
+  auto* Cylinder=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+  auto* Fortification=Batch(Cube,HDStoneMaterial?HDStoneMaterial:Stone,true);
+  auto* Drum=Batch(Cylinder?Cylinder:Cube,HDStoneMaterial?HDStoneMaterial:Stone,true);
+  auto* Coping=Batch(Cylinder?Cylinder:Cube,Stone,false);
+  auto* Pennant=Batch(Cube,Color(FLinearColor(.016f,.070f,.29f)),false);
+  auto* Gilt=Batch(Cube,Color(FLinearColor(.92f,.48f,.068f)),false);
+  const auto GroundAt=[Ground](RavenPlan::Point Site){ return FVector(Site.x,Site.y,Ground); };
+  const auto WallRun=[&](FVector A,FVector B,bool bWaterGate=false)
   {
    const FVector Delta=B-A;
-   const float Length=Delta.Size();
+   const double Length=Delta.Size();
    const FRotator Facing=Delta.Rotation();
-   Box(Fortification,(A+B)*.5+FVector(0,0,350),FVector(Length,145,700),Facing);
-   Box(Sill,(A+B)*.5+FVector(0,0,690),FVector(Length,185,28),Facing);
-   for(float D=450;D<Length-200;D+=900)
+   const auto Span=[&](double T,double Part,double Bottom,double Top)
    {
+    Box(Fortification,A+Delta*T+FVector(0,0,(Top+Bottom)*.5),FVector(Length*Part,145,Top-Bottom),Facing);
+   };
+   if(bWaterGate)
+   {
+    Span(.125,.25,-410,700);Span(.875,.25,-410,700);
+    Span(.5,.50,435,700);
+    for(double Sign:{-1.,1.})
+     for(int32 I=0;I<5;++I)
+      Span(.5+Sign*(.235-.03*I),.031,220.+I*43.,437.);
+   }
+   else Span(.5,1.,-40.,700.);
+   Box(Sill,(A+B)*.5+FVector(0,0,690),FVector(Length,185,28),Facing);
+   for(double D=510.;D<Length-360.;D+=850.)
+   {
+    if(bWaterGate && FMath::Abs(D/Length-.5)<.26) continue;
     const FVector At=A+Delta.GetSafeNormal()*D;
-    Box(Fortification,At+FVector(0,0,290),FVector(120,225,580),Facing);
+    Box(Fortification,At+FVector(0,0,287),FVector(120,225,595),Facing);
     Box(Sill,At+FVector(0,0,585),FVector(155,255,35),Facing);
    }
-   for(float D=120;D<Length-80;D+=240)
+   for(double D=120.;D<Length-80.;D+=240.)
     Box(Fortification,A+Delta.GetSafeNormal()*D+FVector(0,0,760),FVector(115,155,120),Facing);
   };
-  const auto Tower=[&](float X,float Y)
+  const auto Watchtower=[&](FVector Base,bool bGate)
   {
-   Box(Fortification,FVector(X,Y,Ground+490),FVector(520,520,980));
-   Box(Fortification,FVector(X,Y,Ground+985),FVector(620,620,90));
-   for(float Z:{120.f,470.f,790.f,945.f})
-    Box(Sill,FVector(X,Y,Ground+Z),FVector(550,550,22));
-   for(float DX:{-1.f,1.f})
-    for(float DY:{-1.f,1.f})
-     Box(Fortification,FVector(X+DX*245,Y+DY*245,Ground+485),FVector(88,88,970));
-   for(float DX:{-250.f,0.f,250.f})
-    for(float DY:{-250.f,0.f,250.f})
-     if(DX!=0.f || DY!=0.f)
-      Box(Fortification,FVector(X+DX,Y+DY,Ground+1090),FVector(115,115,150));
+   const double H=bGate?1330.:1030.;
+   Box(Drum,Base+FVector(0,0,H/2-30),FVector(600,600,H+60));
+   for(double Z:{75.,H*.68,H-84.,H-38.,H})
+   {
+    const double Diameter=Z>=H-38?716.:646.;
+    Box(Coping,Base+FVector(0,0,Z),FVector(Diameter,Diameter,52));
+   }
+   for(int32 I=0;I<12;++I)
+   {
+    const FRotator Azimuth(0,30.*I,0);
+    const FVector Normal=Azimuth.Vector();
+    Box(Fortification,Base+Normal*300.+FVector(0,0,H+80.),FVector(102,94,145),Azimuth);
+    if(I%2==0) Box(Metal,Base+Normal*300.+FVector(0,0,H-220),FVector(10,25,114),Azimuth);
+   }
+   if(!bGate) return;
+   for(double Side:{-1.,1.})
+   {
+    const FVector Flag=Base+FVector(Side*313.,0.,H*.49);
+    Box(Pennant,Flag,FVector(18,226,724));
+    Box(Gilt,Flag+FVector(0,0,372),FVector(32,274,28));
+    Box(Gilt,Flag+FVector(Side*12.,0,102),FVector(16,35,140));
+    for(double Tilt:{-46.,46.}) Box(Gilt,Flag+FVector(Side*12.,0,110),FVector(16,32,145),FRotator(0,0,Tilt));
+   }
   };
-  for(float Y:{-HalfY,HalfY})
+  const auto Curtain=[&](const auto& Sites,bool bWest)
   {
-   const float WallStart=Y<0?-34500.f:MinX;
-   WallRun(FVector(WallStart,Y,Ground),FVector(EntryX,Y,Ground));
-   for(float X=WallStart;X<EntryX;X+=5400) Tower(X,Y);
-   Tower(EntryX,Y);
-  }
-  for(float X:{MinX,EntryX})
+   int32 N=0;
+   FVector Previous=FVector::ZeroVector;
+   for(auto Site:Sites)
+   {
+    const FVector At=GroundAt(Site);
+    if(N && !(bWest && N-1==RavenPlan::Quay))
+     WallRun(Previous,At,!bWest && N-1==RavenPlan::WaterGate);
+    Watchtower(At,N==0);
+    Previous=At;++N;
+   }
+  };
+  Curtain(RavenPlan::WestWall,true);Curtain(RavenPlan::EastWall,false);
+  // North postern and Gravehollow ramp share an unobstructed passage.
+  Box(Fortification,FVector(-4500,220,Ground+790),FVector(275,4100,190));
+  const FVector Gateway=GroundAt(RavenPlan::Gate);
+  Box(Fortification,Gateway+FVector(0,0,930),FVector(430,1440,280));
+  for(int32 I=-5;I<=5;++I)
   {
-   WallRun(FVector(X,X==MinX?-6600.f:-HalfY,Ground),FVector(X,-650,Ground));
-   if(X==MinX) Tower(X,-6600);
-   if(X==EntryX)
-   {
-    // Preserve the old Gravehollow entrance/ramp on the eastern strip.
-    WallRun(FVector(X,650,Ground),FVector(X,840,Ground));
-    WallRun(FVector(X,1560,Ground),FVector(X,HalfY,Ground));
-    Box(Fortification,FVector(X,1200,Ground+780),FVector(300,720,180));
-    Tower(X,-850);
-   }
-   else
-   {
-    WallRun(FVector(X,650,Ground),FVector(X,HalfY,Ground));
-    Tower(X,-850); Tower(X,850);
-   }
-   Box(Fortification,FVector(X,0,Ground+760),FVector(380,1350,220));
+   const double A=I*.265;
+   Box(Fortification,Gateway+FVector(0,520.*FMath::Sin(A),413.+403.*FMath::Cos(A)),
+    FVector(462,165,149),FRotator(0,0,FMath::RadiansToDegrees(A)));
+   const double Z=520.+245.*FMath::Cos(A);
+   Box(Fortification,Gateway+FVector(0,98.*I,(Z+825.)*.5),FVector(414,106,825.-Z));
+   if(I%2==0) Box(Fortification,Gateway+FVector(0,116.*I,1150.),FVector(220,118,175));
   }
   // Central marketplace, fountain and stalls.
   const float MarketX=CryptWorld::RavenMarketX;
 
   auto* FountainWater=Batch(Cube,Color(FLinearColor(.025f,.36f,.48f)),false);
   // Round, tiered stone fountain in the center of the unobstructed plaza.
-  auto* Cylinder=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
   if(Cylinder)
   {
    auto* Plaza=Batch(Cylinder,Cobble,true);
@@ -400,13 +428,13 @@ namespace CryptSettlements
     }
    }),.05f,true);
   }
-  for(float Side:{-1.f,1.f})
-   for(int32 Stall=0;Stall<4;++Stall)
+  const TCHAR* Awning[]={TEXT("Market_Stall_Green"),TEXT("Market_Stall_Red"),TEXT("Market_Stall_Ochre")};
+  constexpr int32 Stripes[]={0,1,2,1,0,2,1,0};
+  for(int32 Stall=0;Stall<8;++Stall)
    {
-    const float A=(Stall+.5f)*PI/4.f;
-    const float SX=MarketX+FMath::Cos(A)*1450;
-    const float SY=Side*FMath::Sin(A)*1450;
-    if(MedievalMesh(Stall%2?TEXT("Market_Stall_Red"):TEXT("Market_Stall_Green"),FVector(SX,SY,Ground+12),FVector(MarketX-SX,-SY,0).Rotation().Yaw+90)) continue;
+    const auto Site=RavenPlan::Stall(Stall);
+    const double SX=Site.x,SY=Site.y;
+    if(MedievalMesh(Awning[Stripes[Stall]],FVector(SX,SY,Ground+12),FVector(MarketX-SX,-SY,0).Rotation().Yaw+90)) continue;
     Box(Timber,FVector(SX,SY,Ground+55),FVector(240,130,110));
     for(float DX:{-105.f,105.f})
      Box(Timber,FVector(SX+DX,SY,Ground+145),FVector(15,15,290));
@@ -421,8 +449,8 @@ namespace CryptSettlements
    {
     const FRotator Rot(0,Yaw,0);
     const FVector Front=Rot.RotateVector(FVector(0,-1,0));
-    const FVector Ext=Rot.RotateVector(FVector(W/2,D/2,0));
-    RecordDoor(Base,FVector2D(FMath::Abs(Ext.X),FMath::Abs(Ext.Y)),Front,Base+Front*(D/2-10));
+    const FVector Ext=Rot.RotateVector(FVector(W/2,0,0)).GetAbs()+Rot.RotateVector(FVector(0,D/2,0)).GetAbs();
+    RecordDoor(Base,FVector2D(Ext.X,Ext.Y),Front,Base+Front*(D/2-10));
    }
    const float H = 270.f + 16.f * (Style % 4);
    const FRotator Facing(0,Yaw,0);
@@ -741,11 +769,11 @@ namespace CryptSettlements
    Label->RegisterComponent();
   };
   // Inn northeast of square, general store southwest, guild hall farther east.
-  struct FLandmarkPlot { const TCHAR* Name; float X,Y,W,D; int32 Style; const TCHAR* Asset; };
+  struct FLandmarkPlot { const TCHAR* Name; double X,Y; float W,D; int32 Style; const TCHAR* Asset; };
   const FLandmarkPlot Landmarks[]={
    {TEXT("The Stag Inn"),CryptWorld::InnX,CryptWorld::InnY,1800,1200,2,TEXT("Stag_Inn")},
-   {TEXT("General Store"),-29600,-1250,1200,900,0,TEXT("General_Store")},
-   {TEXT("Guild Hall"),-21900,4650,1500,1100,1,TEXT("Guild_Hall")}
+   {TEXT("General Store"),RavenPlan::Store.x,RavenPlan::Store.y,1200,900,0,TEXT("General_Store")},
+   {TEXT("Guild Hall"),RavenPlan::Guild.x,RavenPlan::Guild.y,1500,1100,1,TEXT("Guild_Hall")}
   };
   for(const auto& L:Landmarks)
   {
@@ -1328,7 +1356,7 @@ namespace CryptSettlements
    Light->RegisterComponent();
   }
   // Temple on the eastern side: nave, transepts, belfry and pitched spire.
-  const FVector Temple(-21000,7350,Ground);
+  const FVector Temple=GroundAt(RavenPlan::Temple);
   if(!MedievalMesh(TEXT("Town_Temple"),Temple))
   {
   Building(Temple,820,1150,1,false);
@@ -1417,56 +1445,27 @@ namespace CryptSettlements
    CryptWorld::RavenRoads.Add({A,B});
    Box(Road,(A+B)*.5+FVector(0,0,9),FVector(Delta.Size()+Width*.22f,Width,18),Delta.Rotation());
   };
-  const auto LaneCurve=[&](FVector A,FVector B,float Bend,float Width)
+  const auto HouseType=[](int Floors)
   {
-   FVector Previous=A;
-   for(int32 I=1;I<=12;++I)
-   {
-    const float T=I/12.f;
-    FVector Next=FMath::Lerp(A,B,T);
-    Next.X+=Bend*FMath::Sin(PI*T);
-    StoneLane(Previous,Next,Width);
-    Previous=Next;
-   }
-  };
-  const TCHAR* TownNames[] = {
-   TEXT("Alderbrook"), TEXT("Briar Glen"), TEXT("Copper Hollow"), TEXT("Dunmere"),
-   TEXT("Elder Ford"), TEXT("Fernwick"), TEXT("Greybank"), TEXT("Hawthorn"),
-   TEXT("Ironwood"), TEXT("Juniper Hill"), TEXT("Kestrel Reach"), TEXT("Larkspur"),
-   TEXT("Millstone"), TEXT("Northwyck"), TEXT("Oakcross"), TEXT("Pinehaven"),
-   TEXT("Quarry End"), TEXT("Redwater"), TEXT("Stonefield"), TEXT("Willowmere")
+   return Floors==1?TEXT("H5_Cottage_OneStory"):Floors==2?TEXT("H5_Cottage_TwoStory"):TEXT("H5_Cottage");
   };
   TArray<FResident> Residents;
-  for (int32 Column = 0; Column < 5; ++Column)
+  for(int32 Town=0;Town<5;++Town)
   {
-   const float X = StartX - Column * Spacing;
-
-   for (int32 Row = 0; Row < 1; ++Row)
-   {
-    const int32 Town = Column;
-    const float Y = 0.f;
-    const float Street = Y - 480;
-    // Old district marker coordinates predated the castle relocation.
-    // Merchants now stand at the edge of the marketplace; no poles in the keep.
-    SpawnMerchant(World,FVector(MarketX-2200+Town*260,-1850,Ground+16),Town);
-    const FVector SignAt(MarketX-2200+Town*260,-2190,Ground);
-    Box(Trim,SignAt+FVector(0,0,81),FVector(13,13,162));
-    auto* Sign=NewObject<UTextRenderComponent>(District);
-    District->AddInstanceComponent(Sign);Sign->SetupAttachment(Root);
-    Sign->SetRelativeLocation(SignAt+FVector(0,-10,142));
-    Sign->SetRelativeRotation(FRotator(0,-90,0));Sign->SetHorizontalAlignment(EHTA_Center);
-    Sign->SetWorldSize(28);Sign->SetText(FText::FromString(TownNames[Town]));Sign->RegisterComponent();
-
+    const auto Site=RavenPlan::Merchant(Town);
+    const FVector MarketCenter(MarketX,0,Ground);
+    const FVector Aisle=(GroundAt(Site)-MarketCenter).GetSafeNormal();
+    SpawnMerchant(World,GroundAt(Site)+FVector(0,0,12),Town,(-Aisle).Rotation().Yaw);
     const float WorkDepth = 490 + 35 * (Town % 4);
     for (int32 Shop = 0; Shop < (Town==0 ? 3 : 0); ++Shop)
     {
-     const float ShopY = -5800.f;
-     const float ShopX = -15300.f-Shop*5200.f;
+     const double ShopY=RavenPlan::Shops[Shop].y;
+     const double ShopX=RavenPlan::Shops[Shop].x;
      const TCHAR* ShopAssets[]={TEXT("A2_Armory"),TEXT("Blacksmith_Shop"),TEXT("Sorcerer_Shop")};
-     const bool bDetailedShop=MedievalMesh(ShopAssets[Shop],FVector(ShopX,ShopY,Ground));
-     if(!bDetailedShop) Building(FVector(ShopX, ShopY, Ground),440,WorkDepth,Town+Shop,true);
+     const bool bDetailedShop=MedievalMesh(ShopAssets[Shop],FVector(ShopX,ShopY,Ground),180.f);
+     if(!bDetailedShop) Building(FVector(ShopX, ShopY, Ground),440,WorkDepth,Town+Shop,true,180.f);
 
-     ShopAccess.Add(Doors.Last().Outside);
+     ShopAccess.Add(Doors.Last());
      const TCHAR* ShopNames[]={TEXT("Armory"),TEXT("Blacksmith"),TEXT("Sorcerer")};
      const TCHAR* ShopSignAssets[]={TEXT("Sign_Armory"),TEXT("Sign_Blacksmith"),TEXT("Sign_Sorcerer")};
      if(!HangingShopSign(ShopSignAssets[Shop],Doors.Last().Threshold,Doors.Last().Outside-Doors.Last().Threshold,350.))
@@ -1505,36 +1504,18 @@ namespace CryptSettlements
     }
     for (int32 Home = 0; Home < 5; ++Home)
     {
-     constexpr float HouseWidth=420.f, Depth=420.f, Gap=457.2f;
-     // Individually authored residential plots; reserve the central market and its approaches.
      const int32 Plot=Town*5+Home;
-     static const FVector2D HousePlots[25]={
-      {-33700,6500},{-10200,-3850},{-11100,4150},{-12500,-6500},{-13200,6500},
-      {-14400,-2800},{-16300,-7600},{-17200,-2700},{-16300,3300},{-16800,6950},
-      {-20500,-2700},{-22300,-7600},{-22600,-4300},{-25500,5600},{-24100,7100},
-      {-28900,-7550},{-28400,-3700},{-27700,1200},{-28400,6750},{-29000,4600},
-      {-36500,-6100},{-36000,-2800},{-36600,2500},{-37600,5500},{-37000,8000}
-     };
-     const float HomeX=HousePlots[Plot].X;
-     const float HomeY=HousePlots[Plot].Y;
-     const TCHAR* HouseAsset=Plot<8?TEXT("H5_Cottage_OneStory"):Plot<18?TEXT("H5_Cottage_TwoStory"):TEXT("H5_Cottage");
+     const auto& Lot=RavenPlan::Homes[Plot];
      const bool bDungeonHouse=Plot==0;
-     if(bDungeonHouse || !MedievalMesh(HouseAsset,FVector(HomeX,HomeY,Ground)))
-      Building(FVector(HomeX, HomeY, Ground),HouseWidth,Depth,Town+Home,false,0.f,false,bDungeonHouse);
+     if(bDungeonHouse || !MedievalMesh(HouseType(Lot.floors),GroundAt(Lot.pos),Lot.yaw))
+      Building(GroundAt(Lot.pos),420.f,420.f,Town+Home,false,Lot.yaw,false,bDungeonHouse);
      const FRavenDoor Access=Doors.Last();
-     const FVector Front=Access.Outside-Access.Threshold;
 
      for (int32 Member = 0; Member < 4; ++Member)
      {
-      const float JobY = -5800.f;
-      const float JobX=-15300.f-(Member%3)*5200.f;
       const FVector AtHome=Access.Outside+FVector((Member-1.5f)*24,0,10);
       const FVector Door=Access.Threshold;
       const FVector Curb=Access.Outside;
-      const FVector Junction=Access.Outside+Front.GetSafeNormal()*220;
-      const FVector ShopCorner(JobX,JobY+1250,Ground);
-      const FVector ShopDoor(JobX,JobY+1000,Ground);
-      const FVector Work=ShopDoor;
       FResident Resident;
       Resident.bPet = Member == 3;
       Resident.Job = (Town+Member)%4;
@@ -1544,105 +1525,58 @@ namespace CryptSettlements
       Resident.Height = Member == 2 ? 117.f : 165.f + 7.f * ((Town+Member)%3);
       if (Resident.Appearance == 4) Resident.Height *= .67f;
       if (Resident.Appearance == 3) Resident.Height *= .80f;
-      Resident.Shift = 3.f*Home + 2.f*Member + (Town%5);
+      Resident.Shift = FMath::Fmod(17.f*Plot+4.f*Member,240.f);
       Resident.Route = Member < 2
-       ? TArray<FVector>{AtHome,Curb,Junction,ShopCorner,ShopDoor,Work}
-       : TArray<FVector>{AtHome,Door,Curb,Curb+FVector(160,0,0),Door};
+       ? TArray<FVector>{AtHome}
+       : TArray<FVector>{AtHome,Door,Curb,Curb+FVector(87,0,0),Door};
       Residents.Add(MoveTemp(Resident));
      }
     }
-   }
   }
 
-  // Build one connected pedestrian network around the actual imported model footprints.
-  // Grid routing chooses walkable cells, and every doorstep has a short exact threshold link.
-  constexpr int32 NX=151, NY=77;
-  constexpr double Step=220., OriginX=-38600., OriginY=-8360.;
-  const auto CellPos=[&](int32 I){return FVector(OriginX+(I%NX)*Step,OriginY+(I/NX)*Step,Ground);};
-  TBitArray<> Blocked(false,NX*NY),Connected(false,NX*NY);
-  const auto Crossing=[](double Y){return FMath::Abs(Y)<330 || FMath::Abs(Y-5000)<330 || FMath::Abs(Y+5000)<330;};
-  for(int32 I=0;I<NX*NY;++I)
+  // Furnish the additional cottages without multiplying the active resident population.
+  for(int32 I=RavenPlan::Families;I<UE_ARRAY_COUNT(RavenPlan::Homes);++I)
   {
-   const FVector P=CellPos(I);
-   bool Bad=CryptWorld::CastleRadius(P.X,P.Y)<2050 ||
-    (FMath::Abs(P.X-CryptWorld::RavenCanalX(P.Y))<730 && !Crossing(P.Y)) ||
-    CryptWorld::RavenHarborRadius(P.X,P.Y)<1.12;
-   for(const auto& B:PlotBounds)
-    if(P.X>B.Min.X-150 && P.X<B.Max.X+150 && P.Y>B.Min.Y-150 && P.Y<B.Max.Y+150) {Bad=true;break;}
-   // Reserve the fountain and the market stalls inside the plaza.
-   if(FVector::DistSquared2D(P,FVector(MarketX,0,Ground))<FMath::Square(590.)) Bad=true;
-   Blocked[I]=Bad;
-   if(!Bad && FVector::DistSquared2D(P,FVector(MarketX,0,Ground))<FMath::Square(1800.)) Connected[I]=true;
+   const auto& Plot=RavenPlan::Homes[I];
+   MedievalMesh(HouseType(Plot.floors),GroundAt(Plot.pos),Plot.yaw);
   }
-  const auto NearestCell=[&](FVector P)
-  {
-   int32 Best=INDEX_NONE;double Dist=TNumericLimits<double>::Max();
-   for(int32 I=0;I<NX*NY;++I) if(!Blocked[I])
-   {
-    const double D=FVector::DistSquared2D(P,CellPos(I));
-    if(D<Dist){Dist=D;Best=I;}
-   }
-   return Best;
-  };
-  const auto RouteToNetwork=[&](FVector P,TArray<FVector>* Out=nullptr)
-  {
-   const int32 Start=NearestCell(P);
-   if(Start==INDEX_NONE) return false;
-   TArray<int32> Parents,Queue;Parents.Init(INDEX_NONE,NX*NY);
-   Parents[Start]=Start;Queue.Add(Start);
-   int32 End=INDEX_NONE;
-   for(int32 Head=0;Head<Queue.Num();++Head)
-   {
-    const int32 I=Queue[Head];
-    if(Connected[I]) {End=I;break;}
-    const int32 X=I%NX,Y=I/NX;
-    for(const FIntPoint D:{FIntPoint(1,0),FIntPoint(-1,0),FIntPoint(0,1),FIntPoint(0,-1),FIntPoint(1,1),FIntPoint(-1,1),FIntPoint(1,-1),FIntPoint(-1,-1)})
-    {
-     const int32 A=X+D.X,B=Y+D.Y;
-     if(A<0||A>=NX||B<0||B>=NY) continue;
-     const int32 J=B*NX+A;
-     if(Blocked[J]||Parents[J]!=INDEX_NONE) continue;
-     if(D.X && D.Y && (Blocked[Y*NX+A]||Blocked[B*NX+X])) continue;
-     Parents[J]=I;Queue.Add(J);
-    }
-   }
-   if(End==INDEX_NONE) return false;
-   const FVector First=CellPos(Start);
-   if(FVector::DistSquared2D(P,First)>4.) StoneLane(P,First,210);
-   if(Out) Out->Add(P);
-   TArray<int32> Reverse;
-   for(int32 I=End;;I=Parents[I]){Reverse.Add(I);if(I==Start)break;}
-   for(int32 K=Reverse.Num()-1;K>=0;--K)
-   {
-    const int32 I=Reverse[K];
-    Connected[I]=true;
-    if(Out) Out->Add(CellPos(I));
-    if(K>0) StoneLane(CellPos(I),CellPos(Reverse[K-1]),220);
-   }
-   return true;
-  };
-  // Main countryside gateway, castle bridge approach, harbor and both district loops.
-  for(const FVector P:{FVector(-39000,0,Ground),FVector(-10600,0,Ground),FVector(-36500,-6500,Ground),
-   FVector(-15500,-4200,Ground),FVector(-15500,4200,Ground),FVector(-29000,-4600,Ground),FVector(-29000,5000,Ground),
-   FVector(-35500,-5000,Ground),FVector(-35500,5000,Ground)})
-   RouteToNetwork(P);
+  std::vector<RavenPlan::Plot> DistrictPlots;
+  for(const auto& B:PlotBounds) DistrictPlots.push_back({{B.Min.X,B.Min.Y},{B.Max.X,B.Max.Y}});
+  RavenPlan::Streets Streets(DistrictPlots);
+  if(!Streets.Arteries()) UE_LOG(LogTemp,Warning,TEXT("Check Ravenshollow avenue access"));
   int32 Routed=0;
   for(const auto& Door:Doors)
   {
-   StoneLane(Door.Threshold,Door.Outside,200);
-   if(RouteToNetwork(Door.Outside)) ++Routed;
+   if(Streets.Link({Door.Threshold.X,Door.Threshold.Y},{Door.Outside.X,Door.Outside.Y})) ++Routed;
    else UE_LOG(LogTemp,Error,TEXT("Ravenshollow unreachable doorway %s"),*Door.Threshold.ToString());
   }
+  for(const auto& Lane:Streets.lanes) StoneLane(GroundAt(Lane.a),GroundAt(Lane.b),Lane.width);
   UE_LOG(LogTemp,Display,TEXT("Ravenshollow linked %d/%d building entries"),Routed,Doors.Num());
-  // Three stone footbridges at the deliberate river crossings.
-  for(float Y:{-5000.f,0.f,5000.f})
+
+  // Four stone spans. Keep the deck flush with the avenue and light both landings.
+  for(double Y:RavenPlan::Bridges)
   {
    const double X=CryptWorld::RavenCanalX(Y);
-   Box(Road,FVector(X,Y,Ground+5),FVector(1500,430,20));
-   for(float Side:{-1.f,1.f})
+   const double Edge=Y==0.?325.:235.;
+   Box(Fortification,FVector(X,Y,Ground-24.),FVector(1880,2*Edge+45,74));
+   for(double Side:{-1.,1.})
    {
-    Box(Wall,FVector(X,Y+Side*210,Ground+56),FVector(1410,35,95));
-    for(float D:{-650.f,0.f,650.f}) Box(Wall,FVector(X+D,Y+Side*210,Ground-110),FVector(75,65,310));
+    const FVector Rim(X,Y+Side*Edge,Ground);
+    Box(Wall,Rim+FVector(0,0,60),FVector(1800,35,95));
+    Box(Sill,Rim+FVector(0,0,111),FVector(1850,49,16));
+    for(double D:{-855.,855.})
+    {
+     Box(Wall,Rim+FVector(D,0,-110),FVector(90,80,498));
+     Box(Sill,Rim+FVector(D,0,148),FVector(105,90,20));
+     Box(LanternGlass,Rim+FVector(D,0,186),FVector(44,44,58));
+     Box(Metal,Rim+FVector(D,0,222),FVector(60,60,16));
+    }
+    for(int32 J=-5;J<=5;++J)
+    {
+     const double A=J*.256;
+     Box(Sill,Rim+FVector(700.*FMath::Sin(A),0,-267.+248.*FMath::Cos(A)),
+      FVector(194,69,103),FRotator(-FMath::RadiansToDegrees(A)*.58,0,0));
+    }
    }
   }
   // Harbor docks, timber decking, mooring posts and waterside landing.
@@ -1663,13 +1597,8 @@ namespace CryptSettlements
    Box(Timber,FVector(X,-10500,CryptWorld::RavenWaterZ+810),FVector(35,625,30));
    Box(Sail,FVector(X+45,-10500,CryptWorld::RavenWaterZ+620),FVector(90,600,350));
   }
-  for(float X:{-35900.f,-37200.f,-38500.f})
-  {
-   RouteToNetwork(FVector(X,-6800,Ground));
-   StoneLane(FVector(X,-6800,Ground),FVector(X,-7050,Ground),260);
-  }
   // The reference map's southeastern countryside windmill and cultivated fields.
-  const FVector Mill(-40500,6900,CryptDungeons::GetGroundHeight(-40500,6900));
+  const FVector Mill(RavenPlan::Mill.x,RavenPlan::Mill.y,CryptDungeons::GetGroundHeight(RavenPlan::Mill.x,RavenPlan::Mill.y));
   if(Cylinder)
   {
    auto* MillStone=Batch(Cylinder,Stone,true);
@@ -1697,66 +1626,87 @@ namespace CryptSettlements
      Box(Wheat,FVector(X,Y,Z+30),FVector(24,24,60));
     }
   }
-  // Keep residents on the same pedestrian network instead of crossing roofs or walls.
-  const auto ClosestRoad=[&](FVector P)
-  {
-   double Best=TNumericLimits<double>::Max();int32 Cell=INDEX_NONE;
-   for(int32 I=0;I<NX*NY;++I) if(Connected[I])
-   {
-    const double D=FVector::DistSquared2D(P,CellPos(I));
-    if(D<Best){Best=D;Cell=I;}
-   }
-   return Cell;
-  };
+  // The same paved graph drives work trips. Stay home if an imported entrance is obstructed.
   for(auto& Resident:Residents)
   {
-   if(Resident.Route.Num()<6 || ShopAccess.IsEmpty()) continue;
-   const FVector Start=Resident.Route[0], Goal=ShopAccess[Resident.Job%ShopAccess.Num()];
-   const int32 A=ClosestRoad(Start),B=ClosestRoad(Goal);
-   if(A==INDEX_NONE || B==INDEX_NONE) continue;
-   TArray<int32> Parents,Queue;Parents.Init(INDEX_NONE,NX*NY);Parents[A]=A;Queue.Add(A);
-   for(int32 Head=0;Head<Queue.Num() && Parents[B]==INDEX_NONE;++Head)
-   {
-    const int32 I=Queue[Head],X=I%NX,Y=I/NX;
-    for(FIntPoint D:{FIntPoint(1,0),FIntPoint(-1,0),FIntPoint(0,1),FIntPoint(0,-1),FIntPoint(1,1),FIntPoint(-1,1),FIntPoint(1,-1),FIntPoint(-1,-1)})
-    {
-     const int32 U=X+D.X,V=Y+D.Y;
-     if(U<0||U>=NX||V<0||V>=NY) continue;
-     const int32 J=V*NX+U;
-     if(!Connected[J]||Parents[J]!=INDEX_NONE) continue;
-     if(D.X && D.Y && (Blocked[Y*NX+U]||Blocked[V*NX+X])) continue;
-     Parents[J]=I;Queue.Add(J);
-    }
-   }
-   if(Parents[B]==INDEX_NONE) continue;
-   TArray<int32> Path;for(int32 I=B;;I=Parents[I]){Path.Add(I);if(I==A)break;}
-   Resident.Route.Reset();Resident.Route.Add(Start);
-   for(int32 I=Path.Num()-1;I>=0;--I) Resident.Route.Add(CellPos(Path[I])+FVector(0,0,18));
+   if(Resident.Route.Num()!=1 || ShopAccess.IsEmpty()) continue;
+   const auto& Workplace=ShopAccess[Resident.Job%ShopAccess.Num()];
+   const FVector Start=Resident.Route[0],Goal=Workplace.Outside;
+   const auto Trip=Streets.Commute({Start.X,Start.Y},{Goal.X,Goal.Y});
+   if(Trip.empty()) { Resident.Route.Add(Start+FVector(20,0,0)); continue; }
+   for(auto Site:Trip) Resident.Route.Add(GroundAt(Site)+FVector(0,0,18));
    Resident.Route.Add(Goal+FVector(0,0,18));
+   Resident.Route.Add(Workplace.Threshold+FVector(0,0,18));
   }
   CryptWorld::RavenPlots=PlotBounds;
-  // Plant only designated clear spaces, never on building, road, wall or water.
-  CryptWorld::RavenTrees.Reset();
-  FRandomStream GardenRandom(62591);
-  for(int32 I=0;I<NX*NY;++I)
+
+  // Split cascades feed the rock basin above the north-eastern curtain.
   {
-   const FVector P=CellPos(I);
-   if(Blocked[I] || Connected[I] || GardenRandom.FRand()>.034f) continue;
-   if(FMath::Abs(P.Y)>7900 || P.X<-38000 || P.X>-5900 ||
-      FVector::DistSquared2D(P,FVector(MarketX,0,Ground))<FMath::Square(2350.) ||
-      CryptWorld::CastleRadius(P.X,P.Y)<2700 || FMath::Abs(P.X-CryptWorld::RavenCanalX(P.Y))<1050) continue;
-   bool Clear=true;
-   for(const auto& B:PlotBounds)
-    if(P.X>B.Min.X-440 && P.X<B.Max.X+440 && P.Y>B.Min.Y-440 && P.Y<B.Max.Y+440) {Clear=false;break;}
-   if(!Clear) continue;
-   for(int32 DX=-2;DX<=2 && Clear;++DX)
-    for(int32 DY=-2;DY<=2;++DY)
-    {
-     const int32 X=I%NX+DX,Y=I/NX+DY;
-     if(X>=0 && X<NX && Y>=0 && Y<NY && Connected[Y*NX+X]) {Clear=false;break;}
-    }
-   if(Clear) CryptWorld::RavenTrees.Add(FVector2D(P.X,P.Y));
+   const FVector Bluff=GroundAt(RavenPlan::Falls);
+   auto* Granite=Batch(Sphere,HDStoneMaterial?HDStoneMaterial:Stone,true);
+   auto* Sheet=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Environment/MindControl/M_Waterfall.M_Waterfall"));
+   auto* Stream=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Environment/MindControl/M_River.M_River"));
+   auto* Cascade=Batch(Cube,Sheet?Sheet:Glass,false);
+   auto* Spray=Batch(Sphere,Color(FLinearColor(.59f,.82f,.89f)),false);
+   auto* Tarn=Batch(Cylinder?Cylinder:Cube,Stream?Stream:Glass,false);
+   Box(Tarn,Bluff+FVector(-290,0,5),FVector(1200,1750,22));
+   FRandomStream CliffRandom(5941);
+   for(int32 I=0;I<26;++I)
+   {
+    const double A=I*2.*PI/26.;
+    const double H=CliffRandom.FRandRange(175,370)+1460.*FMath::Max(.0,FMath::Cos(A));
+    Box(Granite,Bluff+FVector(740.*FMath::Cos(A)-180.,950.*FMath::Sin(A),.35*H-65.),
+     FVector(CliffRandom.FRandRange(500,770),CliffRandom.FRandRange(405,630),H),FRotator(6,I*37.,4));
+   }
+   for(double Side:{-1.,1.})
+   {
+    const FVector At=Bluff+FVector(0,Side*176.,0);
+    const double Height=Side<0?1220.:1060.;
+    Box(Cascade,At+FVector(60,0,Height*.61),FVector(180,280,Height*.79),FRotator(-8,0,0));
+    Box(Cascade,At+FVector(-99,0,Height*.16),FVector(276,340,Height*.45),FRotator(-27,0,0));
+    Box(Tarn,At+FVector(244,0,Height),FVector(560,362,55));
+    for(int32 I=0;I<20;++I)
+     Box(Spray,At+FVector(CliffRandom.FRandRange(-431,-212),CliffRandom.FRandRange(-165,165),26),
+      FVector(CliffRandom.FRandRange(60,142),75,CliffRandom.FRandRange(40,121)));
+   }
   }
+
+  // Share nine opaque batches. Only tree trunks block movement, never leaves or shrubs.
+  CryptWorld::RavenTrees.Reset();
+  const TCHAR* GroveNames[]={TEXT("Oak"),TEXT("Elm"),TEXT("Birch"),TEXT("Pine"),TEXT("Willow"),
+                             TEXT("Hazel"),TEXT("Juniper"),TEXT("Rose"),TEXT("Heather")};
+  static_assert(UE_ARRAY_COUNT(GroveNames)==RavenPlan::Species);
+  UInstancedStaticMeshComponent* Grove[RavenPlan::Species]{};
+  for(int32 K=0;K<RavenPlan::Species;++K)
+  {
+   const FString Id=FString(TEXT("Grove_"))+GroveNames[K];
+   const FString Path=FString::Printf(TEXT("/Game/Environment/MindControl/Medieval/%s/%s.%s"),*Id,*Id,*Id);
+   auto* Mesh=LoadObject<UStaticMesh>(nullptr,*Path);
+   if(!Mesh) {UE_LOG(LogTemp,Error,TEXT("Grove mesh missing %s"),*Id);continue;}
+   auto* Group=Batch(Mesh,nullptr,false);
+   const bool bTree=K<RavenPlan::TreeKinds;
+   Group->SetCullDistances(bTree?8100:3450,bTree?11100:5200);
+   Group->SetCastShadow(bTree);
+   Grove[K]=Group;
+  }
+  auto* Trunks=Batch(Cylinder?Cylinder:Cube,Oak,true);
+  Trunks->SetVisibility(false);
+  Trunks->SetCastShadow(false);
+  int32 ShrubCount=0;
+  for(const auto& Sprout:RavenPlan::Gardens(DistrictPlots,Streets.lanes))
+  {
+   const int32 K=Sprout.species;
+   if(!Grove[K]) continue;
+   const auto P=Sprout.foot;
+   const double Z=CryptDungeons::GetGroundHeight(P.x,P.y);
+   const double Scale=Sprout.scale;
+   Grove[K]->AddInstance(FTransform(FRotator(0,Sprout.yaw,0),FVector(P.x,P.y,Z-3.),FVector(Scale)));
+   if(K>=RavenPlan::TreeKinds) { ++ShrubCount; continue; }
+   CryptWorld::RavenTrees.Add(FVector2D(P.x,P.y));
+   const double Diameter=(K==0 || K==4?49.:30.)*Scale;
+   Box(Trunks,FVector(P.x,P.y,Z+128.*Scale),FVector(Diameter,Diameter,260.*Scale));
+  }
+  UE_LOG(LogTemp,Display,TEXT("Ravenshollow gardens: %d trees, %d shrubs"),CryptWorld::RavenTrees.Num(),ShrubCount);
   const TCHAR* Cast[] = {TEXT("Villager"),TEXT("Artisan"),TEXT("Elf"),TEXT("Dwarf"),TEXT("Halfling"),TEXT("Wizard")};
   constexpr int32 Frames = 5;
   struct FAppearance
@@ -1842,7 +1792,8 @@ namespace CryptSettlements
     const bool bMoving = RoutePhase > 0.f && RoutePhase < 1.f;
     const bool bWorking = Route.Num() >= 6 && RoutePhase == 1.f;
     const FRotator Facing(0,Delta.Rotation().Yaw+(Hour >=168 && Hour <211 ? 180 : 0),0);
-    const bool bVisible = FVector::DistSquared(Eye,Position)<FMath::Square(4900.f);
+    // Workers enter their shop for their shift instead of stacking on the doorway.
+    const bool bVisible = !bWorking && FVector::DistSquared(Eye,Position)<FMath::Square(4900.f);
     const int32 Index = ResidentIndex++;
     if (WasVisible[Index] == bVisible && !bVisible && Time > .2f)
     {
@@ -1876,8 +1827,7 @@ namespace CryptSettlements
      if (Frame != INDEX_NONE)
      {
       const float Scale = Resident.Height*Model.Scale[Frame];
-      const float WorkRock = bWorking ? 4.f*FMath::Sin(Time*4+Resident.Shift) : 0.f;
-      const FTransform Transform(FRotator(WorkRock,Facing.Yaw-90,0),
+      const FTransform Transform(FRotator(0,Facing.Yaw-90,0),
        Position+FVector(0,0,-Model.Feet[Frame]*Scale),FVector(Scale));
       Model.Mesh[Frame]->UpdateInstanceTransform(Resident.MeshSlot,Transform,false,false,true);
      }
