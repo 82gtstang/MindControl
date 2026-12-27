@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Ravenshollow • 50 walkers with mobile textures, six-foot stage and hearth
+run-name: Ravenshollow • 50 walkers and Crown hearth • verify nine risers and seats
 on:
   workflow_dispatch:
     inputs:

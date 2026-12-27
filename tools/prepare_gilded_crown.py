@@ -22,10 +22,25 @@ def verify_hall(mesh):
     floor(0, 100, 68.36)
     floor(-400, -245, 83)
     floor(298, -245, 81)
-    for y in (665,865):
-        for i in range(3):
-            floor(-205-30*i,y,12*(i+1))
-        floor(-395,y,48)
+    # Exercise the exported mesh at both performance lanes. Eight treads
+    # lead to the ninth rise at the front lip of the six-foot deck.
+    deck = 182.88
+    for y in (665, 760, 865):  # Avoid the 3 mm joint at 765.
+        for i in range(9):
+            floor(10 - 25 * (i + .5), y, deck * (i + 1) / 9)
+        floor(-326, y, deck)
+        floor(-395, y, deck)
+    for seat in range(-4, 5):
+        c, s = math.cos(.106 * seat), math.sin(.106 * seat)
+        x, y = -326 + 662 * c, 765 + 662 * s
+        floor(x, y, 46.5)
+        eye = Vector(((x + 68*c + 23*s)/100, (y + 68*s - 23*c)/100, 1.45))
+        for lane in (6.65, 8.65):
+            for z in (2.20, 2.75, 3.55):
+                line = Vector((-3.26, lane, z)) - eye
+                if tree.ray_cast(eye, line.normalized(), line.length)[0] is not None:
+                    raise RuntimeError(f"Stage sightline obstructed from chair {seat+5}")
+    print("CROWN_STAGE_VERIFIED 182.88 cm, 9 seats, 54 clear sightlines", flush=True)
     for i in range(20):
         floor(512,600+i*30,16.3*(i+1))
     floor(512,1300,326)
