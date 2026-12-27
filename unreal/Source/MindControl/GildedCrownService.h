@@ -1,0 +1,215 @@
+#pragma once
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+
+// Pub-local centimetres, degrees. Kept independent of the scene so the exact
+// same paths, foot timing and player yielding can be exercised without Unreal.
+namespace CrownService
+{
+ struct Point
+ {
+  double x, y;
+  Point operator+(Point p) const { return {x+p.x,y+p.y}; }
+  Point operator-(Point p) const { return {x-p.x,y-p.y}; }
+  Point operator*(double scale) const { return {x*scale,y*scale}; }
+  double length() const { return std::sqrt(x*x+y*y); }
+  double yaw() const { return std::atan2(y,x)*57.29577951308232; }
+ };
+ inline double angle(double degrees) { return std::remainder(degrees,360.); }
+ inline double smooth(double t)
+ {
+  t=std::clamp(t,0.,1.);
+  return t*t*(3.-2.*t);
+ }
+ // The imported rest pose may face any horizontal axis. Measure once, after
+ // Interchange has applied the glTF root and converted into Unreal coordinates.
+ inline double meshOffset(Point footL,Point toeL,Point footR,Point toeR)
+ {
+  return -((toeL-footL)+(toeR-footR)).yaw();
+ }
+
+ struct Sample { Point p; double yaw, distance; };
+ class Route
+ {
+  static constexpr int Resolution=48;
+  std::array<Sample,4*Resolution+1> points{};
+  int count=1;
+ public:
+  explicit Route(Point start) { points[0].p=start; }
+  // Cubic controls at adjoining segments share a tangent. Bake arc lengths
+  // once, so unequal segments don't change the walking cadence at a corner.
+  void bend(Point b,Point c,Point d)
+  {
+   const Point a=points[count-1].p;
+   if(count==1) points[0].yaw=(b-a).yaw();
+   for(int i=1;i<=Resolution;++i)
+   {
+    const double t=double(i)/Resolution,u=1.-t;
+    const Point p=a*(u*u*u)+b*(3.*u*u*t)+c*(3.*u*t*t)+d*(t*t*t);
+    const Point tangent=(b-a)*(u*u)+(c-b)*(2.*u*t)+(d-c)*(t*t);
+    const auto& last=points[count-1];
+    points[count++]={p,tangent.yaw(),last.distance+(p-last.p).length()};
+   }
+  }
+  double length() const { return points[count-1].distance; }
+  Sample at(double s) const
+  {
+   if(s<=0.) return points[0];
+   if(s>=length()) return points[count-1];
+   const auto it=std::lower_bound(points.begin()+1,points.begin()+count,s,
+    [](const Sample& p,double distance){return p.distance<distance;});
+   const auto& a=*(it-1);
+   const double t=(s-a.distance)/(it->distance-a.distance);
+   return {a.p+(it->p-a.p)*t,a.yaw+angle(it->yaw-a.yaw)*t,s};
+  }
+ };
+
+ inline const Route& route(bool east,bool poker)
+ {
+  static const auto paths=[]{
+   // Two pickup spots along the rail. West goes around the *south* dining
+   // chair, east stays above it. Neither enters the stair or bartender lanes.
+   std::array<Route,4> r{Route({410,-318}),Route({410,-318}),
+                         Route({409,-118}),Route({409,-118})};
+   for(int i=0;i<2;++i)
+   {
+    r[i].bend({410,-385},{377,-409},{316,-409});
+    r[i].bend({180,-409},{90,-321},{-92,-282});
+   }
+   r[0].bend({-183,-262.5},{-184,-126},{-255,-126});
+   r[0].bend({-291,-126},{-302,-147},{-326,-171}); // dice, between two seated patrons
+   r[1].bend({-183,-262.5},{-240,-156},{-240,-32});
+   r[1].bend({-240,38},{-215,100},{-157,100});     // poker, west
+   r[2].bend({409,-170},{406,-224},{379,-245});    // dining, east
+   r[3].bend({409,-36},{272,100},{157,100});       // poker, east
+   return r;
+  }();
+  return paths[(east?2:0)+(poker?1:0)];
+ }
+
+ enum class Task { Waiting, Pickup, Align, Walking, FaceTable, Deliver };
+ struct Trip
+ {
+  // At 170 cm, each ankle travels 52.5 cm in 10/28 of Walk_Fast_Loop.
+  static constexpr double Stride=147.;
+  static constexpr double Brake=245.;
+  static constexpr double ReachYaw=-25.; // allow for the right arm's lateral offset
+  bool east, poker, returning=false;
+  Task task=Task::Waiting;
+  Point position;
+  double heading=ReachYaw, distance=0., speed=0., walkPhase=.375, walkWeight=0.;
+  double elapsed=0., duration, startYaw=0., turn=0., servePhase=0., carryWeight=0.;
+  explicit Trip(bool isEast):east(isEast),poker(isEast),
+   position(route(east,poker).at(0.).p),duration(isEast?2.1:.4) {}
+  const Route& path() const { return route(east,poker); }
+  double targetYaw() const { return (poker?(east?180.:0.):(east?180.:-135.))+ReachYaw; }
+  void begin(Task next,double seconds)
+  {
+   task=next;
+   elapsed=0.;
+   duration=seconds;
+  }
+  void pivot(Task next,double yaw)
+  {
+   startYaw=heading;
+   turn=angle(yaw-heading);
+   begin(next,.18+std::abs(turn)/120.);
+  }
+  // At the counter, blend the tankard from the rail into the hand. At the
+  // table it leaves the fingers during extension, before the arms draw back.
+  double mugInHand() const
+  {
+   if(task==Task::Pickup) return smooth((servePhase-.47)/.14);
+   if(task==Task::Deliver) return 1.-smooth((servePhase-.40)/.15);
+   return returning||task==Task::Waiting ? 0. : 1.;
+  }
+
+  void step(double dt,Point player,double serveSeconds)
+  {
+   elapsed+=dt;
+   const auto& line=path();
+   if(task==Task::Waiting)
+   {
+    if(elapsed>=duration) begin(Task::Pickup,serveSeconds);
+    return;
+   }
+   if(task==Task::Pickup || task==Task::Deliver)
+   {
+    const bool pickup=task==Task::Pickup;
+    servePhase=std::clamp(elapsed/duration,0.,1.);
+    carryWeight=pickup?smooth((servePhase-.73)/.16):1.-smooth(servePhase/.21);
+    if(elapsed<duration) return;
+    servePhase=0.;
+    returning=!pickup;
+    pivot(Task::Align,returning?line.at(line.length()).yaw+180.:line.at(0.).yaw);
+    return;
+   }
+   if(task==Task::Align || task==Task::FaceTable)
+   {
+    const double t=std::clamp(elapsed/duration,0.,1.);
+    const double delta=turn*smooth(t);
+    heading=angle(startYaw+delta);
+    // Small foot adjustments through a pivot. Don't play full forward steps
+    // while stationary or translate sideways as the torso catches up.
+    walkWeight=.28*4.*t*(1.-t)*std::min(1.,std::abs(turn)/60.);
+    walkPhase=std::fmod(.375+std::abs(delta)/160.,1.);
+    if(t<1.) return;
+    if(task==Task::Align) begin(Task::Walking,0.);
+    else if(!returning) begin(Task::Deliver,serveSeconds);
+    else
+    {
+     poker=!poker;
+     returning=false;
+     begin(Task::Waiting,east?3.5:1.6);
+    }
+    return;
+   }
+
+   const double sign=returning?-1.:1.;
+   const double remaining=returning?distance:line.length()-distance;
+   const double cruise=returning?120.:(east?103.:111.);
+   const auto ahead=line.at(distance+sign*std::min(remaining,32.));
+   const double bend=std::abs(angle(ahead.yaw-line.at(distance).yaw));
+   const double stopping=std::sqrt(2.*Brake*remaining);
+   double desired=std::min(cruise,std::max(Brake*dt,stopping-Brake*dt));
+   desired=std::min(desired,cruise/(1.+.012*bend));
+   const double gap=(player-position).length();
+   if(gap<130. && (player-ahead.p).length()<gap)
+    desired=std::min(desired,std::sqrt(2.*Brake*std::max(0.,gap-72.)));
+   speed+=std::clamp(desired-speed,-Brake*dt,195.*dt);
+   const double travel=std::min(remaining,speed*dt);
+   const auto next=line.at(distance+sign*travel);
+   const double nextGap=(player-next.p).length();
+   if(nextGap<70. && nextGap<gap) speed=0.;
+   else
+   {
+    position=next.p;
+    distance=next.distance;
+    heading=angle(next.yaw+(returning?180.:0.));
+    walkPhase=std::fmod(walkPhase+travel/Stride,1.);
+   }
+   const double gait=smooth(speed/58.);
+   walkWeight+=std::clamp(gait-walkWeight,-6.*dt,6.*dt);
+   if((returning?distance:line.length()-distance)<1.e-6)
+   {
+    speed=0.;
+    walkWeight=0.;
+    pivot(Task::FaceTable,returning?ReachYaw:targetYaw());
+   }
+  }
+
+  void advance(double seconds,Point player,double serveSeconds)
+  {
+   // Substep low frame rates and avoid a teleport after a long hitch.
+   double left=std::clamp(seconds,0.,.12);
+   while(left>1.e-8)
+   {
+    const double dt=std::min(left,1./90.);
+    step(dt,player,std::max(serveSeconds,.5));
+    left-=dt;
+   }
+  }
+ };
+}

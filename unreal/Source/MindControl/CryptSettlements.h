@@ -24,12 +24,44 @@
 #include "Engine/TargetPoint.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "TimerManager.h"
-#include "UObject/StrongObjectPtr.h"
+#include "ReferenceSkeleton.h"
+#include "GildedCrownService.h"
+#include "GildedCrownAnimInstance.h"
 
 namespace CryptSettlements
 {
  // The existing western settlement grid is centered on Y=0.
  inline constexpr float DistrictNorth = 0.f;
+
+ // Resolve the axis on the imported skeleton, including every parent above
+ // the feet. The world steering angle and the mesh's local axes are distinct.
+ inline double ServiceMeshOffset(const USkeletalMesh* Mesh)
+ {
+  const auto& Ref=Mesh->GetRefSkeleton();
+  const auto& Pose=Ref.GetRefBonePose();
+  auto Joint=[&](const TCHAR* Suffix,CrownService::Point& Out)
+  {
+   for(int32 Index=0;Index<Pose.Num();++Index)
+   {
+    const FString Key=Ref.GetBoneName(Index).ToString().ToLower().Replace(TEXT("_"),TEXT("")).Replace(TEXT("."),TEXT("")).Replace(TEXT("-"),TEXT(""));
+    if(!Key.EndsWith(Suffix)) continue;
+    FTransform JointToMesh=Pose[Index];
+    for(int32 Parent=Ref.GetParentIndex(Index);Parent!=INDEX_NONE;Parent=Ref.GetParentIndex(Parent))
+     JointToMesh=JointToMesh*Pose[Parent];
+    Out={JointToMesh.GetTranslation().X,JointToMesh.GetTranslation().Y};
+    return true;
+   }
+   return false;
+  };
+  CrownService::Point FL{},FR{},TL{},TR{};
+  if(Joint(TEXT("footl"),FL)&&Joint(TEXT("footr"),FR)&&Joint(TEXT("toel"),TL)&&Joint(TEXT("toer"),TR)
+     &&((TL-FL)+(TR-FR)).length()>.001)
+   return CrownService::meshOffset(FL,TL,FR,TR);
+  if(Joint(TEXT("upperarml"),FL)&&Joint(TEXT("upperarmr"),FR)&&(FR-FL).length()>.001)
+   return 90.-(FR-FL).yaw();
+  UE_LOG(LogTemp,Warning,TEXT("No foot or shoulder axis on %s, assuming local +Y"),*Mesh->GetName());
+  return -90.;
+ }
 
  struct FResident
  {
@@ -1152,13 +1184,11 @@ namespace CryptSettlements
     const auto Bounds=Mesh->GetBounds();
     const double Scale=170./FMath::Max(1.,2.*Bounds.BoxExtent.Z);
     const FVector Lift(0,0,(Bounds.BoxExtent.Z-Bounds.Origin.Z)*Scale);
-    // Approach the inner side of each dining table from its own aisle.
-    const FVector Start=Pub+FVector(Side*160,-95,DiningFloor)+Lift;
-    const FVector Turn=Pub+FVector(Side*160,I==0?-164.:-245.,DiningFloor)+Lift;
-    // Serve the dice table beside the east chair, not inside its occupant.
-    const FVector Table=Pub+FVector(I==0?-318.:219.,I==0?-164.:-245.,DiningFloor)+Lift;
-    // Both routes start facing the front tables.
-    auto* Maid=World->SpawnActor<ASkeletalMeshActor>(Start,FRotator(0,-90,0));
+    CrownService::Trip Trip(I==1);
+    const double OffsetYaw=ServiceMeshOffset(Mesh);
+    const FVector Origin=Pub+FVector(0,0,DiningFloor)+Lift;
+    const FVector Start=Origin+FVector(Trip.position.x,Trip.position.y,0);
+    auto* Maid=World->SpawnActor<ASkeletalMeshActor>(Start,FRotator(0,Trip.heading+OffsetYaw,0));
     if(!Maid) continue;
     Maid->Tags.Add(TEXT("GildedCrownBarmaid"));
     Maid->Tags.Add(FName(Name));
@@ -1166,7 +1196,28 @@ namespace CryptSettlements
     Body->SetSkeletalMesh(Mesh);
     Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Maid->SetActorScale3D(FVector(Scale));
-    Body->PlayAnimation(Walk,true);
+    Body->SetAnimInstanceClass(UGildedCrownAnimInstance::StaticClass());
+    auto* ServiceAnim=Cast<UGildedCrownAnimInstance>(Body->GetAnimInstance());
+    if(!ServiceAnim)
+    {
+     UE_LOG(LogTemp,Error,TEXT("Could not initialize barmaid animation for %s"),Name);
+     Maid->Destroy();
+     continue;
+    }
+    TArray<int32> RightArm;
+    FName Grip=NAME_None;
+    for(int32 B=0;B<Body->GetNumBones();++B)
+    {
+     const FName Bone=Body->GetBoneName(B);
+     const FString Key=Bone.ToString().ToLower().Replace(TEXT("_"),TEXT("")).Replace(TEXT("."),TEXT("")).Replace(TEXT("-"),TEXT(""));
+     const bool bHand=Key.EndsWith(TEXT("handr"))||Key.EndsWith(TEXT("righthand"))||Key==TEXT("rhand")||Key.EndsWith(TEXT("wristr"))||Key.EndsWith(TEXT("rightwrist"));
+     if(bHand) Grip=Bone;
+     if(bHand||Key.EndsWith(TEXT("clavicler"))||Key.EndsWith(TEXT("upperarmr"))||Key.EndsWith(TEXT("forearmr")))
+      RightArm.Add(B);
+    }
+    // UPROPERTYs on the instance retain both clips for the life of the mesh.
+    ServiceAnim->InitializeService(Walk,Serve,RightArm);
+    UE_LOG(LogTemp,Display,TEXT("Pub %s mesh correction %.1f deg, walk %.2fs, arm joints %d"),Name,OffsetYaw,Walk->GetPlayLength(),RightArm.Num());
     auto* Tankard=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Environment/GildedCrown/Runtime/Tankard/Tankard.Tankard"));
     UStaticMeshComponent *Carry=nullptr,*DiningBeer=nullptr,*PokerBeer=nullptr;
     if(Tankard)
@@ -1187,110 +1238,57 @@ namespace CryptSettlements
       Cup->SetWorldLocation(Base+(FVector(0,0,MugBounds.BoxExtent.Z)-MugBounds.Origin)*MugScale);
       return Cup;
      };
-     DiningBeer=MakeBeer(Pub+DiningTables[I]+FVector(-Side*20,16,81.));
-     PokerBeer=MakeBeer(Pub+TableAt+FVector(Side*75,0,CryptWorld::GildedCrownFeltHeight(true)));
-     FName Grip=NAME_None;
-     for(int32 B=0;B<Body->GetNumBones();++B)
-     {
-      const FName Bone=Body->GetBoneName(B);
-      FString Key=Bone.ToString().ToLower().Replace(TEXT("_"),TEXT("")).Replace(TEXT("."),TEXT("")).Replace(TEXT("-"),TEXT(""));
-      if(Key.EndsWith(TEXT("righthand"))||Key.EndsWith(TEXT("handr"))||Key==TEXT("rhand")||Key.EndsWith(TEXT("wristr"))||Key.EndsWith(TEXT("rightwrist")))
-      {Grip=Bone;break;}
-     }
+     DiningBeer=MakeBeer(Pub+DiningTables[I]+(I==0?FVector(30,30,83):FVector(31,0,81)));
+     PokerBeer=MakeBeer(Pub+TableAt+FVector(Side*89,0,CryptWorld::GildedCrownFeltHeight(true)));
      if(!Grip.IsNone())
      {
       Carry=MakeBeer(Start);
       Carry->AttachToComponent(Body,FAttachmentTransformRules::SnapToTargetNotIncludingScale,Grip);
       Carry->SetAbsolute(false,true,true);
       Carry->SetWorldScale3D(FVector(MugScale));
-      Carry->SetVisibility(true);
      }
      else UE_LOG(LogTemp,Warning,TEXT("No right hand bone on %s"),Name);
     }
-    const FVector CenterLane=Pub+FVector(Side*185,45,DiningFloor)+Lift;
-    const FVector CentralTable=Pub+FVector(Side*164,100,DiningFloor)+Lift;
-    const TArray<FVector> Route={Start,Turn,Table,Turn,Start,CenterLane,CentralTable,CenterLane,Start};
-    // A weak owner alone does not protect the inactive clip during GC.
-    // Keep both animations alive for exactly the timer delegate lifetime.
-    Body->SetPlayRate(I==0?.85f:0.f);
+    const FVector Rail=Pub+FVector(468,Trip.position.y,DiningFloor+96.);
     FTimerHandle MaidTimer;
     World->GetTimerManager().SetTimer(MaidTimer,FTimerDelegate::CreateWeakLambda(Maid,
-     [World,Maid,Body,WalkClip=TStrongObjectPtr<UAnimSequence>(Walk),ServeClip=TStrongObjectPtr<UAnimSequence>(Serve),
-      Route,Side,Carry,DiningBeer,PokerBeer,Step=1,Wait=I==0?0.:2.5,bWorking=false,
-      LastTime=double(World->GetTimeSeconds()),Speed=0.]() mutable
+     [World,Maid,Body,Trip,Origin,OffsetYaw,Rail,Carry,DiningBeer,PokerBeer,
+      ServeSeconds=double(Serve->GetPlayLength()),LastTime=double(World->GetTimeSeconds())]() mutable
      {
-      if(!IsValid(World)||!IsValid(Body)||!WalkClip.IsValid()||!ServeClip.IsValid()||!Route.IsValidIndex(Step)) return;
+      if(!IsValid(World)||!IsValid(Body)) return;
+      auto* Animation=Cast<UGildedCrownAnimInstance>(Body->GetAnimInstance());
+      if(!IsValid(Animation)) return;
       const double Now=World->GetTimeSeconds();
-      const double Tick=FMath::Clamp(Now-LastTime,0.,.08);
+      const double Tick=Now-LastTime;
       LastTime=Now;
       if(Tick<=0.) return;
-      if(IsValid(Carry) && Carry->IsVisible() && Carry->GetStaticMesh())
-      {
-       const FRotator Facing(0,Maid->GetActorRotation().Yaw,0);
-       Carry->SetWorldRotation(Facing);
-       const auto CupBox=Carry->GetStaticMesh()->GetBounds();
-       const FVector Offset=FVector(9,2,0)-CupBox.Origin*Carry->GetComponentScale().Z;
-       Carry->SetWorldLocation(Body->GetSocketLocation(Carry->GetAttachSocketName())+Facing.RotateVector(Offset));
-      }
-      if(Wait>0.)
-      {
-       Wait-=Tick;
-       if(Wait>0.) return;
-      }
-      if(bWorking)
-      {
-       bWorking=false;
-       if(IsValid(Carry)) Carry->SetVisibility(false);
-       if(auto* Served=Step==2?DiningBeer:PokerBeer; IsValid(Served)) Served->SetVisibility(true);
-       // Do not replay the reported swatting clip until it has been repaired.
-       Step=(Step+1)%Route.Num();
-       Body->PlayAnimation(WalkClip.Get(),true);
-       Body->SetPlayRate(0.f);
-      }
-      const FVector Here=Maid->GetActorLocation();
-      const FVector Delta=Route[Step]-Here;
-      if(Delta.SizeSquared2D()<=16.)
-      {
-       if(Step==2 || Step==6)
-       {
-        const double Yaw=Step==2?(Side<0?-135.:0.):(Side<0?0.:180.);
-        const auto Facing=FMath::RInterpConstantTo(Maid->GetActorRotation(),FRotator(0,Yaw,0),float(Tick),190.f);
-        Maid->SetActorRotation(Facing);
-        Speed=0.;
-        Body->SetPlayRate(0.f);
-        if(FMath::Abs(FMath::FindDeltaAngleDegrees(Facing.Yaw,Yaw))>2.) return;
-        auto* Task=ServeClip.Get();
-        Body->PlayAnimation(Task,false);
-        Body->SetPlayRate(.8f);
-        Wait=FMath::Max(.75,double(Task->GetPlayLength())/.8);
-        bWorking=true;
-        return;
-       }
-       ++Step;
-       if(IsValid(Carry) && Step==5) Carry->SetVisibility(true);
-       if(Step>=Route.Num()) Step=1;
-       if(Step==1 && IsValid(Carry)) Carry->SetVisibility(true);
-       return;
-      }
-      const FVector Direction=Delta.GetSafeNormal2D();
-      const auto Facing=FMath::RInterpConstantTo(Maid->GetActorRotation(),Direction.Rotation(),float(Tick),190.f);
-      Maid->SetActorRotation(Facing);
-      const double Error=FMath::Abs(FMath::FindDeltaAngleDegrees(Facing.Yaw,Direction.Rotation().Yaw));
-      const double Desired=Error>15.?0.:FMath::Clamp(Delta.Size2D()*4.,22.,98.);
-      Speed=FMath::FInterpConstantTo(Speed,Desired,Tick,320.);
-      if(Error>15.) Speed=0.;
-      const FVector Next=Here+Direction*FMath::Min(Speed*Tick,Delta.Size2D());
+      CrownService::Point Player{1.e6,1.e6};
       if(auto* PC=World->GetFirstPlayerController())
        if(APawn* Pawn=PC->GetPawn())
        {
-        const FVector P=Pawn->GetActorLocation();
-        if(FMath::Abs(P.Z-Next.Z)<180. && FVector::DistSquared2D(P,Next)<FMath::Square(70.) &&
-           FVector::DistSquared2D(P,Next)<FVector::DistSquared2D(P,Here))
-        {Speed=0.;Body->SetPlayRate(0.f);return;}
+        const FVector P=Pawn->GetActorLocation()-Origin;
+        if(FMath::Abs(P.Z)<180.) Player={P.X,P.Y};
        }
-      Body->SetPlayRate(float(Speed/123.5));
-      Maid->SetActorLocation(Next);
-     }),.033f,true);
+      Trip.advance(Tick,Player,ServeSeconds);
+      const FVector Here=Origin+FVector(Trip.position.x,Trip.position.y,0);
+      Maid->SetActorLocationAndRotation(Here,FRotator(0,Trip.heading+OffsetYaw,0));
+      Animation->SetServicePose(Trip.walkPhase,Trip.walkWeight,Trip.servePhase,Trip.carryWeight);
+      // Use the route heading for props, not the mesh's imported yaw.
+      const bool bAtRail=Trip.task==CrownService::Task::Waiting||Trip.task==CrownService::Task::Pickup;
+      const bool bServing=Trip.task==CrownService::Task::Deliver;
+      auto* Served=Trip.poker?PokerBeer:DiningBeer;
+      if(bServing&&IsValid(Served)) Served->SetVisibility(Trip.mugInHand()<=0.);
+      if(!IsValid(Carry)||!Carry->GetStaticMesh()||!IsValid(Served)) return;
+      const bool bVisible=bAtRail||Trip.mugInHand()>0.;
+      if(Carry->IsVisible()!=bVisible) Carry->SetVisibility(bVisible);
+      if(!bVisible) return;
+      const auto CupBox=Carry->GetStaticMesh()->GetBounds();
+      const double MugScale=Carry->GetComponentScale().Z;
+      const FRotator Facing(0,Trip.heading,0);
+      const FVector Hand=Body->GetSocketLocation(Carry->GetAttachSocketName())+Facing.RotateVector(FVector(9,2,0)-CupBox.Origin*MugScale);
+      const FVector Rest=bAtRail?Rail+(FVector(0,0,CupBox.BoxExtent.Z)-CupBox.Origin)*MugScale:Served->GetComponentLocation();
+      Carry->SetWorldLocationAndRotation(FMath::Lerp(Rest,Hand,Trip.mugInHand()),Facing);
+     }),1.f/60.f,true);
    }
   }
   for(float X:{-400.f,0.f,400.f}){

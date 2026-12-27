@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Ocean Serenity inner forearms, wrist guards and palms
+run-name: Gilded Crown barmaid facing, footsteps and service routes
 on:
   workflow_dispatch:
     inputs:
@@ -17,6 +17,10 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
+      - name: Verify pub service routes, facing, stride and player clearance
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/pub-service/test.cpp -o /tmp/pub-service
+          /tmp/pub-service
       - name: Verify all 90 abilities, refunds and save migration
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic -Iunreal/Source/MindControl tests/combat-skills/test.cpp -o /tmp/combat-skills
