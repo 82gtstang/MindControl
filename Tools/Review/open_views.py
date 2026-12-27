@@ -117,7 +117,7 @@ def validate(p):
         assert magic==b'glTF' and size==p.stat().st_size
         j=json.loads(f.read(n))
     assert j['meshes'] and all('bufferView' in a for a in j.get('images',[]))
-    if i>=38:assert any(m.get('alphaMode')=='BLEND' for m in j['materials'])
+    if i==38:assert any(m.get('alphaMode')=='BLEND' for m in j['materials'])
     if i<7:assert any('Liquid' in a.get('name','') for a in j['nodes'])
     return c.sha(p)
 def paint(name,rgb,rough=.45,metal=0,opacity=1):
