@@ -117,7 +117,7 @@ def validate(p):
         assert magic==b'glTF' and size==p.stat().st_size
         j=json.loads(f.read(n))
     assert j['meshes'] and all('bufferView' in a for a in j.get('images',[]))
-    if i==38:assert any(m.get('alphaMode')=='BLEND' for m in j['materials'])
+    if i>=38:assert any(m.get('alphaMode')=='BLEND' for m in j['materials'])
     if i<7:assert any('Liquid' in a.get('name','') for a in j['nodes'])
     return c.sha(p)
 def paint(name,rgb,rough=.45,metal=0,opacity=1):
@@ -143,7 +143,7 @@ def follow(i):
                 o.data.materials[j]=paint('Polished colorless glass',(.79,.85,.89),.145,.12,.51)
                 found=True
         assert found
-        o.name='Violet Shadow - empty crystal bottle'
+        o.name='empty crystal bottle'
         return 'Removed the colored liquid entirely and increased the visibility of the original glass silhouette and stopper'
     panes=[o for o in meshes() if 'arched glass' in (o.name+' '+o.data.name).lower()]
     assert panes
@@ -165,9 +165,9 @@ def follow(i):
 rows=[]
 for e in c.notes:
     key=e['id'];i=order.index(key[:12])
-    if i not in [7,8,38]:continue
+    if i not in [7,8] and i<38:continue
     try:
-        print('STARTING',i,flush=True);cache.clear();related=[]
+        print('STARTING',i,flush=True);related=[]
         src=c.archive/(key+'.glb');assert c.sha(src)==key
         load(src);bpy.context.view_layer.update()
         desc=follow(i)
