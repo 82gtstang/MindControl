@@ -363,7 +363,7 @@ for y in (-286,298):
 
 
 crown.section="Cellar and fittings"
-# The two unobstructed pickup spots are (468,-318) and (468,-118).
+# Only the service controller places mugs at (476,-318) and (476,-118).
 block((488,-228,43),(66,446,86),"Walnut",1.5)
 for z,d,h,m in ((7,74,13,"Oak"),(82,72,7,"Planks"),(90,76,10,"Oak"),(94,77,1,"Brass"),(95.5,77,1,"Planks")):
     block((488,-228,z),(d,452,h),m,.28)
@@ -390,7 +390,6 @@ for i in range(3):
         for k in range(8):
             if rng.random()<.13:continue
             bottle(rng.uniform(585,595),y+15*k-51,z+3,rng.choice(["Claret","Sapphire","Emerald","Honey"]))
-    tankard(482,y,96)
 for y in (-397,-211,-65):
     hanging((512,y,96),18)
 
@@ -452,6 +451,15 @@ for j in range(72):
     block((63*cos(a),100+36*sin(a),68.44),(2.4,.73,.12),"Gold",yaw=a+1)
 for s in (-1,1):
     hanging((s*94,115,68.36),9,2.4)
+
+# Keep the fittings separate in the editable scene. The staged mobile hall
+# joins them into the existing material slots with the rest of the joinery.
+from crown_fittings import beer_tap, prop_barrel
+crown.section="Crown ale fonts"
+beer_tap(-318, "Claret")
+beer_tap(-118, "Emerald")
+crown.section="Players' barrel"
+prop_barrel(-310,217)
 
 # Calculate UVs before bevels. Align grain with each plank's own long axis.
 # UV1 carries a low-frequency pool of amber bounce light for mobile renderers

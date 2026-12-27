@@ -80,7 +80,12 @@ foreach ($name in @('StoneWall','BarrelsAndCrate','Planters','Window','Lantern',
   }
 }
 foreach ($name in @('BarmaidDark','BarmaidBlonde')) {
-  if (!(Select-String -LiteralPath $log -Pattern "GILDED_CROWN_BARMAID_IMPORTED $name 4" -Quiet)) {
+  if (!(Select-String -LiteralPath $log -Pattern "GILDED_CROWN_BARMAID_IMPORTED $name 5" -Quiet)) {
     throw "Required barmaid mesh or animation missing: $name"
   }
+}
+
+foreach ($marker in @('CROWN_KIT_IMPORTED KitDark','CROWN_KIT_IMPORTED KitBlonde','CROWN_ALE_SURFACE ')) {
+  if (!(Select-String -LiteralPath $log -Pattern $marker -Quiet)) { throw "Missing Crown service asset: $marker" }
+  Write-Host "Verified $marker"
 }

@@ -16,7 +16,8 @@ class MINDCONTROL_API UGildedCrownAnimInstance : public UAnimInstance
 public:
  void InitializeService(UAnimSequence* WalkClip,UAnimSequence* ServeClip,const TArray<int32>& RightArm,UAnimSequence* InDance=nullptr);
  void SetServicePose(double WalkPhase,double WalkAlpha,double ServePhase,double HoldAlpha);
- void SetDancePose(double Seconds,double Weight);
+ void InitializeProps(UAnimSequence* KitClip,const TArray<int32>& GripChain,int32 CaneIndex);
+ void SetShowPose(double Seconds,double Weight,double KitSeconds,bool AtBarrel,bool Holding);
  // Roles 0..8 are idle, apothecary, talk, inspect, beckon, bake, sentry, scout and porter.
  void SetMarketPose(double Seconds,int32 Role,double WalkPhase=0.,double WalkAlpha=0.,double LookYaw=0.);
 protected:
@@ -27,7 +28,11 @@ private:
  UPROPERTY(Transient) TObjectPtr<UAnimSequence> Walk=nullptr;
  UPROPERTY(Transient) TObjectPtr<UAnimSequence> Serve=nullptr;
  UPROPERTY(Transient) TObjectPtr<UAnimSequence> Dance=nullptr;
- TArray<int32> Arm;
+ UPROPERTY(Transient) TObjectPtr<UAnimSequence> Props=nullptr;
+ TArray<int32> Arm,KitArm;
+ int32 Cane=INDEX_NONE;
+ float KitTime=0.f;
+ bool bAtBarrel=false,bHoldingKit=false;
  int32 MarketRole=INDEX_NONE;
  double MarketSeconds=0.,MarketLook=0.,MarketPhase=0.;
  float DanceTime=0.f,DanceWeight=0.f;

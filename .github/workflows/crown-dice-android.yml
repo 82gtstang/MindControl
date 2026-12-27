@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Ravenshollow • Gilded Crown duet • full view from all nine chairs
+run-name: Ravenshollow • Gilded Crown • working taps and stage prop pickup
 on:
   workflow_dispatch:
     inputs:
@@ -29,7 +29,7 @@ jobs:
           /tmp/market-life
           g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/market/gestures.cpp -o /tmp/fair-gestures
           /tmp/fair-gestures
-      - name: Check side entrance, synchronized dance, service routes and framing from all nine seats
+      - name: Check beer orders, prop collection, synchronized dance and all nine seats
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/pub-service/test.cpp -o /tmp/pub-service
           /tmp/pub-service
@@ -697,11 +697,14 @@ jobs:
           if (!$cups.Count) { throw 'Missing cooked Android tankard' }
           foreach ($performer in @('BarmaidDark','BarmaidBlonde')) {
             $folder = "unreal\Saved\Cooked\Android*\MindControl\Content\Environment\GildedCrown\Runtime\$performer"
-            foreach ($clip in @('Crown_Duet','Walk_Fast_Loop','Bend_Clean_Wipe','Serve_Drinks')) {
+            foreach ($clip in @('Crown_Props','Crown_Duet','Walk_Fast_Loop','Bend_Clean_Wipe','Serve_Drinks')) {
               if (!(Test-Path "$folder\$clip.uasset")) { throw "Missing cooked animation $performer/$clip" }
             }
           }
-          Write-Host 'Verified the Crown duet and all three service clips for both barmaids.'
+          foreach ($part in @('KitDark\KitDark','KitBlonde\KitBlonde','Bartender\Bartender_PubLoop','Tankard\MobileMaterials\M_Raven_*')) {
+            if (!(Test-Path "unreal\Saved\Cooked\Android*\MindControl\Content\Environment\GildedCrown\Runtime\$part.uasset")) { throw "Missing Crown service asset $part" }
+          }
+          Write-Host 'Verified the bartender pour, tankard material, both prop kits and five clips per barmaid.'
           if (!(Test-Path 'unreal\Saved\Cooked\Android*\MindControl\Content\Environment\GildedCrown\Runtime\M_CrownHearth.uasset')) {
             throw 'Missing animated fireplace material'
           }

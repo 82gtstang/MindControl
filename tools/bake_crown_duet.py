@@ -11,6 +11,8 @@ from pathlib import Path
 import struct
 
 DURATION, FPS = 16, 30
+PROP_DURATION, CONTACT, CM = 2, .60, 144.
+KNOT = .057  # pivot on the second brass ring, below the fingers
 X, Y, Z = (1., 0., 0.), (0., 1., 0.), (0., 0., 1.)
 IDENTITY = X, Y, Z
 ZERO = (0., 0., 0.)
@@ -173,6 +175,24 @@ BODY = [
     (15.19,0,-33,586,0,0,32,0,18),(15.42,0,-29,594,0,0,26,0,12),
     (16,0,-5,656,0,0,0,0,0)]
 
+# Reach from rest, take the grip, lift the ferrule straight out of the
+# barrel before drawing the shaft toward the hip. Read backwards to stow.
+# Key units here are centimetres for direct comparison with the mobile set.
+GRAB = [
+    (0,-36.14,2.45,85.39,0),
+    (.30,-15.,28.,101.,38.),
+    (CONTACT,0.,46.,112.,67.),(.70,0.,46.,112.,67.),
+    (1.28,0.,46.,162.,108.),
+    (1.6,-24.,20.,157.,99.),
+    (PROP_DURATION,-23.,15.,120.,76.)]
+REACH = [
+    (0,0,-5,656,0,0,0,0,0),
+    (.55,6,11,639,0,4,13,12,13),
+    (.75,7,15,639,0,4,14,13,10),
+    (1.28,8,13,649,0,5,8,13,-12),
+    (1.63,2,0,649,0,1,1,-3,-6),
+    (PROP_DURATION,0,-5,656,0,0,0,0,0)]
+
 # Cane hand and free wrist expressed as offsets from each moving shoulder.
 # The cane lifts, sweeps from one side to the other, points out to the
 # audience, then supports the turning figure and the low alternating lunge.
@@ -222,7 +242,7 @@ def two_link(a, b, target, pole):
     return aim(a,knee), aim(b,sub(end,knee)), end
 
 
-def pose(t, east):
+def pose(t, east, picking_up=False):
     # Use thousandths of a source unit in key tables. The mirrors share
     # timing and pressure changes but lift opposite hands and boots.
     tracks = {}
@@ -236,10 +256,15 @@ def pose(t, east):
         # Reflect the rotation in both its domain and codomain.
         tracks[index,"rotation"] = quat(tuple(mul(vec(row),a) for a,row in zip(axes,matrix)))
 
-    body = curve(BODY,t)
+    body = curve(REACH if picking_up else BODY,t)
     yaw, tilt, lean, twist, look = body[3:]
-    ankle = [curve(LEFT,t),curve(RIGHT,t)]
-    arms = curve(ARMS,t)
+    step_time = 0. if picking_up else t
+    ankle = [curve(LEFT,step_time),curve(RIGHT,step_time)]
+    arms = curve(ARMS,step_time)
+    grip = curve(GRAB,t if picking_up else PROP_DURATION)
+    # Enter and leave the dance in the same carrying pose, without a
+    # disappearing prop or any change of grip during the stage cue.
+    carry = 1. if picking_up else 1.-ease(min(t,DURATION-t)/.62)
     facing = euler(yaw=yaw)
     pelvis = mul(body[:3], .001)
     legs = []
@@ -286,20 +311,37 @@ def pose(t, east):
         shoulder = add(sternum,turn(rib,(side*.094,.006,.075)))
         target = turn(facing,mul(arms[3*i:3*i+3],.001))
         elbow_pole = turn(facing,(.55*side,-.97,-.44))
+        if i == 0:
+            palm = compose(euler(pitch=-grip[3]),euler(-42*ease(t/.42) if picking_up else -42))
+            hand = compose(facing,euler(-32,46,4))
+            if carry:
+                goal = mul(grip[:3],1./CM)
+                reach = sub(sub(goal,shoulder),turn(palm,(-.029,.003,-.032)))
+                target = mix(target,reach,carry)
+                elbow_pole = mix(elbow_pole,(-.8,-.8,-.95),carry)
+                if picking_up:
+                    hand = palm
+                else:
+                    hand = compose(facing,compose(euler(pitch=-grip[3]*carry),
+                                   euler(-32-10*carry,46*(1-carry),4*(1-carry))))
         upper,lower,reach = two_link((side*.057,.008,-.142),(side*.071,.012,-.170),
                                      target,elbow_pole)
         joint(j,compose(transpose(rib),upper))
         joint(j+1,compose(transpose(upper),lower))
         if i == 1:
-            hand = compose(lower,euler(6,10*math.sin(3*t),-5))
+            hand = compose(lower,euler(6,10*(1.-carry)*math.sin(3*t),-5))
         else:
             # The curled hand meets the brass knob, offset from the wrist.
-            hand = compose(facing,euler(-32,46,4))
             wrist = add(shoulder,reach)
             knob = add(wrist,turn(hand,(-.029,.003,-.032)))
         joint(j+2,compose(transpose(lower),hand))
 
-    show = ease((t-.48)/.36)*ease((15.54-t)/.37)
+    if picking_up:
+        if t < CONTACT:
+            # The runtime shows the matching barrel prop until grasp.
+            knob = mul(GRAB[2][1:4],1./CM)
+        elif dot(sub(knob,goal),sub(knob,goal)) > 1.e-10:
+            raise ValueError(f"Barrel grip out of reach at {t:.3f}: {mul(sub(knob,goal),CM)}")
     length = .616
     swing, flick = map(math.radians, arms[6:])
     axis = (math.sin(swing)*math.cos(flick), math.sin(flick), -math.cos(swing)*math.cos(flick))
@@ -310,15 +352,20 @@ def pose(t, east):
         if dot(flat,flat) < .5:
             flat = (-1.,0.,0.)
         axis = add(mul(flat,math.sqrt(max(0.,1.-dz*dz))),mul(Z,dz))
-    joint(23,aim((0,0,-1),axis))
-    value = 1.+63.*show
-    tracks[23,"scale"] = (value,)*3
-    tracks[23,"translation"] = vec(turn(transpose(facing),sub(knob,pelvis))) if .48<t<15.54 else ZERO
+    down = (0.,0.,-1.)
+    cane = aim(down,axis)
+    joint(23,cane)
+    # A separate silk joint keeps the knot on the brass collar. The tails
+    # fall toward gravity, trailing the shaft during the sweeping flourish.
+    silk = unit(add(mul(down,.86),mul(axis,.14)))
+    joint(24,aim(down,turn(transpose(cane),silk)))
+    tracks[23,"scale"] = (64.,)*3
+    tracks[23,"translation"] = vec(turn(transpose(facing),sub(knob,pelvis)))
     return tracks
 
 
-def add_duet(original_path, prepared_path, east):
-    """Append one animation and a stowable cane. Keep the original GLB untouched."""
+def add_duet(original_path, prepared_path, east, storage_path=None):
+    """Append a matched prop pickup, dance and ribboned cane. Keep the original GLB untouched."""
     original, prepared = Path(original_path), Path(prepared_path)
     if original.resolve() == prepared.resolve():
         raise RuntimeError("A separate prepared GLB is required")
@@ -358,18 +405,23 @@ def add_duet(original_path, prepared_path, east):
         doc['accessors'].append(spec)
         return len(doc['accessors'])-1
 
-    # In the service clips the collapsed prop is wholly inside the torso.
-    # Its joint is independent of the arms, so the gilded ferrule can pivot
-    # against the floor without twisting the barmaid's wrist or her tray.
+    # Keep the original service clips unchanged. In their bind pose the kit
+    # is fully collapsed inside the pelvis. Both show clips use full size.
     nodes[2]['children'].append(23)
-    nodes.append(dict(name='Cane', translation=list(ZERO)))
+    nodes.append(dict(name='Cane', translation=list(ZERO), children=[24]))
+    nodes.append(dict(name='CaneSilk', translation=[0.,0.,KNOT/64.]))
     previous = doc['accessors'][skin['inverseBindMatrices']]
     start = doc['bufferViews'][previous['bufferView']].get('byteOffset',0)+previous.get('byteOffset',0)
     matrices = [struct.unpack_from('<16f',payload,start+i*64) for i in range(len(skin['joints']))]
-    skin['inverseBindMatrices'] = accessor(matrices+[matrices[0]],'MAT4')
-    skin['joints'].append(23)
+    silk_bind = list(matrices[0])
+    silk_bind[14] -= KNOT/64.
+    skin['inverseBindMatrices'] = accessor(matrices+[matrices[0],silk_bind],'MAT4')
+    skin['joints'].extend([23,24])
     skin['name'] = 'Crown_Duet_Rig'
 
+    # Build once, then emit the same mesh for the stationary kit and the
+    # skinned one. Positions below are thousandths of a rig unit at full size.
+    parts = []
     def lathe(name, color, metal, rough, profiles):
         positions, normals, uvs, indices = [], [], [], []
         segments = 12
@@ -381,22 +433,13 @@ def add_duet(original_path, prepared_path, east):
                     a,b = math.cos(phi),math.sin(phi)
                     normal = unit((a*(h1-h0),b*(h1-h0),r0-r1))
                     for h,r in ((h0,r0),(h1,r1)):
-                        positions.append((a*r/64000.,-.005+b*r/64000.,-.656+h/64000.))
+                        positions.append((a*r,b*r,h))
                         normals.append(normal)
                         uvs.append((n/segments,(h+25)/650.))
                     if n:
                         k = base+2*n
                         indices.extend([(k-2,),(k,),(k-1,),(k-1,),(k,),(k+1,)])
-        idx = len(doc['materials'])
-        doc['materials'].append(dict(name=name,pbrMetallicRoughness=dict(
-            baseColorFactor=list(color)+[1.], metallicFactor=metal, roughnessFactor=rough)))
-        attrs = dict(POSITION=accessor(positions,target=34962,bounds=True),
-                     NORMAL=accessor(normals,target=34962),
-                     TEXCOORD_0=accessor(uvs,'VEC2',target=34962),
-                     JOINTS_0=accessor([(21,0,0,0)]*len(positions),'VEC4','H',34962),
-                     WEIGHTS_0=accessor([(1.,0.,0.,0.)]*len(positions),'VEC4','f',34962))
-        doc['meshes'][0]['primitives'].append(dict(attributes=attrs,material=idx,
-            indices=accessor(indices,'SCALAR','H',34963)))
+        parts.append((name,color,metal,rough,positions,normals,uvs,indices,21))
 
     lathe('Crown_Ebony',(.082,.029,.012),.06,.37,[[(7,10),(58,10),(535,6.4),(602,6)]])
     lathe('Crown_Brass',(.86,.46,.105),.68,.30,[
@@ -404,32 +447,97 @@ def add_duet(original_path, prepared_path, east):
         [(22,10),(25,13),(31,13),(34,10)],[(50,10),(53,12),(59,12),(61,10)],
         [(535,6.4),(539,8),(545,8),(547,6)],[(593,6),(597,8),(611,7),(616,1)]])
 
-    animation = dict(name='Crown_Duet', samplers=[], channels=[])
-    frames = [pose(i/FPS,east) for i in range(FPS*DURATION+1)]
-    timeline = accessor([(i/FPS,) for i in range(len(frames))],'SCALAR',bounds=True)
-    for channel in frames[0]:
-        node, path = channel
-        data = [frame[channel] for frame in frames]
-        if path=='rotation':
-            for i in range(1,len(data)):
-                if dot(data[i-1],data[i])<0.:
-                    data[i]=mul(data[i],-1.)
-        dest = accessor(data,'VEC4' if path=='rotation' else 'VEC3')
-        animation['channels'].append(dict(sampler=len(animation['samplers']),target=dict(node=node,path=path)))
-        animation['samplers'].append(dict(input=timeline,output=dest,interpolation='LINEAR'))
-    doc['animations'].append(animation)
-    align()
-    doc['buffers'][0]['byteLength']=len(payload)
-    header = json.dumps(doc, separators=(',',':'),allow_nan=False).encode()
-    header += b' '*(-len(header)%4)
-    prepared.parent.mkdir(parents=True,exist_ok=True)
-    with prepared.open('wb') as dst:
-        dst.write(struct.pack('<4sIII4s',b'glTF',2,28+len(header)+len(payload),len(header),b'JSON'))
-        dst.write(header)
-        dst.write(struct.pack('<I4s',len(payload),b'BIN\x00'))
-        dst.write(payload)
+    def silk():
+        # Folded swallowtail ribbons. Form the reverse faces explicitly for
+        # the single-sided mobile PBR shader, with a slight seam down the fold.
+        positions, normals, uvs, indices = [], [], [], []
+        for s in (-1,1):
+            def edge(u,v):
+                radius=6.8+36.*math.sin(v*1.47)+3.*math.sin(7.*v)
+                half=4.+7.8*ease(v*5.)
+                x=s*(radius+u*half)
+                y=s*(8.+4.*math.sin(8.*v)+u*half*math.sin(4.*v+.6)+3.*(1.-abs(u)))
+                h=54.+v*(142.+s*8.)-13.*(1.-abs(u))*ease((v-.88)/.12)
+                return (x,y,h)
+            for j in range(12):
+                v0,v1=j/12.,(j+1)/12.
+                for side in (-1,1):
+                    for u0,u1 in ((-1.,0.),(0.,1.)):
+                        corners=[(u0,v0),(u1,v0),(u1,v1),(u0,v1)]
+                        if side < 0:
+                            corners.reverse()
+                        a,b,c,d=[edge(*uv) for uv in corners]
+                        normal=unit(cross(sub(c,a),sub(d,b)))
+                        k=len(positions)
+                        positions.extend([add(q,mul(normal,.65)) for q in (a,b,c,d)])
+                        normals.extend([normal]*4)
+                        uvs.extend([((u+1.)*.5,v) for u,v in corners])
+                        indices.extend([(k,),(k+1,),(k+2,),(k,),(k+2,),(k+3,)])
+        color=(.022,.36,.49) if east else (.69,.019,.069)
+        parts.append(('Crown_Silk',color,.05,.52,positions,normals,uvs,indices,22))
+    silk()
+
+    def emit_parts(skinned):
+        for name,color,metal,rough,points,normals,uvs,indices,joint in parts:
+            if skinned:
+                vertices=[(x/64000.,-.005+y/64000.,-.656+h/64000.) for x,y,h in points]
+            else:
+                # Standalone GLB uses glTF metres in +Y-up space.
+                vertices=[mul((x,-h,y),CM/100000.) for x,y,h in points]
+                normals=[(x,-h,y) for x,y,h in normals]
+            idx = len(doc['materials'])
+            doc['materials'].append(dict(name=name,pbrMetallicRoughness=dict(
+                baseColorFactor=list(color)+[1.], metallicFactor=metal, roughnessFactor=rough)))
+            attrs = dict(POSITION=accessor(vertices,target=34962,bounds=True),
+                         NORMAL=accessor(normals,target=34962),
+                         TEXCOORD_0=accessor(uvs,'VEC2',target=34962))
+            if skinned:
+                attrs.update(JOINTS_0=accessor([(joint,0,0,0)]*len(points),'VEC4','H',34962),
+                             WEIGHTS_0=accessor([(1.,0.,0.,0.)]*len(points),'VEC4','f',34962))
+            doc['meshes'][0]['primitives'].append(dict(attributes=attrs,material=idx,
+                indices=accessor(indices,'SCALAR','H',34963)))
+
+    def write_glb(path):
+        align()
+        doc['buffers'][0]['byteLength']=len(payload)
+        header = json.dumps(doc, separators=(',',':'),allow_nan=False).encode()
+        header += b' '*(-len(header)%4)
+        path.parent.mkdir(parents=True,exist_ok=True)
+        with path.open('wb') as dst:
+            dst.write(struct.pack('<4sIII4s',b'glTF',2,28+len(header)+len(payload),len(header),b'JSON'))
+            dst.write(header)
+            dst.write(struct.pack('<I4s',len(payload),b'BIN\x00'))
+            dst.write(payload)
+
+    emit_parts(True)
+    for name,duration in [('Crown_Props',PROP_DURATION),('Crown_Duet',DURATION)]:
+        animation = dict(name=name, samplers=[], channels=[])
+        frames = [pose(i/FPS,east,name=='Crown_Props') for i in range(FPS*duration+1)]
+        timeline = accessor([(i/FPS,) for i in range(len(frames))],'SCALAR',bounds=True)
+        for channel in frames[0]:
+            node, path = channel
+            data = [frame[channel] for frame in frames]
+            if path=='rotation':
+                for i in range(1,len(data)):
+                    if dot(data[i-1],data[i])<0.:
+                        data[i]=mul(data[i],-1.)
+            dest = accessor(data,'VEC4' if path=='rotation' else 'VEC3')
+            animation['channels'].append(dict(sampler=len(animation['samplers']),target=dict(node=node,path=path)))
+            animation['samplers'].append(dict(input=timeline,output=dest,interpolation='LINEAR'))
+        doc['animations'].append(animation)
+    write_glb(prepared)
+    if storage_path is not None:
+        kit = Path(storage_path)
+        if kit.resolve() in (original.resolve(),prepared.resolve()):
+            raise RuntimeError("The stored prop must have its own path")
+        doc = dict(asset=dict(version='2.0'),scene=0,scenes=[dict(nodes=[0])],
+                   nodes=[dict(mesh=0,name=kit.stem)],meshes=[dict(name=kit.stem,primitives=[])],
+                   materials=[],accessors=[],bufferViews=[],buffers=[{}])
+        payload = bytearray()
+        emit_parts(False)
+        write_glb(kit)
 
 
 if __name__=='__main__':
     import sys
-    add_duet(sys.argv[1],sys.argv[2],sys.argv[3]=='Blonde')
+    add_duet(sys.argv[1],sys.argv[2],sys.argv[3]=='Blonde',sys.argv[4] if len(sys.argv)>4 else None)

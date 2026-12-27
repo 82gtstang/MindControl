@@ -8,6 +8,26 @@ def check_theatre(cast):
         if hit is None or abs(100 * hit.z - z) > .1:
             raise RuntimeError(f"Expected {z} cm at {x}, {y}, got {hit}")
 
+    # A ray from above each cane must travel through the mouth of the
+    # barrel to its recessed support. A solid lid would cover both props.
+    for x in (-328, -319, -310, -301, -292):
+        bottom = cast((x*.01, 2.17, 1.22), (0, 0, -1), 1.25)
+        if bottom is None or abs(bottom.z-.23) > .001:
+            raise RuntimeError(f"Blocked or missing cane rack at {x}, 217")
+    for x in (-329, -291):
+        surface(x, 220.8, 66)  # centre of the stave, away from its seam
+    for y in (-318, -118):
+        surface(505, y-20, 97)  # drip grate
+        surface(507, y-6, 143)  # handle socket
+        for dx in (-1.35, 1.35):
+            lip = cast(((505+dx)*.01, (y-20)*.01, .99), (0, 0, 1), .45)
+            if lip is None or abs(lip.z-1.35) > .001:
+                raise RuntimeError(f"Obstructed pour or missing tap lip at {y}")
+        for dx in (-7, 0, 7):
+            for dy in (-7, 0, 7):
+                surface(476+dx, y+dy, 96)
+    print("CROWN_FITTINGS_VERIFIED open prop barrel, 2 pour stations, 2 clear pickup spots", flush=True)
+
     deck = 182.88
     # Both approach lanes ascend toward +Y. The ninth rise is the deck.
     for x in (-355, -310, -265):

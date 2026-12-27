@@ -8,6 +8,7 @@ import unreal
 
 sys.path.insert(0, os.path.dirname(__file__))
 from crown_hearth import import_hearth
+from crown_ale import prepare_tankard
 from bake_crown_duet import add_duet
 from gltf_mobile_materials import assign_materials, read_glb
 
@@ -59,6 +60,8 @@ for name in names:
         sequences = [asset for asset in imported if isinstance(asset, unreal.AnimSequence)]
         if len(sequences) != 1 or sequences[0].get_editor_property("sequence_length") < 5.9:
             raise RuntimeError(f"Missing complete six-second loop for {name}")
+        if name == "Bartender" and abs(sequences[0].get_editor_property("sequence_length") - 6.5) > .045:
+            raise RuntimeError("Bartender must have the complete pour, set-down and side-step cycle")
         save_at(sequences[0], f"{target}/{name}_PubLoop")
         if not assets.save_directory(target, only_if_is_dirty=False, recursive=True):
             raise RuntimeError(f"Cannot save {name} skeleton and animation")
@@ -84,7 +87,12 @@ for name in exterior_names:
     target = f"{destination}/{name}"
     params = unreal.ImportAssetParameters()
     params.is_automated = True
-    data = unreal.InterchangeManager.create_source_data(str(source))
+    prepared = source
+    if name == "Tankard":
+        prepared = root / "Tankard.glb"
+        count = prepare_tankard(doc, binary, prepared)
+        unreal.log(f"CROWN_ALE_SURFACE {count}")
+    data = unreal.InterchangeManager.create_source_data(str(prepared))
     if not manager.import_asset(target, data, params):
         raise RuntimeError(f"HD exterior import failed: {source}")
     imported = [assets.load_asset(path) for path in assets.list_assets(target, recursive=True)]
@@ -117,7 +125,25 @@ for name, env, default_path, expected_sha in barmaids:
     # and the complete set of tracks in this run's private prepared copy.
     prepared = root / name / source.name
     prepared.parent.mkdir(exist_ok=True, parents=True)
-    add_duet(source, prepared, name == "BarmaidBlonde")
+    kit = "KitBlonde" if name == "BarmaidBlonde" else "KitDark"
+    storage = root / (kit + ".glb")
+    add_duet(source, prepared, name == "BarmaidBlonde", storage)
+    # The barrel version is extracted from the very same shaft, fittings
+    # and silk as the skinned kit, at its full-size pickup pose.
+    kit_target = f"{destination}/{kit}"
+    params = unreal.ImportAssetParameters()
+    params.is_automated = True
+    if not manager.import_asset(kit_target, unreal.InterchangeManager.create_source_data(str(storage)), params):
+        raise RuntimeError(f"Cannot import show props for {name}")
+    stored = [assets.load_asset(path) for path in assets.list_assets(kit_target, recursive=True)]
+    stored_mesh, = [obj for obj in stored if isinstance(obj, unreal.StaticMesh)]
+    doc, binary = read_glb(str(storage))
+    assign_materials(stored_mesh, stored_mesh.get_editor_property("static_materials"), doc, binary,
+                     kit_target + "/MobileMaterials")
+    save_at(stored_mesh, f"{kit_target}/{kit}")
+    if not assets.save_directory(kit_target, only_if_is_dirty=False, recursive=True):
+        raise RuntimeError(f"Cannot save {kit}")
+    unreal.log(f"CROWN_KIT_IMPORTED {kit}")
     source = prepared
     target = f"{destination}/{name}"
     params = unreal.ImportAssetParameters()
@@ -137,7 +163,7 @@ for name, env, default_path, expected_sha in barmaids:
     assign_materials(mesh, mesh.get_editor_property("materials"), doc, binary, target + "/MobileMaterials")
     save_at(mesh, f"{target}/{name}")
     sequences = [asset for asset in imported if isinstance(asset, unreal.AnimSequence)]
-    clips = ("Walk_Fast_Loop", "Bend_Clean_Wipe", "Serve_Drinks", "Crown_Duet")
+    clips = ("Walk_Fast_Loop", "Bend_Clean_Wipe", "Serve_Drinks", "Crown_Duet", "Crown_Props")
     for clip in clips:
         key = clip.replace("_", "").lower()
         matches = [seq for seq in sequences if key in seq.get_name().replace("_", "").lower()]
@@ -145,14 +171,15 @@ for name, env, default_path, expected_sha in barmaids:
             raise RuntimeError(f"Expected one {clip} sequence for {name}; found {[s.get_name() for s in sequences]}")
         if matches[0].get_editor_property("skeleton") != mesh.get_editor_property("skeleton"):
             raise RuntimeError(f"Mismatched skeleton on {name}/{clip}")
-        if clip == "Crown_Duet":
+        if clip in ("Crown_Duet", "Crown_Props"):
             # The actor remains at its brass mark. Keep the recorded pelvis
             # translation and rotation in the skeleton for steps and turns.
             matches[0].set_editor_property("enable_root_motion", False)
             matches[0].set_editor_property("force_root_lock", False)
             duration = matches[0].get_editor_property("sequence_length")
-            if abs(duration - 16.0) > .045:
-                raise RuntimeError(f"Expected a 16 second duet on {name}, got {duration}")
+            expected_duration = 16. if clip == "Crown_Duet" else 2.
+            if abs(duration - expected_duration) > .045:
+                raise RuntimeError(f"Unexpected duration of {name}/{clip}, got {duration}")
         save_at(matches[0], f"{target}/{clip}")
     if not assets.save_directory(target, only_if_is_dirty=False, recursive=True):
         raise RuntimeError(f"Cannot save {name} skeleton and clips")

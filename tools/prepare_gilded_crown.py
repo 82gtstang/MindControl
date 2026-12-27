@@ -51,9 +51,13 @@ def smoothstep(low, high, value):
 
 def rig_character(mesh, name):
     """Skin the original posed reconstruction and bake a seamless pub motion."""
+    if name == "Bartender":
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from crown_bartender import rig_bartender
+        rig_bartender(mesh)
+        return
     height = mesh.dimensions.z
     half_width = max(abs(vertex.co.y) for vertex in mesh.data.vertices)
-    bartender = name == "Bartender"
     armature = bpy.data.armatures.new(name + "Skeleton")
     rig = bpy.data.objects.new(name + "Rig", armature)
     bpy.context.collection.objects.link(rig)
@@ -113,9 +117,6 @@ def rig_character(mesh, name):
             "hand_l": (.028 * breath, .018 * reaction, .080 * reaction),
             "hand_r": (-.023 * breath, -.035 * reaction, -.064 * reaction),
         }
-        if bartender:
-            tracks["hand_l"] = (.07 * math.sin(3 * phase), .02 * breath, .09 * reaction)
-            tracks["hand_r"] = (-.06 * math.cos(3 * phase), -.04 * breath, -.08 * reaction)
         for label, rotation in tracks.items():
             joint = rig.pose.bones[label]
             joint.rotation_mode = "XYZ"

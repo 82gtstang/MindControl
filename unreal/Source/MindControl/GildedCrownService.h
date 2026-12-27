@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include "GildedCrownTaproom.h"
 
 // Pub-local centimetres, degrees. Kept independent of the scene so the exact
 // same paths, foot timing and player yielding can be exercised without Unreal.
@@ -37,6 +38,7 @@ namespace CrownService
   std::array<Sample,8*Resolution+1> points{};
   int count=1;
  public:
+  double barrelStop=0.;
   explicit Route(Point start) { points[0].p=start; }
   // Cubic controls at adjoining segments share a tangent. Bake arc lengths
   // once, so unequal segments don't change the walking cadence at a corner.
@@ -97,6 +99,10 @@ namespace CrownService
  inline constexpr int Risers=9;
  inline constexpr double Tread=25., StageSide=465., StairCenter=-310., StairWidth=180.;
  inline constexpr double StairStart=StageSide-(Risers-1)*Tread;
+ inline constexpr Point PropBarrel={-310.,217.};
+ inline constexpr Point propSlot(bool east) { return {PropBarrel.x+(east?9.:-9.),PropBarrel.y}; }
+ inline constexpr Point propStop(bool east) { return {PropBarrel.x+(east?55.:-55.),PropBarrel.y}; }
+ inline constexpr double GripTime=.60, PropDuration=2.;
  inline constexpr int SeatPairs=4;
  inline constexpr Point audienceSeat(int index) { return {-72.,765.+61.*index}; }
  // Horizontal and vertical coverage measured against the extended cane
@@ -124,15 +130,19 @@ namespace CrownService
    constexpr double rear=stairLane(false),front=stairLane(true);
    for(int i:{0,2})
    {
-    r[i].bend({-330,90},{rear,158},{rear,218});
-    r[i].bend({rear,310},{rear,452},{rear,558});
+    r[i].bend({-334,98},{propStop(false).x,156},propStop(false));
+    r[i].barrelStop=r[i].length();
+    r[i].bend({propStop(false).x,229},{rear,241},{rear,StairStart-Tread*.5});
+    r[i].bend({rear,358},{rear,452},{rear,558});
     r[i].bend({rear,605},{-388,625},{-388,665});
     r[i].bend({-388,716},{StageCenter,795},{StageCenter,865});
     // Round the poker seats, then head into the front lane below the first tread.
     r[i+1].bend({226,370},{67,349},{-44,349});
-    r[i+1].bend({-136,349},{-142,206},{-208,206});
-    r[i+1].bend({-241,206},{front,222},{front,252});
-    r[i+1].bend({front,331},{front,475},{front,560});
+    r[i+1].bend({-136,349},{-142,178},{-205,178});
+    r[i+1].bend({-237,178},{propStop(true).x,190},propStop(true));
+    r[i+1].barrelStop=r[i+1].length();
+    r[i+1].bend({propStop(true).x,229},{front,241},{front,StairStart-Tread*.5});
+    r[i+1].bend({front,350},{front,475},{front,560});
     r[i+1].bend({front,610},{-287,638},{NearMark,665});
    }
    return r;
@@ -163,7 +173,7 @@ namespace CrownService
   }
  };
 
- enum class Task { Waiting, Pickup, Align, Walking, FaceTable, Deliver, FaceStage, Cue, Dance };
+ enum class Task { Waiting, Pickup, Align, Walking, FaceTable, Deliver, FaceBarrel, Props, FaceStage, Cue, Dance };
  struct Trip
  {
   // At 170 cm, each ankle travels 52.5 cm in 10/28 of Walk_Fast_Loop.
@@ -175,7 +185,9 @@ namespace CrownService
   Point position;
   double heading=ReachYaw, distance=0., speed=0., walkPhase=.375, walkWeight=0.;
   double elapsed=0., duration, startYaw=0., turn=0., servePhase=0., carryWeight=0.;
-  bool onExcursion=false,perform=true;
+  bool onExcursion=false,perform=true,holdingKit=false;
+  double propTime=0.;
+  bool atBarrel() const { return task==Task::Props; }
   double danceSeconds=0.,danceWeight=0.,floorLift=0.;
   explicit Trip(bool isEast):east(isEast),poker(isEast),
    position(route(east,poker).at(0.).p),duration(isEast?2.1:.4) {}
@@ -203,7 +215,7 @@ namespace CrownService
    return returning||task==Task::Waiting ? 0. : 1.;
   }
 
-  void step(double dt,Point player,double serveSeconds,Duet* duet)
+  void step(double dt,Point player,double serveSeconds,Duet* duet,Taproom* bar)
   {
    elapsed+=dt;
    const auto& line=path();
@@ -226,9 +238,19 @@ namespace CrownService
     }
     return;
    }
+   if(task==Task::Props)
+   {
+    // Reverse the same motion on the return. Neither the hand nor the
+    // barrel displays a second copy while the other owns the prop.
+    propTime=std::clamp(returning?duration-elapsed:elapsed,0.,duration);
+    holdingKit=propTime>=GripTime;
+    if(elapsed>=duration) pivot(Task::Align,line.at(distance).yaw+(returning?180.:0.));
+    return;
+   }
    if(task==Task::Waiting)
    {
-    if(elapsed>=duration) begin(Task::Pickup,serveSeconds);
+    if(bar) bar->request(east);
+    if(elapsed>=duration && (!bar || bar->collect(east))) begin(Task::Pickup,serveSeconds);
     return;
    }
    if(task==Task::Pickup || task==Task::Deliver)
@@ -251,7 +273,7 @@ namespace CrownService
     pivot(Task::Align,returning?line.at(line.length()).yaw+180.:line.at(0.).yaw);
     return;
    }
-   if(task==Task::Align || task==Task::FaceTable || task==Task::FaceStage)
+   if(task==Task::Align || task==Task::FaceTable || task==Task::FaceBarrel || task==Task::FaceStage)
    {
     const double t=std::clamp(elapsed/duration,0.,1.);
     const double delta=turn*smooth(t);
@@ -262,6 +284,7 @@ namespace CrownService
     walkPhase=std::fmod(.375+std::abs(delta)/160.,1.);
     if(t<1.) return;
     if(task==Task::Align) begin(Task::Walking,0.);
+    else if(task==Task::FaceBarrel) begin(Task::Props,PropDuration);
     else if(task==Task::FaceStage) begin(Task::Cue,0.);
     else if(!returning) begin(Task::Deliver,serveSeconds);
     else
@@ -283,7 +306,9 @@ namespace CrownService
    }
 
    const double sign=returning?-1.:1.;
-   const double remaining=returning?distance:line.length()-distance;
+   const bool stopForProps=onExcursion && holdingKit==returning;
+   const double goal=stopForProps?line.barrelStop:(returning?0.:line.length());
+   const double remaining=std::abs(distance-goal);
    const double stair=onExcursion && inWing(position)?smooth((position.y-StairStart+60.)/45.)*smooth((StageSide+60.-position.y)/45.):0.;
    const double cruise=(returning?120.:(east?103.:111.))*(1.-stair)+53.*stair;
    const auto ahead=line.at(distance+sign*std::min(remaining,32.));
@@ -302,6 +327,9 @@ namespace CrownService
    else
    {
     position=next.p;
+    // Call the next round as the server enters the counter aisle. The
+    // bartender can start the pour while she finishes the approach.
+    if(bar && returning && next.distance<240.) bar->request(east);
     // A player can delay either route indefinitely. Invite the partner
     // afresh on each return so the next duet falls back into sync.
     if(duet && !east && returning && poker && distance>600. && next.distance<=600.)
@@ -319,10 +347,15 @@ namespace CrownService
    }
    const double gait=smooth(speed/58.)*(1.+(2.*Tread/Stride-1.)*stair);
    walkWeight+=std::clamp(gait-walkWeight,-6.*dt,6.*dt);
-   if((returning?distance:line.length()-distance)<1.e-6)
+   if(std::abs(distance-goal)<1.e-6)
    {
     speed=0.;
     walkWeight=0.;
+    if(stopForProps)
+    {
+     pivot(Task::FaceBarrel,east?180.:0.);
+     return;
+    }
     if(onExcursion && !returning)
     {
      pivot(Task::FaceStage,0.);
@@ -332,14 +365,14 @@ namespace CrownService
    }
   }
 
-  void advance(double seconds,Point player,double serveSeconds,Duet* duet=nullptr)
+  void advance(double seconds,Point player,double serveSeconds,Duet* duet=nullptr,Taproom* bar=nullptr)
   {
    // Substep low frame rates and avoid a teleport after a long hitch.
    double left=std::clamp(seconds,0.,.12);
    while(left>1.e-8)
    {
     const double dt=std::min(left,1./90.);
-    step(dt,player,std::max(serveSeconds,.5),duet);
+    step(dt,player,std::max(serveSeconds,.5),duet,bar);
     left-=dt;
    }
   }

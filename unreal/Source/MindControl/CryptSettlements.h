@@ -30,6 +30,7 @@
 #include "ReferenceSkeleton.h"
 #include "GildedCrownService.h"
 #include "GildedCrownHearth.h"
+#include "GildedCrownBar.h"
 #include "GildedCrownAnimInstance.h"
 
 namespace CryptSettlements
@@ -936,6 +937,7 @@ namespace CryptSettlements
     PlaceHD(TEXT("StoneWall"),X,1456.,290.,433.333,580.,false,true,180.);
   PlaceHD(TEXT("Planters"),-410.,-550.,12.,205.,145.,true,false);
   PlaceHD(TEXT("BarrelsAndCrate"),410.,-550.,12.,230.,150.,true,false);
+  ASkeletalMeshActor* Bartender=nullptr;
   auto SpawnPubCharacter=[&](const TCHAR* Name,FVector FloorAt,FRotator Rotation,double Height,double MaxWidth)
   {
    const FString Folder=FString::Printf(TEXT("/Game/Environment/GildedCrown/Runtime/%s/"),Name);
@@ -947,6 +949,7 @@ namespace CryptSettlements
    const auto Bounds=Mesh->GetBounds();
    if(Bounds.BoxExtent.Z<=0.) return false;
    const bool bTender=FCString::Strcmp(Name,TEXT("Bartender"))==0;
+   if(bTender) Rotation.Yaw=180.+ServiceMeshOffset(Mesh);
    const double Scale=bTender?Height/(2.*Bounds.BoxExtent.Z):FMath::Min(Height/(2.*Bounds.BoxExtent.Z),
     MaxWidth/FMath::Max(1.,2.*FMath::Max(Bounds.BoxExtent.X,Bounds.BoxExtent.Y)));
    FVector Location=FloorAt+FVector(0,0,(Bounds.BoxExtent.Z-Bounds.Origin.Z)*Scale);
@@ -967,6 +970,7 @@ namespace CryptSettlements
    Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
    Actor->SetActorScale3D(FVector(Scale));
    Body->PlayAnimation(Loop,true);
+   if(bTender) Bartender=Actor;
    return true;
   };
   auto* PubInterior=LoadPubMesh(TEXT("Gilded_Crown_Props"));
@@ -1021,6 +1025,7 @@ namespace CryptSettlements
    }
    // Six feet from the finished floor. Keep the steps and duet on the same rise.
    const double Deck=CrownService::StageHeight;
+   Solid(CrownService::PropBarrel.x,CrownService::PropBarrel.y,33,44,44,66);
    Solid(-317,765,Deck*.5,254,600,Deck);
    Solid(-441,765,Deck+125,6,600,250);
    for(int32 Step=0;Step<CrownService::Risers-1;++Step)
@@ -1069,7 +1074,7 @@ namespace CryptSettlements
    Walkable->SetCollisionResponseToChannel(ECC_Pawn,ECR_Block);
    GildedCrownHearth::Spawn(District,Root,Pub);
    // Floor anchored inside the return panels. No navigation or roaming AI.
-   SpawnPubCharacter(TEXT("Bartender"),Pub+TableAt+FVector(6.89*80.,-4.10*80.,12),FRotator(0,180,0),190.,0.);
+   SpawnPubCharacter(TEXT("Bartender"),Pub+FVector(548,CrownService::Taproom::lane(false),12),FRotator(0,180,0),190.,0.);
   }
   else
   {
@@ -1233,10 +1238,22 @@ namespace CryptSettlements
    if(PubInterior)
     SpawnPubCharacter(DiningPatrons[I],Pub+At+FVector(0,82,0),FRotator(0,-90,0),123.,67.);
   }
-  // Each approved character has a distinct skeletal asset and separate service lane.
-  if(PubInterior)
+  // A single bartender arbitrates the taps. Start the server timers after
+  // the bar timer so ownership can pass directly to a waiting server.
+  auto* Tankard=LoadPubMesh(TEXT("Tankard"));
+  if(PubInterior && Bartender && Tankard && Cylinder && Sphere)
   {
    const TSharedPtr<CrownService::Duet> Duet=MakeShared<CrownService::Duet>();
+   const TSharedPtr<CrownService::Bar> Bar=MakeShared<CrownService::Bar>();
+   Bar->install(Bartender,Pub+FVector(0,0,DiningFloor),Tankard,Cylinder,Sphere,Color);
+   FTimerHandle PourTimer;
+   World->GetTimerManager().SetTimer(PourTimer,FTimerDelegate::CreateWeakLambda(Bartender,
+    [World,Bartender,Bar,Last=double(World->GetTimeSeconds())]() mutable
+    {
+     const double Now=World->GetTimeSeconds();
+     if(Now>Last) Bar->update(Bartender,Now-Last);
+     Last=Now;
+    }),1.f/60.f,true);
    const TCHAR* MaidNames[]={TEXT("BarmaidDark"),TEXT("BarmaidBlonde")};
    for(int32 I=0;I<2;++I)
    {
@@ -1246,7 +1263,10 @@ namespace CryptSettlements
     auto* Walk=LoadObject<UAnimSequence>(nullptr,*(Folder+TEXT("Walk_Fast_Loop.Walk_Fast_Loop")));
     auto* Serve=LoadObject<UAnimSequence>(nullptr,*(Folder+TEXT("Serve_Drinks.Serve_Drinks")));
     auto* Dance=LoadObject<UAnimSequence>(nullptr,*(Folder+TEXT("Crown_Duet.Crown_Duet")));
-    if(!Mesh||!Walk||!Serve||!Dance||Dance->GetSkeleton()!=Mesh->GetSkeleton())
+    auto* KitClip=LoadObject<UAnimSequence>(nullptr,*(Folder+TEXT("Crown_Props.Crown_Props")));
+    auto* KitMesh=LoadPubMesh(I==0?TEXT("KitDark"):TEXT("KitBlonde"));
+    if(!Mesh||!Walk||!Serve||!Dance||!KitClip||!KitMesh||
+       Dance->GetSkeleton()!=Mesh->GetSkeleton()||KitClip->GetSkeleton()!=Mesh->GetSkeleton())
     {
      UE_LOG(LogTemp,Error,TEXT("Required Gilded Crown barmaid mesh or animation not cooked: %s"),Name);
      continue;
@@ -1275,7 +1295,8 @@ namespace CryptSettlements
      Maid->Destroy();
      continue;
     }
-    TArray<int32> RightArm;
+    TArray<int32> RightArm,KitArm;
+    int32 CaneIndex=INDEX_NONE;
     FName Grip=NAME_None;
     for(int32 B=0;B<Body->GetNumBones();++B)
     {
@@ -1283,47 +1304,49 @@ namespace CryptSettlements
      const FString Key=Bone.ToString().ToLower().Replace(TEXT("_"),TEXT("")).Replace(TEXT("."),TEXT("")).Replace(TEXT("-"),TEXT(""));
      const bool bHand=Key.EndsWith(TEXT("handr"))||Key.EndsWith(TEXT("righthand"))||Key==TEXT("rhand")||Key.EndsWith(TEXT("wristr"))||Key.EndsWith(TEXT("rightwrist"));
      if(bHand) Grip=Bone;
+     if(Key.EndsWith(TEXT("cane"))) CaneIndex=B;
+     const FString Suffix=I==0?TEXT("l"):TEXT("r");
+     if(Key.EndsWith(TEXT("cane")) || Key.EndsWith(TEXT("canesilk")) ||
+        Key.EndsWith(TEXT("spine")) || Key.EndsWith(TEXT("chest")) ||
+        Key.EndsWith(FString(TEXT("clavicle"))+Suffix) || Key.EndsWith(FString(TEXT("upperarm"))+Suffix) ||
+        Key.EndsWith(FString(TEXT("forearm"))+Suffix) || Key.EndsWith(FString(TEXT("hand"))+Suffix))
+      KitArm.Add(B);
      if(bHand||Key.EndsWith(TEXT("clavicler"))||Key.EndsWith(TEXT("upperarmr"))||Key.EndsWith(TEXT("forearmr")))
       RightArm.Add(B);
     }
+    if(CaneIndex==INDEX_NONE || Grip.IsNone())
+    {
+     UE_LOG(LogTemp,Error,TEXT("Missing show cane or serving hand on %s"),Name);
+     Maid->Destroy();
+     continue;
+    }
+    const auto Slot=CrownService::propSlot(I==1);
+    auto* StoredKit=CrownService::Bar::part(Maid,KitMesh,nullptr);
+    const auto KitBox=KitMesh->GetBounds();
+    const double KitScale=91.872/FMath::Max(.01,2.*KitBox.BoxExtent.Z);
+    const FRotator KitRot(0.,KitBox.BoxExtent.X>KitBox.BoxExtent.Y?90.:0.,0.);
+    StoredKit->SetWorldScale3D(FVector(KitScale));
+    StoredKit->SetWorldLocationAndRotation(Pub+FVector(Slot.x,Slot.y,DiningFloor+23.296)
+     +KitRot.RotateVector((FVector(0,0,KitBox.BoxExtent.Z)-KitBox.Origin)*KitScale),KitRot);
+    StoredKit->SetVisibility(true);
+    ServiceAnim->InitializeProps(KitClip,KitArm,CaneIndex);
     // Each performer owns the clip recorded on her own skeleton.
     ServiceAnim->InitializeService(Walk,Serve,RightArm,Dance);
     UE_LOG(LogTemp,Display,TEXT("Pub %s mesh correction %.1f deg, walk %.2fs, arm joints %d"),Name,OffsetYaw,Walk->GetPlayLength(),RightArm.Num());
-    auto* Tankard=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Environment/GildedCrown/Runtime/Tankard/Tankard.Tankard"));
-    UStaticMeshComponent *Carry=nullptr,*DiningBeer=nullptr,*PokerBeer=nullptr;
-    if(Tankard)
+    auto* Carry=Bar->pumps[I].mug;
+    auto MakeBeer=[&](FVector Base)
     {
-     const auto MugBounds=Tankard->GetBounds();
-     const double MugScale=16./FMath::Max(.01,2.*MugBounds.BoxExtent.Z);
-     auto MakeBeer=[&](FVector Base)
-     {
-      auto* Cup=NewObject<UStaticMeshComponent>(Maid);
-      Maid->AddInstanceComponent(Cup);
-      Cup->SetMobility(EComponentMobility::Movable);
-      Cup->SetStaticMesh(Tankard);
-      Cup->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-      Cup->SetGenerateOverlapEvents(false);
-      Cup->SetVisibility(false);
-      Cup->RegisterComponent();
-      Cup->SetWorldScale3D(FVector(MugScale));
-      Cup->SetWorldLocation(Base+(FVector(0,0,MugBounds.BoxExtent.Z)-MugBounds.Origin)*MugScale);
-      return Cup;
-     };
-     DiningBeer=MakeBeer(Pub+DiningTables[I]+(I==0?FVector(30,30,83):FVector(31,0,81)));
-     PokerBeer=MakeBeer(Pub+TableAt+FVector(Side*89,0,CryptWorld::GildedCrownFeltHeight(true)));
-     if(!Grip.IsNone())
-     {
-      Carry=MakeBeer(Start);
-      Carry->AttachToComponent(Body,FAttachmentTransformRules::SnapToTargetNotIncludingScale,Grip);
-      Carry->SetAbsolute(false,true,true);
-      Carry->SetWorldScale3D(FVector(MugScale));
-     }
-     else UE_LOG(LogTemp,Warning,TEXT("No right hand bone on %s"),Name);
-    }
-    const FVector Rail=Pub+FVector(468,Trip.position.y,DiningFloor+96.);
+     auto* Cup=CrownService::Bar::part(Maid,Tankard,nullptr);
+     Cup->SetWorldScale3D(Carry->GetComponentScale());
+     CrownService::Bar::placeCup(Cup,Base+FVector(0,0,8),CrownService::Bar::HandleYaw);
+     return Cup;
+    };
+    auto* DiningBeer=MakeBeer(Pub+DiningTables[I]+(I==0?FVector(30,30,83):FVector(31,0,81)));
+    auto* PokerBeer=MakeBeer(Pub+TableAt+FVector(Side*89,0,CryptWorld::GildedCrownFeltHeight(true)));
+    const FVector Rail=Pub+FVector(CrownService::Taproom::RailX,Trip.position.y,DiningFloor+CrownService::Taproom::RailZ+8.);
     FTimerHandle MaidTimer;
     World->GetTimerManager().SetTimer(MaidTimer,FTimerDelegate::CreateWeakLambda(Maid,
-     [World,Maid,Body,Trip,Duet,Origin,OffsetYaw,Rail,Carry,DiningBeer,PokerBeer,
+     [World,Maid,Body,Trip,Duet,Bar,Origin,OffsetYaw,Rail,Carry,Grip,DiningBeer,PokerBeer,StoredKit,
       ServeSeconds=double(Serve->GetPlayLength()),LastTime=double(World->GetTimeSeconds())]() mutable
      {
       if(!IsValid(World)||!IsValid(Body)) return;
@@ -1340,26 +1363,31 @@ namespace CryptSettlements
         const FVector P=Pawn->GetActorLocation()-Origin;
         if(FMath::Abs(P.Z-Trip.floorLift)<180.) Player={P.X,P.Y};
        }
-      Trip.advance(Tick,Player,ServeSeconds,Duet.Get());
+      Trip.advance(Tick,Player,ServeSeconds,Duet.Get(),Bar.Get());
       const FVector Here=Origin+FVector(Trip.position.x,Trip.position.y,Trip.floorLift);
       Maid->SetActorLocationAndRotation(Here,FRotator(0,Trip.heading+OffsetYaw,0));
       Animation->SetServicePose(Trip.walkPhase,Trip.walkWeight,Trip.servePhase,Trip.carryWeight);
-      Animation->SetDancePose(Trip.danceSeconds,Trip.danceWeight);
-      // Use the route heading for props, not the mesh's imported yaw.
-      const bool bAtRail=!Trip.onExcursion && (Trip.task==CrownService::Task::Waiting||Trip.task==CrownService::Task::Pickup);
+      Animation->SetShowPose(Trip.danceSeconds,Trip.danceWeight,Trip.propTime,Trip.atBarrel(),Trip.holdingKit);
+      if(StoredKit->IsVisible()==Trip.holdingKit) StoredKit->SetVisibility(!Trip.holdingKit);
+      // The bartender controls the same cup until it is placed on this rail.
+      if(Trip.task==CrownService::Task::Waiting || Bar->orders[Trip.east]!=CrownService::Order::Empty || !IsValid(Carry)) return;
+      const bool bPickup=Trip.task==CrownService::Task::Pickup;
       const bool bServing=Trip.task==CrownService::Task::Deliver;
       auto* Served=Trip.poker?PokerBeer:DiningBeer;
-      if(bServing&&IsValid(Served)) Served->SetVisibility(Trip.mugInHand()<=0.);
-      if(!IsValid(Carry)||!Carry->GetStaticMesh()||!IsValid(Served)) return;
-      const bool bVisible=bAtRail||Trip.mugInHand()>0.;
+      const double Hold=Trip.mugInHand();
+      if(bServing) Served->SetVisibility(Hold<=0.);
+      const bool bVisible=bPickup||Hold>0.;
       if(Carry->IsVisible()!=bVisible) Carry->SetVisibility(bVisible);
       if(!bVisible) return;
-      const auto CupBox=Carry->GetStaticMesh()->GetBounds();
-      const double MugScale=Carry->GetComponentScale().Z;
       const FRotator Facing(0,Trip.heading,0);
-      const FVector Hand=Body->GetSocketLocation(Carry->GetAttachSocketName())+Facing.RotateVector(FVector(9,2,0)-CupBox.Origin*MugScale);
-      const FVector Rest=bAtRail?Rail+(FVector(0,0,CupBox.BoxExtent.Z)-CupBox.Origin)*MugScale:Served->GetComponentLocation();
-      Carry->SetWorldLocationAndRotation(FMath::Lerp(Rest,Hand,Trip.mugInHand()),Facing);
+      const FVector Hand=Body->GetSocketLocation(Grip)+Facing.RotateVector(FVector(9,2,0));
+      const double Yaw=CrownService::Bar::HandleYaw;
+      const auto CupBox=Carry->GetStaticMesh()->GetBounds();
+      const FVector Rest=bPickup?Rail:Served->GetComponentLocation()
+          +Served->GetComponentRotation().RotateVector(CupBox.Origin*Served->GetComponentScale().Z)
+          -FRotator(0,Yaw,0).Vector()*2.1;
+      const double Turn=FMath::FindDeltaAngleDegrees(Yaw,Trip.heading-167.);
+      CrownService::Bar::placeCup(Carry,FMath::Lerp(Rest,Hand,Hold),Yaw+Hold*Turn);
      }),1.f/60.f,true);
    }
   }

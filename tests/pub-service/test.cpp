@@ -33,6 +33,7 @@ static void clearance()
   for(int i=0;i<=1100;++i)
   {
    const Point p=line.at(line.length()*i/1100.).p;
+   assert((p-PropBarrel).length()>50.); // 23 cm staves plus the performer's hips
    assert(p.x<415. && p.y>-430. && p.y<1000.); // rail, front wall, stairs and hearth
    if(p.y>StageSide) assert(p.x<StageFront-33. && p.x>-400.);
    if(p.y>=StairStart && p.y<StageSide && p.x<StairCenter+StairWidth*.5+33.)
@@ -98,15 +99,63 @@ static void watchFromEachChair()
 static void show(int fps,bool eastFirst)
 {
  Duet duet;
+ Taproom bar;
+ int poured[2]{},picked[2]{},kits[2]{},stowed[2]{};
  Trip pair[]={Trip(false),Trip(true)};
  int delivered[2]{},dances[2]{},start[2]{},returns[2]{};
  for(int frame=0;frame<360*fps;++frame)
  {
+  const auto previous=bar;
+  bar.advance(1./fps);
+  assert(bar.poseTime()>=0. && bar.poseTime()<=Taproom::WalkEnd);
+  assert(bar.y>=Taproom::lane(false) && bar.y<=Taproom::lane(true));
+  assert(std::abs(bar.y-previous.y)<112./fps);
+  const auto draw=bar.sample();
+  if(draw.stream>0.)
+  {
+   assert(draw.lever==1. && draw.fill>0. && draw.fill<1.);
+   assert(draw.x==505. && draw.z==97. && draw.offsetY==-20.);
+   assert(bar.orders[bar.station]==Order::Filling);
+  }
+  if(bar.work==Taproom::Work::Drawing)
+  {
+   assert(bar.y==Taproom::lane(bar.station));
+   assert(draw.x>=Taproom::RailX && draw.x<=505. && draw.z>=96. && draw.z<105.);
+   if(draw.x<505.) assert(draw.fill==1. && draw.stream==0.);
+   if(previous.work==bar.work) assert(draw.fill>=previous.sample().fill);
+  }
   for(bool east:{eastFirst,!eastFirst})
   {
    auto& t=pair[east];
    const auto old=t;
-   t.advance(1./fps,clear,3.4,&duet);
+   const bool ready=bar.orders[east]==Order::Ready;
+   if(ready && previous.orders[east]!=Order::Ready)
+   {
+    ++poured[east];
+    assert(bar.station==east && draw.fill==1. && draw.lever==0.);
+    assert(draw.x==Taproom::RailX && draw.z==Taproom::RailZ && draw.offsetY==0.);
+   }
+   t.advance(1./fps,clear,3.4,&duet,&bar);
+   if(t.task==Task::Pickup && old.task!=Task::Pickup)
+   {
+    assert(ready && bar.orders[east]==Order::Empty);
+    assert(++picked[east]==poured[east]);
+   }
+   if(t.holdingKit!=old.holdingKit)
+   {
+    assert(t.atBarrel() && t.mugInHand()==0.);
+    assert(std::abs(t.propTime-GripTime)<1./fps+.0001);
+    if(t.holdingKit) ++kits[east]; else ++stowed[east];
+   }
+   if(t.atBarrel())
+   {
+    assert((t.position-propStop(east)).length()<.001 && t.speed==0.);
+    assert(std::abs(angle(t.heading-(east?180.:0.)))<.001);
+    assert(std::abs((propSlot(east)-t.position).length()-46.)<.001);
+   }
+   if(t.task==Task::Dance || t.floorLift>0.) assert(t.holdingKit && t.propTime==PropDuration);
+   if(!t.onExcursion) assert(!t.holdingKit && t.propTime==0.);
+   if(t.holdingKit) assert(kits[east]-stowed[east]==1); else assert(kits[east]==stowed[east]);
    if(t.task==Task::Deliver && old.task!=t.task) ++delivered[east];
    const auto delta=t.position-old.position;
    assert(delta.length()<=120.01/fps);
@@ -156,6 +205,11 @@ static void show(int fps,bool eastFirst)
    assert(std::abs(pair[0].danceSeconds-pair[1].danceSeconds)<1.01/fps);
  }
  assert(returns[0]>=3 && returns[1]>=3);
+ for(bool east:{false,true})
+ {
+  assert(stowed[east]>=3 && picked[east]>=3);
+  assert(poured[east]==picked[east] || poured[east]==picked[east]+1);
+ }
  std::printf("%d Hz, %d synchronized duets, both returned to service\n",fps,returns[0]);
 }
 
@@ -261,8 +315,28 @@ static void yieldToPlayer(bool east)
  assert(t.task==Task::Deliver);
 }
 
+static void holdOrders()
+{
+ Taproom bar;
+ bar.request(true);
+ bar.request(false);
+ for(int frame=0;frame<1200;++frame)
+ {
+  bar.request(false);
+  bar.advance(1./30.);
+  if(frame<120) assert(!bar.collect(false) && !bar.collect(true));
+ }
+ for(bool east:{false,true})
+ {
+  assert(bar.orders[east]==Order::Ready);
+  assert(bar.collect(east));
+  assert(!bar.collect(east));
+ }
+}
+
 int main()
 {
+ holdOrders();
  clearance();
  watchFromEachChair();
  for(bool east:{false,true})

@@ -206,6 +206,12 @@ public:
   ServeTime=Anim->ServeTime;
   StrideWeight=Anim->StrideWeight;
   GripWeight=Anim->GripWeight;
+  Props=Anim->Props.Get();
+  KitArm=Anim->KitArm;
+  Cane=Anim->Cane;
+  KitTime=Anim->KitTime;
+  bAtBarrel=Anim->bAtBarrel;
+  bHoldingKit=Anim->bHoldingKit;
   Dance=Anim->Dance.Get();
   DanceTime=Anim->DanceTime;
   DanceWeight=Anim->DanceWeight;
@@ -245,18 +251,35 @@ public:
    }
    return true;
   }
-  // The route clock drives both sides. Only sample a second sequence
-  // while blending the opening and closing poses with the standing pose.
-  if(Dance && DanceWeight>0.f)
+  // The first and last dance keys match the full-size carry pose.
+  // During the lift use the entire clip, feet included. At contact the
+  // kit replaces its barrel twin without scaling up through the floor.
+  if(Props && (bAtBarrel || (Dance && DanceWeight>0.f)))
   {
-   Sample(Output,Dance,DanceTime);
-   if(Serve && DanceWeight<1.f)
+   Sample(Output,Props,KitTime);
+   if(bAtBarrel && !bHoldingKit && Serve)
    {
-    FPoseContext Standing(this);
-    Standing.ResetToRefPose();
-    Sample(Standing,Serve,0.f);
-    for(const FCompactPoseBoneIndex Index : Output.Pose.ForEachBoneIndex())
-     Blend(Output.Pose[Index],Standing.Pose[Index],1.f-DanceWeight);
+    FPoseContext Rest(this);
+    Rest.ResetToRefPose();
+    Sample(Rest,Serve,0.f);
+    const float Amount=1.f-FMath::Clamp(KitTime/.15f,0.f,1.f);
+    if(Amount>0.f)
+     for(const FCompactPoseBoneIndex Index : Output.Pose.ForEachBoneIndex())
+      Blend(Output.Pose[Index],Rest.Pose[Index],Amount);
+    const auto Index=Output.Pose.GetBoneContainer().MakeCompactPoseIndex(FMeshPoseBoneIndex(Cane));
+    if(Index.GetInt()!=INDEX_NONE) Output.Pose[Index]=Rest.Pose[Index];
+   }
+   else if(Dance && DanceWeight>0.f)
+   {
+    if(DanceWeight>=1.f) Sample(Output,Dance,DanceTime);
+    else
+    {
+     FPoseContext Duet(this);
+     Duet.ResetToRefPose();
+     Sample(Duet,Dance,DanceTime);
+     for(const FCompactPoseBoneIndex Index : Output.Pose.ForEachBoneIndex())
+      Blend(Output.Pose[Index],Duet.Pose[Index],DanceWeight);
+    }
    }
    return true;
   }
@@ -275,6 +298,20 @@ public:
     for(const FCompactPoseBoneIndex Index : Output.Pose.ForEachBoneIndex())
      Blend(Output.Pose[Index],Step.Pose[Index],StrideWeight);
    }
+  }
+  // Keep the cane, its gripping arm and the upper body in the same
+  // pelvis-relative frame while the feet walk and climb the side stairs.
+  if(Props && bHoldingKit)
+  {
+   FPoseContext Grip(this);
+   Grip.ResetToRefPose();
+   Sample(Grip,Props,KitTime);
+   for(int32 MeshIndex:KitArm)
+   {
+    const auto Index=Output.Pose.GetBoneContainer().MakeCompactPoseIndex(FMeshPoseBoneIndex(MeshIndex));
+    if(Index.GetInt()!=INDEX_NONE) Output.Pose[Index]=Grip.Pose[Index];
+   }
+   return true;
   }
   // Only the right arm holds the tankard. Keep the left arm, shoulders and
   // hips in motion. The serve clip takes over the hand during transfer.
@@ -306,8 +343,11 @@ private:
   Result.NormalizeRotation();
   Dest=Result;
  }
- UAnimSequence *Walk=nullptr,*Serve=nullptr,*Dance=nullptr;
- TArray<int32> Arm;
+ UAnimSequence *Walk=nullptr,*Serve=nullptr,*Dance=nullptr,*Props=nullptr;
+ TArray<int32> Arm,KitArm;
+ int32 Cane=INDEX_NONE;
+ float KitTime=0.f;
+ bool bAtBarrel=false,bHoldingKit=false;
  int32 MarketRole=INDEX_NONE;
  double MarketSeconds=0.,MarketLook=0.,MarketPhase=0.;
  float DanceTime=0.f,DanceWeight=0.f;
@@ -334,8 +374,18 @@ void UGildedCrownAnimInstance::SetServicePose(double WalkPhase,double WalkAlpha,
  GripWeight=float(HoldAlpha);
 }
 
-void UGildedCrownAnimInstance::SetDancePose(double Seconds,double Weight)
+void UGildedCrownAnimInstance::InitializeProps(UAnimSequence* KitClip,const TArray<int32>& GripChain,int32 CaneIndex)
 {
+ Props=KitClip;
+ KitArm=GripChain;
+ Cane=CaneIndex;
+}
+
+void UGildedCrownAnimInstance::SetShowPose(double Seconds,double Weight,double KitSeconds,bool AtBarrel,bool Holding)
+{
+ bAtBarrel=AtBarrel;
+ bHoldingKit=Holding;
+ if(Props) KitTime=float(std::clamp(KitSeconds/CrownService::PropDuration,0.,1.))*Props->GetPlayLength();
  DanceWeight=Dance?float(std::clamp(Weight,0.,1.)):0.f;
  if(DanceWeight>0.f)
   DanceTime=float(std::clamp(Seconds/CrownService::DanceDuration,0.,1.))*Dance->GetPlayLength();

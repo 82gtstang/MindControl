@@ -89,11 +89,12 @@ def material_for(doc,binary,index,material_dest):
     def scalar(value,prop):
         n=node(unreal.MaterialExpressionConstant);n.set_editor_property("r",float(value));output(n,"",prop)
     label=spec.get("name","")
+    tankard=material_dest.endswith("/GildedCrown/Runtime/Tankard/MobileMaterials")
     dyed=label=="Market_Dye" or label.startswith("Brocade_")
     def sample(tex,sampler,prop):
         n=node(unreal.MaterialExpressionTextureSample)
         n.set_editor_property("texture",tex);n.set_editor_property("sampler_type",sampler)
-        if not dyed or prop!=unreal.MaterialProperty.MP_BASE_COLOR:
+        if not (dyed or tankard) or prop!=unreal.MaterialProperty.MP_BASE_COLOR:
             output(n,"RGB",prop)
         return n
     if color_texture:
@@ -103,6 +104,9 @@ def material_for(doc,binary,index,material_dest):
         n.set_editor_property("constant",unreal.LinearColor(*factor))
         output(n,"",unreal.MaterialProperty.MP_BASE_COLOR)
         base_node=n
+    if tankard:
+        from crown_ale import wire_level
+        wire_level(unreal,MEL,node,output,base_node)
     if normal_texture:
         sample(normal_texture,unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL,unreal.MaterialProperty.MP_NORMAL)
     if not label.startswith("Brocade_"):
