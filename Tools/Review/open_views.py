@@ -132,6 +132,11 @@ def replace(o,m):
 
 from mathutils.bvhtree import BVHTree
 def follow(i):
+    if i==39:
+        p=next(c.archive.glob(order[1]+'*.glb'))
+        assert c.sha(p)==p.stem
+        load(p)
+        return 'Restored original turquoise exterior and stopper without the liquid mesh or glass override'
     if i==38:
         for a in list(meshes()):
             if 'liquid' in a.name.lower():bpy.data.objects.remove(a,do_unlink=True)
