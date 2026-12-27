@@ -92,7 +92,7 @@ inline void StartWalkers(UWorld* World,AActor* District,RavenPlan::Streets&& Str
  auto Tick=[World,Traffic,Cast,PavingZ,Last=World->GetTimeSeconds()]() mutable
  {
   const auto* PC=World->GetFirstPlayerController();
-  const auto* Pawn=PC?PC->GetPawn():nullptr;
+  const APawn* Pawn=PC?PC->GetPawn():nullptr;
   const FVector Eye=Pawn?Pawn->GetActorLocation():FVector::ZeroVector;
   const auto Now=World->GetTimeSeconds();
   const double Elapsed=FMath::Clamp(double(Now-Last),0.,.2);

@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Ravenshollow • 50 walking residents, Crown theatre and living fire
+run-name: Ravenshollow • 50 walkers, raised theatre and animated hearth • pawn lookup
 on:
   workflow_dispatch:
     inputs:
