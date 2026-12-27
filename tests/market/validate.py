@@ -14,7 +14,7 @@ import check_stalls
 STALLS = ('Apothecary', 'Bakery', 'Produce', 'Textiles')
 PROPS = ('Sapphire', 'Loaf')
 SQUARE = ('RoyalFountain', 'Cascade', 'Cobbles', 'Flowers', 'Pennant')
-PEOPLE = ('Apothecary', 'Weaver', 'Guard', 'Wayfarer', 'Magus')
+PEOPLE = ('Apothecary', 'Weaver', 'Guard', 'Wayfarer', 'Magus', 'Ranger')
 
 
 class Model:
@@ -61,6 +61,10 @@ class Model:
             self.rig()
         primitives = d['meshes'][0]['primitives']
         assert primitives
+        if actor and self.name not in ('Fair_Apothecary','Fair_Weaver'):
+            role=self.name[5:]
+            assert len(primitives)==2 and {d['materials'][part['material']]['name'] for part in primitives}=={'Brocade_'+role,'Visage_'+role}
+            assert sum(d['accessors'][part['indices']]['count'] for part in primitives)<52000*3
         for part in primitives:
             attr = part['attributes']
             pos = self.read(attr['POSITION'])
@@ -93,7 +97,21 @@ class Model:
         # Tailored costumes have their own coloured atlases. The two dyed
         # outfits must retain separate fabric and hair weights in glTF UV1.
         if self.name not in ('Fair_Apothecary','Fair_Weaver'):
-            assert mat['name'].startswith('Brocade_') and 'TEXCOORD_1' not in attr
+            uv=self.read(attr['TEXCOORD_0'])
+            if mat['name'].startswith('Visage_'):
+                second=self.read(attr['TEXCOORD_1'])
+                assert len(uv)==len(second)
+                # The lid chart may move the sampled V ordinate only in two
+                # small patches above the cheekbones. Keep hair and neck still.
+                moved=[p for p,a,b in zip(pos,uv,second) if math.dist(a,b)>.00001]
+                assert 6<len(moved)<len(pos)*.04, (self.name,len(moved))
+                assert min(x for x,h,z in moved)<-.013 and max(x for x,h,z in moved)>.013
+                assert all(1.04<h<1.085 and z>.025 for x,h,z in moved)
+                assert all(0<=u<=1 and 0<=v<=1 for u,v in second)
+            else:
+                assert mat['name'].startswith('Brocade_')
+                assert any(.25<v<.5 for u,v in uv) and any(v<.25 for u,v in uv)
+            assert all(0<=u<=1 and 0<=v<=1 for u,v in uv)
             return
         assert mat['name'] == 'Market_Dye' and 'normalTexture' in mat
         dye = self.read(attr['TEXCOORD_1'])

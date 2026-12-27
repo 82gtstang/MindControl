@@ -14,7 +14,7 @@ names += ["Stag_Inn","Market_Fountain","Market_Stall_Red","Market_Stall_Green","
 
 names += ["Grove_" + kind for kind in ("Oak","Elm","Birch","Pine","Willow","Hazel","Juniper","Rose","Heather")]
 market_props = ['Market_'+kind for kind in ['Apothecary', 'Bakery', 'Produce', 'Textiles', 'Sapphire', 'Loaf', 'Cobbles', 'RoyalFountain', 'Pennant', 'Cascade', 'Flowers']]
-market_cast = ['Fair_'+kind for kind in ['Apothecary', 'Weaver', 'Guard', 'Wayfarer', 'Magus']]
+market_cast = ['Fair_'+kind for kind in ['Apothecary', 'Weaver', 'Guard', 'Wayfarer', 'Magus', 'Ranger']]
 names += market_props + market_cast
 for name in names:
     is_actor = name in market_cast
@@ -51,6 +51,10 @@ for name in names:
             raise RuntimeError("No material slots on "+name)
         doc,binary=read_glb(source)
         assign_materials(asset,slots,doc,binary,dest+"/MobileMaterials")
+        if is_actor and name not in ("Fair_Apothecary","Fair_Weaver"):
+            labels=[slot.get_editor_property("material_interface").get_name() for slot in asset.get_editor_property("materials")]
+            if len(labels)!=2 or sum("Visage_" in label for label in labels)!=1:
+                raise RuntimeError("Missing separate face and clothing materials on "+name)
         if name in ("Market_Apothecary","Market_Bakery","Market_Produce","Market_Textiles","Market_RoyalFountain","Market_Cobbles","H5_Cottage","H5_Cottage_OneStory","H5_Cottage_TwoStory","A2_Armory","Blacksmith_Shop","Sorcerer_Shop","Stag_Inn","Market_Fountain","Market_Stall_Red","Market_Stall_Green","Market_Stall_Ochre","General_Store","Guild_Hall","Town_Temple"):
             body=asset.get_editor_property("body_setup")
             if body is None:

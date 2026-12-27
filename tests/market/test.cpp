@@ -10,6 +10,29 @@ int main()
  using RavenPlan::Market;
  constexpr int n=Pedestrians+Bystanders;
  Motion last[n]{};
+ bool watch[2]={},ranger[2]={};
+ for(int i=0;i<n;++i)
+ {
+  const auto actor=Crowd[i];
+  const int group=i<Pedestrians?0:1;
+  if(actor.look==Costume::Watch)
+  {
+   watch[group]=true;
+   assert(OnWatch(actor.look) && actor.role==MarketGestures::Sentry);
+  }
+  if(actor.look==Costume::Ranger)
+  {
+   ranger[group]=true;
+   assert(OnWatch(actor.look) && actor.role==MarketGestures::Scout);
+  }
+ }
+ assert(watch[0] && watch[1] && ranger[0] && ranger[1]);
+ for(int i=0;i<Stalls+n;++i)
+ {
+  const double tempo=ActionTime(1.,i)-ActionTime(0.,i);
+  assert(tempo>.93 && tempo<1.07);
+  if(i) assert(std::abs(tempo-ActionTime(1.,i-1)+ActionTime(0.,i-1))>1.e-5);
+ }
  double minGap=1e9, minStall=1e9, peakTurn=0.,peakSpeed=0.;
  for(int i=0;i<Stalls;++i)
  {
@@ -67,6 +90,11 @@ int main()
    now[i]=p;
    assert(Dist2(p.at,Market)>Sq(410.));
    assert(p.phase>=0. && p.phase<1.);
+   assert(std::abs(p.look)<.51);
+   if(i>=Pedestrians) assert(p.speed==0.);
+   const double blend=WalkBlend(p.speed,Crowd[i].height);
+   if(p.speed==0.) assert(blend==0.);
+   if(p.speed>120.) assert(blend==1.);
    for(int j=0;j<i;++j) minGap=std::min(minGap,std::sqrt(Dist2(p.at,now[j].at)));
    for(int j=0;j<Stalls;++j) minStall=std::min(minStall,std::sqrt(Dist2(p.at,RavenPlan::Stall(j))));
    if(!frame) continue;
@@ -75,6 +103,8 @@ int main()
    peakTurn=std::max(peakTurn,turn);
    peakSpeed=std::max(peakSpeed,speed);
    assert(std::abs(speed-p.speed)<4.);
+   assert(std::abs(p.look-last[i].look)<.036);
+   assert(std::abs(blend-WalkBlend(last[i].speed,Crowd[i].height))<.15);
    if(i<Pedestrians)
    {
     const double stride=147.*Crowd[i].height*Crowd[i].width/170.;
@@ -85,5 +115,5 @@ int main()
   std::copy(now,now+n,last);
  }
  std::cout<<"Fair: closest pair "<<minGap<<" cm, nearest booth "<<minStall<<" cm, fastest "<<peakSpeed<<" cm/s, max turn "<<peakTurn<<" degrees/frame\n";
- assert(minGap>82. && minStall>315. && peakSpeed<145. && peakTurn<4.);
+ assert(minGap>82. && minStall>315. && peakSpeed<145. && peakTurn<2.);
 }

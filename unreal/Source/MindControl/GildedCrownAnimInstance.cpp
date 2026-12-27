@@ -85,7 +85,7 @@ namespace CrownPerformance
    if(!Ready) UE_LOG(LogTemp,Warning,TEXT("Pub dance requires the approved barmaid bind pose on %s"),*Mesh->GetName());
   }
 
-  void Trade(FPoseContext& Output,double Seconds,int32 Role,double LookYaw) const
+  void Trade(FPoseContext& Output,double Seconds,int32 Role,double LookYaw=0.) const
   {
    if(!Ready) return;
    auto Turn=[&](const FJoint& Joint,const FQuat& Delta)
@@ -99,6 +99,30 @@ namespace CrownPerformance
    auto Motion=MarketGestures::sample(Role,Seconds);
    Motion.yaw=std::clamp(Motion.yaw+LookYaw,-.79,.79);
    const FVector Up=FVector::UpVector;
+   // Move the hips across the supporting leg without dragging either boot.
+   const double LegHeight=Hips.Bind.Z-LegsAndArms[0].Ankle.Bind.Z;
+   const FVector Shift=LegHeight*(Right*(.026*Motion.balance)-Forward*(.029*Motion.lean)-Up*Motion.settle);
+   const auto Pelvis=Output.Pose.GetBoneContainer().MakeCompactPoseIndex(FMeshPoseBoneIndex(Hips.Index));
+   if(Pelvis.GetInt()!=INDEX_NONE)
+    Output.Pose[Pelvis].AddToTranslation(Hips.Parent.InverseTransformVector(Shift));
+   for(const auto& Leg:LegsAndArms)
+   {
+    const FVector Thigh=Leg.Knee.Bind-Leg.Hip.Bind,Shin=Leg.Ankle.Bind-Leg.Knee.Bind;
+    const FVector Neutral=Leg.Ankle.Bind-Leg.Hip.Bind,Span=Neutral-Shift;
+    const double A=Thigh.Size(),B=Shin.Size();
+    if(A<=1.e-4 || B<=1.e-4 || Span.IsNearlyZero()) continue;
+    const FVector Axis=Span.GetSafeNormal(),Rest=Neutral.GetSafeNormal();
+    const FVector Pole=Thigh-Rest*FVector::DotProduct(Thigh,Rest);
+    const FVector Bend=(Pole-Axis*FVector::DotProduct(Pole,Axis)).GetSafeNormal();
+    const double D=std::clamp(Span.Size(),std::abs(A-B)+1.e-6,A+B);
+    const double Along=(A*A-B*B+D*D)/(2.*D);
+    const FVector Knee=Axis*Along+(Bend.IsNearlyZero()?Forward:Bend)*std::sqrt(std::max(0.,A*A-Along*Along));
+    const FQuat Upper=FQuat::FindBetweenNormals(Thigh/A,Knee.GetSafeNormal());
+    const FQuat Lower=FQuat::FindBetweenNormals(Shin/B,(Axis*D-Knee).GetSafeNormal());
+    Turn(Leg.Hip,Upper);
+    Turn(Leg.Knee,Upper.Inverse()*Lower);
+    Turn(Leg.Ankle,Lower.Inverse());
+   }
    const FQuat Spine=FQuat(Forward,Motion.tilt)*FQuat(Right,.64*Motion.lean)*FQuat(Up,.56*Motion.turn);
    const FQuat Ribcage=FQuat(Right,.36*Motion.lean)*FQuat(Up,.44*Motion.turn);
    Turn(Waist,Spine);
@@ -133,6 +157,35 @@ namespace CrownPerformance
     Turn(Limb.Shoulder,Torso.Inverse()*Humerus);
     Turn(Limb.Elbow,Humerus.Inverse()*Forearm);
     Turn(Limb.Wrist,Forearm.Inverse()*Hand);
+   }
+  }
+
+  void Travel(FPoseContext& Output,double Seconds,int32 Role,double Phase,double LookYaw) const
+  {
+   if(!Ready) return;
+   // Work on the sampled walk before blending. Hip and ankle keys always
+   // belong to the calibrated walking clip, including the change of support.
+   auto Add=[&](const FJoint& Joint,const FQuat& Delta)
+   {
+    const auto Index=Output.Pose.GetBoneContainer().MakeCompactPoseIndex(FMeshPoseBoneIndex(Joint.Index));
+    if(Index.GetInt()==INDEX_NONE) return;
+    const FQuat Basis=Joint.Parent.GetRotation();
+    auto& Pose=Output.Pose[Index];
+    Pose.SetRotation((Basis.Inverse()*Delta*Basis*Pose.GetRotation()).GetNormalized());
+   };
+   const auto Flow=MarketGestures::walk(Role,Seconds,Phase,LookYaw);
+   const FVector Up=FVector::UpVector;
+   Add(Waist,FQuat(Right,Flow.lean)*FQuat(Up,.46*Flow.twist));
+   Add(Chest,FQuat(Forward,Flow.tilt)*FQuat(Up,.54*Flow.twist));
+   Add(Neck,FQuat(Up,.38*Flow.yaw)*FQuat(Right,.32*Flow.chin));
+   Add(Head,FQuat(Up,.62*Flow.yaw)*FQuat(Right,.68*Flow.chin-.77*Flow.lean)*FQuat(Forward,-.82*Flow.tilt));
+   for(int32 I=0;I<2;++I)
+   {
+    const auto& Arm=LegsAndArms[I];
+    const double Side=I==0?-1.:1.;
+    Add(Arm.Shoulder,FQuat(Right,Side*Flow.swing-.46*Flow.elbow));
+    Add(Arm.Elbow,FQuat(Right,Flow.elbow));
+    Add(Arm.Wrist,FQuat(Right,Side*Flow.wrist-.18*Flow.elbow));
    }
   }
 
@@ -255,6 +308,7 @@ public:
   East=Anim->East;
   MarketRole=Anim->MarketRole;
   MarketSeconds=Anim->MarketSeconds;
+  MarketPhase=Anim->MarketPhase;
   MarketLook=Anim->MarketLook;
   if((DanceWeight>0. || MarketRole!=INDEX_NONE) && !Duet.Checked)
   {
@@ -268,7 +322,12 @@ public:
   // animation nor its dance clock contributes to this character.
   if(MarketRole!=INDEX_NONE)
   {
-   if(Walk && StrideWeight>=1.f) Sample(Output,Walk,WalkTime);
+   auto TakeStep=[&](FPoseContext& Target)
+   {
+    Sample(Target,Walk,WalkTime);
+    Duet.Travel(Target,MarketSeconds,MarketRole,MarketPhase,MarketLook);
+   };
+   if(Walk && StrideWeight>=1.f) TakeStep(Output);
    else
    {
     Duet.Trade(Output,MarketSeconds,MarketRole,MarketLook);
@@ -276,7 +335,7 @@ public:
     {
      FPoseContext Step(this);
      Step.ResetToRefPose();
-     Sample(Step,Walk,WalkTime);
+     TakeStep(Step);
      for(const FCompactPoseBoneIndex Index : Output.Pose.ForEachBoneIndex())
       Blend(Output.Pose[Index],Step.Pose[Index],StrideWeight);
     }
@@ -332,7 +391,7 @@ private:
  UAnimSequence *Walk=nullptr,*Serve=nullptr;
  TArray<int32> Arm;
  int32 MarketRole=INDEX_NONE;
- double MarketSeconds=0.,MarketLook=0.;
+ double MarketSeconds=0.,MarketLook=0.,MarketPhase=0.;
  double DanceSeconds=0.,DanceWeight=0.;
  bool East=false;
  float WalkTime=0.f,ServeTime=0.f,StrideWeight=0.f,GripWeight=0.f;
@@ -366,9 +425,10 @@ void UGildedCrownAnimInstance::SetDancePose(double Seconds,double Weight,bool bE
 
 void UGildedCrownAnimInstance::SetMarketPose(double Seconds,int32 Role,double WalkPhase,double WalkAlpha,double LookYaw)
 {
- MarketRole=std::clamp(Role,0,5);
+ MarketRole=std::clamp(Role,0,MarketGestures::Count-1);
  MarketSeconds=Seconds;
  MarketLook=LookYaw;
+ MarketPhase=WalkPhase-std::floor(WalkPhase);
  StrideWeight=Walk?float(std::clamp(WalkAlpha,0.,1.)):0.f;
- WalkTime=Walk?float(WalkPhase-std::floor(WalkPhase))*Walk->GetPlayLength():0.f;
+ WalkTime=Walk?float(MarketPhase)*Walk->GetPlayLength():0.f;
 }

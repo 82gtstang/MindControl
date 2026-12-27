@@ -23,6 +23,8 @@ struct FPlayer
 {
  TWeakObjectPtr<ASkeletalMeshActor> Actor;
  TWeakObjectPtr<UStaticMeshComponent> Item;
+ TWeakObjectPtr<UMaterialInstanceDynamic> Skin;
+ float Aperture=0.f;
  FName Left,Right;
  double Offset=0.,Lift=0.,Look=0.,LastLook=0.;
  bool Active=false,Placed=false;
@@ -37,7 +39,7 @@ struct FPlayer
  }
  void Spawn(UWorld* World,FacingFn FindFacing,Performer Style,int32 Index,bool bVendor)
  {
-  const TCHAR* Files[]={TEXT("Apothecary"),TEXT("Weaver"),TEXT("Guard"),TEXT("Wayfarer"),TEXT("Magus")};
+  const TCHAR* Files[]={TEXT("Apothecary"),TEXT("Weaver"),TEXT("Guard"),TEXT("Wayfarer"),TEXT("Magus"),TEXT("Ranger")};
   const TCHAR* File=Files[static_cast<int>(Style.look)];
   const FString Folder=FString::Printf(TEXT("/Game/Environment/MindControl/Medieval/Fair_%s/"),File);
   auto* Mesh=LoadObject<USkeletalMesh>(nullptr,*(Folder+FString::Printf(TEXT("Fair_%s.Fair_%s"),File,File)));
@@ -54,7 +56,7 @@ struct FPlayer
   Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
   Body->SetCanEverAffectNavigation(false);
   Body->SetSkeletalMesh(Mesh);
-  Body->SetCastShadow(bVendor || Style.look==Costume::Watch);
+  Body->SetCastShadow(bVendor || OnWatch(Style.look));
   Body->SetAnimInstanceClass(UGildedCrownAnimInstance::StaticClass());
   auto* Anim=Cast<UGildedCrownAnimInstance>(Body->GetAnimInstance());
   if(!Anim){Person->Destroy();return;}
@@ -72,13 +74,23 @@ struct FPlayer
    Person->Tags.Add(TEXT("TownMerchant"));
    Person->Tags.Add(FName(*FString::FromInt(Stock[Index])));
   }
-  if(auto* Dye=Body->CreateDynamicMaterialInstance(0))
+  // Interchange may reorder material slots when rebuilding the skeletal mesh.
+  for(int32 Slot=0;Slot<Body->GetNumMaterials();++Slot)
   {
+   auto* Material=Body->GetMaterial(Slot);
+   if(!Material) continue;
+   if(Material->GetName().StartsWith(TEXT("M_Raven_Visage_")))
+   {
+    Skin=Body->CreateDynamicMaterialInstance(Slot);
+    continue;
+   }
+   auto* Dye=Body->CreateDynamicMaterialInstance(Slot);
+   if(!Dye) continue;
    const FLinearColor Palette[]={{1.f,1.f,1.f},{2.0f,.68f,.48f},{.47f,1.88f,1.22f},
      {1.47f,.77f,1.29f},{1.70f,1.2f,.53f},{.56f,1.13f,1.97f}};
    const FLinearColor Hair[]={{.52f,.32f,.16f},{1.f,.87f,.76f},{1.29f,.55f,.32f},{.38f,.31f,.28f}};
    Dye->SetVectorParameterValue(TEXT("ClothDye"),Role==1?FLinearColor(.42f,1.85f,.93f):
-       Style.look==Costume::Watch?Palette[0]:Palette[Index%6]);
+       OnWatch(Style.look)?Palette[0]:Palette[Index%6]);
    Dye->SetVectorParameterValue(TEXT("HairDye"),Role==1?FLinearColor(1.24f,.38f,.19f):Hair[Index%4]);
   }
   if(Role==1 || Role==5)
@@ -116,6 +128,11 @@ struct FPlayer
   }
   SetActive(bVisible);
   if(!Active) return;
+  if(Skin.IsValid())
+  {
+   const float Blink=float(MarketGestures::blink(Seconds));
+   if(Blink!=Aperture) { Skin->SetScalarParameterValue(TEXT("Blink"),Blink); Aperture=Blink; }
+  }
   auto* Body=Actor->GetSkeletalMeshComponent();
   if(auto* Anim=Cast<UGildedCrownAnimInstance>(Body->GetAnimInstance()))
    Anim->SetMarketPose(Seconds,Role,Phase,Weight,Look);
@@ -131,7 +148,7 @@ struct FPlayer
  }
 };
 // Only nearby commuters need individual skeletons. Keep a stable assignment until
-// they leave the square, then reuse the hidden body for the next arrival.
+// they leave the viewing radius, then reuse the hidden body for the next arrival.
 struct FStreetCast
 {
  struct FSlot
@@ -144,12 +161,15 @@ struct FStreetCast
  FSlot Pool[12];
  void Init(UWorld* World,FacingFn Offset)
  {
-  constexpr Costume Looks[]={Costume::Trader,Costume::Weaver,Costume::Herbalist,Costume::Magus};
+  constexpr Costume Looks[]={Costume::Trader,Costume::Weaver,Costume::Herbalist,Costume::Magus,
+                            Costume::Trader,Costume::Weaver,Costume::Herbalist,Costume::Trader,
+                            Costume::Trader,Costume::Weaver,Costume::Herbalist,Costume::Trader};
   int32 Serial=0;
   for(auto& Slot:Pool)
   {
-   Slot.Look=Looks[Serial%4];
-   Slot.Model.Spawn(World,Offset,{Slot.Look,Serial%2?0:3,170.,1.},Serial+31,false);
+   Slot.Look=Looks[Serial];
+   const int32 Part=Slot.Look==Costume::Trader?MarketGestures::Porter:Serial%3==0?2:Serial%3==1?0:3;
+   Slot.Model.Spawn(World,Offset,{Slot.Look,Part,170.,1.},Serial+31,false);
    ++Serial;
   }
  }
@@ -175,7 +195,7 @@ struct FStreetCast
    PerformerBody.Lift*=Change;
    PerformerBody.Height=Height;
   }
-  PerformerBody.Pose(At,Yaw,Seconds,StepPhase(J.walked,Height),Ease(J.speed/58.),true);
+  PerformerBody.Pose(At,Yaw,ActionTime(Seconds,Id+39),StepPhase(J.walked,Height),WalkBlend(J.speed,Height),true);
   return true;
  }
  void ReleaseAbsent()
@@ -211,18 +231,24 @@ struct FCompany
    const FVector Feet(M.at.x,M.at.y,Z);
    const double Dist=FVector::DistSquared2D(Eye,Feet);
    const double Range=Person.Active?3540.:3300.;
-   if(I<Stalls)
+   const bool bVisible=Dist<Range*Range;
+   if(bVisible)
    {
-    // Follow a visitor in front of the counter without turning the product away.
+    // A passerby catches the guard's eye earlier than a busy shopper's.
+    // Preserve the same target across the last stride and first idle pose.
+    const bool bGuard=I>=Stalls && OnWatch(Crowd[I-Stalls].look);
+    const double Reach=I<Stalls?470.:bGuard?580.:314.;
     const FVector Sight=(Eye-Feet).GetSafeNormal2D();
-    const double Side=Direction.x*Sight.Y-Direction.y*Sight.X;
-    const double Forward=Direction.x*Sight.X+Direction.y*Sight.Y;
-    const double Focus=Ease((470.-std::sqrt(Dist))/220.)*Ease((Forward-.16)/.44);
-    const double Target=std::clamp(std::atan2(Side,Forward),-.55,.55)*Focus;
+    const double Angle=M.yaw*Tau/360.;
+    const double FrontX=std::cos(Angle),FrontY=std::sin(Angle);
+    const double Side=FrontX*Sight.Y-FrontY*Sight.X;
+    const double Forward=FrontX*Sight.X+FrontY*Sight.Y;
+    const double Focus=Ease((Reach-std::sqrt(Dist))/(Reach*.53))*Ease((Forward+.13)/.71);
+    const double Target=M.look*(1.-Focus)+std::clamp(std::atan2(Side,Forward),-.65,.65)*Focus;
     Person.Look+=(Target-Person.Look)*(1.-std::exp(-6.*std::clamp(Clock-Person.LastLook,0.,.1)));
     Person.LastLook=Clock;
    }
-   Person.Pose(Feet,M.yaw,Clock+I*1.718,M.phase,Ease(M.speed/58.),Dist<Range*Range);
+   Person.Pose(Feet,M.yaw,ActionTime(Clock,I),M.phase,WalkBlend(M.speed,Person.Height),bVisible);
   }
  }
 };

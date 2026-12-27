@@ -1,5 +1,6 @@
 #pragma once
 #include "RavenshollowPlan.h"
+#include "MarketGestures.h"
 #include <algorithm>
 #include <cmath>
 
@@ -8,7 +9,7 @@ namespace RavenFair
 using RavenPlan::Point;
 constexpr double Tau=6.283185307179586;
 constexpr int Stalls=8, Pedestrians=9, Bystanders=5;
-enum class Costume { Herbalist, Weaver, Watch, Trader, Magus };
+enum class Costume { Herbalist, Weaver, Watch, Trader, Magus, Ranger };
 struct Performer
 {
  Costume look;
@@ -20,15 +21,26 @@ inline constexpr Performer Staff[]={
  {Costume::Trader,5,182.,1.16},{Costume::Herbalist,1,170.,1.},{Costume::Weaver,2,166.,1.07},
  {Costume::Trader,4,175.,.98},{Costume::Herbalist,3,163.,1.09}};
 inline constexpr Performer Crowd[]={
- {Costume::Trader,3,174.,1.07},{Costume::Weaver,0,171.,.96},{Costume::Watch,0,182.,1.02},
- {Costume::Herbalist,2,164.,1.05},{Costume::Magus,3,180.,1.05},{Costume::Trader,0,164.,1.1},
- {Costume::Weaver,3,169.,1.08},{Costume::Herbalist,0,175.,1.},{Costume::Trader,2,177.,.97},
- {Costume::Watch,2,184.,1.08},{Costume::Watch,0,188.,1.},{Costume::Magus,2,181.,1.},
- {Costume::Trader,0,148.,1.21},{Costume::Weaver,3,164.,.97}};
+ {Costume::Trader,3,174.,1.07},{Costume::Weaver,0,171.,.96},{Costume::Watch,MarketGestures::Sentry,182.,1.02},
+ {Costume::Herbalist,2,164.,1.05},{Costume::Magus,3,180.,1.05},{Costume::Trader,MarketGestures::Porter,164.,1.08},
+ {Costume::Weaver,3,169.,1.08},{Costume::Herbalist,0,175.,1.},{Costume::Ranger,MarketGestures::Scout,177.,.98},
+ {Costume::Watch,MarketGestures::Sentry,184.,1.04},{Costume::Ranger,MarketGestures::Scout,188.,1.},{Costume::Magus,2,181.,1.},
+ {Costume::Trader,MarketGestures::Porter,161.,1.08},{Costume::Weaver,3,164.,.97}};
 static_assert(sizeof(Crowd)/sizeof(*Crowd)==Pedestrians+Bystanders);
-struct Motion {Point at; double yaw,phase,speed;};
+static_assert(sizeof(Staff)/sizeof(*Staff)==Stalls);
+inline bool OnWatch(Costume outfit) {return outfit==Costume::Watch || outfit==Costume::Ranger;}
+struct Motion {Point at; double yaw,phase,speed; double look=0.;};
 inline double Ease(double x) {x=std::clamp(x,0.,1.);return x*x*(3.-2.*x);}
 inline double StepPhase(double d,double h) { const double u=.375+d/(147.*h/170.);return u-std::floor(u); }
+inline double ActionTime(double clock,int identity)
+{
+ // Distinct conversational rhythms. Movement phase always comes from distance.
+ return clock*(1.+.069*std::sin(identity*2.71+.4))+1.718*identity;
+}
+inline double WalkBlend(double pace,double height)
+{
+ return MarketGestures::ease(pace/(106.*height/170.));
+}
 struct Journey
 {
  double distance,walked,speed,turn;
@@ -67,7 +79,12 @@ inline Motion Patron(int i,double time)
  const double direction=outer?-1.:1., radius=outer?1030.:784.;
  const double stride=radius*Tau/8., duration=outer?6.72:5.30, pause=outer?3.09:1.94;
  const double period=duration+pause,ramp=.58;
- const double clock=time+period*(outer?1.6*(i-4)+.18:2.*i)+.29*std::sin(13.*i);
+ // Break lockstep without letting faster pedestrians lap slower ones. Bounded
+ // timing offsets preserve the minimum gap over every revolution.
+ const double rate=.139+.015*i;
+ const double beat=rate*time+2.37*i;
+ const double tempo=1.+.36*rate*std::cos(beat);
+ const double clock=time+period*(outer?1.6*(i-4)+.18:2.*i)+.36*std::sin(beat);
  const double leg=std::floor(clock/period),s=clock-leg*period;
  const double pace=stride/(duration-ramp);
  const auto lead=[=](double t){return .5*pace*(t-ramp/3.141592653589793*std::sin(t*3.141592653589793/ramp));};
@@ -81,9 +98,17 @@ inline Motion Patron(int i,double time)
  const double dist=stride*leg+d;
  const double a=Tau/16.+direction*dist/radius;
  // Look towards the stalls on the outer lane and the fountain on the inner one.
- const double stop=Ease((s-duration+.08)/.74)*(1.-Ease((s-period+.80)/.76));
- const double yaw=a*360./Tau+90.*direction+stop*90.;
- return {{market.x+radius*std::cos(a),radius*std::sin(a)},yaw,StepPhase(dist,Crowd[i].height*Crowd[i].width),v};
+ const bool guard=OnWatch(Crowd[i].look);
+ const double curiosity=.5+.5*std::sin(leg*1.71+i*2.5);
+ const double angle=guard?9.+12.*curiosity:21.+29.*curiosity;
+ // Lead each turn with the eyes, then the shoulders and feet. Guards keep
+ // their bodies aligned with the route even when checking a side lane.
+ const double stop=Ease((s-duration+.14)/.91)*(1.-Ease((s-period+.93)/.86));
+ const double yaw=a*360./Tau+90.*direction+stop*angle;
+ const double leadIn=Ease((s-duration+.55)/.65)*(1.-Ease((s-period+1.1)/.62));
+ const double release=Ease((s-period+1.23)/.59)*(1.-Ease((s-period+.54)/.53));
+ const double look=leadIn*(guard?.43:.50)-.28*release;
+ return {{market.x+radius*std::cos(a),radius*std::sin(a)},yaw,StepPhase(dist,Crowd[i].height*Crowd[i].width),v*tempo,look};
 }
 // Ease around a customer standing in a walking lane. Latch one side of the
 // path through the encounter, so a small player movement cannot flip the route.

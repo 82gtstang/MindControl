@@ -1794,8 +1794,10 @@ namespace CryptSettlements
    LastUpdate=Time;
    const bool bBatch=Time>=NextBatch;
    if(bBatch) NextBatch=Time+.08f;
-   const bool bAtFair=FVector::DistSquared2D(Eye,Plaza)<FMath::Square(5100.);
-   if(!bAtFair && !bBatch) return;
+   // Keep full skeletal motion near the player throughout Ravenshollow.
+   // The lower rate is reserved for distant instances and the pet batches.
+   const bool bInTown=FVector::DistSquared2D(Eye,Plaza)<FMath::Square(27800.);
+   if(!bInTown && !bBatch) return;
    int32 Pet = 0, ResidentIndex = 0;
    bool bChanged = false;
    for (const FResident& Resident : Residents)
@@ -1830,8 +1832,7 @@ namespace CryptSettlements
     // Look through the bend. Eased reversals happen while planted at each end.
     const FVector Tangent=Location(Trip.distance+48.)-Location(Trip.distance-48.);
     const FRotator Facing(0,Tangent.Rotation().Yaw+Trip.turn,0);
-    const bool bDetailed=bAtFair && bVisible && !Resident.bPet && Resident.Height>=128.f &&
-       FVector::DistSquared2D(Position,Plaza)<FMath::Square(3700.) &&
+    const bool bDetailed=bInTown && bVisible && !Resident.bPet && Resident.Height>=128.f &&
        StreetCast->Show(Index,Resident.Appearance,Resident.Height,Position,Facing.Yaw,
                         Time+Resident.Shift,Trip,Nearby);
     if(!bBatch && WasVisible[Index]==bVisible && (Resident.bPet || bDetailed==(LastFrames[Index]==INDEX_NONE)))

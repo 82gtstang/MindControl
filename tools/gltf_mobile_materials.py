@@ -74,6 +74,8 @@ def material_for(doc,binary,index,material_dest):
         return material_cache[key]
     aliases={"Weathered oak":"Oak","Lime plaster":"Plaster","Limestone":"Limestone","Terracotta 0":"Terracotta0","Terracotta 1":"Terracotta1","Terracotta 2":"Terracotta2"}
     name="M_Raven_"+aliases.get(spec.get("name"),key[1])
+    if spec.get("name","").startswith("Visage_"):
+        name="M_Raven_"+spec["name"]
     path=material_dest+"/"+name
     mat=ASSETS.load_asset(path) if ASSETS.does_asset_exist(path) else ASSET_TOOLS.create_asset(name,material_dest,unreal.Material,unreal.MaterialFactoryNew())
     if not mat:
@@ -103,14 +105,31 @@ def material_for(doc,binary,index,material_dest):
         base_node=n
     if normal_texture:
         sample(normal_texture,unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL,unreal.MaterialProperty.MP_NORMAL)
-    scalar(pbr.get("roughnessFactor",.8),unreal.MaterialProperty.MP_ROUGHNESS)
-    scalar(pbr.get("metallicFactor",0),unreal.MaterialProperty.MP_METALLIC)
+    if not label.startswith("Brocade_"):
+        scalar(pbr.get("roughnessFactor",.8),unreal.MaterialProperty.MP_ROUGHNESS)
+        scalar(pbr.get("metallicFactor",0),unreal.MaterialProperty.MP_METALLIC)
+    if label.startswith("Visage_"):
+        # The second UV chart differs only at the eyelids. One texture fetch
+        # is enough for every phase of a blink on the mobile renderer.
+        open_uv=node(unreal.MaterialExpressionTextureCoordinate)
+        closed_uv=node(unreal.MaterialExpressionTextureCoordinate)
+        closed_uv.set_editor_property("coordinate_index",1)
+        blink=node(unreal.MaterialExpressionScalarParameter)
+        blink.set_editor_property("parameter_name",unreal.Name("Blink"))
+        blink.set_editor_property("default_value",0.)
+        mix=node(unreal.MaterialExpressionLinearInterpolate)
+        for expr,port in [(open_uv,"A"),(closed_uv,"B"),(blink,"Alpha")]:
+            if not MEL.connect_material_expressions(expr,"",mix,port):
+                raise RuntimeError("Cannot wire eyelid aperture "+port)
+        if not any(MEL.connect_material_expressions(mix,"",base_node,pin) for pin in ("UVs","Coordinates","")):
+            raise RuntimeError("Cannot wire eyelid UVs")
+        scalar(.26,unreal.MaterialProperty.MP_SPECULAR)
     emission=spec.get("emissiveFactor",[0,0,0])
     is_hall=label.startswith("Hall_") and "/GildedCrown/" in material_dest
     if label.startswith("RavenBazaar_"):
         strength=spec.get("extensions",{}).get("KHR_materials_emissive_strength",{}).get("emissiveStrength",1.)
         emission=[v*min(strength,5.) for v in emission]
-    if label=="Mkt_BlueStandard":
+    if label=="Mkt_BlueStandard" or label.startswith(("Visage_","Brocade_")):
         mat.set_editor_property("two_sided",True)
     if dyed:
         # The rest-pose fabric and hair masks follow the skin through every pose.
@@ -133,7 +152,21 @@ def material_for(doc,binary,index,material_dest):
         weights="saturate(Regions.xy)"
         # A Blender texture grid uses a bottom-left origin. UV0 is V-flipped at export.
         if label.startswith("Brocade_"):
-            weights="float2(step(Regions.y,0.25)*step(Regions.x,0.49),0.0)"
+            weights="float2(step(Regions.y,0.25),0.0)"
+            # Row two contains mail, burnished steel, brass and dark iron.
+            # Coordinates use the glTF top-left convention after export.
+            for prop,code in [
+                (unreal.MaterialProperty.MP_ROUGHNESS,"lerp(.64,.32,metalMask)"),
+                (unreal.MaterialProperty.MP_METALLIC,"metalMask*.68")]:
+                shine=node(unreal.MaterialExpressionCustom)
+                shine.set_editor_property("output_type",unreal.CustomMaterialOutputType.CMOT_FLOAT1)
+                uv=unreal.CustomInput()
+                uv.set_editor_property("input_name","Chart")
+                shine.set_editor_property("inputs",[uv])
+                shine.set_editor_property("code","float metalMask = step(.25,Chart.y)*step(Chart.y,.5); return "+code+";")
+                if not MEL.connect_material_expressions(coord,"",shine,"Chart"):
+                    raise RuntimeError("Cannot wire costume atlas")
+                output(shine,"",prop)
         dye.set_editor_property("code","float2 w="+weights+"; return Original.rgb * lerp(float3(1,1,1),ClothDye.rgb,w.x) * lerp(float3(1,1,1),HairDye.rgb,w.y);")
         for label_in,src,pin in wires:
             if not MEL.connect_material_expressions(src,pin,dye,label_in):

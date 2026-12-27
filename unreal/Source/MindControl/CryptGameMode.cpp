@@ -1675,61 +1675,91 @@ void ACryptGameMode::BeginPlay()
  }
  // Three original comic gate wardens above the drawbridge, looking down toward arrivals.
  Masonry(FVector(-1190,0,690),FVector(330,920,20));
- TArray<AStaticMeshActor*> Wardens;
- TArray<UTextRenderComponent*> WardenLines;
- const TCHAR* WardenModels[]={TEXT("Villager0"),TEXT("Artisan0"),TEXT("Wizard0")};
+ // Gate watch. Keep the parapet, taunts and sound triggers in their original
+ // locations. The sentries now turn their heads before following with the body.
+ struct FGateWarden
+ {
+  RavenFair::FPlayer Guard;
+  TWeakObjectPtr<UTextRenderComponent> Label;
+  FVector Feet=FVector::ZeroVector;
+  double Heading=180.;
+  int32 Station=0;
+  bool bSpeaking=false;
+ };
+ TArray<FGateWarden> Wardens;
  for(int32 I=0;I<3;++I)
  {
-  const FString Path=FString::Printf(TEXT("/Game/Characters/Town/Settlers/%s.%s"),WardenModels[I],WardenModels[I]);
-  auto* Mesh=LoadObject<UStaticMesh>(nullptr,*Path);
-  if(!Mesh) Mesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Characters/Town/Townsperson.Townsperson"));
-  if(!Mesh) continue;
-  const auto Bounds=Mesh->GetBounds();const double Scale=170./FMath::Max(1.,Bounds.BoxExtent.Z*2.);
-  const FVector Feet=CastleCenter+FVector(-1260,(I-1)*230,700);
-  auto* Guard=GetWorld()->SpawnActor<AStaticMeshActor>(Feet,FRotator(0,90,0));
-  if(!Guard) continue;
-  auto* Body=Guard->GetStaticMeshComponent();Body->SetMobility(EComponentMobility::Movable);
-  Body->SetStaticMesh(Mesh);Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-  Guard->SetActorScale3D(FVector(Scale));
-  Guard->AddActorWorldOffset(FVector(0,0,(Bounds.BoxExtent.Z-Bounds.Origin.Z)*Scale));
-  auto* Label=NewObject<UTextRenderComponent>(Guard);
-  Guard->AddInstanceComponent(Label);Label->SetupAttachment(Body);
-  Label->SetRelativeLocation(FVector(0,0,205./Scale));Label->SetHorizontalAlignment(EHTA_Center);
-  Label->SetWorldSize(32./Scale);Label->SetTextRenderColor(FColor(255,224,140));
-  Label->SetText(FText::GetEmpty());Label->RegisterComponent();
-  Wardens.Add(Guard);WardenLines.Add(Label);
+  FGateWarden Warden;
+  Warden.Station=I;
+  Warden.Feet=CastleCenter+FVector(-1260,(I-1)*230,700);
+  const RavenFair::Performer Uniform=I==1 ?
+   RavenFair::Performer{RavenFair::Costume::Watch,MarketGestures::Sentry,188.,1.02} :
+   RavenFair::Performer{RavenFair::Costume::Ranger,MarketGestures::Scout,I==0?176.:181.,I==0?.97:1.03};
+  Warden.Guard.Spawn(GetWorld(),&CryptSettlements::ServiceMeshOffset,Uniform,I+62,false);
+  auto* Sentry=Warden.Guard.Actor.Get();
+  if(!Sentry) continue;
+  Warden.Guard.Pose(Warden.Feet,180.,0.,0.,0.,false);
+  auto* Label=NewObject<UTextRenderComponent>(Sentry);
+  Sentry->AddInstanceComponent(Label);Label->SetupAttachment(Sentry->GetSkeletalMeshComponent());
+  Label->SetAbsolute(false,true,true);
+  Label->SetHorizontalAlignment(EHTA_Center);Label->SetWorldSize(32.);
+  Label->SetTextRenderColor(FColor(255,224,140));Label->SetText(FText::GetEmpty());
+  Label->RegisterComponent();
+  Label->SetWorldLocation(Warden.Feet+FVector(0,0,Uniform.height+33.));
+  Warden.Label=Label;
+  Wardens.Add(Warden);
  }
  if(!Wardens.IsEmpty())
  {
   FTimerHandle WardenTimer;
-  GetWorldTimerManager().SetTimer(WardenTimer,FTimerDelegate::CreateWeakLambda(this,[this,CastleCenter,Wardens,WardenLines,Next=0,Last=-100.f]() mutable
+  GetWorldTimerManager().SetTimer(WardenTimer,FTimerDelegate::CreateWeakLambda(this,[this,CastleCenter,Wardens,Next=0,Last=-100.f,Previous=-1.f]() mutable
   {
+   const float Now=GetWorld()->GetTimeSeconds();
+   if(Now==Previous) return;
+   const double Delta=std::clamp(double(Now-Previous),0.,.1);
+   Previous=Now;
    auto* PC=GetWorld()->GetFirstPlayerController();auto* Hero=PC?Cast<ACryptHero>(PC->GetPawn()):nullptr;
    if(!Hero) return;
    const FVector P=Hero->GetActorLocation(),Local=P-CastleCenter;
    const bool Approaching=Local.X>-2550 && Local.X<-850 && FMath::Abs(Local.Y)<650 && Local.Z<300;
-   const float Now=GetWorld()->GetTimeSeconds();
-   for(int32 I=0;I<Wardens.Num();++I)
+   const bool InSight=FVector::DistSquared2D(Local,FVector(-1260,0,0))<FMath::Square(7050.);
+   for(FGateWarden& Warden:Wardens)
    {
-    if(!IsValid(Wardens[I]) || !IsValid(WardenLines[I])) continue;
-    const FVector Look=P-Wardens[I]->GetActorLocation();
-    Wardens[I]->SetActorRotation(FRotator(0,Look.Rotation().Yaw-90,0));
-    WardenLines[I]->SetWorldRotation(Look.Rotation());
-    if(!Approaching || Now-Last>4.f) WardenLines[I]->SetText(FText::GetEmpty());
+    if(!Warden.Guard.Actor.IsValid() || !Warden.Label.IsValid()) continue;
+    if(!InSight) { Warden.Guard.SetActive(false); continue; }
+    const FVector Look=P-Warden.Feet;
+    const double Focus=RavenFair::Ease((2390.-Look.Size2D())/1100.)*RavenFair::Ease((-Look.X+140.)/490.);
+    const double Offset=std::atan2(-Look.Y,-Look.X)*180./UE_DOUBLE_PI;
+    const double Angle=std::clamp(Offset,-68.,68.)*Focus;
+    const double Desired=180.+Angle*.44;
+    Warden.Heading+=(Desired-Warden.Heading)*(1.-std::exp(-3.*Delta));
+    const double Gaze=std::clamp((180.+Angle-Warden.Heading)*UE_DOUBLE_PI/180.,-.61,.61);
+    Warden.Guard.Look+=(Gaze-Warden.Guard.Look)*(1.-std::exp(-7.*Delta));
+    const double Seconds=RavenFair::ActionTime(Now,63+Warden.Station);
+    Warden.Guard.Pose(Warden.Feet,Warden.Heading,Seconds,0.,0.,true);
+    if(Warden.bSpeaking)
+    {
+     if(Approaching && Now-Last<=4.f) Warden.Label->SetWorldRotation(Look.Rotation());
+     else {Warden.Label->SetText(FText::GetEmpty());Warden.bSpeaking=false;}
+    }
    }
    if(Approaching && Now-Last>=5.f)
    {
     static const TCHAR* Lines[]={TEXT("Halt! Your boots look more important than your title!"),TEXT("A knight, are you? A newt would announce itself more politely!"),TEXT("Welcome! Mind the drawbridge. It has standards!")};
     const int32 I=Next%Wardens.Num(),Line=Next%3;
-    if(IsValid(WardenLines[I])) WardenLines[I]->SetText(FText::FromString(Lines[Line]));
+    if(Wardens[I].Label.IsValid())
+    {
+     Wardens[I].Label->SetText(FText::FromString(Lines[Line]));
+     Wardens[I].bSpeaking=true;
+    }
     Hero->ReportGateTaunt(Lines[Line]);
     const FString SoundPath=FString::Printf(TEXT("/Game/Environment/MindControl/Audio/GateTaunt%d.GateTaunt%d"),Line,Line);
-    if(IsValid(Wardens[I]))
+    if(Wardens[I].Guard.Actor.IsValid())
      if(auto* Voice=LoadObject<USoundBase>(nullptr,*SoundPath))
-      UGameplayStatics::PlaySoundAtLocation(this,Voice,Wardens[I]->GetActorLocation(),Hero->GetAudioSetting(0)*Hero->GetAudioSetting(4));
+      UGameplayStatics::PlaySoundAtLocation(this,Voice,Wardens[I].Guard.Actor->GetActorLocation(),Hero->GetAudioSetting(0)*Hero->GetAudioSetting(4));
     ++Next;Last=Now;
    }
-  }),.2f,true);
+  }),1.f/60.f,true);
  }
  // Three monsters stand between the starting point and the town.
  for(int32 i=0;i<3;++i)

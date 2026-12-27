@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Ravenshollow • lantern market, merchants and animated townspeople
+run-name: Ravenshollow • lifelike watch patrols, merchants and townspeople
 on:
   workflow_dispatch:
     inputs:
@@ -472,7 +472,7 @@ jobs:
           $process = Start-Process -FilePath $editor -ArgumentList $arguments -PassThru
           # Wait for Unreal itself; Android tooling can leave a child process running.
           $process.WaitForExit()
-          if ($process.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'MEDIEVAL_IMPORT_COMPLETE 55' -Quiet) -or !(Select-String -Path $log -Pattern 'SHOP_SIGN_IMPORT_COMPLETE 7' -Quiet)) {
+          if ($process.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'MEDIEVAL_IMPORT_COMPLETE 56' -Quiet) -or !(Select-String -Path $log -Pattern 'SHOP_SIGN_IMPORT_COMPLETE 7' -Quiet)) {
             if (Test-Path $log) { Get-Content $log -Tail 120 }
             throw "Medieval import failed: $($process.ExitCode)"
           }
@@ -690,8 +690,8 @@ jobs:
           if ($apks.Count -eq 0) { throw 'No APK was produced.' }
           $cups = @(Get-ChildItem 'unreal\Saved\Cooked\Android*\MindControl\Content\Environment\GildedCrown\Runtime\Tankard\Tankard.uasset' -ErrorAction SilentlyContinue)
           if (!$cups.Count) { throw 'Missing cooked Android tankard' }
-          $townMeshes = @('Stag_Inn','Guild_Hall','Town_Temple','General_Store','A2_Armory','Blacksmith_Shop','Sorcerer_Shop','Market_Fountain','Market_Stall_Green','Market_Stall_Red','Market_Stall_Ochre','H5_Cottage','H5_Cottage_OneStory','H5_Cottage_TwoStory','Grove_Oak','Grove_Elm','Grove_Birch','Grove_Pine','Grove_Willow','Grove_Hazel','Grove_Juniper','Grove_Rose','Grove_Heather','Market_Apothecary','Market_Bakery','Market_Produce','Market_Textiles','Market_Sapphire','Market_Loaf','Market_Cobbles','Market_RoyalFountain','Market_Pennant','Market_Cascade','Market_Flowers','Fair_Apothecary','Fair_Weaver','Fair_Guard','Fair_Wayfarer','Fair_Magus')
-          foreach ($actor in @('Fair_Apothecary','Fair_Guard','Fair_Magus','Fair_Wayfarer','Fair_Weaver')) {
+          $townMeshes = @('Stag_Inn','Guild_Hall','Town_Temple','General_Store','A2_Armory','Blacksmith_Shop','Sorcerer_Shop','Market_Fountain','Market_Stall_Green','Market_Stall_Red','Market_Stall_Ochre','H5_Cottage','H5_Cottage_OneStory','H5_Cottage_TwoStory','Grove_Oak','Grove_Elm','Grove_Birch','Grove_Pine','Grove_Willow','Grove_Hazel','Grove_Juniper','Grove_Rose','Grove_Heather','Market_Apothecary','Market_Bakery','Market_Produce','Market_Textiles','Market_Sapphire','Market_Loaf','Market_Cobbles','Market_RoyalFountain','Market_Pennant','Market_Cascade','Market_Flowers','Fair_Apothecary','Fair_Weaver','Fair_Guard','Fair_Wayfarer','Fair_Magus','Fair_Ranger')
+          foreach ($actor in @('Fair_Apothecary','Fair_Guard','Fair_Magus','Fair_Wayfarer','Fair_Weaver','Fair_Ranger')) {
             foreach ($clip in @('Walk_Fast_Loop','Serve_Drinks')) {
               if (!(Test-Path "unreal\Saved\Cooked\Android*\MindControl\Content\Environment\MindControl\Medieval\$actor\$clip.uasset")) { throw "Missing market animation $actor/$clip" }
             }

@@ -97,8 +97,10 @@ def build(entry):
     write(rig,body,name)
     if name=='Apothecary':
         from market_costume import costume
-        for role in ('Guard','Wayfarer','Magus'):
+        from market_heads import build_head
+        for role in ('Guard','Wayfarer','Magus','Ranger'):
             outfit=costume(rig,body,role)
+            build_head(outfit,role)
             write(rig,outfit,role)
             bpy.data.objects.remove(outfit,do_unlink=True)
 for source in sources:
