@@ -7,28 +7,11 @@ import numpy as np
 folder=Path(sys.argv[sys.argv.index('--')+1]).resolve()
 folder.mkdir(exist_ok=True, parents=True)
 sys.path.insert(0,str(Path(__file__).resolve().parent))
+from market_walk import close_walk_loop
+
 sources=(
  ("Apothecary","MINDCONTROL_BARMAID_BLONDE_GLB",r"D:\3D\Barmaid_Blonde_FingerCurl.glb","1069e924f7f8b862e0c69aee24047ef693dfb0bd1373bb473fc0d47c8bbdc2e6"),
  ("Weaver","MINDCONTROL_BARMAID_DARK_GLB",r"D:\3D\Barmaid_Walk_Clean_Serve_BackTextureFix.glb","bf3ebd83c9925f366aeb13b3ed28ef2abc577a7175dd1f4f4a0ddfa4494da990"))
-
-def close_walk_loop(data,doc):
-    # Blender samples the 0.94 s source at whole frames. Its last key falls
-    # short of the loop boundary, leaving a small ankle jump on every stride.
-    base=28+struct.unpack_from("<I",data,12)[0]
-    walk,=[a for a in doc["animations"] if a["name"]=="Walk_Fast_Loop"]
-    accessors=doc["accessors"]
-    other_views={accessors[s["output"]]["bufferView"] for a in doc["animations"]
-                 if a is not walk for s in a["samplers"]}
-    for sampler in walk["samplers"]:
-        acc=accessors[sampler["output"]]
-        view=doc["bufferViews"][acc["bufferView"]]
-        if (acc["bufferView"] in other_views or acc["componentType"]!=5126
-                or sampler.get("interpolation","LINEAR") not in ("LINEAR","STEP")):
-            raise ValueError("Unexpected walk animation layout")
-        size={"VEC3":12,"VEC4":16}[acc["type"]]
-        first=base+view.get("byteOffset",0)+acc.get("byteOffset",0)
-        last=first+(acc["count"]-1)*view.get("byteStride",size)
-        data[last:last+size]=data[first:first+size]
 
 def write(rig,body,name):
     dest=folder/("Fair_"+name+".glb")
@@ -38,13 +21,12 @@ def write(rig,body,name):
     body.select_set(True)
     bpy.ops.export_scene.gltf(filepath=str(dest),export_format='GLB',use_selection=True,
         export_animation_mode='NLA_TRACKS', export_frame_step=1,export_all_influences=False)
-    data=bytearray(dest.read_bytes())
+    data=dest.read_bytes()
     doc=json.loads(data[20:20+struct.unpack_from("<I",data,12)[0]])
     assert len(doc['skins'])==1 and len(doc['meshes'])==1 and doc['images']
     assert {'Walk_Fast_Loop','Serve_Drinks'}=={a['name'] for a in doc['animations']}
     assert all('JOINTS_0' in p['attributes'] and 'WEIGHTS_0' in p['attributes'] for p in doc['meshes'][0]['primitives'])
-    close_walk_loop(data,doc)
-    dest.write_bytes(data)
+    dest.write_bytes(close_walk_loop(data))
     print("MARKET_RIG",name,len(body.data.polygons),[a['name'] for a in doc['animations']],flush=True)
 
 def cloth_mask(body):

@@ -44,7 +44,11 @@ class Model:
         offset = a.get('byteOffset', 0)
         stride = self.doc['bufferViews'][a['bufferView']].get('byteStride', fmt.size)
         assert a['count'] and stride >= fmt.size, (self.name,i)
-        return [fmt.unpack_from(view, offset+j*stride) for j in range(a['count'])]
+        values = [fmt.unpack_from(view, offset+j*stride) for j in range(a['count'])]
+        if a.get('normalized'):
+            scale = {5121:255,5123:65535}[a['componentType']]
+            return [tuple(x/scale for x in row) for row in values]
+        return values
 
     def texture(self, ref):
         index = self.doc['textures'][ref['index']]['source']
@@ -139,19 +143,27 @@ class Model:
         for name, expected in [('Walk_Fast_Loop',28/30), ('Serve_Drinks',102/30)]:
             anim = clips[name]
             active = set()
+            start, end = math.inf, -math.inf
             for channel in anim['channels']:
                 target = channel['target']
                 assert target['node'] in joints
-                if target['path'] != 'rotation':
-                    continue
                 sampler = anim['samplers'][channel['sampler']]
                 times = [v for v, in self.read(sampler['input'])]
                 q = self.read(sampler['output'])
-                assert len(times)==len(q) and all(a<b for a,b in zip(times,times[1:]))
+                span = 3 if sampler.get('interpolation') == 'CUBICSPLINE' else 1
+                assert len(times)*span==len(q) and all(a<b for a,b in zip(times,times[1:]))
+                assert all(math.isfinite(value) for row in q for value in row)
+                start, end = min(start,times[0]), max(end,times[-1])
+                if name == 'Walk_Fast_Loop':
+                    assert q[:span] == q[-span:], (self.name, target, 'walk seam')
+                if target['path'] != 'rotation':
+                    continue
+                q = q[span//2::span]  # Only values are quaternions, not the tangents.
                 assert all(abs(math.hypot(*row)-1.)<.002 for row in q)
                 if len(times)>2 and any(math.dist(q[0],row)>.0001 for row in q):
-                    assert abs(times[-1]-times[0]-expected)<.04, (self.name,name,'clip duration')
                     active.add(d['nodes'][target['node']]['name'])
+            # Constant and optimized channels may have a shorter range than the clip.
+            assert abs(end-start-expected)<.04, (self.name,name,'clip duration',start,end)
             assert hands<=active, (self.name,name,'missing hand motion')
             if name=='Walk_Fast_Loop':
                 assert {'Thigh_L','Thigh_R','Shin_L','Shin_R'}<=active

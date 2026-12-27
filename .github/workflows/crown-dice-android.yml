@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Ravenshollow • market pawn fix and animated watch patrols
+run-name: Ravenshollow • protect shared animation tracks in the market
 on:
   workflow_dispatch:
     inputs:
@@ -17,6 +17,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
+      - name: Verify shared Blender walk and serving tracks
+        run: python3 tests/market/test_walk.py
       - name: Verify Ravenshollow doors, bridges, merchant routes and planting clearances
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/ravenshollow/test.cpp -o /tmp/raven-town
