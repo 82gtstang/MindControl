@@ -251,7 +251,7 @@ def details(i):
             top=z+length+.015
             for a in [.2,1.5,3,4.8,5.4]:
                 f=r*(.42+.26*math.cos(a*4))
-                sphere('Wax drip',(x+.95*r*math.cos(a),y+.95*r*math.sin(a),top-f),(r*.16,r*.16,f))
+                sphere('Wax drip',(x+.95*r*math.cos(a),y+.95*r*math.sin(a),top-f),(r*.16,r*.16,f),wax)
             cylinder('Wick',(x,y,top+.012),.003,.024,wick)
             sphere('Flame',(x,y,top+.041),(.012,.012,.032),fire)
         return 'Detailed window candles with bronze trays, wax drips, visible wicks and emissive flames'
