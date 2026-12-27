@@ -20,6 +20,128 @@ def smooth(a, b, value):
     return t * t * (3.0 - 2.0 * t)
 
 
+def refine_bodice(body, target_path):
+    """Bake the leather finish in bind space across the existing UV islands."""
+    from pathlib import Path
+    import numpy as np
+    mesh = body.data
+    node, = [n for n in mesh.materials[0].node_tree.nodes if n.type == 'TEX_IMAGE']
+    source = node.image
+    width, height = source.size
+    if not mesh.uv_layers.active or min(width, height) < 1024:
+        raise RuntimeError("Missing Ocean Serenity color atlas or UVs")
+    colors = np.empty(width * height * 4, np.float32)
+    source.pixels.foreach_get(colors)
+    pixels = colors.reshape(height, width, 4)
+    positions = np.empty((len(mesh.vertices), 3), np.float32)
+    mesh.vertices.foreach_get("co", positions.ravel())
+    uv = np.empty((len(mesh.loops), 2), np.float32)
+    mesh.uv_layers.active.data.foreach_get("uv", uv.ravel())
+    uv *= (width, height)
+    mesh.calc_loop_triangles()
+    # Some single triangles were mapped to unrelated patches of the atlas.
+    # Only weld an orphan if all three vertices agree on a different local
+    # island and the matching UV edges are proportional to the surface.
+    from collections import Counter, defaultdict
+    groups = defaultdict(Counter)
+    chest = []
+    for tri in mesh.loop_triangles:
+        ids = list(tri.vertices)
+        x,y,z = positions[ids].mean(axis=0)
+        if abs(x)<.175 and y<-.015 and 1.17<z<1.63:
+            chest.append(tri)
+            for k,l in zip(ids,tri.loops):
+                groups[k][tuple(uv[l])] += 1
+    repairs = 0
+    for tri in chest:
+        ids, loops = list(tri.vertices), list(tri.loops)
+        dominant = [groups[k].most_common(1)[0] for k in ids]
+        if any(n<2 or groups[k][tuple(uv[l])]!=1 for k,l,(_,n) in zip(ids,loops,dominant)):
+            continue
+        patch = np.array([v for v,n in dominant])
+        lengths = np.linalg.norm(patch-np.roll(patch,1,axis=0),axis=1)
+        spans = np.linalg.norm(positions[ids]-np.roll(positions[ids],1,axis=0),axis=1)
+        if np.all(lengths < 2400*spans+1) and np.all(lengths > 200*spans):
+            uv[loops] = patch
+            for l,point in zip(loops,patch):
+                mesh.uv_layers.active.data[l].uv = (float(point[0]/width),float(point[1]/height))
+            repairs += 1
+    print("OCEAN_CHEST_UV_REPAIRS", repairs,flush=True)
+    samples = []
+    for tri in mesh.loop_triangles:
+        coords = positions[list(tri.vertices)]
+        x, y, z = coords.mean(axis=0)
+        if abs(x) > .17 or y > -.025 or not 1.18 < z < 1.62:
+            continue
+        a, b, c = uv[list(tri.loops)].astype(float)
+        ab, ac = b-a, c-a
+        det = ab[0]*ac[1]-ab[1]*ac[0]
+        if abs(det) < 1e-6:
+            continue
+        lo = np.maximum(0, np.floor(np.minimum(np.minimum(a,b),c)).astype(int))
+        hi = np.minimum((width,height), np.ceil(np.maximum(np.maximum(a,b),c)).astype(int))
+        j, i = np.mgrid[lo[1]:hi[1],lo[0]:hi[0]]
+        dx, dy = i+.5-a[0], j+.5-a[1]
+        u = (dx*ac[1]-dy*ac[0])/det
+        v = (dy*ab[0]-dx*ab[1])/det
+        keep = (u>=0) & (v>=0) & (u+v<=1)
+        if keep.any():
+            xyz = coords[0]+u[keep,None]*(coords[1]-coords[0])+v[keep,None]*(coords[2]-coords[0])
+            samples.append(np.column_stack((i[keep],j[keep],xyz)))
+    i,j,x,y,z = np.concatenate(samples).T
+    i,j = i.astype(int),j.astype(int)
+    rgb = pixels[j,i,:3].copy()
+    def ramp(t):
+        a = np.clip(t,0,1)
+        return a*a*(3-2*a)
+    def mix(color,mask):
+        rgb[:] += (color-rgb)*mask[:,None]
+    ax = abs(x)
+    front = ramp((.144-ax)/.021)*ramp((-y-.052)/.05)
+    # Blend away narrow dark paint scratches above the neckline. Protect
+    # the necklace, hair and the outer straps with a tapered chest mask.
+    skin = ramp((.091-ax)/.014)*ramp((ax-.017)/.012)*ramp((z-1.522)/.012)*ramp((1.571-z)/.018)*front
+    smooth_color = np.median([pixels[(j+dj)%height,(i+di)%width,:3]
+                              for di,dj in ((0,0),(4,0),(-4,0),(0,4),(0,-4),(3,-3),(-3,3),(3,3),(-3,-3))],axis=0)
+    mix(smooth_color,skin*ramp((smooth_color[:,0]-rgb[:,0])/.035))
+    # Use the same three-dimensional coordinates on either side of UV cuts.
+    edge = np.interp(ax,[0,.012,.025,.045,.065,.087,.105,.134],
+                     [1.447,1.467,1.487,1.504,1.515,1.523,1.526,1.51])
+    depth = edge-z
+    leather = front*ramp((depth+.002)/.004)*ramp((z-1.213)/.055)
+    grain = np.sin(2110*x+521*y)*np.sin(1850*z-451*y)
+    shine = np.clip(rgb.mean(axis=1),.001,.16)
+    tone = (.018+.55*shine+.002*grain)[:,None]*np.array([.82,.88,1.])
+    mix(tone,leather*.78)
+    # Warm metal binding with a recessed seam and small spaced stitches.
+    gold = (.65+2.8*shine+.06*grain)[:,None]*np.array([.35,.225,.112])
+    def line(d,w):
+        return ramp((w+.001-abs(d))/.002)
+    mix([.009,.006,.004],leather*line(depth-.009,.008))
+    mix(gold,leather*line(depth-.006,.003))
+    mix(gold,leather*line(depth-.014,.0013)*ramp(.6+np.sin(552*(ax+.45*depth+.24*z))))
+    panel = leather*ramp((1.427-z)/.022)
+    mix([.01,.007,.005],panel*line(ax,.019)*.82)
+    mix(gold,panel*line(ax-.019,.0016)*.68)
+    loop = abs((z-1.25)%.029-.0145)
+    mix([.12,.072,.046],panel*line(loop-ax*.88,.0016)*ramp((.017-ax)/.003))
+    mix(gold,panel*line(np.hypot(ax-.015,loop-.013),.003))
+    pixels[j,i,:3] = rgb
+    if np.count_nonzero(leather>.5)<1000:
+        raise RuntimeError("Unexpected Ocean Serenity chest UV coverage")
+    # A distinct packed file keeps the original FBX and its texture unchanged.
+    image = source.copy()
+    image.name = "OceanSerenity_Leather"
+    image.filepath_raw = str(Path(target_path).resolve().with_name("OceanSerenity_Leather.png"))
+    image.file_format = 'PNG'
+    image.pixels.foreach_set(colors)
+    image.update()
+    image.save()
+    image.pack()
+    node.image = image
+    print("OCEAN_BODICE_BAKED", width,height,int((leather>.5).sum()),flush=True)
+
+
 def repair_arm_binding(body, rig):
     """Keep the approved FBX surface intact and fix the skinning at arm contacts.
 
@@ -758,6 +880,7 @@ def main():
     missing_clips = sorted(({name for name in CLIPS if "SwordAttack" not in name and "SwordThrust" not in name} - {"Swim", "Spin", "WalkAttack", "RunAttack", "PokerSit"}) - set(originals))
     if missing_clips:
         raise RuntimeError("Input FBX missing required source clips: " + ", ".join(missing_clips))
+    refine_bodice(body, target_path)
     repair_arm_binding(body, rig)
     add_hair_rig(body, rig)
     scene.render.fps = FPS

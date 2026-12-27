@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Gilded Crown bar, stair access and NPC animation stability
+run-name: Ocean Serenity chest texture and UV seam repair
 on:
   workflow_dispatch:
     inputs:
