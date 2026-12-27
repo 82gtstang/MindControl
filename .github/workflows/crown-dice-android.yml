@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Ravenshollow • Gilded Crown side entrance and front row seats
+run-name: Ravenshollow • Gilded Crown duet and stage-facing seats
 on:
   workflow_dispatch:
     inputs:
@@ -33,6 +33,7 @@ jobs:
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/pub-service/test.cpp -o /tmp/pub-service
           /tmp/pub-service
+          python3 tests/pub-service/test_duet.py
       - name: Verify all 90 abilities, refunds and save migration
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic -Iunreal/Source/MindControl tests/combat-skills/test.cpp -o /tmp/combat-skills
@@ -694,6 +695,13 @@ jobs:
           if ($apks.Count -eq 0) { throw 'No APK was produced.' }
           $cups = @(Get-ChildItem 'unreal\Saved\Cooked\Android*\MindControl\Content\Environment\GildedCrown\Runtime\Tankard\Tankard.uasset' -ErrorAction SilentlyContinue)
           if (!$cups.Count) { throw 'Missing cooked Android tankard' }
+          foreach ($performer in @('BarmaidDark','BarmaidBlonde')) {
+            $folder = "unreal\Saved\Cooked\Android*\MindControl\Content\Environment\GildedCrown\Runtime\$performer"
+            foreach ($clip in @('Crown_Duet','Walk_Fast_Loop','Bend_Clean_Wipe','Serve_Drinks')) {
+              if (!(Test-Path "$folder\$clip.uasset")) { throw "Missing cooked animation $performer/$clip" }
+            }
+          }
+          Write-Host 'Verified the Crown duet and all three service clips for both barmaids.'
           if (!(Test-Path 'unreal\Saved\Cooked\Android*\MindControl\Content\Environment\GildedCrown\Runtime\M_CrownHearth.uasset')) {
             throw 'Missing animated fireplace material'
           }

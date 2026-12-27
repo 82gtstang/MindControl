@@ -80,7 +80,7 @@ foreach ($name in @('StoneWall','BarrelsAndCrate','Planters','Window','Lantern',
   }
 }
 foreach ($name in @('BarmaidDark','BarmaidBlonde')) {
-  if (!(Select-String -LiteralPath $log -Pattern "GILDED_CROWN_BARMAID_IMPORTED $name 3" -Quiet)) {
+  if (!(Select-String -LiteralPath $log -Pattern "GILDED_CROWN_BARMAID_IMPORTED $name 4" -Quiet)) {
     throw "Required barmaid mesh or animation missing: $name"
   }
 }

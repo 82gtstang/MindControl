@@ -404,10 +404,10 @@ for i in range(4):
 for s in (-1,1):
     chair(298,-245+s*82,pi if s>0 else 0.)
 hanging((274,-245,81),13,3)
-# One close row parallel to the apron. Aim each cushion at the centre mark.
+# All nine chairs face straight toward the apron. The chair's local +Y
+# points out over the cushion, so rotating by 90 degrees makes that -X.
 for index in range(-4,5):
-    offset=61*index
-    chair(-72,765+offset,pi/2+math.atan2(offset,254))
+    chair(-72,765+61*index,pi/2)
 for x,y in ((-480,155),(491,280)):
     table(x,y,51,77.43,"Planks")
     for s in (-1,1):

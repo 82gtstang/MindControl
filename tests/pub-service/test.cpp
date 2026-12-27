@@ -109,8 +109,8 @@ static void show(int fps,bool eastFirst)
     assert(t.position.x==(east?NearMark:StageCenter) && t.position.y==(east?665.:865.));
     assert(t.onExcursion && t.floorLift==StageHeight && t.walkWeight==0.);
     assert(t.danceWeight>=0. && t.danceWeight<=1.);
-    assert(t.heading==danceYaw(t.danceSeconds,east));
-    assert(t.heading==-danceYaw(t.danceSeconds,!east));
+    assert(t.heading==0.); // turns are already in each performer's baked clip
+    assert(t.danceWeight==smooth(2.*std::min(t.danceSeconds,DanceDuration-t.danceSeconds)));
    }
    if(old.task==Task::Dance && t.task!=Task::Dance)
    {

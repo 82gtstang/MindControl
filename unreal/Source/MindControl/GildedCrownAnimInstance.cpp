@@ -15,7 +15,7 @@ namespace CrownPerformance
  // The approved Serve_Drinks opening pose is the bind pose on both rigs.
  // Cache the imported bind frames on the game thread. Component-space angles
  // then work across the glTF axis conversion without guessing local bone rolls.
- struct FCrownDuet
+ struct FMarketRig
  {
   struct FJoint
   {
@@ -82,7 +82,7 @@ namespace CrownPerformance
    if(L.Toe.Index==INDEX_NONE || R.Toe.Index==INDEX_NONE)
     Forward=FVector::CrossProduct(Right,FVector::UpVector).GetSafeNormal2D();
    Ready=Complete && !Forward.IsNearlyZero() && !Right.IsNearlyZero();
-   if(!Ready) UE_LOG(LogTemp,Warning,TEXT("Pub dance requires the approved barmaid bind pose on %s"),*Mesh->GetName());
+   if(!Ready) UE_LOG(LogTemp,Warning,TEXT("Market gestures require the approved bind pose on %s"),*Mesh->GetName());
   }
 
   void Trade(FPoseContext& Output,double Seconds,int32 Role,double LookYaw=0.) const
@@ -188,105 +188,8 @@ namespace CrownPerformance
     Add(Arm.Wrist,FQuat(Right,Side*Flow.wrist-.18*Flow.elbow));
    }
   }
-
-  void Perform(FPoseContext& Output,double Seconds,double Weight,bool bEast) const
-  {
-   if(!Ready || Weight<=0.) return;
-   const FVector Up=FVector::UpVector;
-   auto Bone=[&](const FJoint& Joint)->FTransform*
-   {
-    const auto Index=Output.Pose.GetBoneContainer().MakeCompactPoseIndex(FMeshPoseBoneIndex(Joint.Index));
-    return Index.GetInt()==INDEX_NONE?nullptr:&Output.Pose[Index];
-   };
-   auto Rotate=[&](const FJoint& Joint,const FQuat& Delta,bool bSolved=false)
-   {
-    if(auto* Pose=Bone(Joint))
-    {
-     const FQuat Basis=Joint.Parent.GetRotation();
-     const FQuat Local=Basis.Inverse()*Delta*Basis;
-     Pose->SetRotation(((bSolved ? Local : FQuat::Slerp(FQuat::Identity,Local,Weight))*Pose->GetRotation()).GetNormalized());
-    }
-   };
-
-   // Mirrored 4/4 figures. One beat per step, one pair of steps per second.
-   const double T=std::clamp(Seconds,0.,16.);
-   const double Partner=bEast?-1.:1.;
-   const double Beat=std::floor(T*2.);
-   const double Lead=std::fmod(Beat,2.)<1.?Partner:-Partner;
-   const double U=std::clamp((T-.5*Beat-.055)/.39,0.,1.);
-   const double Arc=std::sin(UE_DOUBLE_PI*U);
-   const double Lift=Arc*Arc;
-   const double Phase=T*2.*UE_DOUBLE_PI;
-   const double Sway=-Partner*std::sin(Phase);
-   auto BowAt=[T](double Centre)
-   {
-    const double X=std::clamp((T-Centre)/.85,-1.,1.);
-    return .5+.5*std::cos(UE_DOUBLE_PI*X);
-   };
-   const double Bow=.65*BowAt(1.15)+BowAt(14.85);
-   const double Height=Hips.Bind.Z-LegsAndArms[0].Ankle.Bind.Z;
-   const FVector Shift=Weight*Height*(Right*(.034*Sway)+Forward*(.010*std::sin(Phase*.5)-.018*Bow)
-                             -Up*(.014+.013*(1.-Lift)+.04*Bow));
-   if(auto* Pose=Bone(Hips)) Pose->AddToTranslation(Hips.Parent.InverseTransformVector(Shift));
-
-   const double Phrase=Phase*.25+(bEast?-.12:.10);
-   const double Sweep=Partner*std::sin(Phase*.5-.3);
-   Rotate(Waist,FQuat(Forward,-.06*Sway)*FQuat(Right,.17*Bow)*FQuat(Up,.08*Sweep));
-   Rotate(Chest,FQuat(Right,.11*Bow-.04)*FQuat(Up,.09*Sweep));
-   Rotate(Neck,FQuat(Forward,.04*Sway)*FQuat(Right,.11*Bow));
-   Rotate(Head,FQuat(Up,Partner*(.10+.09*std::cos(Phrase))-.16*Sweep)*FQuat(Right,.035*std::sin(Phase-.5)));
-
-   for(int32 I=0;I<2;++I)
-   {
-    const auto& Limb=LegsAndArms[I];
-    const double Side=I==0?-1.:1.;
-    // Offer one hand, fan out the other, then gather both at the curtsy.
-    const double Offer=.5+.5*Side*Partner*std::sin(Phrase-.45);
-    const double Open=.5+.5*std::sin(Phase*.125+.7);
-    const double Spread=.10+.34*Open+.20*Offer+.075*Side*Sway-.08*Bow;
-    const double Reach=.06+.35*Offer-.13*Bow+.065*Side*Sweep;
-    Rotate(Limb.Shoulder,FQuat(Forward,Side*Spread)*FQuat(Right,-Reach));
-    Rotate(Limb.Elbow,FQuat(Right,-.30-.92*Offer+.13*Side*Sway+.24*Bow));
-    Rotate(Limb.Wrist,FQuat(Forward,-Side*.17)*FQuat(Right,.21*std::cos(Phase*.5-.7)));
-
-    // Target the landing in stage space. The stance foot retains that exact
-    // position and heading through the partner turn until its next pickup.
-    const bool Swing=Side==Lead;
-    auto Yaw=[&](double B){return B<=.5||B>=31.5 ? 0. : CrownService::danceYaw(B*.5,bEast);};
-    const double Earlier=Swing?Beat-.5:Beat+.5;
-    const double Later=Swing?Beat+1.5:Earlier;
-    const double Step=CrownService::smooth(U);
-    const double Bearing=Yaw(Earlier)+(Yaw(Later)-Yaw(Earlier))*Step;
-    const FQuat Plant(Up,(Bearing-CrownService::danceYaw(T,bEast))*UE_DOUBLE_PI/180.);
-    const double Tap=Swing?Lift*Weight:0.;
-    const FVector Goal=Plant.RotateVector(Limb.Ankle.Bind)+
-     Height*Tap*(Forward*(.09+.055*std::cos(Phase*.25))+Right*(Side*.04)+Up*.082);
-    const FVector Span=Goal-(Limb.Hip.Bind+Shift);
-    const FVector Thigh=Limb.Knee.Bind-Limb.Hip.Bind;
-    const FVector Shin=Limb.Ankle.Bind-Limb.Knee.Bind;
-    const double A=Thigh.Size(),B=Shin.Size();
-    if(A<=1.e-4 || B<=1.e-4 || Span.IsNearlyZero()) continue;
-    // Analytic two-link IK, knee pointed along the approaching foot.
-    const double D=std::clamp(Span.Size(),FMath::Abs(A-B)+1.e-6,A+B);
-    const double Along=(A*A-B*B+D*D)/(2.*D);
-    const FVector Axis=Span.GetSafeNormal();
-    // Blend the goals before solving. A post-solve blend at the opening
-    // and closing beats would draw the loaded foot across the stage.
-    const FVector Neutral=(Limb.Ankle.Bind-Limb.Hip.Bind).GetSafeNormal();
-    const FVector RestPole=(Thigh-Neutral*FVector::DotProduct(Thigh,Neutral)).GetSafeNormal();
-    const FVector Pole=RestPole*(1.-Weight)+Plant.RotateVector(Forward)*Weight;
-    const FVector Bend=(Pole-Axis*FVector::DotProduct(Pole,Axis)).GetSafeNormal();
-    const FVector Knee=Axis*Along+Bend*std::sqrt(std::max(0.,A*A-Along*Along));
-    const FQuat Upper=FQuat::FindBetweenNormals(Thigh/A,Knee.GetSafeNormal());
-    const FQuat Lower=FQuat::FindBetweenNormals(Shin/B,(Axis*D-Knee).GetSafeNormal());
-    Rotate(Limb.Hip,Upper,true);
-    Rotate(Limb.Knee,Upper.Inverse()*Lower,true);
-    Rotate(Limb.Ankle,Lower.Inverse()*Plant*FQuat(Right,.13*Tap),true);
-   }
-  }
  };
 }
-
 
 class FCrownServiceProxy final : public FAnimInstanceProxy
 {
@@ -303,16 +206,16 @@ public:
   ServeTime=Anim->ServeTime;
   StrideWeight=Anim->StrideWeight;
   GripWeight=Anim->GripWeight;
-  DanceSeconds=Anim->DanceSeconds;
+  Dance=Anim->Dance.Get();
+  DanceTime=Anim->DanceTime;
   DanceWeight=Anim->DanceWeight;
-  East=Anim->East;
   MarketRole=Anim->MarketRole;
   MarketSeconds=Anim->MarketSeconds;
   MarketPhase=Anim->MarketPhase;
   MarketLook=Anim->MarketLook;
-  if((DanceWeight>0. || MarketRole!=INDEX_NONE) && !Duet.Checked)
+  if(MarketRole!=INDEX_NONE && !MarketRig.Checked)
   {
-   if(auto* Body=Anim->GetOwningComponent()) Duet.Cache(Body->GetSkeletalMeshAsset());
+   if(auto* Body=Anim->GetOwningComponent()) MarketRig.Cache(Body->GetSkeletalMeshAsset());
   }
  }
  virtual bool Evaluate(FPoseContext& Output) override
@@ -325,12 +228,12 @@ public:
    auto TakeStep=[&](FPoseContext& Target)
    {
     Sample(Target,Walk,WalkTime);
-    Duet.Travel(Target,MarketSeconds,MarketRole,MarketPhase,MarketLook);
+    MarketRig.Travel(Target,MarketSeconds,MarketRole,MarketPhase,MarketLook);
    };
    if(Walk && StrideWeight>=1.f) TakeStep(Output);
    else
    {
-    Duet.Trade(Output,MarketSeconds,MarketRole,MarketLook);
+    MarketRig.Trade(Output,MarketSeconds,MarketRole,MarketLook);
     if(Walk && StrideWeight>0.f)
     {
      FPoseContext Step(this);
@@ -339,6 +242,21 @@ public:
      for(const FCompactPoseBoneIndex Index : Output.Pose.ForEachBoneIndex())
       Blend(Output.Pose[Index],Step.Pose[Index],StrideWeight);
     }
+   }
+   return true;
+  }
+  // The route clock drives both sides. Only sample a second sequence
+  // while blending the opening and closing poses with the standing pose.
+  if(Dance && DanceWeight>0.f)
+  {
+   Sample(Output,Dance,DanceTime);
+   if(Serve && DanceWeight<1.f)
+   {
+    FPoseContext Standing(this);
+    Standing.ResetToRefPose();
+    Sample(Standing,Serve,0.f);
+    for(const FCompactPoseBoneIndex Index : Output.Pose.ForEachBoneIndex())
+     Blend(Output.Pose[Index],Standing.Pose[Index],1.f-DanceWeight);
    }
    return true;
   }
@@ -371,15 +289,15 @@ public:
     if(Index.GetInt()!=INDEX_NONE) Blend(Output.Pose[Index],Held.Pose[Index],GripWeight);
    }
   }
-  Duet.Perform(Output,DanceSeconds,DanceWeight,East);
   return true;
  }
 private:
- CrownPerformance::FCrownDuet Duet;
+ CrownPerformance::FMarketRig MarketRig;
  static void Sample(FPoseContext& Out,UAnimSequence* Clip,float Time)
  {
   FAnimationPoseData Pose(Out);
-  Clip->GetAnimationPose(Pose,FAnimExtractContext(double(Time),false,FDeltaTimeRecord(),false));
+  // Preserve pelvis motion in the pose. The service controller places the actor.
+  Clip->GetAnimationPose(Pose,FAnimExtractContext(double(Time),/*bExtractRootMotion=*/false,FDeltaTimeRecord(),false));
  }
  static void Blend(FTransform& Dest,const FTransform& Source,float Weight)
  {
@@ -388,20 +306,20 @@ private:
   Result.NormalizeRotation();
   Dest=Result;
  }
- UAnimSequence *Walk=nullptr,*Serve=nullptr;
+ UAnimSequence *Walk=nullptr,*Serve=nullptr,*Dance=nullptr;
  TArray<int32> Arm;
  int32 MarketRole=INDEX_NONE;
  double MarketSeconds=0.,MarketLook=0.,MarketPhase=0.;
- double DanceSeconds=0.,DanceWeight=0.;
- bool East=false;
+ float DanceTime=0.f,DanceWeight=0.f;
  float WalkTime=0.f,ServeTime=0.f,StrideWeight=0.f,GripWeight=0.f;
 };
 
 FAnimInstanceProxy* UGildedCrownAnimInstance::CreateAnimInstanceProxy(){return new FCrownServiceProxy(this);}
 void UGildedCrownAnimInstance::DestroyAnimInstanceProxy(FAnimInstanceProxy* Proxy){delete static_cast<FCrownServiceProxy*>(Proxy);}
 
-void UGildedCrownAnimInstance::InitializeService(UAnimSequence* WalkClip,UAnimSequence* ServeClip,const TArray<int32>& RightArm)
+void UGildedCrownAnimInstance::InitializeService(UAnimSequence* WalkClip,UAnimSequence* ServeClip,const TArray<int32>& RightArm,UAnimSequence* InDance)
 {
+ Dance=InDance;
  Walk=WalkClip;
  Serve=ServeClip;
  Arm=RightArm;
@@ -416,11 +334,11 @@ void UGildedCrownAnimInstance::SetServicePose(double WalkPhase,double WalkAlpha,
  GripWeight=float(HoldAlpha);
 }
 
-void UGildedCrownAnimInstance::SetDancePose(double Seconds,double Weight,bool bEast)
+void UGildedCrownAnimInstance::SetDancePose(double Seconds,double Weight)
 {
- DanceSeconds=Seconds;
- DanceWeight=std::clamp(Weight,0.,1.);
- East=bEast;
+ DanceWeight=Dance?float(std::clamp(Weight,0.,1.)):0.f;
+ if(DanceWeight>0.f)
+  DanceTime=float(std::clamp(Seconds/CrownService::DanceDuration,0.,1.))*Dance->GetPlayLength();
 }
 
 void UGildedCrownAnimInstance::SetMarketPose(double Seconds,int32 Role,double WalkPhase,double WalkAlpha,double LookYaw)

@@ -137,17 +137,9 @@ namespace CrownService
  // Only change elevation while inside the side access corridor.
  inline bool inWing(Point p) { return std::abs(p.x-StairCenter)<StairWidth*.5; }
  inline constexpr double DanceDuration=16.;
- // Four phrases of eight half-second beats. The animation proxy uses the
- // same yaw at foot contact to compensate each planted foot through a turn.
- inline double danceYaw(double seconds,bool east)
- {
-  static constexpr double steps[]={0.,10.,20.,12.,0.,-9.,-17.,-8.,0.,
-                                   14.,24.,24.,12.,0.,-10.,-10.,0.};
-  const double beat=std::fmod(std::clamp(seconds,0.,DanceDuration)*2.,16.);
-  const int i=int(beat);
-  const double alpha=smooth((beat-i-.16)/.68);
-  return (east?-1.:1.)*(steps[i]+alpha*(steps[i+1]-steps[i]));
- }
+ // The duet includes its turns, steps and weight shifts on the skeleton.
+ // Both actors stay facing the audience at their marks until the exit pivot.
+ inline constexpr double danceYaw(double, bool) { return 0.; }
 
  // Both actor timers run on the game thread. A cue is consumed once on
  // each side. Someone held up by a player cannot strand her partner.

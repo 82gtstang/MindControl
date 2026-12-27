@@ -1,4 +1,5 @@
 """Import the prepared Gilded Crown assets into the mobile project."""
+import hashlib
 import os
 from pathlib import Path
 import sys
@@ -7,6 +8,7 @@ import unreal
 
 sys.path.insert(0, os.path.dirname(__file__))
 from crown_hearth import import_hearth
+from bake_crown_duet import add_duet
 from gltf_mobile_materials import assign_materials, read_glb
 
 
@@ -63,9 +65,6 @@ for name in names:
         unreal.log(f"GILDED_CROWN_ANIMATED {name}")
     unreal.log(f"GILDED_CROWN_IMPORTED {name}")
 
-# Import both approved rigs directly, retaining their own skeleton, textures and clips.
-import hashlib
-
 # Import the native textured Hunyuan3D exterior GLBs, not the procedural
 # placeholders. The MSI render workflow retains these exact named outputs.
 exterior_names = ("StoneWall", "BarrelsAndCrate", "Planters", "Window", "Lantern", "Banner", "Tankard")
@@ -114,6 +113,12 @@ for name, env, default_path, expected_sha in barmaids:
         raise RuntimeError(f"Missing approved barmaid GLB {name}: {source}; refusing incomplete APK")
     if hashlib.sha256(source.read_bytes()).hexdigest() != expected_sha:
         raise RuntimeError(f"Unexpected approved GLB hash for {name}: {source}")
+    # Keep the verified source intact. Interchange uses the original filename
+    # and the complete set of tracks in this run's private prepared copy.
+    prepared = root / name / source.name
+    prepared.parent.mkdir(exist_ok=True, parents=True)
+    add_duet(source, prepared, name == "BarmaidBlonde")
+    source = prepared
     target = f"{destination}/{name}"
     params = unreal.ImportAssetParameters()
     params.is_automated = True
@@ -132,15 +137,26 @@ for name, env, default_path, expected_sha in barmaids:
     assign_materials(mesh, mesh.get_editor_property("materials"), doc, binary, target + "/MobileMaterials")
     save_at(mesh, f"{target}/{name}")
     sequences = [asset for asset in imported if isinstance(asset, unreal.AnimSequence)]
-    for clip in ("Walk_Fast_Loop", "Bend_Clean_Wipe", "Serve_Drinks"):
+    clips = ("Walk_Fast_Loop", "Bend_Clean_Wipe", "Serve_Drinks", "Crown_Duet")
+    for clip in clips:
         key = clip.replace("_", "").lower()
         matches = [seq for seq in sequences if key in seq.get_name().replace("_", "").lower()]
         if len(matches) != 1:
             raise RuntimeError(f"Expected one {clip} sequence for {name}; found {[s.get_name() for s in sequences]}")
+        if matches[0].get_editor_property("skeleton") != mesh.get_editor_property("skeleton"):
+            raise RuntimeError(f"Mismatched skeleton on {name}/{clip}")
+        if clip == "Crown_Duet":
+            # The actor remains at its brass mark. Keep the recorded pelvis
+            # translation and rotation in the skeleton for steps and turns.
+            matches[0].set_editor_property("enable_root_motion", False)
+            matches[0].set_editor_property("force_root_lock", False)
+            duration = matches[0].get_editor_property("sequence_length")
+            if abs(duration - 16.0) > .045:
+                raise RuntimeError(f"Expected a 16 second duet on {name}, got {duration}")
         save_at(matches[0], f"{target}/{clip}")
     if not assets.save_directory(target, only_if_is_dirty=False, recursive=True):
         raise RuntimeError(f"Cannot save {name} skeleton and clips")
-    unreal.log(f"GILDED_CROWN_BARMAID_IMPORTED {name} 3")
+    unreal.log(f"GILDED_CROWN_BARMAID_IMPORTED {name} {len(clips)}")
 
 voice_source = Path(__file__).resolve().parents[1] / "assets" / "gilded-crown" / "voices"
 voice_target = destination + "/Dialogue"

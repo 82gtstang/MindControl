@@ -1038,7 +1038,8 @@ namespace CryptSettlements
    {
     const auto P=CrownService::audienceSeat(Index);
     const FVector Chair(P.x,P.y,12.);
-    const FRotator Face=FVector(CrownService::StageCenter-P.x,765.-P.y,0).Rotation();
+    // Face straight along -X toward the apron, with the backrest on the aisle side.
+    const FRotator Face(0.,180.,0.);
     PubPart(Walkable,Chair+FVector(0,0,23),FVector(42,43,46),Face);
     PubPart(Walkable,Chair-Face.Vector()*19.+FVector(0,0,70),FVector(7,43,49),Face);
     if(auto* Marker=World->SpawnActor<ATargetPoint>(Pub+Chair,Face))
@@ -1244,7 +1245,8 @@ namespace CryptSettlements
     auto* Mesh=LoadObject<USkeletalMesh>(nullptr,*(Folder+FString::Printf(TEXT("%s.%s"),Name,Name)));
     auto* Walk=LoadObject<UAnimSequence>(nullptr,*(Folder+TEXT("Walk_Fast_Loop.Walk_Fast_Loop")));
     auto* Serve=LoadObject<UAnimSequence>(nullptr,*(Folder+TEXT("Serve_Drinks.Serve_Drinks")));
-    if(!Mesh||!Walk||!Serve)
+    auto* Dance=LoadObject<UAnimSequence>(nullptr,*(Folder+TEXT("Crown_Duet.Crown_Duet")));
+    if(!Mesh||!Walk||!Serve||!Dance||Dance->GetSkeleton()!=Mesh->GetSkeleton())
     {
      UE_LOG(LogTemp,Error,TEXT("Required Gilded Crown barmaid mesh or animation not cooked: %s"),Name);
      continue;
@@ -1284,8 +1286,8 @@ namespace CryptSettlements
      if(bHand||Key.EndsWith(TEXT("clavicler"))||Key.EndsWith(TEXT("upperarmr"))||Key.EndsWith(TEXT("forearmr")))
       RightArm.Add(B);
     }
-    // UPROPERTYs on the instance retain both clips for the life of the mesh.
-    ServiceAnim->InitializeService(Walk,Serve,RightArm);
+    // Each performer owns the clip recorded on her own skeleton.
+    ServiceAnim->InitializeService(Walk,Serve,RightArm,Dance);
     UE_LOG(LogTemp,Display,TEXT("Pub %s mesh correction %.1f deg, walk %.2fs, arm joints %d"),Name,OffsetYaw,Walk->GetPlayLength(),RightArm.Num());
     auto* Tankard=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Environment/GildedCrown/Runtime/Tankard/Tankard.Tankard"));
     UStaticMeshComponent *Carry=nullptr,*DiningBeer=nullptr,*PokerBeer=nullptr;
@@ -1342,7 +1344,7 @@ namespace CryptSettlements
       const FVector Here=Origin+FVector(Trip.position.x,Trip.position.y,Trip.floorLift);
       Maid->SetActorLocationAndRotation(Here,FRotator(0,Trip.heading+OffsetYaw,0));
       Animation->SetServicePose(Trip.walkPhase,Trip.walkWeight,Trip.servePhase,Trip.carryWeight);
-      Animation->SetDancePose(Trip.danceSeconds,Trip.danceWeight,Trip.east);
+      Animation->SetDancePose(Trip.danceSeconds,Trip.danceWeight);
       // Use the route heading for props, not the mesh's imported yaw.
       const bool bAtRail=!Trip.onExcursion && (Trip.task==CrownService::Task::Waiting||Trip.task==CrownService::Task::Pickup);
       const bool bServing=Trip.task==CrownService::Task::Deliver;

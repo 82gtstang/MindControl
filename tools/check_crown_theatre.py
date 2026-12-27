@@ -25,6 +25,17 @@ def check_theatre(cast):
     for seat in range(-4, 5):
         y = 765 + 61 * seat
         surface(-72, y, 46.5)
+        # Test both sides of the actual leather backrest to catch angled or
+        # reversed chairs. A forward ray must reach the stage across the seat.
+        for dy in (-10, 10):
+            surface(-84, y + dy, 46.5)
+            origin = (-.72, (y + dy) * .01, .71)
+            back = cast(origin, (1, 0, 0), .28)
+            if back is None or abs(back.x + .59) > .002:
+                raise RuntimeError(f"Backrest of chair {seat+5} must face the aisle")
+            apron = cast(origin, (-1, 0, 0), 1.25)
+            if apron is None or not -1.91 < apron.x < -1.83:
+                raise RuntimeError(f"Chair {seat+5} does not face the stage")
         # Floor on both sides of the chairs, including the old front steps.
         for x in (-135, 5):
             if cast((x*.01, y*.01, 1.8), (0, 0, -1), 1.75) is not None:
@@ -37,4 +48,4 @@ def check_theatre(cast):
                     line = Vector((x * .01, (lane+lateral)*.01, z)) - eye
                     if cast(eye, line.normalized(), line.length) is not None:
                         raise RuntimeError(f"View blocked from chair {seat+5} to {x}, {lane+lateral}, {z}")
-    print("CROWN_STAGE_VERIFIED 182.88 cm, 2 side lanes, 9 front seats, 162 clear sightlines", flush=True)
+    print("CROWN_STAGE_VERIFIED 182.88 cm, 2 side lanes, 9 forward-facing seats, 162 clear sightlines", flush=True)
