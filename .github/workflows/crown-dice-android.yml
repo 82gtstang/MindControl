@@ -1,4 +1,4 @@
-# Test build: ornate Crown Dice HUD and corrected barmaid return-route turn.
+# Test build: persistent score ledger, bottom dice tray and two optional rerolls.
 name: Crown Dice Android test APK
 on:
   workflow_dispatch:
@@ -732,3 +732,4 @@ jobs:
               if ($LASTEXITCODE -ne 0) { Write-Warning "Could not detach CI junction: $target" }
             }
           }
+
