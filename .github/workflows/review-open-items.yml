@@ -1,0 +1,49 @@
+name: Check outstanding review corrections
+on:
+  push:
+    branches: [fix/review-revisions-2026-12-26]
+    paths: ['.github/workflows/review-open-items.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mindcontrol-hunyuan-review-batch
+  cancel-in-progress: false
+jobs:
+  refine:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: Tools/Review
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Read requested model edits
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          if($env:COMPUTERNAME -ne 'MSI'){throw 'Expected MSI'}
+          $task=Get-ScheduledTask -TaskName 'MindControl-Review-Private-Network'
+          $dir=@($task.Actions | ForEach-Object {$_.WorkingDirectory} | Where-Object {$_})[0]
+          $py='D:\3D\Hunyuan3D2_WinPortable\python_standalone\python.exe'
+          @'
+          import sys,json,urllib.parse,urllib.request,pathlib
+          d=pathlib.Path(sys.argv[1])
+          u=urllib.parse.urlsplit((d/'Review-Link.txt').read_text().strip())
+          o=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+          for host in [u.netloc,'127.0.0.1:'+str(u.port)]:
+              try:
+                  req=urllib.request.Request(u.scheme+'://'+host+'/list',headers={'X-Review':urllib.parse.parse_qs(u.fragment)['key'][0]})
+                  rows=json.load(o.open(req,timeout=30))
+                  break
+              except Exception as e: print(type(e).__name__)
+          else:
+              print([p.name for p in d.glob('*.json')])
+              sys.exit(1)
+          for m in rows:
+              r=m.get('review') or {}
+              if r.get('fixStatus')=='Requested' or r.get('state')=='Fix Pending':
+                  print('EDIT',json.dumps([m['id'][:12],m.get('name'),m.get('file'),r.get('note'),r.get('state')]))
+          print('TOTAL',len(rows))
+          '@ | & $py -s - $dir
