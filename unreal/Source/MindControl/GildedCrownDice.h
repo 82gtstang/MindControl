@@ -52,9 +52,15 @@ struct Game {
 };
 // Normalized controls shared by input and rendering; landscape layout.
 struct Rect { float x,y,w,h; bool hit(float u,float v)const{return u>=x&&u<=x+w&&v>=y&&v<=y+h;} };
-inline Rect die(int i){return {.275f+i*.09f,.28f,.075f,.14f};}
-inline Rect category(int i){return {.23f+(i%3)*.18f,.51f+(i/3)*.115f,.17f,.095f};}
-inline Rect rollButton(){return {.24f,.79f,.25f,.115f};}
-inline Rect leaveButton(){return {.51f,.79f,.25f,.115f};}
+inline Rect die(int i,float aspect=1.777778f){
+ const float w=std::min(.105f,.135f/aspect),h=w*aspect;
+ return {.26f+i*.12f-w*.5f,.642f+(.135f-h)*.5f,w,h};
 }
+inline Rect dieTarget(int i){return {.26f+i*.12f-.058f,.635f,.116f,.187f};}
+// The full score row is a touch target, shared by the HUD and input.
+inline Rect category(int i){return {.116f,.226f+i*.056f,.768f,.056f};}
+inline Rect rollButton(){return {.125f,.846f,.47f,.082f};}
+inline Rect leaveButton(){return {.615f,.846f,.26f,.082f};}
+}
+
 
