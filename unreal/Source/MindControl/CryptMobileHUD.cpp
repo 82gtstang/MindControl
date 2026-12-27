@@ -1,5 +1,6 @@
 #include "CryptMobileHUD.h"
 #include "CryptHero.h"
+#include "CryptAbilities.h"
 #include "CryptMonster.h"
 #include "CryptDungeons.h"
 #include "CryptHudLayout.h"
@@ -1069,9 +1070,10 @@ void ACryptMobileHUD::DrawHUD()
      Frame(P.X-.085f*SW,P.Y-.045f*SH,.17f*SW,.09f*SH,Active?FLinearColor(.08f,.24f,.21f):Panel,Active?Gold:Bronze);
      Caption(UTF8_TO_TCHAR(CryptSkills::Schools[I]),P,.15f,1.07f,Active?Gold:FLinearColor::White);
     }
-    for(int32 Row=0;Row<CryptSkills::Rows;++Row)
+    const bool InDetail=Hero->SkillDetail!=INDEX_NONE;
+    for(int32 Row=0;Row<(InDetail?1:CryptSkills::Rows);++Row)
     {
-     const int32 I=Hero->SkillPage*CryptSkills::Rows+Row;
+     const int32 I=InDetail?Hero->SkillDetail:Hero->SkillPage*CryptSkills::Rows+Row;
      const auto& Entry=CryptSkills::Book[I];
      const auto Key=static_cast<CryptSkills::Id>(I);
      const int32 Rank=Hero->GetTraining().Ranks[I];
@@ -1080,7 +1082,10 @@ void ACryptMobileHUD::DrawHUD()
      const auto P=At(.317f,Y);
      DrawRect(FLinearColor(.11f,.15f,.17f,.85f),At(.055f,Y).X,P.Y-.049f*SH,.524f*SW,.098f*SH);
      DrawRect(Gold,At(.055f,Y).X,P.Y+.045f*SH,.524f*SW*Rank/CryptSkills::MaxRank,.004f*SH);
-     Caption(UTF8_TO_TCHAR(Entry.Name),At(.317f,Y-.020f),.49f,1.02f,Gold);
+     Caption(UTF8_TO_TCHAR(Entry.Name),At(.263f,Y-.020f),.395f,1.02f,Gold);
+     for(int32 Tier=0;Tier<3;++Tier)
+      DrawRect(Rank>=CryptSkills::Gates[Tier]?Gold:Bronze,At(.482f+.029f*Tier,Y-.030f).X,
+       P.Y-.030f*SH,.020f*SW,.019f*SH);
      const FString Detail=FString::Printf(TEXT("%s  +%.1f%s%s"),UTF8_TO_TCHAR(Entry.Effect),
       Rank?Hero->GetTraining().Value(Key):Entry.Step,Flat?TEXT(""):TEXT("%"),Rank?TEXT(""):TEXT(" per rank"));
      Caption(Detail,At(.317f,Y+.018f),.50f,.95f,FLinearColor::White);
@@ -1094,7 +1099,29 @@ void ACryptMobileHUD::DrawHUD()
       Caption(Delta<0?TEXT("-"):TEXT("+"),ButtonPos,.09f,1.6f,Enabled?FLinearColor::White:Bronze);
      }
     }
-    Caption(TEXT("Earn 3 points per level   /   + Train    - Refund"),At(.5f,.959f),.89f,.93f,Gold);
+    if(InDetail)
+    {
+     const int32 I=Hero->SkillDetail;
+     const auto& Track=CryptSkills::Tracks[I];
+     const int32 Rank=Hero->GetTraining().Ranks[I];
+     Caption(FString(TEXT("Activates on  /  "))+UTF8_TO_TCHAR(Track.Trigger),At(.50f,.440f),.84f,1.06f,Gold);
+     for(int32 Tier=0;Tier<3;++Tier)
+     {
+      const auto& Power=Track.Tiers[Tier];
+      const int32 Gate=CryptSkills::Gates[Tier];
+      const bool Learned=Rank>=Gate;
+      const float Y=.56f+.145f*Tier;
+      const FVector2D Corner=At(.06f,Y-.063f);
+      Frame(Corner.X,Corner.Y,.88f*SW,.126f*SH,Learned?FLinearColor(.055f,.19f,.17f):Panel,Learned?Gold:Bronze);
+      Caption(FString::Printf(TEXT("Rank %d"),Gate),At(.17f,Y-.021f),.17f,1.05f,Gold);
+      const FString State=Learned?FString(TEXT("Active")):FString::Printf(TEXT("%d to go"),Gate-Rank);
+      Caption(State,At(.17f,Y+.022f),.17f,.94f,Learned?FLinearColor(.43f,1.f,.71f):FLinearColor::White);
+      Caption(UTF8_TO_TCHAR(Power.Name),At(.59f,Y-.022f),.63f,1.17f,Gold);
+      Caption(UTF8_TO_TCHAR(Power.Description),At(.59f,Y+.022f),.63f,1.01f,FLinearColor::White);
+     }
+    }
+    Caption(InDetail?TEXT("Abilities stack   /   Refunds remove unlocks below their rank"):
+     TEXT("Tap a skill name for abilities   /   + Train    - Refund"),At(.5f,.959f),.89f,.93f,Gold);
     return;
    }
    GearControl(Layout.SkillsTab(),Hero->SkillPoints()>0?FString::Printf(TEXT("Skills +%d"),Hero->SkillPoints()):FString(TEXT("Skills")),Hero->SkillPoints()>0);

@@ -76,7 +76,7 @@ public:
  void ReceiveCombatHit(float Rating,float Dexterity,ECryptDamage Element);
  void CheckDungeonClear(int32 Dungeon);
  void ShowSpell(FVector From,FVector To,ECryptDamage Element,FLinearColor Color);
- int32 SkillPage=INDEX_NONE;
+ int32 SkillPage=INDEX_NONE, SkillDetail=INDEX_NONE;
  int32 SkillPoints() const { return Training.Available(Level); }
  const CryptSkills::Training& GetTraining() const { return Training; }
  int32 GetLevel() const { return Level; }
@@ -127,7 +127,7 @@ public:
  UPROPERTY(BlueprintReadOnly) bool bSwordEquipped = false;
  UPROPERTY(BlueprintReadOnly) int32 TreasureCount = 0;
  UPROPERTY(BlueprintReadOnly) bool bInventoryOpen = false;
- UFUNCTION(BlueprintCallable) void ToggleInventory() { if(bPokerOpen) return; EndBowAim(false); bInventoryOpen = !bInventoryOpen; SkillPage=INDEX_NONE; bAudioSettings=false; bSatchelJournal=false; bGearPage=false; MerchantId=INDEX_NONE; InspectedItem.Reset(); }
+ UFUNCTION(BlueprintCallable) void ToggleInventory() { if(bPokerOpen) return; EndBowAim(false); bInventoryOpen = !bInventoryOpen; SkillPage=SkillDetail=INDEX_NONE; bAudioSettings=false; bSatchelJournal=false; bGearPage=false; MerchantId=INDEX_NONE; InspectedItem.Reset(); }
  UFUNCTION(BlueprintCallable) void AddTreasure(int32 Amount = 1) { TreasureCount += Amount; }
  void TouchPressed(ETouchIndex::Type FingerIndex, FVector Location);
  void TouchReleased(ETouchIndex::Type FingerIndex,FVector Location);
@@ -199,6 +199,7 @@ protected:
  TArray<int32> Relics;
  int32 GearIndex=0, StockIndex=0;
  CryptSkills::Training Training;
+ void TriggerSkill(CryptSkills::Id Skill,ACryptMonster* Enemy,float DamageDealt=0.f,ACryptMonster* Exclude=nullptr);
  float Bonus(CryptSkills::Id Skill) const { return Training.Fraction(Skill); }
  int32 Level=1, Experience=0;
  int32 ArrowType=0;

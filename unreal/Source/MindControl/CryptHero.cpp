@@ -1,4 +1,5 @@
 #include "CryptHero.h"
+#include "CryptAbilities.h"
 #include "ProceduralMeshComponent.h"
 #include "CryptHeroAnimInstance.h"
 #include "CryptPrecisionControls.h"
@@ -946,6 +947,68 @@ void ACryptHero::StartStrike(bool bSpin,bool bContinueSwordCombo,bool bFullSwing
   UGameplayStatics::PlaySoundAtLocation(this,StrikeSound,GetActorLocation(),MasterVolume*EffectsVolume);
 }
 
+// Only direct combat events dispatch skills. Bonus hits use the normal enemy
+// damage and loot pipeline, without starting another on-hit cascade.
+void ACryptHero::TriggerSkill(CryptSkills::Id Skill,ACryptMonster* Enemy,float DamageDealt,ACryptMonster* Exclude)
+{
+ using Kind=CryptSkills::Effect;
+ CryptSkills::Trigger(Training,Skill,[&](const CryptSkills::Ability& Ability)
+ {
+  const float N=Ability.Amount;
+  switch(Ability.Kind)
+  {
+   case Kind::Stamina: Stamina=FMath::Min(100.f,Stamina+N); return;
+   case Kind::Mana: Mana=FMath::Min(75.f,Mana+N); return;
+   case Kind::Heal: Health=FMath::Min(100.f,Health+N); return;
+   case Kind::Drain: Health=FMath::Min(100.f,Health+DamageDealt*N*.01f); return;
+   case Kind::Quick: AttackCooldown=FMath::Max(0.f,AttackCooldown-N); return;
+   case Kind::Recharge: SpellCooldown=FMath::Max(0.f,SpellCooldown-N); return;
+   case Kind::Guard: HurtCooldown=FMath::Max(HurtCooldown,N); return;
+   case Kind::Arrow: Arrows[0]=FMath::Min(999,Arrows[0]+int32(N)); return;
+   case Kind::Mend: RecoveryDelay=FMath::Min(RecoveryDelay,N); return;
+   case Kind::Block: return; // Reduced before damage is deducted.
+   default: break;
+  }
+  if(!Enemy) return;
+  const bool Alive=Enemy->GetRemainingHealth()>0.f;
+  switch(Ability.Kind)
+  {
+   case Kind::Burn: if(Alive) Enemy->ApplyArrowEffect(true,int32(N)); return;
+   case Kind::Poison: if(Alive) Enemy->ApplyArrowEffect(false,int32(N)); return;
+   case Kind::Expose: if(Alive) Enemy->ExposeArmor(N); return;
+   case Kind::Root: if(Alive) Enemy->Pin(N); return;
+   case Kind::Stagger: if(Alive) Enemy->Stagger(N); return;
+   default: break;
+  }
+  const bool Heat=Ability.Kind==Kind::Flame || Ability.Kind==Kind::Blast;
+  const ECryptDamage Element=Heat?ECryptDamage::Fire:ECryptDamage::Storm;
+  const FVector Origin=Enemy->GetActorLocation();
+  const auto Strike=[&](ACryptMonster* Other,FVector From)
+  {
+   ShowSpell(From,Other->GetActorLocation(),Element,Heat?FLinearColor(1.f,.29f,.04f):FLinearColor(.35f,.72f,1.f));
+   Other->TakeHit(N,GetDexterity(),Element);
+  };
+  if(Ability.Kind==Kind::Flame || Ability.Kind==Kind::Bolt)
+  {
+   if(Alive) Strike(Enemy,GetActorLocation());
+   return;
+  }
+  const bool Single=Ability.Kind==Kind::Bounce;
+  double Best=FMath::Square(Single?550.:340.);
+  ACryptMonster* Next=nullptr;
+  if(Ability.Kind==Kind::Blast) SpawnFlame(Origin,Origin+FVector(0,0,90),75.,.42f,true,0.f);
+  for(TActorIterator<ACryptMonster> It(GetWorld());It;++It)
+  {
+   if(*It==Enemy || *It==Exclude || It->GetRemainingHealth()<=0.f) continue;
+   const double D=FVector::DistSquared(Origin,It->GetActorLocation());
+   if(D>Best || !CombatVisible(Enemy,*It)) continue;
+   if(Single) { Best=D; Next=*It; }
+   else Strike(*It,Origin);
+  }
+  if(Next) Strike(Next,Origin);
+ });
+}
+
 void ACryptHero::ResolveStrike()
 {
  const float Reach=bSpinStrike?(WeaponReach()+40.f)*(1.f+Bonus(CryptSkills::Id::Sweep)):WeaponReach();
@@ -978,9 +1041,30 @@ void ACryptHero::ResolveStrike()
    if(bSpinStrike) Power*=1.20f*(1.f+Bonus(Skill::Whirlwind));
    if(bSwordThrust) Power*=1.f+Bonus(Skill::Thrust);
    if(SwordComboStep>1) Power*=1.f+(SwordComboStep-1)*Bonus(Skill::Combo);
-   if(It->GetRemainingHealth()<It->Stats().Health*.30f) Power*=1.f+Bonus(Skill::Execute);
-   if(Bonus(Skill::Critical)>0.f && FMath::FRand()<Bonus(Skill::Critical)) Power*=1.5f;
-   It->TakeHit(Power,GetDexterity(),ECryptDamage::Physical);
+   const float Before=It->GetRemainingHealth();
+   const bool Wounded=Before<It->Stats().Health*.30f;
+   const bool CriticalHit=Bonus(Skill::Critical)>0.f && FMath::FRand()<Bonus(Skill::Critical);
+   if(Wounded) Power*=1.f+Bonus(Skill::Execute);
+   if(CriticalHit) Power*=1.5f;
+   if(It->TakeHit(Power,GetDexterity(),ECryptDamage::Physical))
+   {
+    const float Dealt=Before-It->GetRemainingHealth();
+    if(StrikeWeapon==ECryptWeapon::Sword) TriggerSkill(Skill::Sword,*It,Dealt);
+    if(StrikeWeapon==ECryptWeapon::Axe) TriggerSkill(Skill::Axe,*It,Dealt);
+    if(StrikeWeapon==ECryptWeapon::Spear) TriggerSkill(Skill::Spear,*It,Dealt);
+    if(StrikeWeapon==ECryptWeapon::Unarmed) TriggerSkill(Skill::Fists,*It,Dealt);
+    if(bSwordThrust) TriggerSkill(Skill::Thrust,*It,Dealt);
+    if(SwordComboStep>1) TriggerSkill(Skill::Combo,*It,Dealt);
+    if(CriticalHit) TriggerSkill(Skill::Critical,*It,Dealt);
+    if(Wounded) TriggerSkill(Skill::Execute,*It,Dealt);
+    if(bSpinStrike)
+    {
+     TriggerSkill(Skill::Whirlwind,*It,Dealt);
+     TriggerSkill(Skill::Balance,*It,Dealt);
+     if(Offset.SizeSquared()>240.*240.) TriggerSkill(Skill::Sweep,*It,Dealt);
+    }
+    else TriggerSkill(Skill::Technique,*It,Dealt);
+   }
    // A punch may sample several frames, but damage is resolved only once.
    if(!bSpinStrike && (StrikeWeapon==ECryptWeapon::Unarmed || bSwordThrust))
    {
@@ -1616,22 +1700,36 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
  {
   if(SkillPage!=INDEX_NONE)
   {
-   if(Layout.HitGear(TouchPoint,Layout.SkillBack())) SkillPage=INDEX_NONE;
+   if(Layout.HitGear(TouchPoint,Layout.SkillBack()))
+   {
+    if(SkillDetail!=INDEX_NONE) SkillDetail=INDEX_NONE;
+    else SkillPage=INDEX_NONE;
+   }
    else
    {
     for(int32 I=0;I<CryptSkills::Count/CryptSkills::Rows;++I)
-     if(Layout.HitGear(TouchPoint,Layout.SchoolTab(I))) { SkillPage=I; return; }
-    for(int32 Row=0;Row<CryptSkills::Rows;++Row)
+     if(Layout.HitGear(TouchPoint,Layout.SchoolTab(I))) { SkillPage=I; SkillDetail=INDEX_NONE; return; }
+    const bool InDetail=SkillDetail!=INDEX_NONE;
+    for(int32 Row=0;Row<(InDetail?1:CryptSkills::Rows);++Row)
+    {
+     const int32 Index=InDetail?SkillDetail:SkillPage*CryptSkills::Rows+Row;
+     if(!InDetail && Layout.HitSkillName(TouchPoint,Row)) { SkillDetail=Index; return; }
      for(int32 Delta=-1;Delta<=1;Delta+=2)
       if(Layout.HitRank(TouchPoint,Row,Delta))
       {
-       Training.Change(Level,SkillPage*CryptSkills::Rows+Row,Delta);
+       if(Training.Change(Level,Index,Delta))
+       {
+        for(int32 Tier=0;Tier<3;++Tier)
+         if(Training.Ranks[Index]==CryptSkills::Gates[Tier]-(Delta<0?1:0))
+          AppendEvent(FString(Delta>0?TEXT("Unlocked ") : TEXT("Locked "))+UTF8_TO_TCHAR(CryptSkills::Tracks[Index].Tiers[Tier].Name));
+       }
        return;
       }
+    }
    }
    return;
   }
-  if(Layout.HitGear(TouchPoint,Layout.SkillsTab())) { SkillPage=0; return; }
+  if(Layout.HitGear(TouchPoint,Layout.SkillsTab())) { SkillPage=0; SkillDetail=INDEX_NONE; return; }
   if(Layout.HitGear(TouchPoint,Layout.SettingsTab())) { bAudioSettings=!bAudioSettings; bGearPage=false; bSatchelJournal=false; return; }
   if(bAudioSettings) {
    for(int32 I=0;I<6;++I) { const FVector2D P=Layout.AudioRow(I); if(FMath::Abs(TouchPoint.Y-P.Y)<Layout.SatchelSize.Y*.035f && TouchPoint.X>=Layout.InSatchel(.46f,0).X && TouchPoint.X<=Layout.InSatchel(.87f,0).X) { SetAudioSetting(I,FMath::Clamp(float((TouchPoint.X-Layout.InSatchel(.46f,0).X)/(Layout.SatchelSize.X*.41f)),0.f,1.f)); return; } } return;
@@ -1883,16 +1981,33 @@ FString ACryptHero::GetCombatTarget() const
 
 void ACryptHero::ReceiveCombatHit(float Rating,float Dexterity,ECryptDamage Element)
 {
- if(HurtCooldown>0.f || FMath::FRand()>CryptCombat::HitChance(Dexterity,GetDexterity())) return;
+ if(HurtCooldown>0.f) return;
  using Skill=CryptSkills::Id;
- if(Bonus(Skill::Dodge)>0.f && FMath::FRand()<Bonus(Skill::Dodge)) return;
+ ACryptMonster* Source=CombatEnemy.Get();
+ if(FMath::FRand()>CryptCombat::HitChance(Dexterity,GetDexterity()) ||
+    (Bonus(Skill::Dodge)>0.f && FMath::FRand()<Bonus(Skill::Dodge)))
+ {
+  TriggerSkill(Skill::Dodge,Source);
+  return;
+ }
  HurtCooldown=.33f;
  const float Resist=Element==ECryptDamage::Fire?Bonus(Skill::FlameWard):Element==ECryptDamage::Storm?Bonus(Skill::StormWard):0.f;
- const float Taken=CryptCombat::Damage(Rating,GetArmorRating(),Element)*(1.f-Resist);
+ const bool Low=Health<50.f;
+ const Skill Ward=Element==ECryptDamage::Fire?Skill::FlameWard:Element==ECryptDamage::Storm?Skill::StormWard:Skill::Armor;
+ float Blocked=0.f;
+ const auto Block=[&](const CryptSkills::Ability& A){ if(A.Kind==CryptSkills::Effect::Block) Blocked+=A.Amount; };
+ CryptSkills::Trigger(Training,Ward,Block);
+ if(Low) CryptSkills::Trigger(Training,Skill::Recovery,Block);
+ const float Taken=FMath::Max(0.f,CryptCombat::Damage(Rating,GetArmorRating(),Element)*(1.f-Resist)-Blocked);
  Health=FMath::Max(0.f,Health-Taken);
  RecoveryDelay=5.f;
  AppendEvent(FString::Printf(TEXT("You take %d damage."),FMath::CeilToInt(Taken)));
- if(Health>0.f) return;
+ if(Health>0.f)
+ {
+  TriggerSkill(Ward,Source);
+  if(Low) TriggerSkill(Skill::Recovery,Source);
+  return;
+ }
  EndBowAim(false);
  const int32 Dungeon=CryptDungeons::Current(GetActorLocation());
  FVector Safe=FindInnBedroom(this);
@@ -2008,7 +2123,13 @@ void ACryptHero::CastSpell(ECryptDamage Element)
  const FLinearColor Color=bFire?FLinearColor(1.f,.25f,.045f):FLinearColor(.35f,.72f,1.f);
  const FVector Hit=Target->GetActorLocation()+FVector(0,0,22);
  ShowSpell(Start,Hit,Element,Color);
+ const float SpellBefore=Target->GetRemainingHealth();
  Target->TakeHit((bFire?34.f:28.f)*(1.f+Bonus(bFire?CryptSkills::Id::Fire:CryptSkills::Id::Storm)),GetDexterity(),Element);
+ using Skill=CryptSkills::Id;
+ TriggerSkill(bFire?Skill::Fire:Skill::Storm,Target);
+ if(Nearest>600.*600.) TriggerSkill(Skill::Reach,Target,SpellBefore-Target->GetRemainingHealth());
+ TriggerSkill(Skill::Focus,Target);
+ TriggerSkill(Skill::Haste,Target);
  if(bFire) return;
  ACryptMonster* Chain=nullptr;
  Nearest=FMath::Square(430.);
@@ -2026,6 +2147,7 @@ void ACryptHero::CastSpell(ECryptDamage Element)
  {
   ShowSpell(Hit,Chain->GetActorLocation(),Element,Color);
   Chain->TakeHit(17.f*(1.f+Bonus(CryptSkills::Id::Chain)),GetDexterity(),Element);
+  TriggerSkill(Skill::Chain,Chain,0.f,Target);
  }
 }
 
@@ -2125,6 +2247,7 @@ void ACryptHero::ReportEnemyHit(ACryptMonster* Enemy,float Damage)
   AppendEvent(FString::Printf(TEXT("Hit %s for %d."),Enemy->Stats().Name,FMath::CeilToInt(Damage)));
   return;
  }
+ TriggerSkill(CryptSkills::Id::Siphon,Enemy);
  Health=FMath::Min(100.f,Health+Training.Value(CryptSkills::Id::Siphon));
  AddExperience(Enemy->IsBoss()?150:35);
  const int32 Item=FMath::RandRange(0,RelicCount-1);
@@ -2559,8 +2682,15 @@ void ACryptHero::FireBow(bool bPrecise,FVector ShotStart,FVector ShotDirection)
   Streak->SetLifeSpan(.095f);
  }
  ACryptMonster* Victim=bHit?Cast<ACryptMonster>(Hit.GetActor()):Target;
- if(Victim && Victim->TakeHit(WeaponDamage(),GetDexterity()+Training.Value(CryptSkills::Id::Aim),ECryptDamage::Physical) && FiredType!=0)
+ if(Victim && Victim->TakeHit(WeaponDamage(),GetDexterity()+Training.Value(CryptSkills::Id::Aim),ECryptDamage::Physical))
  {
+  using Skill=CryptSkills::Id;
+  TriggerSkill(Skill::Bow,Victim);
+  if(bPrecise) TriggerSkill(Skill::Aim,Victim);
+  if(FVector::DistSquared(Start,Impact)>900.*900.) TriggerSkill(Skill::Range,Victim);
+  TriggerSkill(Skill::Draw,Victim);
+  TriggerSkill(Skill::Breath,Victim);
+  if(FiredType==0) { TriggerSkill(Skill::Quiver,Victim); return; }
   Victim->ApplyArrowEffect(FiredType==2);
   if(FiredType==2) SpawnFlame(Impact,Impact+FVector(0,0,28),13.,.55f,true,.35f);
   AppendEvent(FiredType==2?TEXT("Fire arrow ignited the enemy."):TEXT("Poison arrow struck the enemy."));

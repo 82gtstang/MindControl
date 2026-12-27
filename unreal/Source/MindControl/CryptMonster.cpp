@@ -64,6 +64,8 @@ void ACryptMonster::ConfigureCreature(int32 Index,int32 InDungeon,bool bInBoss)
 void ACryptMonster::Tick(float Dt)
 {
  Super::Tick(Dt);
+ RootTime=FMath::Max(0.f,RootTime-Dt);
+ Exposed=FMath::Max(0.f,Exposed-Dt);
  if(Health>0.f && Body && Body->GetStaticMesh())
  {
   FHitResult Ground;
@@ -108,7 +110,7 @@ void ACryptMonster::Tick(float Dt)
  const bool bRanged=CombatProfile.Element!=ECryptDamage::Physical && Mana>=14.f;
  const float Reach=bRanged?550.f:155.f;
  SetActorRotation(Offset.Rotation());
- if(Distance>Reach*.87f && (Home.IsNearlyZero() || FVector::DistSquared2D(Home,GetActorLocation())<FMath::Square(1250.f)))
+ if(RootTime<=0.f && Distance>Reach*.87f && (Home.IsNearlyZero() || FVector::DistSquared2D(Home,GetActorLocation())<FMath::Square(1250.f)))
   SetActorLocation(GetActorLocation()+Offset.GetSafeNormal()*FMath::Min(CombatProfile.Speed*Dt,Distance-Reach*.87f),true);
  if(Distance>Reach || AttackTimer>0.f || Stamina<10.f) return;
  FCollisionQueryParams Query;
@@ -134,7 +136,7 @@ bool ACryptMonster::TakeHit(float Rating,float Dexterity,ECryptDamage Element)
  if(Element==ECryptDamage::Physical && FMath::FRand()>CryptCombat::HitChance(Dexterity,CombatProfile.Dexterity)) return false;
  const float Multiplier=Element==ECryptDamage::Fire?CombatProfile.Fire:Element==ECryptDamage::Storm?CombatProfile.Storm:1.f;
  const float Before=Health;
- Health=FMath::Max(0.f,Health-CryptCombat::Damage(Rating,CombatProfile.Armor,Element)*Multiplier);
+ Health=FMath::Max(0.f,Health-CryptCombat::Damage(Rating,CombatProfile.Armor*(Exposed>0.f?.55f:1.f),Element)*Multiplier);
  if(auto* Hero=Cast<ACryptHero>(UGameplayStatics::GetPlayerPawn(this,0)))
   Hero->ReportEnemyHit(this,Before-Health);
  if(Health>0.f) return true;
@@ -147,16 +149,18 @@ bool ACryptMonster::TakeHit(float Rating,float Dexterity,ECryptDamage Element)
  return true;
 }
 
-void ACryptMonster::ApplyArrowEffect(bool bFire)
+void ACryptMonster::ApplyArrowEffect(bool bFire,int32 Ticks)
 {
  if(Health<=0.f) return;
  if(!PoisonTicks && !BurnTicks) EffectTimer=1.f;
- if(bFire) BurnTicks=3;
- else PoisonTicks=4;
+ if(bFire) BurnTicks=FMath::Max(BurnTicks,Ticks>0?Ticks:3);
+ else PoisonTicks=FMath::Max(PoisonTicks,Ticks>0?Ticks:4);
 }
 
 void ACryptMonster::RestoreState(float SavedHealth,const FVector& Location)
 {
+ RootTime=Exposed=0.f;
+ AttackTimer=0.f;
  PoisonTicks=0;
  BurnTicks=0;
  Health=FMath::Clamp(SavedHealth,0.f,Stats().Health);

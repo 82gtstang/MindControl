@@ -1,4 +1,4 @@
-#include "CryptSkills.h"
+#include "CryptAbilities.h"
 #include <cassert>
 #include <climits>
 #include <set>
@@ -8,6 +8,33 @@
 int main()
 {
  using namespace CryptSkills;
+ std::set<std::string> abilities;
+ for(int i=0;i<Count;++i)
+ {
+  Training build;
+  const auto key=static_cast<Id>(i);
+  for(const auto& power:Tracks[i].Tiers)
+  {
+   assert(power.Amount>0 && power.Description[0] && power.Name[0]);
+   assert(abilities.insert(power.Name).second);
+  }
+  for(int step=0;step<=100;++step)
+  {
+   const int rank=step<=50?step:100-step;
+   if(step) assert(build.Change(99,i,step<=50?1:-1));
+   Training loaded;
+   loaded.Restore(99,build.Ranks,Count);
+   for(const auto* state:{&build,&loaded})
+   {
+    int n=0;
+    Trigger(*state,key,[&](const Ability& a){ assert(&a==&Tracks[i].Tiers[n]); ++n; });
+    assert(n==(rank>=10)+(rank>=25)+(rank>=50));
+    Trigger(*state,static_cast<Id>((i+1)%Count),[](const Ability&){ assert(false); });
+   }
+  }
+ }
+ assert(abilities.size()==90);
+ std::cout<<"90 unlocks, refunds and rank restores passed\n";
  int level=1,xp=0,total=0;
  Training t;
  assert(!t.Change(1,0,1) && !t.Change(1,0,-1));

@@ -10,7 +10,10 @@ class MINDCONTROL_API ACryptMonster : public AActor
 public:
  ACryptMonster();
  virtual void Tick(float DeltaSeconds) override;
- void ApplyArrowEffect(bool bFire);
+ void ApplyArrowEffect(bool bFire,int32 Ticks=0);
+ void ExposeArmor(float Seconds) { Exposed=FMath::Max(Exposed,Seconds); }
+ void Pin(float Seconds) { RootTime=FMath::Max(RootTime,Seconds); }
+ void Stagger(float Seconds) { AttackTimer+=Seconds; }
  bool TakeHit(float Rating,float Dexterity,ECryptDamage Element);
  void ConfigureCreature(int32 Index,int32 InDungeon=INDEX_NONE,bool bInBoss=false);
  const CryptCombat::FCreature& Stats() const { return Profile; }
@@ -28,6 +31,7 @@ protected:
  CryptCombat::FCreature Profile=CryptCombat::Creatures[0];
  int32 Dungeon=INDEX_NONE;
  float Health=30.f, Stamina=45.f, Mana=0.f, AttackTimer=0.f;
+ float RootTime=0.f, Exposed=0.f;
  float EffectTimer=0.f;
  int32 PoisonTicks=0, BurnTicks=0;
  FVector Home=FVector::ZeroVector;

@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Combat skills and level 99 progression
+run-name: 90 combat abilities at ranks 10, 25 and 50
 on:
   workflow_dispatch:
     inputs:
@@ -17,7 +17,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
-      - name: Verify combat progression and save migration
+      - name: Verify all 90 abilities, refunds and save migration
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic -Iunreal/Source/MindControl tests/combat-skills/test.cpp -o /tmp/combat-skills
           /tmp/combat-skills
