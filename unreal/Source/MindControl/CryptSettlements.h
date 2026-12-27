@@ -439,7 +439,7 @@ namespace CryptSettlements
   const auto FairTick=[World,Company,Plaza,Mist]()
   {
    auto* PC=World->GetFirstPlayerController();
-   const auto* Viewer=PC?PC->GetPawn():nullptr;
+   const APawn* Viewer=PC?PC->GetPawn():nullptr;
    const FVector Eye=Viewer?Viewer->GetActorLocation():FVector::ZeroVector;
    const double Clock=World->GetTimeSeconds();
    Company->Perform(Eye,Clock,Plaza.Z);

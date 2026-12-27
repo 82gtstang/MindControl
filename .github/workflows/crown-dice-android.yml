@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Ravenshollow • lifelike watch patrols, merchants and townspeople
+run-name: Ravenshollow • market pawn fix and animated watch patrols
 on:
   workflow_dispatch:
     inputs:
