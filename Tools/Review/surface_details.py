@@ -262,7 +262,7 @@ for e in c.notes:
     key=e['id'];i=order.index(key[:12])
     if not int(os.environ['EDIT_MIN'])<=i<=int(os.environ['EDIT_MAX']):continue
     try:
-        print('STARTING',i,flush=True);cache.clear();related=[]
+        print('STARTING',i,flush=True);related=[]
         src=c.archive/(key+'.glb');assert c.sha(src)==key
         load(src);bpy.context.view_layer.update()
         desc=details(i)
