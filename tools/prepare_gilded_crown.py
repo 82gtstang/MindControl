@@ -7,6 +7,42 @@ import sys
 
 import bpy
 from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
+
+
+def verify_hall(mesh):
+    """Measure actual exported geometry at gameplay coordinates before axis conversion."""
+    tree = BVHTree.FromPolygons([v.co for v in mesh.vertices],
+                                [tuple(p.vertices) for p in mesh.polygons])
+    def floor(x, y, target):
+        hit = tree.ray_cast((x/100, y/100, (target+22)/100), (0,0,-1), .35)[0]
+        if hit is None or abs(hit.z*100-target) > 1.:
+            raise RuntimeError(f"Unexpected hall surface at {x}, {y}: expected {target} cm, got {hit}")
+
+    floor(0, 100, 68.36)
+    floor(-400, -245, 83)
+    floor(298, -245, 81)
+    for y in (665,865):
+        for i in range(3):
+            floor(-205-30*i,y,12*(i+1))
+        floor(-395,y,48)
+    for i in range(20):
+        floor(512,600+i*30,16.3*(i+1))
+    floor(512,1300,326)
+    floor(0,1340,326)
+    floor(-530,800,326)
+    for x in (-70,0,70):
+        for z in (55,126,189):
+            if tree.ray_cast((x/100,-4.85,z/100),(0,1,0),1.55)[0] is not None:
+                raise RuntimeError("Interior mesh obstructs the entrance")
+    for x in (-535,-510):
+        for z in (405,498):
+            if tree.ray_cast((x/100,-3.25,z/100),(0,1,0),16)[0] is not None:
+                raise RuntimeError(f"Gallery aisle blocked at {x}, {z}")
+    for y in (1320,1350):
+        for z in (405,498):
+            if tree.ray_cast((-5.1,y/100,z/100),(1,0,0),10.25)[0] is not None:
+                raise RuntimeError(f"Return behind chimney blocked at {y}, {z}")
 
 
 def smoothstep(low, high, value):
@@ -122,9 +158,13 @@ for name in ("Gilded_Crown_Props", "Bartender", "Borin", "Elira", "Kellan", "Rav
         # recovered from the bounds. Runtime recenters the floor at the pub.
         low_x, high_x = min(v.co.x for v in mesh.data.vertices), max(v.co.x for v in mesh.data.vertices)
         low_y, high_y = min(v.co.y for v in mesh.data.vertices), max(v.co.y for v in mesh.data.vertices)
-        if any(abs(a-b)>.02 for a,b in zip((low_x,high_x,low_y,high_y),(-4.75,7.25,-8.125,8.125))):
+        if any(abs(a-b)>.02 for a,b in zip((low_x,high_x,low_y,high_y),(-6.5,6.5,-4.8,14.4))):
             raise RuntimeError(f"Pub footprint exceeds collision bounds: {low_x}, {high_x}, {low_y}, {high_y}")
-        mesh.data.transform(Matrix.Translation(Vector((0, 1, 0))))
+        verify_hall(mesh.data)
+        if len(mesh.data.uv_layers)<2:
+            raise RuntimeError("Great hall is missing its amber lighting channel")
+        mesh.data.transform(Matrix.Translation(Vector((5.8, 1, 0))) @ Matrix.Rotation(math.pi / 2, 4, "Z"))
+        print("CROWN_HALL_VERIFIED 1300x1920", flush=True)
         bpy.context.view_layer.update()
     else:
         if os.environ.get("GILDED_CROWN_NATIVE_TEXTURES") == "1":

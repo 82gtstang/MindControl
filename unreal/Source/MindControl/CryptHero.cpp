@@ -2843,7 +2843,7 @@ void ACryptHero::TryPubWelcome()
 {
  const FVector Location=GetActorLocation();
  if(FMath::Abs(Location.X-CryptWorld::GildedCrownX)>535 ||
-    FMath::Abs(Location.Y-CryptWorld::GildedCrownY)>345 ||
+    FMath::Abs(Location.Y-(CryptWorld::GildedCrownY+480.))>825 ||
     FMath::Abs(Location.Z)>215) return;
  bHeardPubWelcome=true;
  PlayPubVoice(TEXT("Bartender"),TEXT("Greeting"));

@@ -34,7 +34,7 @@ namespace CrownService
  class Route
  {
   static constexpr int Resolution=48;
-  std::array<Sample,4*Resolution+1> points{};
+  std::array<Sample,6*Resolution+1> points{};
   int count=1;
  public:
   explicit Route(Point start) { points[0].p=start; }
@@ -66,6 +66,12 @@ namespace CrownService
   }
  };
 
+ inline void westAisle(Route& line)
+ {
+  line.bend({410,-385},{377,-409},{316,-409});
+  line.bend({180,-409},{90,-321},{-92,-282});
+ }
+
  inline const Route& route(bool east,bool poker)
  {
   static const auto paths=[]{
@@ -73,11 +79,8 @@ namespace CrownService
    // chair, east stays above it. Neither enters the stair or bartender lanes.
    std::array<Route,4> r{Route({410,-318}),Route({410,-318}),
                          Route({409,-118}),Route({409,-118})};
-   for(int i=0;i<2;++i)
-   {
-    r[i].bend({410,-385},{377,-409},{316,-409});
-    r[i].bend({180,-409},{90,-321},{-92,-282});
-   }
+   westAisle(r[0]);
+   westAisle(r[1]);
    r[0].bend({-183,-262.5},{-184,-126},{-255,-126});
    r[0].bend({-291,-126},{-302,-147},{-326,-171}); // dice, between two seated patrons
    r[1].bend({-183,-262.5},{-240,-156},{-240,-32});
@@ -89,7 +92,62 @@ namespace CrownService
   return paths[(east?2:0)+(poker?1:0)];
  }
 
- enum class Task { Waiting, Pickup, Align, Walking, FaceTable, Deliver };
+ // Take the aisle next to the table just served. Both lanes are clear at
+ // all times, including if a player pauses one of the performers on a step.
+ inline const Route& stageRoute(bool east,bool toCounter)
+ {
+  static const auto paths=[]{
+   std::array<Route,4> r{Route({-326,-171}),Route({157,100}),
+                         Route({410,-318}),Route({409,-118})};
+   r[0].bend({-245,-90},{-217,-83},{-217,60});
+   r[1].bend({224,100},{226,209},{226,328});
+   // Return straight to work without backtracking to a table and
+   // turning around there. Traverse these two lanes in reverse.
+   westAisle(r[2]);
+   r[2].bend({-183,-262.5},{-217,-42},{-217,60});
+   r[3].bend({409,95},{226,90},{226,328});
+   for(int i:{0,2})
+   {
+    r[i].bend({-217,352},{-86,374},{-86,540});
+    r[i].bend({-86,619},{-123,665},{-182,665});
+    r[i].bend({-244,665},{-322,665},{-395,665});
+    r[i+1].bend({226,657},{182,865},{-179,865});
+    r[i+1].bend({-251,865},{-327,865},{-395,865});
+   }
+   return r;
+  }();
+  return paths[(east?1:0)+(toCounter?2:0)];
+ }
+
+ inline constexpr double DanceDuration=16.;
+ // Four phrases of eight half-second beats. The animation proxy uses the
+ // same yaw at foot contact to compensate each planted foot through a turn.
+ inline double danceYaw(double seconds,bool east)
+ {
+  static constexpr double steps[]={0.,10.,20.,12.,0.,-9.,-17.,-8.,0.,
+                                   14.,24.,24.,12.,0.,-10.,-10.,0.};
+  const double beat=std::fmod(std::clamp(seconds,0.,DanceDuration)*2.,16.);
+  const int i=int(beat);
+  const double alpha=smooth((beat-i-.16)/.68);
+  return (east?-1.:1.)*(steps[i]+alpha*(steps[i+1]-steps[i]));
+ }
+
+ // Both actor timers run on the game thread. A cue is consumed once on
+ // each side. Someone held up by a player cannot strand her partner.
+ struct Duet
+ {
+  bool ready[2]{},cue[2]{},inviteEast=false;
+  bool join(bool east,double wait)
+  {
+   ready[east]=true;
+   if(ready[!east]) cue[0]=cue[1]=true;
+   if(!cue[east] && wait<DanceDuration) return false;
+   ready[east]=cue[east]=false;
+   return true;
+  }
+ };
+
+ enum class Task { Waiting, Pickup, Align, Walking, FaceTable, Deliver, FaceStage, Cue, Dance };
  struct Trip
  {
   // At 170 cm, each ankle travels 52.5 cm in 10/28 of Walk_Fast_Loop.
@@ -101,9 +159,11 @@ namespace CrownService
   Point position;
   double heading=ReachYaw, distance=0., speed=0., walkPhase=.375, walkWeight=0.;
   double elapsed=0., duration, startYaw=0., turn=0., servePhase=0., carryWeight=0.;
+  bool onExcursion=false,perform=true;
+  double danceSeconds=0.,danceWeight=0.,floorLift=0.;
   explicit Trip(bool isEast):east(isEast),poker(isEast),
    position(route(east,poker).at(0.).p),duration(isEast?2.1:.4) {}
-  const Route& path() const { return route(east,poker); }
+  const Route& path() const { return onExcursion?stageRoute(east,returning):route(east,poker); }
   double targetYaw() const { return (poker?(east?180.:0.):(east?180.:-135.))+ReachYaw; }
   void begin(Task next,double seconds)
   {
@@ -121,15 +181,35 @@ namespace CrownService
   // table it leaves the fingers during extension, before the arms draw back.
   double mugInHand() const
   {
+   if(onExcursion) return 0.;
    if(task==Task::Pickup) return smooth((servePhase-.47)/.14);
    if(task==Task::Deliver) return 1.-smooth((servePhase-.40)/.15);
    return returning||task==Task::Waiting ? 0. : 1.;
   }
 
-  void step(double dt,Point player,double serveSeconds)
+  void step(double dt,Point player,double serveSeconds,Duet* duet)
   {
    elapsed+=dt;
    const auto& line=path();
+   if(task==Task::Cue)
+   {
+    if(!duet || duet->join(east,elapsed)) begin(Task::Dance,DanceDuration);
+    return;
+   }
+   if(task==Task::Dance)
+   {
+    danceSeconds=std::min(elapsed,duration);
+    danceWeight=smooth(2.*std::min(danceSeconds,duration-danceSeconds));
+    heading=danceYaw(danceSeconds,east);
+    if(elapsed>=duration)
+    {
+     returning=true;
+     distance=path().length();
+     // Both lanes end facing the audience after the last beat.
+     begin(Task::Walking,0.);
+    }
+    return;
+   }
    if(task==Task::Waiting)
    {
     if(elapsed>=duration) begin(Task::Pickup,serveSeconds);
@@ -142,11 +222,20 @@ namespace CrownService
     carryWeight=pickup?smooth((servePhase-.73)/.16):1.-smooth(servePhase/.21);
     if(elapsed<duration) return;
     servePhase=0.;
+    if(!pickup && duet && perform && poker==east)
+    {
+     if(!east) duet->inviteEast=false;
+     onExcursion=true;
+     distance=0.;
+     danceSeconds=0.;
+     pivot(Task::Align,path().at(0.).yaw);
+     return;
+    }
     returning=!pickup;
     pivot(Task::Align,returning?line.at(line.length()).yaw+180.:line.at(0.).yaw);
     return;
    }
-   if(task==Task::Align || task==Task::FaceTable)
+   if(task==Task::Align || task==Task::FaceTable || task==Task::FaceStage)
    {
     const double t=std::clamp(elapsed/duration,0.,1.);
     const double delta=turn*smooth(t);
@@ -157,10 +246,20 @@ namespace CrownService
     walkPhase=std::fmod(.375+std::abs(delta)/160.,1.);
     if(t<1.) return;
     if(task==Task::Align) begin(Task::Walking,0.);
+    else if(task==Task::FaceStage) begin(Task::Cue,0.);
     else if(!returning) begin(Task::Deliver,serveSeconds);
     else
     {
-     poker=!poker;
+     // The east lane is much shorter. Keep serving until the other
+     // performer is nearly back at the bar, then do a final poker run.
+     if(east && duet)
+     {
+      perform=!onExcursion && duet->inviteEast;
+      if(perform) duet->inviteEast=false;
+     }
+     poker=(east && perform && duet) || !poker;
+     onExcursion=false;
+     danceSeconds=0.;
      returning=false;
      begin(Task::Waiting,east?3.5:1.6);
     }
@@ -169,7 +268,8 @@ namespace CrownService
 
    const double sign=returning?-1.:1.;
    const double remaining=returning?distance:line.length()-distance;
-   const double cruise=returning?120.:(east?103.:111.);
+   const double stair=onExcursion && position.y>550.?smooth((-position.x-125.)/50.)*smooth((345.+position.x)/50.):0.;
+   const double cruise=(returning?120.:(east?103.:111.))*(1.-stair)+62.*stair;
    const auto ahead=line.at(distance+sign*std::min(remaining,32.));
    const double bend=std::abs(angle(ahead.yaw-line.at(distance).yaw));
    const double stopping=std::sqrt(2.*Brake*remaining);
@@ -186,28 +286,45 @@ namespace CrownService
    else
    {
     position=next.p;
+    // A player can delay either route indefinitely. Invite the partner
+    // afresh on each return so the next duet falls back into sync.
+    if(duet && !east && returning && poker && distance>600. && next.distance<=600.)
+     duet->inviteEast=true;
     distance=next.distance;
     heading=angle(next.yaw+(returning?180.:0.));
-    walkPhase=std::fmod(walkPhase+travel/Stride,1.);
+    // Shorten to one footfall per 30 cm tread. Ease the body upward as
+    // the foot passes each nosing, in either direction.
+    if(onExcursion && position.y>550.)
+    {
+     floorLift=0.;
+     for(double edge:{190.,220.,250.,280.})
+      floorLift+=12.*smooth((-position.x-edge+15.)/30.);
+    }
+    walkPhase=std::fmod(walkPhase+travel/(Stride+(60.-Stride)*stair),1.);
    }
-   const double gait=smooth(speed/58.);
+   const double gait=smooth(speed/58.)*(1.+(60./Stride-1.)*stair);
    walkWeight+=std::clamp(gait-walkWeight,-6.*dt,6.*dt);
    if((returning?distance:line.length()-distance)<1.e-6)
    {
     speed=0.;
     walkWeight=0.;
+    if(onExcursion && !returning)
+    {
+     pivot(Task::FaceStage,0.);
+     return;
+    }
     pivot(Task::FaceTable,returning?ReachYaw:targetYaw());
    }
   }
 
-  void advance(double seconds,Point player,double serveSeconds)
+  void advance(double seconds,Point player,double serveSeconds,Duet* duet=nullptr)
   {
    // Substep low frame rates and avoid a teleport after a long hitch.
    double left=std::clamp(seconds,0.,.12);
    while(left>1.e-8)
    {
     const double dt=std::min(left,1./90.);
-    step(dt,player,std::max(serveSeconds,.5));
+    step(dt,player,std::max(serveSeconds,.5),duet);
     left-=dt;
    }
   }

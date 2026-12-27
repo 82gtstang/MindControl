@@ -1,558 +1,795 @@
-"""Generate the Gilded Crown's editable poker set and tavern furnishings."""
-import math
-import random
-import numpy as np
-import sys
+"""Build the walk-in Crown hall. All modelling coordinates are pub-local cm.
+The door stays at (0,-480), floor at zero. No reference planes or lettering.
+The Blender file retains editable groups; prepare_gilded_crown joins for mobile.
+"""
+import math, random, sys
 from pathlib import Path
-
+from math import sin, cos, pi, tau, sqrt
+from collections import defaultdict
+import numpy as np
 import bpy
-from mathutils import Vector
+from mathutils import Vector, Matrix
 
-out = Path(sys.argv[sys.argv.index("--") + 1]).resolve()
+out = Path(sys.argv[sys.argv.index("--")+1]).resolve()
 out.mkdir(parents=True, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
+rng = random.Random(8951)
+mats = {}
+lamps = []
 
 
-def material(name, color, roughness=.55, metallic=0, glow=0):
-    mat = bpy.data.materials.new(name)
-    mat.use_nodes = True
-    shader = mat.node_tree.nodes.get("Principled BSDF")
-    shader.inputs["Base Color"].default_value = (*color, 1)
-    shader.inputs["Roughness"].default_value = roughness
-    shader.inputs["Metallic"].default_value = metallic
-    shader.inputs["Emission Color"].default_value = (*color, 1)
-    shader.inputs["Emission Strength"].default_value = glow
-    return mat
+def surface(name, rgb, rough=.56, metal=0., emission=0., pattern=None):
+    m = bpy.data.materials.new("Hall_"+name)
+    m.use_nodes = True
+    mats[name] = m
+    node = m.node_tree.nodes.get("Principled BSDF")
+    node.inputs["Base Color"].default_value = (*rgb,1)
+    node.inputs["Roughness"].default_value = rough
+    node.inputs["Metallic"].default_value = metal
+    if emission:
+        node.inputs["Emission Color"].default_value = (*rgb,1)
+        node.inputs["Emission Strength"].default_value = emission
+    if not pattern:
+        return
+    # Tiling color maps are carried inside the GLB; no procedural shader dependency.
+    n = 512 if pattern=="weave" else 1024
+    y,x = np.mgrid[:n,:n]/n
+    gen = np.random.default_rng(439+len(name))
 
+    def noise(w,h):
+        a = gen.standard_normal((h,w))
+        i,j = (x*w).astype(int),(y*h).astype(int)
+        u,v = x*w-i,y*h-j
+        u,v = u*u*(3-2*u), v*v*(3-2*v)
+        return (1-v)*((1-u)*a[j,i]+u*a[j,(i+1)%w])+v*((1-u)*a[(j+1)%h,i]+u*a[(j+1)%h,(i+1)%w])
 
-def surface(mat, kind, dark, light):
-    """Pack the color texture so both Blender and GLB carry the material."""
-    n = 1024
-    rng = np.random.default_rng(73 + len(kind))
-    y, x = np.mgrid[0:n, 0:n] / n
-    grain = rng.random((n,n))
-    if kind == "oak":
-        value = .52 + .19*np.sin(x*185+np.sin(y*18)*2+np.sin(y*43+x*21)) + .12*np.sin(x*60+y*2) + .17*(grain-.5)
-    elif kind == "felt":
-        value = .47 + .35*(grain-.5) + .14*np.sin(y*290)*np.cos(x*290)
+    f = gen.standard_normal((n,n))
+    if pattern=="grain":
+        warp = x*60 + .32*noise(4,8)+.42*np.sin(tau*(4*x+y))
+        for u,v in ((.21,.35),(.72,.76)):
+            d = ((x-u)/.052)**2+((y-v)/.078)**2
+            warp += (x-u)*58*np.exp(-d)
+        light = 1+.19*noise(22,3)+.12*noise(210,9)+.11*f+.13*np.sin(tau*warp)
+        light -= .29*(np.sin(tau*(warp*3+.18*noise(10,6)))>.9)
+        light += .19*noise(6,2)
+    elif pattern=="rock":
+        light = 1+.13*noise(6,8)+.14*noise(17,13)+.1*noise(47,61)+.15*noise(150,127)+f*.12
+        light -= .27*(np.abs(noise(7,9)+.06*noise(71,82))<.06)
     else:
-        value = .48 + .20*np.sin(x*23+y*12)*np.cos(y*25-x*13) + .34*(grain-.5)
-    rgb = np.asarray(dark) + np.clip(value,0,1)[...,None]*(np.asarray(light)-np.asarray(dark))
-    rgba = np.concatenate((rgb,np.ones((n,n,1))),axis=2).astype(np.float32)
-    image = bpy.data.images.new(kind.title()+" color",n,n,alpha=False)
+        light = 1+.12*f+.085*np.sin(tau*x*152)*np.cos(tau*y*152)+.09*noise(11,14)
+    rgba = np.ones((n,n,4),np.float32)
+    rgba[:,:,:3] = np.clip(light[...,None]*np.array(rgb),.002,.98)
+    image = bpy.data.images.new("Crown_"+name,n,n,alpha=False)
     image.pixels.foreach_set(rgba.ravel())
     image.pack()
-    nodes=mat.node_tree.nodes
-    tex=nodes.new("ShaderNodeTexImage")
-    tex.image=image
-    mat.node_tree.links.new(tex.outputs["Color"],nodes.get("Principled BSDF").inputs["Base Color"])
+    tex = m.node_tree.nodes.new("ShaderNodeTexImage")
+    tex.image = image
+    m.node_tree.links.new(tex.outputs["Color"],node.inputs["Base Color"])
 
 
-oak = material("Dark polished oak", (.115, .042, .016), .31)
-felt = material("Oxblood poker felt", (.026, .102, .055), .93)
-brass = material("Aged brass", (.55, .31, .09), .28, .71)
-wax = material("Ivory beeswax", (.88, .68, .38), .62)
-fire = material("Amber flame", (1, .28, .028), .25, glow=8)
-wick = material("Charcoal", (.022, .014, .013))
-cream = material("Card paper", (.94, .89, .76))
-wine = material("Oxblood", (.34, .025, .048))
-blue = material("Midnight blue", (.023, .064, .20))
-stone = material("Warm limestone", (.21, .16, .12), .95)
+surface("Oak",(.155,.055,.023),.43,pattern="grain")
+surface("Planks",(.265,.114,.047),.46,pattern="grain")
+surface("Walnut",(.071,.024,.012),.38,pattern="grain")
+surface("Fieldstone",(.235,.183,.145),.9,pattern="rock")
+surface("Limestone",(.365,.286,.212),.82,pattern="rock")
+surface("Shale",(.119,.098,.094),.87,pattern="rock")
+surface("Mortar",(.044,.032,.023),.93)
+surface("Iron",(.047,.038,.034),.34,.63)
+surface("Brass",(.61,.302,.067),.29,.68)
+surface("Gold",(.88,.492,.115),.31,.49,.17)
+surface("Silver",(.39,.39,.42),.27,.66)
+surface("Velvet",(.33,.014,.028),.81,pattern="weave")
+surface("Claret",(.184,.009,.021),.84,pattern="weave")
+surface("Sapphire",(.024,.049,.153),.79,pattern="weave")
+surface("Leather",(.174,.031,.019),.48,pattern="weave")
+surface("Emerald",(.016,.113,.065),.5,pattern="weave")
+surface("Vellum",(.79,.611,.35))
+surface("Amber",(1.,.32,.048),.28,0.,3.2)
+surface("Fire",(1.,.58,.162),.3,0.,8.)
+surface("Blaze",(1.,.207,.012),.35,0.,1.8)
+surface("Heart",(1.,.57,.086),.3,0.,3.8)
+surface("Coal",(.95,.085,.004),.5,0.,2.)
+surface("Twilight",(.074,.155,.325),.22,0.,.62)
+surface("Dusk",(.028,.054,.112),.25,0.,.57)
+surface("Honey",(.56,.185,.036),.23,0.,.73)
+
+# Avoid thousands of bpy operators and draw calls. Each section is built as
+# indexed geometry, with a single chamfer pass per edge size, then merged.
+groups = defaultdict(lambda: ([],[],[],[],[]))
+section = "Hall"
+I = Matrix.Identity(3)
 
 
-surface(oak,"oak",(.025,.007,.003),(.24,.082,.023))
-surface(felt,"felt",(.075,.008,.013),(.27,.035,.045))
-surface(stone,"stone",(.075,.056,.043),(.32,.25,.18))
-rng = random.Random(412)
+def part(pts, fs, material, bevel=0., smooth=False, axis=2):
+    vs,faces,ids,norms,grain = groups[section,bevel]
+    base = len(vs)
+    vs.extend(pts)
+    sh = rng.random()
+    vec = tuple(axis) if not isinstance(axis,int) else tuple(I[axis])
+    for face in fs:
+        faces.append(tuple(i+base for i in face))
+        ids.append(material)
+        norms.append(smooth and len(face)==4)
+        grain.append((*vec,sh))
 
 
-def finish(name, mat, bevel=0):
-    obj = bpy.context.object
-    obj.name = name
-    obj.data.materials.append(mat)
-    if bevel:
-        mod = obj.modifiers.new("Soft machined edges", "BEVEL")
-        mod.width = bevel
-        mod.segments = 3
-        obj.modifiers.new("Face normals", "WEIGHTED_NORMAL")
-    return obj
+def block(p, size, mat="Oak", edge=0., yaw=0., rot=None, rubble=False):
+    a,b,c = (d/2 for d in size)
+    r = rot if rot is not None else (Matrix.Rotation(yaw,3,'Z') if yaw else I)
+    verts = [Vector(p)+r@Vector((x,y,z)) for z in (-c,c) for x,y in ((-a,-b),(a,-b),(a,b),(-a,b))]
+    if rubble:
+        for v in verts:
+            for k in range(3):
+                v[k] += rng.uniform(-.78,.78)
+    if rubble and edge and size[1] == 11:
+        # Wall stones have inset backs. Chamfer only the visible rim.
+        # Clipped profiles keep two storeys of masonry inexpensive on Android.
+        for i in (0,1,4,5):
+            sign=-1 if i in (0,4) else 1
+            step=1 if i<2 else -1
+            verts.append(verts[i]+r@Vector((-sign*edge,0,step*edge)))
+            verts[i]+=r@Vector((0,edge,0))
+        part(verts,[(3,2,1,0),(4,5,6,7),(8,9,11,10),(1,2,6,5),(2,3,7,6),(3,0,4,7),
+                    (0,1,9,8),(1,5,11,9),(5,4,10,11),(4,0,8,10)],mat)
+        return
+    part(verts,[(3,2,1,0),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)],
+         mat,edge,axis=r.col[max(range(3),key=lambda i:size[i])])
 
 
-def box(name, position, dimensions, mat, bevel=.012):
-    bpy.ops.mesh.primitive_cube_add(size=1, location=position)
-    bpy.context.object.dimensions = dimensions
-    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-    return finish(name, mat, bevel)
+def beam(a,b,w,d,mat="Oak",edge=0):
+    a,b = Vector(a),Vector(b)
+    block((a+b)*.5,(w,d,(a-b).length),mat,edge,rot=(b-a).to_track_quat('Z','Y').to_matrix())
 
 
-def cylinder(name, position, radius, height, mat, stretch=1, bevel=.006):
-    bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=radius, depth=height, location=position)
-    bpy.context.object.scale.x = stretch
-    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-    return finish(name, mat, bevel)
+def turn(pos,profile,mat,n=10,scale=1.,rot=None):
+    r = rot if rot is not None else I
+    pts = [Vector(pos)+r@Vector((radius*cos(tau*i/n),radius*scale*sin(tau*i/n),z))
+           for z,radius in profile for i in range(n)]
+    faces = [(i*n+j,i*n+(j+1)%n,(i+1)*n+(j+1)%n,(i+1)*n+j)
+             for i in range(len(profile)-1) for j in range(n)]
+    faces += [tuple(reversed(range(n))),tuple(range(len(pts)-n,len(pts)))]
+    part(pts,faces,mat,smooth=True,axis=r.col[2])
 
 
-cylinder("Oval oak table rail", (0, 0, .79), .83, .105, oak, 1.63, .025)
-cylinder("Brass table inlay", (0, 0, .844), .772, .009, brass, 1.63)
-cylinder("Inset red playing surface", (0, 0, .850), .753, .009, felt, 1.63)
-for x in (-.82, .82):
-    for y in (-.39, .39):
-        box("Table leg", (x, y, .39), (.11, .11, .78), oak)
-for index in range(6):
-    phase = math.tau * index / 6
-    x, y = 1.48 * math.sin(phase), 1.18 * math.cos(phase)
-    yaw = math.atan2(-x, y)
-    seat = box("Chair seat", (x, y, .45), (.42, .43, .065), oak)
-    seat.rotation_euler.z = yaw
-    back = box("Chair back", (x + .20 * math.sin(phase), y + .20 * math.cos(phase), .78),
-               (.43, .055, .53), oak)
-    back.rotation_euler.z = yaw
-    for dx in (-.15, .15):
-        for dy in (-.15, .15):
-            box("Chair leg", (x + dx, y + dy, .21), (.055, .055, .42), oak)
+def rod(a,b,r,mat="Iron",n=6):
+    v = Vector(b)-Vector(a)
+    turn(a,[(0,r),(v.length,r)],mat,5 if r<2 else n,rot=v.to_track_quat('Z','Y').to_matrix())
 
-for seat in range(6):
-    phase = math.tau * seat / 6
-    for stack, color in enumerate((wine, blue, cream)):
-        x = .99 * math.sin(phase) + .067 * (stack - 1)
-        y = .61 * math.cos(phase)
-        for chip in range(3 + (seat + stack) % 5):
-            z = .86 + .008 * chip
-            cylinder("Poker chip", (x, y, z), .026, .007, color, bevel=.001)
-            for tick in range(6):
-                angle = tick * math.tau / 6
-                edge = box("Chip edge inset", (x+.024*math.cos(angle), y+.024*math.sin(angle),z),
-                           (.004,.006,.007), brass, 0)
-                edge.rotation_euler.z = angle
 
-# Mesh card backs, with individual playable face identities supplied by the game.
-for seat in range(6):
-    angle = seat * math.tau / 6
-    for side in (-1, 1):
-        x, y = .86 * math.sin(angle) + side * .036, .50 * math.cos(angle)
-        card = box("Face-down card", (x, y, .857), (.061, .089, .002), cream, .001)
-        card.rotation_euler.z = angle
-        back = box("Card back inlay", (x, y, .859), (.050, .077, .001), wine, .001)
-        back.rotation_euler.z = angle
+def path(points,r,mat="Brass",n=6):
+    for a,b in zip(points,points[1:]):
+        rod(a,b,r,mat,n)
+
+
+def disc(p,rad,h,mat,n=32,scale=1.):
+    turn(p,[(0,rad),(h,rad)],mat,n,scale)
+
+
+def panel(pts,mat):
+    # Double-sided in Blender and in the Android hall materials.
+    part(pts,[tuple(range(len(pts)))],mat)
+
+
+def hanging(p,h=18,r=4):
+    x,y,z=p
+    turn(p,[(0,r*1.6),(2,r*1.85),(4,r*1.45)],"Brass",10)
+    turn((x,y,z+4),[(0,r),(h-1,r),(h,r*.8)],"Vellum",10)
+    turn((x,y,z+4+h),[(0,.7),(2,r*.61),(4,r*.48),(9,.12)],"Fire",7)
+
+
+def lantern(p):
+    x,y,z=p
+    for h,r in ((-18,12),(15,12)):
+        turn((x,y,z+h),[(0,r),(2,r+1),(4,r)],"Iron",8)
+    turn((x,y,z),[(-14,8),(0,10),(15,8)],"Amber",8)
+    turn((x,y,z+19),[(0,12),(8,4),(11,3)],"Iron",8)
+    for i in range(4):
+        a=tau*i/4+pi/4
+        rod((x+10*cos(a),y+10*sin(a),z-16),(x+10*cos(a),y+10*sin(a),z+16),1.25)
+    disc((x,y,z-2),11,2,"Brass",8)
+    lamps.append(((x,y,z),55,26,(1,.46,.15)))
+
+
+def rubble(p, size, pale=False):
+    block(p,size,rng.choices(["Fieldstone","Shale","Limestone"],[6,1,4] if pale else [6,3,1])[0],
+          1.65,rubble=True)
+
+
+section="Oak floors and hearthstones"
+block((0,480,-7),(1300,1920,11),"Mortar")
+for i in range(52):
+    y=-480
+    while y<1440:
+        end=min(1440,y+(120+65*(i%3) if y==-480 else rng.randint(180,315)))
+        if 1440-end<55:end=1440
+        block((-637.5+i*25,(y+end)/2,-1.1),(24.81,end-y-.24,2.2),"Planks",.28)
+        y=end
+
+
+def pointed_window(x,y,base,angle,wide=61,high=103):
+    # Local +Y points towards the wall, -Y into the room.
+    def q(u,v,z):
+        return (x+u*cos(angle)-v*sin(angle),y+u*sin(angle)+v*cos(angle),base+z)
+    outline=[(-wide,0),(wide,0)]+[(wide*cos(i*pi/16),high+wide*sin(i*pi/16)) for i in range(17)]
+    panel([q(u,0,z) for u,z in outline],"Dusk")
+    path([q(u,-3,z) for u,z in outline+[outline[0]]],5,"Oak",8)
+    for k in (-1,0,1):
+        a=wide*k*.49
+        rod(q(a,-4,0),q(a,-4,high+sqrt(wide**2-a*a)),2.8,"Walnut")
+    for dz in (16,high):
+        rod(q(-wide,-3,dz),q(wide,-3,dz),2.6,"Oak")
+    # Individual cool panes contrast with the warm flame light.
+    for i in range(-4,5):
+        for j in range(8):
+            u,z=i*12,13+j*21+(i%2)*10.5
+            if z>high+sqrt(wide**2-u*u)-12: continue
+            d=[(u-11,z),(u,z-9.7),(u+11,z),(u,z+9.7)]
+            panel([q(a,-.8,b) for a,b in d],rng.choice(["Twilight","Dusk","Twilight","Honey" if abs(i)==4 else "Dusk"]))
+    block(q(0,-2,-5),(2*wide+23,22,9),"Planks",1.2,angle)
+
+
+def frame(p,angle):
+    x,y=p
+    block((x,y,282),(23,24,564),"Oak",1.2,angle)
+    for z in (23,262,319,540):
+        block((x,y,z),(25,26,12),"Iron",0,angle)
+        for sign in (-1,1):
+            a=x+sign*7*cos(angle)+12*sin(angle)
+            b=y+sign*7*sin(angle)-12*cos(angle)
+            rod((a,b,z),(a+3*sin(angle),b-3*cos(angle),z),1.8,"Brass")
+    for h in (12,30,300,532):
+        block((x,y,h),(30,30,6),"Walnut",1,angle)
+
+
+def bay(x,y,width,angle,windows=(True,True),sconce=True):
+    def q(u,v,z):
+        return (x+u*cos(angle)-v*sin(angle),y+u*sin(angle)+v*cos(angle),z)
+    block(q(0,1,281),(width,8,562),"Mortar",0,angle)
+    for row in range(18):
+        z=15.6+row*31.2
+        count=round(width/58)+(row%2)
+        for k in range(count):
+            u=((k+.5)/count-.5)*width
+            if windows[row//9] and abs(u)<45 and (112<z<219 or 390<z<492):continue
+            block(q(u,-4+rng.uniform(-1,1),z),(width/count-1.15,11,29.8),
+                  rng.choices(["Fieldstone","Shale","Limestone"],[5,4,1])[0],1.55,angle,rubble=True)
+    for h in (10,75,282,307,543):
+        block(q(0,-12,h),(width,14,13),"Walnut",1,angle)
+    for h in (279,542):
+        for s in (-1,1):
+            beam(q(s*(width/2-4),-24,h-(83 if h<300 else 37)),q(s*(width/2-82),-24,h),16,16,"Oak",1)
+    for i,b in enumerate(windows):
+        if b:
+            pointed_window(*q(0,-14,0)[:2],96+284*i,angle)
+    if sconce:
+        rod(q(-width/2,-21,233),q(-width/2,-61,233),2.6)
+        rod(q(-width/2,-21,212),q(-width/2,-44,233),2)
+        lantern(q(-width/2,-58,203))
+    frame(q(-width/2,-18,0)[:2],angle)
+
+
+section="Half timbered side walls"
+for s in (-1,1):
+    for i in range(7):
+        y=-465+(i+.5)*270
+        bay(s*629,y,270,-s*pi/2,(not (s==1 and i<2 or s==-1 and i in (3,4,5)),True),
+            i not in (0,6) and not (s==1 and i in (1,4,5)))
+section="Back and entry walls"
 for i in range(5):
-    x = (i - 2) * .087
-    for y in (-.047, .047):
-        box("Community slot border", (x, y, .856), (.069, .002, .001), brass, 0)
-    for edge in (-1, 1):
-        box("Community slot border", (x + edge * .0345, 0, .856), (.002,.095,.001), brass, 0)
+    bay((i-2)*250,1419,250,0,(i!=2,i!=2),i not in (0,2,3))
+for s in (-1,1):
+    for k in range(2):
+        bay(s*(253+246*k),-459,246,pi,(True,True),k==1)
+    frame((s*145,-437),pi)
+block((0,-453,424),(275,18,280),"Walnut")
+pointed_window(0,-438,367,pi)
+for z in (286,308,543):
+    block((0,-429,z),(298,20,15),"Oak",1)
+for s in (-1,1):
+    beam((s*133,-425,229),(s*76,-425,288),13,14,"Oak",1)
 
-box("Bar front", (0, 3.2, .55), (4.4, .72, 1.1), oak, .025)
-box("Polished bar top", (0, 3.2, 1.14), (4.55, .85, .12), oak, .04)
-box("Bar brass footrail", (0, 2.77, .18), (4.2, .049, .049), brass)
-for x in (-1.45, 0, 1.45):
-    box("Bar backboard", (x, 3.9, 1.77), (1.40,.15,1.45), oak)
-    for z in (1.36, 1.78, 2.20):
-        box("Bottle shelf", (x, 3.78, z), (1.4,.35,.048), oak)
-        for i in range(5):
-            bottle = (x + (i-2)*.19, 3.74, z+.14)
-            cylinder("Bottle body", bottle, .044, .22, (blue,wine,felt)[i%3], bevel=.014)
-            cylinder("Bottle neck", (bottle[0],bottle[1],z+.285), .018,.078, (blue,wine,felt)[i%3])
-            cylinder("Bottle stopper", (bottle[0],bottle[1],z+.327), .02,.023, cream)
-
-for x in (-2.25, 2.25):
-    cylinder("Floor candlestick foot", (x,1.25,.055), .155,.11,brass)
-    cylinder("Floor candlestick stem", (x,1.25,.61), .034,1.14,brass)
-    cylinder("Floor candlestick dish", (x,1.25,1.20), .115,.08,brass)
-
-for x,y,z in [(-1.1,.16,.87),(1.1,.16,.87),(-1.95,3.13,1.2),(1.95,3.13,1.2),(-2.25,1.25,1.24),(2.25,1.25,1.24)]:
-    cylinder("Candlestick base", (x,y,z+.024), .072,.048,brass)
-    cylinder("Beeswax candle", (x,y,z+.122), .027,.155,wax)
-    cylinder("Wick", (x,y,z+.206), .003,.016,wick,bevel=0)
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=20, ring_count=12, radius=.020, location=(x,y,z+.235))
-    bpy.context.object.scale=(.46,.46,1.60)
-    finish("Candle flame",fire)
-    bpy.ops.object.light_add(type="POINT", location=(x,y,z+.24))
-    bpy.context.object.name="Candle light"
-    bpy.context.object.data.energy=10
-    bpy.context.object.data.color=(1,.52,.24)
-    bpy.context.object.data.shadow_soft_size=.095
-
-# Reference-driven architecture, all dimensions in meters. Preserve poker and bar coordinates.
-mortar=material("Dark lime mortar",(.045,.036,.028),.96)
-iron=material("Hammered wrought iron",(.045,.033,.023),.43,.76)
-gold=material("Worn gilded relief",(.65,.35,.075),.34,.73)
-ember=material("Glowing embers",(1,.12,.012),.7,glow=2)
-soot=material("Soot dark stone",(.038,.029,.023),.95)
-glass=material("Blue rippled glass",(.045,.16,.40),.28,glow=.42)
-ruby=material("Ruby stained glass",(.37,.022,.028),.28,glow=.16)
-amber=material("Amber stained glass",(.55,.25,.025),.28,glow=.24)
-green=material("Green stained glass",(.035,.21,.07),.30,glow=.17)
-surface(iron,"hammered iron",(.018,.014,.011),(.14,.10,.065))
-surface(wine,"red woven cloth",(.09,.008,.016),(.42,.037,.055))
-surface(blue,"blue woven cloth",(.008,.024,.07),(.06,.13,.35))
-
-def beam(name,a,b,w,d,mat=oak,bevel=.012):
-    a,b=Vector(a),Vector(b)
-    obj=box(name,(a+b)/2,(w,d,(b-a).length),mat,bevel)
-    obj.rotation_euler=(b-a).to_track_quat("Z","Y").to_euler()
-    return obj
-
-def rod(name,a,b,r,mat):
-    a,b=Vector(a),Vector(b)
-    bpy.ops.mesh.primitive_cylinder_add(vertices=12,radius=r,depth=(b-a).length,location=(a+b)/2)
-    obj=finish(name,mat)
-    obj.rotation_euler=(b-a).to_track_quat("Z","Y").to_euler()
-    return obj
-
-def ring(name,p,major,minor,mat,rotation=(0,0,0),stretch=1):
-    bpy.ops.mesh.primitive_torus_add(major_segments=24,minor_segments=8,location=p,
-      major_radius=major,minor_radius=minor,rotation=rotation)
-    obj=finish(name,mat)
-    obj.scale.x=stretch
-    return obj
-
-def profile(name,p,levels,mat,segments=16):
-    verts=[(p[0]+r*math.cos(math.tau*j/segments),p[1]+r*math.sin(math.tau*j/segments),p[2]+z)
-      for z,r in levels for j in range(segments)]
-    faces=[(i*segments+j,i*segments+(j+1)%segments,(i+1)*segments+(j+1)%segments,(i+1)*segments+j)
-      for i in range(len(levels)-1) for j in range(segments)]
-    faces.extend([tuple(reversed(range(segments))),tuple(range((len(levels)-1)*segments,len(levels)*segments))])
-    mesh=bpy.data.meshes.new(name);mesh.from_pydata(verts,[],faces);mesh.update()
-    obj=bpy.data.objects.new(name,mesh);bpy.context.collection.objects.link(obj)
-    mesh.materials.append(mat)
-    uv=mesh.uv_layers.new()
-    for poly in mesh.polygons:
-        poly.use_smooth=len(poly.vertices)==4
-        for li in poly.loop_indices:
-            v=mesh.loops[li].vertex_index;uv.data[li].uv=(v%segments/segments,v//segments/max(1,len(levels)-1))
-    return obj
-
-def rock(name,p,d,mat=stone):
-    obj=box(name,p,d,mat,.025)
-    for v in obj.data.vertices:
-        for k in range(3):v.co[k]+=rng.uniform(-.012,.012)
-    obj.rotation_euler.y=rng.uniform(-.045,.045)
-    return obj
-
-def plate(name,p,dimensions,mat=iron):
-    box(name,p,dimensions,mat,.008)
-    for dx in (-dimensions[0]*.32,dimensions[0]*.32):
-        for dz in (-dimensions[2]*.32,dimensions[2]*.32):
-            rod("Rounded forged rivet",(p[0]+dx,p[1]-.035,p[2]+dz),(p[0]+dx,p[1]-.053,p[2]+dz),.014,gold)
-
-def outline(name,pts,r,mat):
-    for a,b in zip(pts,pts[1:]):rod(name,a,b,r,mat)
-
-def panel(name,points,y,depth,mat):
-    n=len(points)
-    verts=[(x,y+dy,z) for dy in (-depth/2,depth/2) for x,z in points]
-    faces=[tuple(reversed(range(n))),tuple(range(n,2*n))]+[(i,(i+1)%n,(i+1)%n+n,i+n) for i in range(n)]
-    mesh=bpy.data.meshes.new(name);mesh.from_pydata(verts,[],faces);mesh.update()
-    obj=bpy.data.objects.new(name,mesh);bpy.context.collection.objects.link(obj);mesh.materials.append(mat)
-    uv=mesh.uv_layers.new()
-    minx=min(x for x,z in points);maxx=max(x for x,z in points)
-    minz=min(z for x,z in points);maxz=max(z for x,z in points)
-    for poly in mesh.polygons:
-        for li in poly.loop_indices:
-            x,_,z=verts[mesh.loops[li].vertex_index]
-            uv.data[li].uv=((x-minx)/max(.001,maxx-minx),(z-minz)/max(.001,maxz-minz))
-    mod=obj.modifiers.new("Worn rounded edges","BEVEL");mod.width=.008;mod.segments=2
-    return obj
-
-# Planked floor, rear wall with real open window bays, and heavy carved timber frame.
-# Full pub footprint, accounting for the runtime -90 degree rotation and .8 scale.
-floor_oak=material("Warm satin hardwood",(.18,.075,.025),.38)
-surface(floor_oak,"oak",(.045,.014,.005),(.34,.15,.055))
-box("Full floor backing",(1.25,0,-.125),(12,16.25,.23),mortar,.002)
-for row in range(65):
-    y=-8.125+(row+.5)*.25
-    x=-4.75
-    while x<7.25-.0001:
-        length=min(7.25-x,(1.0+(row%3)*.45) if x==-4.75 else rng.uniform(1.65,3.15))
-        plank=box("Staggered oak floorboard",(x+length/2,y,-.046),(max(.002,length-.003),.247,.085),floor_oak,.002)
-        shift=rng.random()
-        for poly in plank.data.polygons:
-            if abs(poly.normal.z)>.9:
-                for li in poly.loop_indices:
-                    q=plank.data.vertices[plank.data.loops[li].vertex_index].co
-                    plank.data.uv_layers.active.data[li].uv=(q.y/.25+.5,q.x/2.4+shift)
-        x+=length
-rug=material("Woven garnet and gold carpet",(.21,.025,.028),.94)
-n=1024
-yy,xx=np.mgrid[0:n,0:n]/n
-edge=np.minimum(np.minimum(xx,1-xx),np.minimum(yy,1-yy))
-mask=((edge>.026)&(edge<.035))|((edge>.105)&(edge<.115))
-mask|=(edge>.044)&(edge<.097)&(np.abs(np.sin(xx*math.tau*24)+np.sin(yy*math.tau*24))<.28)
-mask|=(edge>.13)&(np.abs(np.abs((xx*5)%1-.5)+np.abs((yy*5)%1-.5)-.27)<.024)
-base=np.zeros((n,n,3),np.float32);base[:]=(.19,.025,.028);base[mask]=(.57,.30,.07)
-base*= .83+.28*np.random.default_rng(412).random((n,n,1))
-image=bpy.data.images.new("Woven carpet atlas",n,n,alpha=False)
-image.pixels.foreach_set(np.concatenate((base,np.ones((n,n,1),np.float32)),axis=2).ravel())
-image.pack()
-tex=rug.node_tree.nodes.new("ShaderNodeTexImage");tex.image=image
-rug.node_tree.links.new(tex.outputs["Color"],rug.node_tree.nodes.get("Principled BSDF").inputs["Base Color"])
-box("Poker woven carpet",(0,0,.001),(4.3,3.5,.004),rug,.001)
-fixed_objects=set(bpy.context.scene.objects)
-window_x=(-2.85,2.82)
-for row in range(21):
-    z=.15+row*.275
-    for col in range(18):
-        x=(col-8.5)*.445+(.12 if row%2 else 0)
-        if any(abs(x-c)<.72 and (1.25<z<2.73 or 4.0<z<5.33) for c in window_x):continue
-        rock("Individually weathered masonry",(x,4.14+rng.uniform(-.012,.012),z),(.435,.20,.264))
-for x in (-3.95,-1.85,1.85,3.95):
-    box("Massive timber post",(x,3.96,2.95),(.23,.32,5.9),oak,.025)
-    for z in (.27,2.78,3.36,5.49):plate("Iron post strap",(x,3.77,z),(.26,.045,.16))
-    for sign in (-1,1):
-        if abs(x+sign*.65)<4:
-            beam("Curved timber knee brace",(x,3.91,2.15),(x+sign*.69,3.91,2.87),.15,.19)
-    for j in range(4):
-        z=.7+j*.19
-        for sign in (-1,1):
-            outline("Raised foliate carving",[(x,3.785,z),(x+sign*.055,3.785,z+.08),(x+sign*.075,3.785,z+.16)],.012,oak)
-for z in (2.93,3.30,5.65):
-    box("Continuous moulded crossbeam",(0,3.94,z),(8,.31,.22),oak,.022)
-# Balcony platform, carved newels and turned spindles; no geometry in the poker space below.
-box("Gallery deck",(0,3.43,3.05),(8,1.25,.15),oak,.02)
-for x in (-3.9,-1.95,0,1.95,3.9):
-    box("Balcony newel",(x,2.79,3.61),(.18,.18,1.02),oak,.015)
-    for z in (3.14,4.06,4.13):box("Layered newel cap",(x,2.79,z),(.23,.23,.075),oak)
-    for z in (3.4,3.6,3.8):outline("Carved newel leaf",[(x-.05,2.69,z),(x,2.675,z+.08),(x+.05,2.69,z)],.012,oak)
-for z in (3.19,4.03):
-    for lo,hi in ((-4,-3.85),(-2.45,4)):
-        box("Moulded gallery rail",((lo+hi)/2,2.79,z),(hi-lo,.17,.11),oak,.016)
-for i in range(35):
-    x=-3.78+i*.222
-    if -3.85<x<-2.45 or min(abs(x-c) for c in (-3.9,-1.95,0,1.95,3.9))<.15:continue
-    profile("Turned oak baluster",(x,2.79,3.25),[(0,.056),(.06,.055),(.09,.038),(.16,.035),(.23,.06),(.33,.072),(.43,.061),(.54,.036),(.62,.037),(.67,.055),(.73,.055)],oak)
-for x in (-3.6,-1.8,1.8,3.6):
-    beam("Gallery support brace",(x,3.92,2.25),(x,2.82,2.97),.18,.18)
-
-# Walkable staircase and handrails, matched by the runtime collision coordinates.
-for i in range(20):
-    top=(i+1)*3.125/20
-    y=-2.61+(i+.5)*.27
-    box("Oak stair riser",(-3.15,y,top/2),(1.27,.27,top),oak,.003)
-    box("Polished stair tread",(-3.15,y-.012,top-.026),(1.34,.294,.052),floor_oak,.009)
-for side in (-1,1):
-    x=-3.15+side*.68
-    beam("Carved ascending handrail",(x,-2.61,1.04),(x,2.79,4.165),.12,.11,oak,.014)
-    for i in range(0,20,2):
-        y=-2.61+(i+.5)*.27;top=(i+1)*3.125/20
-        profile("Turned stair baluster",(x,y,top),[(0,.055),(.08,.04),(.23,.046),(.46,.064),(.68,.04),(.94,.05)],oak)
-    for y,z in ((-2.61,.08),(2.79,3.125)):
-        box("Stair newel",(x,y,z+.51),(.15,.15,1.02),oak,.013)
-        profile("Newel finial",(x,y,z+1.01),[(0,.085),(.05,.09),(.10,.05),(.15,.065),(.20,.015)],brass)
-for x in (-3.95,3.95):
-    for z in (3.19,4.03):box("Gallery return rail",(x,3.43,z),(.15,1.25,.11),oak,.014)
-    for y in (3.0,3.28,3.56,3.84):
-        profile("Gallery return baluster",(x,y,3.25),[(0,.05),(.12,.04),(.32,.065),(.52,.04),(.73,.05)],oak)
-leather=material("Antique red leather",(.19,.025,.02),.54)
-surface(leather,"worn leather",(.06,.008,.006),(.31,.065,.035))
-for i in range(6):
-    angle=math.tau*i/6;x,y=1.48*math.sin(angle),1.18*math.cos(angle)
-    yaw=math.atan2(-x,y)
-    pad=box("Leather seat cushion",(x,y,.49),(.40,.41,.07),leather,.035);pad.rotation_euler.z=yaw
-    pad=box("Padded chair back",(x+.16*math.sin(angle),y+.16*math.cos(angle),.80),(.39,.07,.46),leather,.025);pad.rotation_euler.z=yaw
-# The back bar runs from the hearth to the entry end of the wall.
-# Leave a full standing aisle between the counter and the bottle shelves.
-rear_shift = 3.65
-for obj in list(fixed_objects):
-    if obj.location.y>=2.75 and obj.name.startswith(("Bar ", "Polished bar","Bottle ","Candlestick","Beeswax","Wick","Candle")):
-        obj.location.x=obj.location.x*1.28+4.10
-        if obj.name.startswith(("Bar front","Polished bar","Bar backboard","Bottle shelf","Bar brass")):
-            obj.scale.x*=1.28
-        if obj.location.y < 3.5:
-            obj.location.y-=.75
-        obj.location.y+=rear_shift
-for x in (1.35,6.85):
-    box("Counter end return",(x,3.15,.55),(.15,1.48,1.1),oak,.016)
-    box("Brass return trim",(x,3.15,1.11),(.16,1.48,.04),brass,.008)
+# A continuous ridge runs the length of the new nave.
+section="Hammerbeams and roof"
+for s in (-1,1):
+    block((s*310,480,645),(656,1886,12),"Walnut",rot=Matrix.Rotation(s*math.atan(190/620),3,'Y'))
+    for x in (128,336,565):
+        block((s*x,480,723-.306*x),(19,1890,21),"Oak",1.2)
+for y in (-450,1410):
+    for i in range(12):
+        block((0,y,562+15*i),(1236-100*i,21,16),"Oak")
+    for s in (-1,1):
+        beam((0,y,727),(s*612,y,550),18,26,"Walnut",1)
 for i in range(8):
-    x=1.65+i*.70
-    box("Raised oak panel",(x,2.08,.60),(.62,.06,.78),oak,.018)
-    box("Brass panel accent",(x,2.04,.96),(.56,.02,.024),brass,.003)
+    y=-465+270*i
+    if i==0:y+=46
+    if i==7:y-=58
+    for s in (-1,1):
+        beam((0,y,728),(s*610,y,539),28,22,"Oak",1.6)
+        base=413 if s>0 and y<900 else 531
+        beam((s*598,y,base),(s*426,y,586),22,23,"Oak",1.4)
+        beam((s*598,y,base+28),(s*486,y,587),11,13,"Planks")
+        beam((s*234,y,625),(0,y,524),16,18,"Oak",1)
+        block((s*434,y,529),(325,26,26),"Oak",1.4)
+        block((s*292,y,576),(23,23,141),"Oak",1)
+    block((0,y,529),(630,23,24),"Walnut",1.2)
+    block((0,y,602),(21,27,231),"Oak",1)
+    for x in (-288,0,288):
+        block((x,y,525),(24,31,28),"Iron",1)
+        rod((x,y-18,525),(x,y+18,525),4,"Brass")
 
-# Separate hearth stones, hollow firebox, stone mantel, tapering chimney and open flue.
-fx=-.05
-for side in (-1,1):
-    for level in range(6):
-        rock("Rough hearth jamb",(fx+side*.65,3.62,.15+level*.235),(.33,.65,.224))
-for i in range(13):
-    a=math.pi*i/12
-    obj=rock("Arch voussoir",(fx+.63*math.cos(a),3.61,1.31+.49*math.sin(a)),(.22,.63,.24))
-    obj.rotation_euler.y=math.pi/2-a
-for x in (-.65,-.22,.22,.65):rock("Hearth flagstone",(fx+x,3.35,.08),(.43,1.16,.15))
-for row in range(6):
-    for col in range(5):rock("Soot stained firebox lining",(fx+(col-2)*.19,3.99,.12+row*.21),(.18,.10,.20),soot)
-for j in range(6):rock("Stone mantel block",(fx+(j-2.5)*.32,3.62,1.96),(.315,.80,.23))
-for row in range(14):
-    z=2.17+row*.245;w=max(.42,.82-row*.027)
-    for side in (-1,1):
-        for y in (3.57,3.87):rock("Chimney side stone",(fx+side*w,y,z),(.27,.29,.235))
-    for col in range(4):
-        x=fx+(col-1.5)*w*.53
-        for y in (3.46,4.00):rock("Chimney face stone",(x,y,z),(w*.53-.008,.17,.235))
-# No filled flame-shaped cylinders: keep hearth ready for separate animated fire FX.
+section="Minstrels gallery"
+# Rear landing wraps around the chimney and continues along the stage wall.
+block((0,1301,314),(1240,232,24),"Oak",1.4)
+block((-539,385,314),(162,1600,24),"Oak",1.4)
+for j in range(10):
+    block((0,1196.5+j*23,324),(1235,22.6,4),"Planks",.28)
+for j in range(7):
+    block((-469.5-j*23,385,324),(22.6,1598,4),"Planks",.28)
+
+
+def newel(x,y,z):
+    block((x,y,z+44),(14,14,94),"Walnut",1.1)
+    for h in (6,84,94):
+        block((x,y,z+h),(18,18,5),"Planks",.65)
+    turn((x,y,z+96),[(0,6),(4,7),(9,3),(14,6),(21,.7)],"Brass")
+
+
+def rail(a,b):
+    delta=Vector(b)-Vector(a)
+    run=delta.length
+    for h,w,d,m in ((313,21,26,"Walnut"),(321,4,28,"Planks"),(336,10,12,"Oak"),(411,10,13,"Oak"),(417,4,15,"Planks")):
+        beam((*a,h),(*b,h),d,w,m,1)
+    n=max(1,round(run/21))
+    for i in range(1,n):
+        p=Vector(a)+delta*(i/n)
+        turn((*p,341),[(0,4),(6,5),(15,2.6),(21,3.4),(32,5.9),(38,5.8),(47,3),(59,2.5),(66,5)],"Oak",8)
+        disc((*p,373),6,3,"Brass",8)
+
+
+for a,b in ((-458,-310),(-310,-158),(158,283),(283,432)):
+    rail((a,1186),(b,1186))
+for x in (-458,-310,-158,158,283,432,592):
+    newel(x,1186,326)
+for x in (-435,-190,190,430):
+    frame_base=(x,1200)
+    block((*frame_base,148),(23,23,296),"Walnut",1.3)
+    for s in (-1,1):
+        beam((x,1200,223),(x+s*75,1200,301),14,16,"Oak",1.1)
+    for z in (24,226,285):
+        block((x,1200,z),(29,29,10),"Oak",.9)
+    if abs(x)==190:
+        lantern((x,1172,216))
+for j in range(11):
+    y=-414+j*160
+    newel(-458,y,326)
+    if j<10:rail((-458,y),(-458,y+160))
+    if j%2==0:
+        beam((-602,y,238),(-467,y,307),14,18,"Oak",1)
+rail((-610,-414),(-458,-414))
+for y in (-392,395,1128):
+    block((-472,y,150),(21,22,300),"Oak",1)
+    for z in (21,252,288):block((-472,y,z),(25,27,9),"Iron",.7)
+
+section="Gallery staircase"
+for i in range(20):
+    h=(i+1)*16.3
+    y=600+30*i
+    block((512,y,(h-5)*.5),(154,30,h-5),"Oak")
+    block((512,y-1,h-2.5),(160,32,5),"Planks",.8)
+    block((512,y-17,h-3.5),(151,1.3,1.8),"Brass")
+    for x in (432,592):
+        turn((x,y,h),[(0,5),(18,3),(36,5),(49,5),(63,2.8),(83,4)],"Oak",8)
+for x in (432,592):
+    beam((x,585,92),(x,1185,418),11,11,"Walnut",1)
+    beam((x,585,99),(x,1185,425),4,11,"Planks",.65)
+    beam((x,585,8),(x,1185,334),11,12,"Oak")
+    newel(x,585,0)
+
+# Front-facing trim and heraldry. Work in a local plane with -V towards viewer.
+def herald(x,y,z,a,wide,drop,mat,shield=False):
+    def q(u,v,h):
+        return (x+cos(a)*u-sin(a)*v,y+sin(a)*u+cos(a)*v,z+h)
+    w=wide*.5
+    edge=[(-w,0),(0,w*.32 if shield else 0),(w,0),(w*.86,-.70*drop),(0,-drop),(-w*.86,-.70*drop)]
+    if shield:
+        panel([q(u,0,h) for u,h in edge],mat)
+        path([q(u,-1,h) for u,h in edge+[edge[0]]],3,"Gold")
+    else:
+        rod(q(-w-10,0,5),q(w+10,0,5),2.8,"Brass")
+        hem=[]
+        for j in range(17):
+            t=j/16
+            u=w*(2*t-1)
+            v=2.8*cos(t*tau*3)
+            h=-(1-.28*abs(2*t-1))*drop
+            hem.append(q(.93*u,v-1,h))
+            if j:
+                panel([up,q(u,v,3),q(.93*u,v,h),low],mat)
+            up,low=q(u,v,3),q(.93*u,v,h)
+        path([q(-w,1,3)]+hem+[q(w,1,3)],1.8,"Gold")
+        for i in (-1,0,1):
+            rod(q(i*w*.72,-2,0),q(i*w*.72,-2,9),2.5,"Gold")
+    # Applied, cut-metal lilies with an elongated central petal.
+    def badge(vertices):
+        panel([q(w*t,-5,-.406*drop+w*h) for t,h in vertices],"Gold")
+    badge([(0,.8),(.19,.44),(.055,-.12),(.09,-.42),(0,-.68),(-.09,-.42),(-.055,-.12),(-.19,.44)])
+    for s in (-1,1):
+        badge([(s*u,h) for u,h in ((.08,-.15),(.21,.17),(.36,.31),(.55,.28),(.65,.11),(.52,-.1),(.48,.07),(.35,.085),(.24,-.025),(.19,-.2))])
+        badge([(s*u,h) for u,h in ((.08,-.28),(.19,-.28),(.34,-.43),(.18,-.4))])
+    rod(q(-.27*w,-6,-drop*.406-w*.22),q(.27*w,-6,-drop*.406-w*.22),w*.056,"Gold")
+
+
+section="Standards"
+for x,mat in ((-309,"Sapphire"),(286,"Claret")):
+    herald(x,1164,351,0,82,159,mat)
+for i,y in enumerate((-270,235,1110)):
+    herald(-439,y,355,pi/2,76,148,"Claret" if i%2==0 else "Sapphire")
+for i,y in enumerate((84,517,961)):
+    herald(564,y,495,-pi/2,78,141,"Sapphire" if i%2==0 else "Claret")
+
+section="Grand inglenook"
+# Gallery passage continues behind the tapering chimney.
+block((0,1273,150),(299,22,300),"Shale")
+block((0,1231,96),(204,24,163),"Mortar")
+for i in range(8):
+    for s in (-1,1):
+        rubble((s*129,1189,12+i*23.5),(56,143,22.5),True)
+        block((s*126,1194,91),(47,135,181),"Shale")
 for i in range(7):
-    a=(i-3)*.14
-    rod("Split hearth log",(fx+a-.16,3.36,.23+i%2*.09),(fx+a+.14,3.66,.25),.055,oak)
-    rock("Ember bed",(fx+a,3.44,.155),(.115,.19,.025),ember)
-for x in (-.48,-.24,0,.24,.48):
-    rod("Wrought iron grate upright",(fx+x,3.12,.13),(fx+x,3.12,.49),.022,iron)
-for z in (.22,.39):rod("Grate cross rail",(fx-.53,3.12,z),(fx+.53,3.12,z),.022,iron)
-shield=[(fx-.29,2.91),(fx+.29,2.91),(fx+.25,2.58),(fx,2.37),(fx-.25,2.58)]
-panel("Blue heraldic shield",shield,3.32,.06,blue)
-outline("Shield gilded edging",[(x,3.277,z) for x,z in shield+[shield[0]]],.017,gold)
-for sign in (-1,1):
-    rod("Crossed sword blade",(fx-sign*.39,3.39,2.28),(fx+sign*.37,3.39,3.04),.023,iron)
-    rod("Sword gilded crossguard",(fx+sign*.23,3.35,3.0),(fx+sign*.48,3.35,2.84),.022,gold)
+    rubble(((i-3)*48,1173,7),(47,169,14),True)
+    rubble(((i-3)*48,1175,235),(47,135,30),True)
+for s in (-1,1):
+    for j in range(2):
+        rubble((s*132,1189,193+j*18),(54,130,18),True)
+    rubble((s*87,1190,199),(38,120,23),True)
+for i in range(13):
+    u=(i-6)*16
+    h=173+32*(1-(u/100)**2)
+    block((u,1183,h),(16.6,127,40),"Limestone" if i%3 else "Fieldstone",1.7,
+          rot=Matrix.Rotation(math.atan(u*.006),3,'Y'),rubble=True)
+block((0,1184,214),(316,122,26),"Shale")
+for i in range(18):
+    z=262+26*i
+    w=max(74,143-i*6.1)
+    block((0,1209,z),(w*2-8,133,26),"Shale")
+    count=4+i%2
+    for k in range(count):
+        rubble(((k-(count-1)/2)*w*2/count,1145,z),(w*2/count-1.3,26,24.9),True)
+    for s in (-1,1):
+        for k in range(3):
+            rubble((s*w,1164+k*44,z),(20,43,25))
+for s in (-1,1):
+    rod((s*87,1111,253),(-s*60,1111,412),5.2,"Silver",6)
+    rod((-s*60,1111,412),(-s*82,1111,440),4.6,"Brass")
+    rod((-s*83,1111,394),(-s*39,1111,431),4.5,"Gold")
+    hanging((s*123,1129,250),32,6)
+    hanging((s*145,1143,250),19,5)
+herald(0,1101,409,0,99,124,"Sapphire",True)
+for i in range(11):
+    x=(i-5)*15
+    rod((x-22,1130,20),(x+18,1196,32),10,"Walnut",8)
+    block((x,1144,24),(14,34,12),"Coal",1)
+    h=rng.uniform(36,107)
+    for j,m in enumerate(("Blaze","Heart")):
+        xx=x+rng.uniform(-8,8)
+        hh=h*(1 if not j else rng.uniform(.35,.82))
+        pts=[]
+        for k,(t,r) in enumerate(((0,12),(.34,18),(.69,7),(1,.4))):
+            dx=sin(i*4.7+k*1.7+j)*t*16
+            pts.extend((xx+dx+r*cos(a*tau/7),1169-24*j+cos(i*4.7+k)*t*9+r*sin(a*tau/7),30+t*hh) for a in range(7))
+        part(pts,[(k*7+a,k*7+(a+1)%7,k*7+(a+1)%7+7,k*7+a+7) for k in range(3) for a in range(7)],m,0,True)
+for x in range(-90,91,18):
+    rod((x,1121,14),(x,1121,55),2.6)
+for h in (23,43):
+    rod((-98,1121,h),(98,1121,h),3)
+lamps.extend([((0,1100,89),370,51,(1,.31,.046)),((0,1061,300),145,88,(1,.52,.23))])
 
-# Stained glass: true diamond lead lattice and arched framing.
-for cx in window_x:
-    for bottom in (1.25,4.0):
-        width=.59; spring=bottom+.91;top=spring+width
-        pts=[(cx-width,bottom),(cx+width,bottom),(cx+width,spring)]
-        pts += [(cx+width*math.cos(math.pi*i/24),spring+width*math.sin(math.pi*i/24)) for i in range(1,25)]
-        panel("Arched glass infill",pts,4.03,.028,glass)
-        outline("Thick oak arch",[(x,3.91,z) for x,z in pts+[pts[0]]],.055,oak)
-        rod("Central oak mullion",(cx,3.91,bottom),(cx,3.91,top-.035),.035,oak)
-        for side in (-1,1):
-            for j in range(4):
-                z=bottom+.12+j*.23;x=cx+side*.47
-                diamond=[(x,z-.10),(x+.085,z),(x,z+.10),(x-.085,z)]
-                panel("Coloured border glass",diamond,3.99,.016,(ruby,amber,green)[j%3])
-                outline("Lead came",[(a,3.966,b) for a,b in diamond+[diamond[0]]],.010,iron)
-        # Clip diagonal strokes to the rectangular central pane area.
-        for sign in (-1,1):
-            for j in range(-5,9):
-                a=j*.19;lo=max(-.38,-a if sign==1 else a-.90);hi=min(.38,.90-a if sign==1 else a)
-                if hi>lo:rod("Diamond lead lattice",(cx+lo,3.96,bottom+a+sign*lo),(cx+hi,3.96,bottom+a+sign*hi),.009,iron)
-        box("Deep oak sill",(cx,3.91,bottom-.045),(1.38,.32,.12),oak,.015)
-        for z in (bottom+.22,spring-.08):
-            for side in (-1,1):plate("Window iron strap",(cx+side*.59,3.85,z),(.14,.03,.07))
-
-# Cloth banners with modeled drape, gold edge cords, hanging loops and gold heraldic relief.
-def fleur(x,y,z,scale):
-    for sign in (-1,1):
-        outline("Gilded fleur petal",[(x,y,z-.13*scale),(x+sign*.12*scale,y,z+.03*scale),
-             (x+sign*.15*scale,y,z+.13*scale),(x+sign*.06*scale,y,z+.10*scale),(x,y,z-.01*scale)],.014*scale,gold)
-    outline("Gilded fleur stem",[(x,y,z-.22*scale),(x,y,z+.19*scale)],.019*scale,gold)
-    rod("Fleur band",(x-.08*scale,y,z-.04*scale),(x+.08*scale,y,z-.04*scale),.016*scale,gold)
-for cx,mat in ((-1.48,wine),(1.48,blue)):
-    ztop=3.15; y=2.64; verts=[]; faces=[]; n=24;m=28
-    for j in range(m+1):
-        t=j/m
-        for i in range(n+1):
-            u=i/n;x=cx+(u-.5)*.70
-            z=ztop-t*(.91+.32*(1-abs(2*u-1)))
-            verts.append((x,y+.035*math.cos(u*math.tau*3)*(.35+.65*t),z))
-    for j in range(m):
-        for i in range(n):
-            k=j*(n+1)+i;faces.append((k,k+1,k+n+2,k+n+1))
-    mesh=bpy.data.meshes.new("Woven banner");mesh.from_pydata(verts,[],faces);mesh.update()
-    obj=bpy.data.objects.new("Draped heraldic cloth",mesh);bpy.context.collection.objects.link(obj);mesh.materials.append(mat)
-    uv=mesh.uv_layers.new()
-    for p in mesh.polygons:
-        p.use_smooth=True
-        for li in p.loop_indices:
-            v=mesh.loops[li].vertex_index;uv.data[li].uv=(v%(n+1)/n,1-v//(n+1)/m)
-    obj.modifiers.new("Cloth thickness","SOLIDIFY").thickness=.008
-    for edge in ([verts[j*(n+1)] for j in range(m+1)],[verts[j*(n+1)+n] for j in range(m+1)],verts[-(n+1):]):
-        outline("Gold stitched hem",[(x,y-.008,z) for x,y,z in edge],.011,gold)
-    rod("Banner hanging pole",(cx-.46,y,ztop+.05),(cx+.46,y,ztop+.05),.028,oak)
-    for i in range(4):ring("Banner suspension loop",(cx-.27+i*.18,y,ztop+.025),.04,.009,gold,(0,math.pi/2,0))
-    fleur(cx,y-.055,ztop-.48,1.4)
-    for dx in (-.2,.2):fleur(cx+dx,y-.055,ztop-.20,.42)
-
-# Move the whole rear assembly together, including stairs and gallery.
-for obj in list(bpy.context.scene.objects):
-    if obj not in fixed_objects and not obj.name.startswith(("Leather seat cushion","Padded chair back")):
-        obj.location.y+=rear_shift
-bpy.context.view_layer.update()
-assert abs(bpy.data.objects["Polished bar top"].location.y - 6.1)<.001
-assert abs(bpy.data.objects["Gallery deck"].location.y - 7.08)<.001
-assert abs(bpy.data.objects["Oak stair riser"].location.y - 1.175)<.001
-
-# Double-faced sculpted tavern sign, gilded typography, crown, tankards and real chain links.
-sx=2.65;sy=1.35;sz=3.03
-shape=[(-.68,-.34),(-.74,-.24),(-.74,.20),(-.64,.30),(-.30,.30),(-.23,.43),
-       (.23,.43),(.30,.30),(.64,.30),(.74,.20),(.74,-.24),(.68,-.34)]
-panel("Carved pub sign board",[(sx+x,sz+z) for x,z in shape],sy,.09,oak)
-def letters(body,center,size,side):
-    bpy.ops.object.text_add(location=center,rotation=(math.pi/2,0,0 if side<0 else math.pi))
-    obj=bpy.context.object;obj.name="Raised "+body
-    obj.data.body=body;obj.data.align_x="CENTER";obj.data.align_y="CENTER"
-    obj.data.size=size;obj.data.extrude=.006;obj.data.bevel_depth=.002
-    font=Path("C:/Windows/Fonts/georgiab.ttf")
-    if font.exists():obj.data.font=bpy.data.fonts.load(str(font))
-    obj.data.materials.append(gold)
-    bpy.ops.object.convert(target="MESH")
+section="Velvet theatre"
+block((-445,765,20),(330,600,40),"Walnut",1.6)
+for i in range(20):
+    block((-445,480+30*i,44),(330,29.7,8),"Planks",.6)
+for i in range(3):
+    x=-205-30*i
+    top=12*(i+1)
+    block((x,765,(top-4)/2),(30,430,top-4),"Oak",.5)
+    block((x+1,765,top-2),(32,430,4),"Planks",.6)
+    block((x+15.7,765,top-4),(1,430,2),"Brass")
 for side in (-1,1):
-    y=sy+side*.051
-    outline("Gilded carved sign perimeter",[(sx+x,y,sz+z) for x,z in shape+[shape[0]]],.012,gold)
-    letters("The Gilded Crown",(sx,y,sz+.11),.134,side)
-    letters("PUB",(sx,y,sz-.13),.255,side)
-    letters("♛",(sx,y,sz+.31),.17,side)
-    for sign in (-1,1):
-        x=sx+sign*.53
-        box("Tankard relief",(x,y,sz-.14),(.115,.027,.15),gold,.012)
-        ring("Tankard handle",(x+sign*.07,y,sz-.13),.042,.009,gold,(math.pi/2,0,0))
-        box("Foam relief",(x,y,sz-.061),(.13,.025,.035),wax,.01)
-rod("Forged sign bracket",(sx-.84,sy,3.72),(sx+.84,sy,3.72),.032,iron)
-for x in (sx-.53,sx+.53):
-    for i in range(5):ring("Interlocked sign chain",(x,sy,3.68-i*.068),.045,.010,iron,(math.pi/2,0,i%2*math.pi/2),1.22)
-beam("Sign bracket brace",(sx-.83,sy,3.38),(sx-.30,sy,3.70),.035,.035,iron)
+    y=765+side*288
+    for j in range(6):
+        x=-304-54*j
+        block((x,y+side*12,21),(47,4,28),"Oak",1)
+        block((x,y+side*15,21),(14,3,14),"Brass",rot=Matrix.Rotation(pi/4,3,'Y'))
+    for x in (-310,-498):
+        turn((x,y,48),[(0,18),(12,18),(18,13),(33,11),(180,10),(197,16),(211,13),(225,20),(244,20)],"Oak",12)
+        for z in (68,93,231,257,281):
+            disc((x,y,z),16,4,"Brass",12)
+    lantern((-288,y,221))
+    beam((-310,y,244),(-310,y-side*78,315),12,12,"Walnut",1)
+    for k in range(3):
+        block((-416,y+side*6,290+10*k),(237,28,10),"Oak" if k!=1 else "Brass",1)
+# Volumetric gathered wings with braided tiebacks and scalloped pelmet.
+for x in (-493,-318):
+    for s in (-1,1):
+        folds=[]
+        for k in range(21):
+            t=k/20
+            width=113-60*sin(pi*t)**1.7
+            row=[]
+            for j in range(25):
+                u=j/24
+                a=tau*u*5
+                row.append((x+8*cos(a)+8*sin(t*pi),765+s*(288-width*u),52+238*t+2*sin(a)))
+            folds.append(row)
+        for k in range(20):
+            for j in range(24):
+                panel([folds[k][j],folds[k][j+1],folds[k+1][j+1],folds[k+1][j]],"Claret" if j%5==0 else "Velvet")
+        path([row[-1] for row in folds],1.6,"Gold")
+        for k in (9,10):
+            path([(a+2,b,c) for a,b,c in folds[k]],2.2,"Brass")
+        _,yy,zz=folds[9][-1]
+        rod((x+23,yy,zz),(x+23,yy,zz-34),1.7,"Brass")
+        turn((x+23,yy,zz-50),[(0,5),(11,2),(13,4),(16,2)],"Gold")
+block((-310,765,321),(29,616,28),"Oak",1)
+for j in range(3):
+    edge=[]
+    for i in range(33):
+        t=i/32
+        y=477+192*j+t*192
+        x=-289+4*cos(8*tau*t)
+        p=(x,y,310-41*sin(pi*t))
+        if i:panel([last,top,(x,y,330),p],"Velvet")
+        edge.append(p)
+        last,top=p,(x,y,330)
+    path(edge,1.7,"Gold")
+for y in (523,765,1007):
+    herald(-546,y,287,pi/2,93,160,"Sapphire" if y==765 else "Claret")
+    rod((-615,y,295),(-546,y,292),3,"Brass")
+for y in (581,948):
+    lantern((-529,y,225))
+    rod((-606,y,255),(-529,y,255),3)
+for y in (555,765,975):
+    # Compass inlay on the dancing surface.
+    for s in range(8):
+        a=s*tau/8
+        def tip(radius,angle):
+            return (-396+radius*cos(angle),y+radius*sin(angle),48.18)
+        panel([tip(8,a-pi/7),tip(40 if not s%2 else 25,a),tip(8,a+pi/7)],"Brass")
+    path([tip(43,k*tau/32) for k in range(33)],.51,"Brass")
+lamps.append(((-195,765,265),176,180,(1,.60,.30)))
 
-# Wrought iron chandelier: ring, spokes, chains, candle cups, wax drips and wicks.
-cx,cy,cz=0,.15,4.25
-for i in range(48):
-    a=math.tau*i/48;b=math.tau*(i+1)/48
-    beam("Hammered chandelier ring",(cx+.88*math.cos(a),cy+.88*math.sin(a),cz),
-         (cx+.88*math.cos(b),cy+.88*math.sin(b),cz),.055,.085,iron,.008)
-for i in range(12):
-    a=math.tau*i/12;x=cx+.88*math.cos(a);y=cy+.88*math.sin(a)
-    if i%2==0:beam("Chandelier radial spoke",(cx,cy,cz),(x,y,cz),.045,.045,iron)
-    profile("Forged candle cup",(x,y,cz+.035),[(0,.025),(.035,.055),(.045,.068),(.06,.065)],iron)
-    h=.11+rng.random()*.065
-    profile("Beeswax pillar",(x,y,cz+.095),[(0,.035),(h*.75,.035),(h,.031)],wax)
+section="Chandeliers"
+def wheel(x,y,z,r,num):
+    def ring(radius,h,thick,material):
+        path([(x+cos(tau*j/36)*radius,y+sin(tau*j/36)*radius,z+h) for j in range(37)],thick,material,6)
+    ring(r,0,4,"Iron")
+    ring(r,11,4,"Iron")
+    ring(r*.99,5,1.5,"Brass")
+    for i in range(num):
+        a=i*tau/num
+        u=x+r*cos(a)
+        v=y+r*sin(a)
+        rod((u,v,z-1),(u,v,z+14),3)
+        if not i%2:
+            rod((x,y,z),(u,v,z),2.3)
+        if i%(num//4)==0:
+            aa,bb=Vector((u,v,z+5)),Vector((x,y,z+123))
+            rod(aa,bb,1.2)
+            for j in range(13):
+                disc(aa.lerp(bb,j/13),2.1,4,"Brass",6)
+        hanging((u,v,z+12),rng.uniform(10,21),4.6)
+    turn((x,y,z-17),[(0,2),(9,8),(23,9),(26,5)],"Brass")
+    rod((x,y,z+120),(x,y,530),3)
+    if x==398:beam((x,y-180,526),(x,y+180,526),12,12,"Oak")
+    lamps.append(((x,y,z-25),545,110,(1,.61,.30)))
+
+
+wheel(0,75,344,95,16)
+wheel(-117,615,376,108,16)
+wheel(295,885,372,58,12)
+for y in (-286,298):
+    wheel(398,y,315,51,8)
+
+
+section="Cellar and fittings"
+def bottle(x,y,z,m):
+    turn((x,y,z),[(0,4.1),(1,4.8),(16,4.8),(21,1.9),(27,1.9),(28,2.3)],m,8)
+    disc((x,y,z+28),1.7,2.6,"Planks",7)
+    if rng.random()<.58:disc((x,y,z+6),4.9,6,"Vellum",8)
+
+
+def tankard(x,y,z):
+    turn((x,y,z),[(0,5.6),(2,6.2),(15,5.2),(16,5.4)],"Oak",10)
+    for h in (1,12):disc((x,y,z+h),6.3,1.5,"Brass",10)
+    disc((x,y,z+16),5.6,1.4,"Vellum",10)
+    path([(x+5,y,z+3),(x+9,y,z+3),(x+9,y,z+13),(x+5,y,z+13)],1.1)
+
+
+# The two unobstructed pickup spots are (468,-318) and (468,-118).
+block((488,-228,43),(66,446,86),"Walnut",1.5)
+for z,d,h,m in ((7,74,13,"Oak"),(82,72,7,"Planks"),(90,76,10,"Oak"),(94,77,1,"Brass"),(95.5,77,1,"Planks")):
+    block((488,-228,z),(d,452,h),m,.28)
+rod((433,-444,16),(433,-10,16),2.6,"Brass")
+for j in range(7):
+    y=-420+j*64
+    block((454,y,47),(6,56,56),"Oak",1.6)
+    block((450,y,47),(3,45,45),"Walnut",1)
+    block((448,y,47),(3,24,24),"Oak",.9,rot=Matrix.Rotation(pi/4,3,'Y'))
+    rod((445,y,47),(451,y,47),4,"Gold")
+    rod((433,y,16),(454,y,16),2.3,"Brass")
+for y in (-441,-15):
+    block((556,y,46),(110,13,92),"Oak",.8)
+    block((556,y,94),(110,15,4),"Planks",.6)
+    hanging((485,y,96),22)
+for i in range(3):
+    y=-372+i*145
+    block((608,y,122),(12,142,244),"Walnut",.8)
+    for s in (-1,1):
+        block((594,y+s*69,125),(31,8,249),"Oak",1)
+    for z in (90,135,180,225):
+        block((593,y,z),(34,140,6),"Planks",.7)
+        block((575,y,z),(2,139,2),"Brass")
+        for k in range(8):
+            if rng.random()<.13:continue
+            bottle(rng.uniform(585,595),y+15*k-51,z+3,rng.choice(["Claret","Sapphire","Emerald","Honey"]))
+    tankard(482,y,96)
+for y in (-397,-211,-65):
+    hanging((512,y,96),18)
+
+section="Tables and seats"
+def chair(x,y,a,z=0,small=False):
+    def p(u,v,h):
+        return (x+u*cos(a)-v*sin(a),y+u*sin(a)+v*cos(a),z+h)
+    top=39 if small else 46
+    for s in (-1,1):
+        for t in (-1,1):
+            turn(p(s*16,t*16,0),[(0,3.3),(6,3),(21,1.9),(27,3.6),(top-6,3.5)],"Walnut",8)
+        block(p(s*19,-18,top+16),(5,5,62),"Oak",.9,a)
+        disc(p(s*19,-18,top+47),3.5,4,"Brass",8)
+        block(p(0,s*16,top-11),(35,4,7),"Walnut",.65,a)
+    block(p(0,0,top-7),(43,42,6),"Oak",1.4,a)
+    block(p(0,0,top-2),(41,40,5),"Leather",1.6,a)
+    block(p(0,-19,top+25),(38,5,42),"Oak",1.6,a)
+    block(p(0,-16,top+25),(33,6,37),"Leather",1.55,a)
+    for s in (-1,1):
+        for h in (11,22,33,41):
+            rod(p(14*s,-14,top+h),p(14*s,-11,top+h),1.15,"Brass",6)
+    block(p(0,-19,top+46),(40,7,7),"Planks",.9,a)
+
+
+def table(x,y,r,z,m,scale=1.):
+    turn((x,y,0),[(0,31),(6,31),(10,22),(14,16),(20,12),(33,18),(47,13),(z-14,19),(z-10,35)],"Walnut",12)
+    for h,w in ((8,27),(32,18.5),(z-14,20)):
+        disc((x,y,h),w,2,"Brass",12)
+    turn((x,y,z-12),[(0,r-6),(2,r-2),(4,r),(9,r),(11,r-2),(12,r-4)],"Oak",48,scale)
+    disc((x,y,z-4),r+.25,1.3,"Brass",48,scale)
+    disc((x,y,z),r-6,.23,"Gold",48,scale)
+    disc((x,y,z+.22),r-7,.35,m,48,scale)
+    for j in range(16):
+        a=tau*j/16
+        disc((x+(r-5)*cos(a),y+(r-5)*scale*sin(a),z),.78,.6,"Gold",6)
+
+
+# Keep the existing gameplay centers and heights. Only the game owns live dice.
+table(-400,-245,58,82.43,"Emerald")
+table(298,-245,47,80.43,"Planks")
+for i in range(4):
+    a=i*pi/2
+    chair(-400+86*sin(a),-245-86*cos(a),a)
+for s in (-1,1):
+    chair(298,-245+s*82,pi if s>0 else 0.)
+hanging((274,-245,81),13,3)
+for x,y in ((-480,155),(491,280),(283,898)):
+    table(x,y,51,77.43,"Planks")
+    for s in (-1,1):
+        chair(x,y+s*82,pi if s>0 else 0.)
+        tankard(x+18*s,y+23*s,78)
+        disc((x-3,y+24*s,78),11,1,"Vellum",16)
+    bottle(x-24,y,78,"Emerald")
+    hanging((x+18,y,78),17,3)
+    lamps.append(((x+18,y,116),26,16,(1,.5,.15)))
+
+# The wall is also furnished outside the central sightline.
+for x,y in ((-542,1316),(-563,1230),(-468,1314),(546,58),(546,127)):
+    turn((x,y,0),[(0,30),(10,32),(42,35),(74,32),(83,29)],"Oak",14)
+    for h,r in ((6,32.5),(23,34.6),(59,34.6),(74,32.5)):
+        disc((x,y,h),r,4,"Iron",14)
+    disc((x,y,83),28,2,"Planks",14)
+    tankard(x,y,85)
+for x,y in ((-475,1110),(418,1126),(-460,-58),(516,449)):
+    turn((x,y,0),[(0,20),(6,20),(14,10),(19,6),(74,4),(83,10),(91,6),(123,5),(131,10)],"Brass",12)
+    for i in (-1,0,1):
+        rod((x,y,108),(x+20*i,y,125),2,"Brass")
+        rod((x+20*i,y,125),(x+20*i,y,133),2,"Brass")
+        hanging((x+20*i,y,133),24-9*abs(i),4)
+    lamps.append(((x,y,170),34,27,(1,.48,.19)))
+section="Crown poker"
+block((0,100,.3),(336,282,.6),"Claret")
+for w,h in ((158,128),(164,135)):
+    for s in (-1,1):
+        block((0,100+s*h,.73),(2*w,1,.2),"Brass")
+        block((s*w,100,.73),(1,h*2,.2),"Brass")
+table(0,100,108,67.79,"Claret",.616)
+for i in range(6):
+    a=i*pi/3
+    chair(118.4*sin(a),100-94.4*cos(a),a,small=True)
     for k in range(4):
-        t=k*math.tau/4
-        rod("Raised wax drip",(x+.034*math.cos(t),y+.034*math.sin(t),cz+.095+h*.35),(x+.033*math.cos(t),y+.033*math.sin(t),cz+.095+h*.92),.006,wax)
-    rod("Black candle wick",(x,y,cz+.095+h),(x,y,cz+.11+h),.003,wick)
-    if i%3==0:
-        a0=Vector((x,y,cz+.05));a1=Vector((cx,cy,5.42))
-        for j in range(14):
-            p=a0.lerp(a1,j/13)
-            ring("Interlocking suspension chain",p,.047,.010,iron,(math.pi/2,0,j%2*math.pi/2),1.15)
-profile("Central chandelier hub",(cx,cy,cz-.12),[(0,.04),(.05,.09),(.10,.12),(.17,.10)],iron)
-# The game's fire/candle effects should be spawned independently; avoid solid flame geometry here.
-# Thin repeating brass diamonds on the felt, matching the reference's border.
-for i in range(56):
-    angle=math.tau*i/56
-    x,y=1.19*math.cos(angle),.726*math.sin(angle)
-    mark=box("Felt border inlay",(x,y,.857),(.033,.012,.002),brass,.001)
-    mark.rotation_euler.z=math.atan2(.726*math.cos(angle),-1.19*math.sin(angle))+.52
-# Runtime rotates the pub -90 degrees about Z for its building alignment.
-# Counter-rotate only the poker furniture, preserving the architecture and
-# aligning the oval, all six chairs, cards and chips to the runtime X axis.
-poker_prefixes = ("Oval oak table rail", "Brass table inlay", "Inset red playing surface",
-                  "Table leg", "Chair seat", "Chair back", "Chair leg",
-                  "Poker chip", "Chip edge inset", "Face-down card", "Card back inlay",
-                  "Community slot border", "Leather seat cushion", "Padded chair back",
-                  "Felt border inlay", "Poker woven carpet")
-from mathutils import Matrix
-poker_rotation = Matrix.Rotation(math.pi / 2, 4, "Z")
-for obj in list(bpy.context.scene.objects):
-    on_table = (obj.name.startswith(("Candlestick base", "Beeswax candle", "Wick",
-                                     "Candle flame", "Candle light"))
-                and abs(abs(obj.location.x) - 1.1) < .01
-                and abs(obj.location.y - .16) < .01)
-    if obj.name.startswith(poker_prefixes) or on_table:
-        obj.matrix_world = poker_rotation @ obj.matrix_world
-bpy.context.view_layer.update()
-rail = bpy.data.objects["Oval oak table rail"]
-points = [rail.matrix_world @ Vector(corner) for corner in rail.bound_box]
-span_x = max(p.x for p in points) - min(p.x for p in points)
-span_y = max(p.y for p in points) - min(p.y for p in points)
-assert span_y > span_x * 1.5, "Poker oval must be long along local Y before pub rotation"
+        u=77*sin(a)+5.8*(k-1.5)*cos(a)
+        v=100-46*cos(a)+5.8*(k-1.5)*sin(a)
+        for j in range(1+(i*3+k*2)%8):
+            disc((u,v,68.36+.81*j),2.64,.8,"Brass" if j%2 else "Gold",10)
+for j in range(72):
+    a=j*tau/72
+    block((63*cos(a),100+36*sin(a),68.44),(2.4,.73,.12),"Gold",yaw=a+1)
+for s in (-1,1):
+    hanging((s*94,115,68.36),9,2.4)
 
-bpy.ops.wm.save_as_mainfile(filepath=str(out / "Gilded_Crown_Props.blend"))
-bpy.ops.export_scene.gltf(filepath=str(out / "Gilded_Crown_Props.glb"), export_format="GLB",
-                          export_apply=True, export_lights=True)
+# Calculate UVs before bevels. Align grain with each plank's own long axis.
+# UV1 carries a low-frequency pool of amber bounce light for mobile renderers
+# that can only evaluate a few dynamic lights per primitive.
+def build_mesh(label,edge,data):
+    vs,faces,ids,norms,grain=data
+    mesh=bpy.data.meshes.new(label)
+    mesh.from_pydata([v*.01 if isinstance(v,Vector) else Vector(v)*.01 for v in vs],[],faces)
+    mesh.update()
+    obj=bpy.data.objects.new(label,mesh)
+    bpy.context.collection.objects.link(obj)
+    slots={name:i for i,name in enumerate(dict.fromkeys(ids))}
+    for name in slots:mesh.materials.append(mats[name])
+    mesh.polygons.foreach_set('material_index',np.array([slots[i] for i in ids],dtype=np.int32))
+    mesh.polygons.foreach_set('use_smooth',np.array(norms,dtype=bool))
+    uv=mesh.uv_layers.new(name="Grain")
+    indices=np.empty(len(mesh.loops),np.int32)
+    mesh.loops.foreach_get("vertex_index",indices)
+    points=np.array(vs,dtype=np.float32)
+    normal=np.empty(len(faces)*3,np.float32)
+    mesh.polygons.foreach_get("normal",normal)
+    normal=normal.reshape(-1,3)
+    g=np.array(grain,dtype=np.float32)
+    u=np.cross(g[:,:3],normal)
+    bad=np.linalg.norm(u,axis=1)<.1
+    u[bad]=np.cross(normal[bad],np.array([.39,.59,.72]))
+    u/=np.maximum(.001,np.linalg.norm(u,axis=1)[:,None])
+    v=np.cross(normal,u)
+    repeat=np.array([len(i) for i in faces])
+    coords=points[indices]
+    col=np.sum(coords*np.repeat(u,repeat,axis=0),axis=1)/99+np.repeat(g[:,3],repeat)
+    row=np.sum(coords*np.repeat(v,repeat,axis=0),axis=1)/175+np.repeat(g[:,3],repeat)
+    uv.data.foreach_set("uv",np.stack([col,row],axis=1).astype(np.float32).ravel())
+    bounce=np.full(len(points),.135,np.float32)
+    for source,power,sz,tint in lamps:
+        d2=np.sum((points-np.array(source,dtype=np.float32))**2,axis=1)
+        bounce+=power*11/(d2+sz*sz+370)
+    lumen=mesh.uv_layers.new(name="Candlelight")
+    lumen.data.foreach_set("uv",np.stack([np.minimum(bounce[indices],1.75),np.full(len(indices),.5)],axis=1).astype(np.float32).ravel())
+    mesh.uv_layers.active_index=0
+    if edge:
+        mod=obj.modifiers.new("Planed edges","BEVEL")
+        mod.width=edge*.01
+        mod.segments=1
+        mod.limit_method="ANGLE"
+        mod.angle_limit=.4
+        mod.use_clamp_overlap=False
+        mod.harden_normals=True
+    return obj
 
+
+built=[build_mesh(label,edge,data) for (label,edge),data in groups.items()]
+# Apply once in a batch so the edited scene and mobile mesh share rounded edges.
+bpy.ops.object.select_all(action='SELECT')
+bpy.context.view_layer.objects.active=built[0]
+bpy.ops.object.convert(target='MESH')
+counts=sum(len(obj.data.polygons) for obj in bpy.context.scene.objects if obj.type=='MESH')
+print("CROWN_GREAT_HALL",len(built),"groups",counts,"polygons",len(lamps),"light pools")
+if counts>178000:raise RuntimeError("Pub geometry budget exceeded")
+for position,power,radius,tint in lamps:
+    light=bpy.data.lights.new("Lamp","POINT")
+    light.energy=power
+    light.color=tint
+    light.shadow_soft_size=radius*.01
+    obj=bpy.data.objects.new("Lamp",light)
+    obj.location=Vector(position)*.01
+    bpy.context.collection.objects.link(obj)
+bpy.ops.wm.save_as_mainfile(filepath=str(out/"Gilded_Crown_Props.blend"))
+bpy.ops.export_scene.gltf(filepath=str(out/"Gilded_Crown_Props.glb"),export_format="GLB",
+                          export_apply=True,export_lights=False,export_yup=True)

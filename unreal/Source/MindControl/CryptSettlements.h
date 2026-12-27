@@ -776,16 +776,21 @@ namespace CryptSettlements
   }
   // Gilded Crown: dedicated walk-in pub with unobstructed central poker room.
   const FVector Pub(CryptWorld::GildedCrownX,CryptWorld::GildedCrownY,Ground);
-  RecordDoor(Pub,FVector2D(650,480),FVector(0,-1,0),Pub+FVector(0,-480,0));
+  // The front door and all existing seat anchors are unchanged. Extension
+  // occupies the second 9.6 m bay on the garden side of the old building.
+  RecordDoor(Pub+FVector(0,480,0),FVector2D(650,960),FVector(0,-1,0),Pub+FVector(0,-480,0));
   auto PubPart=[&](auto* B,FVector P,FVector Size,FRotator Rot=FRotator::ZeroRotator){Box(B,Pub+P,Size,Rot);};
-  PubPart(Timber,FVector(0,0,5),FVector(1300,960,10));
-  PubPart(Wall,FVector(0,480,290),FVector(1300,30,580));
+  PubPart(Timber,FVector(0,480,5),FVector(1300,1920,10));
+  PubPart(Wall,FVector(0,1440,290),FVector(1300,30,580));
   for(float Side:{-1.f,1.f}){
-   PubPart(Wall,FVector(Side*650,0,290),FVector(30,960,580));
+   PubPart(Wall,FVector(Side*650,480,290),FVector(30,1920,580));
    PubPart(Wall,FVector(Side*390,-480,290),FVector(520,30,580));
-   PubPart(RoofPanels[1],FVector(0,Side*240,655),FVector(1370,545,25),FRotator(0,0,Side*18));
+   PubPart(RoofPanels[1],FVector(Side*333,480,685),FVector(735,2020,24),FRotator(-Side*17.,0,0));
   }
   PubPart(Wall,FVector(0,-480,430),FVector(260,30,300));
+  for(int32 Course=0;Course<12;++Course)
+   for(double End:{-480.,1440.})
+    PubPart(Timber,FVector(0,End,589.+17*Course),FVector(1260.-101*Course,30,18));
   // Double-sided, physical exterior sign; text sits on both faces, not in midair.
   auto* PubSignGold=Batch(Cube,Color(FLinearColor(.72f,.43f,.10f)),false);
   if(!HangingShopSign(TEXT("Sign_Pub"),Pub+FVector(0,-480,0),FVector(0,-1,0),410.))
@@ -881,13 +886,13 @@ namespace CryptSettlements
    Light->RegisterComponent();
   }
   PlaceHD(TEXT("StoneWall"),0.,-496.,435.,260.,290.,false,true);
-   for(double Y:{-240.,240.})
+   for(double Y:{-240.,240.,720.,1200.})
    {
     PlaceHD(TEXT("StoneWall"),-666.,Y,290.,480.,580.,false,true,-90.);
     PlaceHD(TEXT("StoneWall"),666.,Y,290.,480.,580.,false,true,90.);
    }
    for(double X:{-433.333,0.,433.333})
-    PlaceHD(TEXT("StoneWall"),X,496.,290.,433.333,580.,false,true,180.);
+    PlaceHD(TEXT("StoneWall"),X,1456.,290.,433.333,580.,false,true,180.);
   PlaceHD(TEXT("Planters"),-410.,-550.,12.,205.,145.,true,false);
   PlaceHD(TEXT("BarrelsAndCrate"),410.,-550.,12.,230.,150.,true,false);
   auto SpawnPubCharacter=[&](const TCHAR* Name,FVector FloorAt,FRotator Rotation,double Height,double MaxWidth)
@@ -923,21 +928,20 @@ namespace CryptSettlements
    Body->PlayAnimation(Loop,true);
    return true;
   };
-  constexpr double LayoutScale=.8;
   auto* PubInterior=LoadPubMesh(TEXT("Gilded_Crown_Props"));
   if(PubInterior)
   {
-   // Blender floor spans 12 x 16.25 m, center (1.25,1) after preparation.
-   // Interchange can reflect or swap the horizontal axes. Map the longer
-   // dimension to world X and match the same signed axes as LocalPubBox.
+   // prepare_gilded_crown encodes the Z-up hall as (5.8-y, 1+x) metres.
+   // Its bounds centre is (+1,+1), exposing both Interchange axis signs.
+   // The 19.2m long axis now runs north. Do not stretch people or furniture.
    const auto B=PubInterior->GetBounds();
-   const bool bSwap=B.BoxExtent.X>B.BoxExtent.Y;
-   const double SX=B.Origin.X<0.?-LayoutScale:LayoutScale;
-   const double SY=B.Origin.Y<0.?-LayoutScale:LayoutScale;
-   const FVector Scale(SX,bSwap?-SY:SY,LayoutScale);
+   const bool bSwap=B.BoxExtent.X<B.BoxExtent.Y;
+   const double SX=B.Origin.X<0.?-1.:1.;
+   const double SY=B.Origin.Y<0.?-1.:1.;
+   const FVector Scale(SX,bSwap?-SY:SY,1.);
    const FRotator Facing(0,bSwap?0.:-90.,0);
    const FVector Center=Facing.RotateVector(FVector(B.Origin.X,B.Origin.Y,0)*Scale);
-   SpawnPubMesh(PubInterior,Pub+FVector(0,0,12)-Center,Facing,Scale);
+   SpawnPubMesh(PubInterior,Pub+FVector(0,480,12)-Center,Facing,Scale);
   }
   auto* TableWood=Batch(Cylinder?Cylinder:Cube,Oak,true);
   if(PubInterior)
@@ -946,25 +950,52 @@ namespace CryptSettlements
    TableWood->SetVisibility(false);
    // Keep the textured imported felt visible; collision is separate from visual geometry.
    auto* Walkable=Batch(Cube,Oak,true);
-   const auto LocalPubBox=[&](double X,double Y,double Z,double W,double D,double H)
+   const auto Solid=[&](double X,double Y,double Z,double W,double D,double H)
    {
-    PubPart(Walkable,TableAt+FVector(Y*80.,-X*80.,12.+Z*80.),FVector(D*80.,W*80.,H*80.));
+    PubPart(Walkable,FVector(X,Y,Z+12.),FVector(W,D,H));
    };
-   LocalPubBox(1.25,0,-.06,12.,16.25,.12);
-   // Counter and rear assembly use the same dimensions as build_gilded_crown_props.py.
-   const auto Rear=[&](double X,double Y,double Z,double W,double D,double H)
+   Solid(0,480,-5,1300,1920,10);
+   // Carved counter, shelf wall and returns enclose a separate bartender lane.
+   Solid(488,-228,48,77,452,96);
+   Solid(435,-228,16,6,434,7);
+   Solid(601,-227,125,51,433,250);
+   for(double Y:{-441.,-15.}) Solid(556,Y,48,110,15,96);
+   // The hearth leaves a 120 cm gallery passage behind the flue.
+   Solid(0,1190,123,326,183,246);
+   Solid(0,1205,481,255,156,470);
+   Solid(0,1301,314,1240,232,24);
+   Solid(-539,385,314,162,1600,24);
+   Solid(-458,386,373,15,1600,94);
+   Solid(-535,-414,373,160,15,94);
+   Solid(-295,1186,373,326,15,94);
+   Solid(282,1186,373,300,15,94);
+   for(double X:{-435.,-190.,190.,430.}) Solid(X,1200,151,25,25,302);
+   for(double Y:{-392.,395.,1128.}) Solid(-472,Y,151,25,25,302);
+   for(int32 Step=0;Step<20;++Step)
    {
-    LocalPubBox(X,Y+3.65,Z,W,D,H);
-   };
-   Rear(4.10,2.45,.55,4.4*1.28,.72,1.1);
-   Rear(4.10,2.45,1.14,4.55*1.28,.85,.12);
-   Rear(4.10,2.02,.18,4.2*1.28,.10,.12);
-   Rear(4.10,3.79,1.25,5.51,.37,2.50);
-   for(double X:{1.35,6.85}) Rear(X,3.15,.56,.16,1.48,1.12);
-   // Continuous backing across window bays, including the upper landing.
-   Rear(0,4.14,2.95,8.,.22,5.9);
-   for(double X:{-3.95,-1.85,1.85,3.95}) Rear(X,3.96,2.95,.23,.32,5.9);
-   for(double X:{-2.25,2.25}) LocalPubBox(X,1.25,.63,.26,.26,1.26);
+    const double Top=(Step+1)*16.3;
+    const double Y=600.+30.*Step;
+    Solid(512,Y,Top*.5,154,30,Top);
+    for(double X:{432.,592.}) Solid(X,Y,Top+44.,12,30,88);
+   }
+   // Theatre apron, individual 12 cm risers and carved proscenium uprights.
+   Solid(-445,765,24,330,600,48);
+   for(int32 Step=0;Step<3;++Step)
+   {
+    const double Top=(Step+1)*12.;
+    Solid(-205.-30.*Step,765,Top*.5,30,430,Top);
+   }
+   for(double Y:{507.,1023.})
+    for(double X:{-310.,-498.}) Solid(X,Y,174,30,84,252);
+   for(FVector2D P:{FVector2D(-480,155),FVector2D(491,280),FVector2D(283,898)})
+   {
+    Solid(P.X,P.Y,39,94,94,78);
+    for(double Y:{-82.,82.}) Solid(P.X,P.Y+Y,41,40,43,82);
+   }
+   Solid(-510,1310,42,166,116,84);
+   Solid(546,92,42,70,139,84);
+   for(FVector2D P:{FVector2D(-475,1110),FVector2D(418,1126),FVector2D(-460,-58),FVector2D(516,449)})
+    Solid(P.X,P.Y,74,25,25,148);
    // Seat zero is the player interaction point and remains approachable.
    for(int32 Seat=1;Seat<6;++Seat)
    {
@@ -974,27 +1005,6 @@ namespace CryptSettlements
     PubPart(Walkable,TableAt+Offset+Offset.GetSafeNormal2D()*17.+FVector(0,0,74),
      FVector(8,36,42),Face);
    }
-   // Keep the fireplace opening hollow while blocking the jambs and rear.
-   Rear(-.70,3.62,.72,.33,.65,1.44);
-   Rear(.60,3.62,.72,.33,.65,1.44);
-   Rear(-.05,3.99,.72,1.15,.12,1.44);
-   Rear(-.05,3.62,1.96,1.92,.8,.23);
-   Rear(0,3.43,3.05,8.,1.25,.15);
-   for(int32 Step=0;Step<20;++Step)
-   {
-    const double Top=(Step+1)*3.125/20.;
-    Rear(-3.15,-2.61+(Step+.5)*.27,Top*.5,1.27,.27,Top);
-   }
-   for(double X:{-3.83,-2.47})
-    for(int32 Step=0;Step<20;++Step)
-    {
-     const double Top=(Step+1)*3.125/20.;
-     Rear(X,-2.61+(Step+.5)*.27,Top+.48,.10,.27,.96);
-    }
-   Rear(-3.925,2.79,3.62,.15,.17,.99);
-   Rear(.775,2.79,3.62,6.45,.17,.99);
-   for(double X:{-3.95,3.95}) Rear(X,3.43,3.62,.15,1.25,.99);
-
    Walkable->SetVisibility(false);
    Walkable->SetCastShadow(false);
    Walkable->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
@@ -1003,7 +1013,7 @@ namespace CryptSettlements
    auto* HearthLight=NewObject<UPointLightComponent>(District);
    District->AddInstanceComponent(HearthLight);HearthLight->SetupAttachment(Root);
    HearthLight->SetMobility(EComponentMobility::Movable);
-   HearthLight->SetRelativeLocation(Pub+TableAt+FVector((3.36+3.65)*80.,.05*80.,68));
+   HearthLight->SetRelativeLocation(Pub+FVector(0,1065,108));
    HearthLight->SetLightColor(FLinearColor(1.f,.34f,.08f));
    HearthLight->SetIntensity(3300);HearthLight->SetAttenuationRadius(300);
    HearthLight->SetCastShadows(false);HearthLight->RegisterComponent();
@@ -1060,6 +1070,14 @@ namespace CryptSettlements
   // entrance, poker seat, bar service aisle and stairs unobstructed.
   auto* DiningWood=Batch(Cylinder?Cylinder:Cube,Oak,true);
   auto* DiningChairs=Batch(Cube,Oak,true);
+  if(PubInterior)
+  {
+   // Decorated chairs, pedestal tables and inset felt are exported with the room.
+   DiningChairs->SetVisibility(false);
+   DiningWood->SetVisibility(false);
+   DiningChairs->SetCastShadow(false);
+   DiningWood->SetCastShadow(false);
+  }
   const double DiningFloor=PubInterior?12.:10.;
   const FVector DiningTables[]={FVector(-400,-245,DiningFloor),FVector(298,-245,DiningFloor)};
   const TCHAR* DiningPatrons[]={TEXT("Borin"),TEXT("Elira")};
@@ -1076,7 +1094,7 @@ namespace CryptSettlements
     PubPart(DiningWood,At+FVector(0,0,76),FVector(116,116,10));
     PubPart(DiningWood,At+FVector(0,0,35),FVector(27,27,70));
     auto* DiceFelt=Batch(Cylinder?Cylinder:Cube,Color(FLinearColor(.035f,.22f,.095f)),false);
-    PubPart(DiceFelt,At+FVector(0,0,82),FVector(105,105,2));
+    if(!PubInterior) PubPart(DiceFelt,At+FVector(0,0,82),FVector(105,105,2));
     // Test geometries use the existing engine meshes: five actual world dice
     // with six pip faces, synchronized to the free Crown Dice seat.
     auto* Ivory=Color(FLinearColor(.91f,.79f,.56f));
@@ -1167,6 +1185,7 @@ namespace CryptSettlements
   // Each approved character has a distinct skeletal asset and separate service lane.
   if(PubInterior)
   {
+   const TSharedPtr<CrownService::Duet> Duet=MakeShared<CrownService::Duet>();
    const TCHAR* MaidNames[]={TEXT("BarmaidDark"),TEXT("BarmaidBlonde")};
    for(int32 I=0;I<2;++I)
    {
@@ -1252,7 +1271,7 @@ namespace CryptSettlements
     const FVector Rail=Pub+FVector(468,Trip.position.y,DiningFloor+96.);
     FTimerHandle MaidTimer;
     World->GetTimerManager().SetTimer(MaidTimer,FTimerDelegate::CreateWeakLambda(Maid,
-     [World,Maid,Body,Trip,Origin,OffsetYaw,Rail,Carry,DiningBeer,PokerBeer,
+     [World,Maid,Body,Trip,Duet,Origin,OffsetYaw,Rail,Carry,DiningBeer,PokerBeer,
       ServeSeconds=double(Serve->GetPlayLength()),LastTime=double(World->GetTimeSeconds())]() mutable
      {
       if(!IsValid(World)||!IsValid(Body)) return;
@@ -1269,12 +1288,13 @@ namespace CryptSettlements
         const FVector P=Pawn->GetActorLocation()-Origin;
         if(FMath::Abs(P.Z)<180.) Player={P.X,P.Y};
        }
-      Trip.advance(Tick,Player,ServeSeconds);
-      const FVector Here=Origin+FVector(Trip.position.x,Trip.position.y,0);
+      Trip.advance(Tick,Player,ServeSeconds,Duet.Get());
+      const FVector Here=Origin+FVector(Trip.position.x,Trip.position.y,Trip.floorLift);
       Maid->SetActorLocationAndRotation(Here,FRotator(0,Trip.heading+OffsetYaw,0));
       Animation->SetServicePose(Trip.walkPhase,Trip.walkWeight,Trip.servePhase,Trip.carryWeight);
+      Animation->SetDancePose(Trip.danceSeconds,Trip.danceWeight,Trip.east);
       // Use the route heading for props, not the mesh's imported yaw.
-      const bool bAtRail=Trip.task==CrownService::Task::Waiting||Trip.task==CrownService::Task::Pickup;
+      const bool bAtRail=!Trip.onExcursion && (Trip.task==CrownService::Task::Waiting||Trip.task==CrownService::Task::Pickup);
       const bool bServing=Trip.task==CrownService::Task::Deliver;
       auto* Served=Trip.poker?PokerBeer:DiningBeer;
       if(bServing&&IsValid(Served)) Served->SetVisibility(Trip.mugInHand()<=0.);
@@ -1291,9 +1311,21 @@ namespace CryptSettlements
      }),1.f/60.f,true);
    }
   }
-  for(float X:{-400.f,0.f,400.f}){
-   auto* Light=NewObject<UPointLightComponent>(District);District->AddInstanceComponent(Light);Light->SetupAttachment(Root);Light->SetMobility(EComponentMobility::Movable);
-   Light->SetRelativeLocation(Pub+FVector(X,100,300));Light->SetLightColor(FLinearColor(1,.66f,.32f));Light->SetIntensity(4500);Light->SetAttenuationRadius(700);Light->SetCastShadows(false);Light->RegisterComponent();
+  // Small pools keep overlapping lights bounded on Android. The hall also
+  // carries static amber bounce in the second UV set for distant fixtures.
+  for(FVector P:{FVector(0,75,317),FVector(-245,765,266),FVector(327,608,359),
+                 FVector(408,-270,294),FVector(-395,-205,245),FVector(0,1320,492)})
+  {
+   auto* Light=NewObject<UPointLightComponent>(District);
+   District->AddInstanceComponent(Light);
+   Light->SetupAttachment(Root);
+   Light->SetMobility(EComponentMobility::Movable);
+   Light->SetRelativeLocation(Pub+P);
+   Light->SetLightColor(FLinearColor(1.f,.60f,.30f));
+   Light->SetIntensity(4600.f);
+   Light->SetAttenuationRadius(515.f);
+   Light->SetCastShadows(false);
+   Light->RegisterComponent();
   }
   // Temple on the eastern side: nave, transepts, belfry and pitched spire.
   const FVector Temple(-21000,7350,Ground);
@@ -1479,7 +1511,7 @@ namespace CryptSettlements
      static const FVector2D HousePlots[25]={
       {-33700,6500},{-10200,-3850},{-11100,4150},{-12500,-6500},{-13200,6500},
       {-14400,-2800},{-16300,-7600},{-17200,-2700},{-16300,3300},{-16800,6950},
-      {-20500,-2700},{-22300,-7600},{-22600,-4300},{-25500,4700},{-24100,7100},
+      {-20500,-2700},{-22300,-7600},{-22600,-4300},{-25500,5600},{-24100,7100},
       {-28900,-7550},{-28400,-3700},{-27700,1200},{-28400,6750},{-29000,4600},
       {-36500,-6100},{-36000,-2800},{-36600,2500},{-37600,5500},{-37000,8000}
      };

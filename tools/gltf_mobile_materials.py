@@ -90,21 +90,52 @@ def material_for(doc,binary,index,material_dest):
         n=node(unreal.MaterialExpressionTextureSample)
         n.set_editor_property("texture",tex);n.set_editor_property("sampler_type",sampler)
         output(n,"RGB",prop)
+        return n
     if color_texture:
-        sample(color_texture,unreal.MaterialSamplerType.SAMPLERTYPE_COLOR,unreal.MaterialProperty.MP_BASE_COLOR)
+        base_node=sample(color_texture,unreal.MaterialSamplerType.SAMPLERTYPE_COLOR,unreal.MaterialProperty.MP_BASE_COLOR)
     else:
         n=node(unreal.MaterialExpressionConstant3Vector)
         n.set_editor_property("constant",unreal.LinearColor(*factor))
         output(n,"",unreal.MaterialProperty.MP_BASE_COLOR)
+        base_node=n
     if normal_texture:
         sample(normal_texture,unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL,unreal.MaterialProperty.MP_NORMAL)
     scalar(pbr.get("roughnessFactor",.8),unreal.MaterialProperty.MP_ROUGHNESS)
     scalar(pbr.get("metallicFactor",0),unreal.MaterialProperty.MP_METALLIC)
     emission=spec.get("emissiveFactor",[0,0,0])
+    label=spec.get("name","")
+    is_hall=label.startswith("Hall_") and "/GildedCrown/" in material_dest
+    if is_hall:
+        # Thin textiles and leaded panes share their front and back surfaces.
+        if label[5:] in ("Claret","Velvet","Sapphire","Gold","Twilight","Dusk","Honey"):
+            mat.set_editor_property("two_sided",True)
+        strength=spec.get("extensions",{}).get("KHR_materials_emissive_strength",{}).get("emissiveStrength",1.)
+        emission=[v*min(strength,4.) for v in emission]
     if max(emission)>0:
         n=node(unreal.MaterialExpressionConstant3Vector)
         n.set_editor_property("constant",unreal.LinearColor(*emission,1))
         output(n,"",unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    elif is_hall:
+        # Warm indirect component independent of mobile per-object light limits.
+        # UV1.R was sampled at mesh vertices from the candle and lantern positions.
+        def connect(src,pin,dst,input_name):
+            if not MEL.connect_material_expressions(src,pin,dst,input_name):
+                raise RuntimeError("Hall candlelight connection failed: "+label)
+        coord=node(unreal.MaterialExpressionTextureCoordinate)
+        coord.set_editor_property("coordinate_index",1)
+        light=node(unreal.MaterialExpressionComponentMask)
+        for channel in ("r","g","b","a"):
+            light.set_editor_property(channel,channel=="r")
+        connect(coord,"",light,"")
+        tint=node(unreal.MaterialExpressionConstant3Vector)
+        tint.set_editor_property("constant",unreal.LinearColor(.87,.51,.26,1))
+        pool=node(unreal.MaterialExpressionMultiply)
+        connect(light,"",pool,"A")
+        connect(tint,"",pool,"B")
+        result=node(unreal.MaterialExpressionMultiply)
+        connect(base_node,"RGB" if color_texture else "",result,"A")
+        connect(pool,"",result,"B")
+        output(result,"",unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     MEL.set_material_usage(mat,unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
     MEL.recompile_material(mat)
     ASSETS.save_loaded_asset(mat)

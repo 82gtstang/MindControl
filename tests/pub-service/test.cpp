@@ -10,26 +10,129 @@ static void clearance()
  struct Circle { Point center; double radius; };
  std::vector<Circle> furniture={
   {{-400,-245},58},{{-400,-331},32},{{-400,-159},32},{{-314,-245},32},{{-486,-245},32},
-  {{298,-245},47},{{298,-163},32},{{298,-327},32},{{100,-80},15},{{100,280},15}};
+  {{298,-245},47},{{298,-163},32},{{298,-327},32},{{100,-80},15},{{100,280},15},
+  {{-480,155},121},{{491,280},110},{{283,898},110},{{-460,-58},20},{{516,449},20}};
  for(int seat=0;seat<6;++seat)
  {
   const double a=(seat/3.-.5)*std::acos(-1.);
   furniture.push_back({{118.4*std::cos(a),100.+94.4*std::sin(a)},34});
  }
  std::vector<Point> west;
- for(bool east:{false,true}) for(bool poker:{false,true})
+ for(bool east:{false,true}) for(const Route* lane:{
+    &route(east,false),&route(east,true),&stageRoute(east,false),&stageRoute(east,true)})
  {
-  const auto& line=route(east,poker);
+  const auto& line=*lane;
   for(int i=0;i<=1100;++i)
   {
    const Point p=line.at(line.length()*i/1100.).p;
-   assert(p.x<415. && p.y>-430. && p.y<250.); // rail, front wall and stairs
+   assert(p.x<415. && p.y>-430. && p.y<1000.); // rail, front wall, stairs and hearth
+   if(p.y>300. && p.x< -175.)
+    assert(p.y>585. && p.y<945.); // only cross the apron at the steps
    assert(std::abs(p.x)>140. || std::abs(p.y-100.)>93.); // poker table
    for(auto c:furniture) assert((p-c.center).length()>c.radius+33.);
    if(!east) west.push_back(p);
    else for(auto other:west) assert((p-other).length()>76.); // any relative timing
   }
  }
+}
+
+static void show(int fps,bool eastFirst)
+{
+ Duet duet;
+ Trip pair[]={Trip(false),Trip(true)};
+ int delivered[2]{},dances[2]{},start[2]{},returns[2]{};
+ for(int frame=0;frame<290*fps;++frame)
+ {
+  for(bool east:{eastFirst,!eastFirst})
+  {
+   auto& t=pair[east];
+   const auto old=t;
+   t.advance(1./fps,clear,3.4,&duet);
+   if(t.task==Task::Deliver && old.task!=t.task) ++delivered[east];
+   const auto delta=t.position-old.position;
+   assert(delta.length()<=120.01/fps);
+   if(delta.length()>.01) assert(std::abs(angle(t.heading-delta.yaw()))<6.);
+   assert(t.floorLift>=0. && t.floorLift<=48.);
+   assert(std::abs(t.floorLift-old.floorLift)<40./fps);
+   if(t.onExcursion)
+   {
+    assert(t.mugInHand()==0. && t.carryWeight==0. && t.servePhase==0.);
+    if(t.position.y<550. || t.position.x>=-175.) assert(t.floorLift==0.);
+    else if(t.position.x<=-295.) assert(t.floorLift==48.);
+    else
+    {
+     const double risers=std::clamp(std::floor((-t.position.x-160.)/30.),0.,4.);
+     assert(std::abs(t.floorLift-12.*risers)<=6.001);
+     assert(std::abs(t.position.y-(east?865.:665.))<1.);
+    }
+   }
+   if(t.task==Task::Dance)
+   {
+    if(old.task!=Task::Dance)
+    {
+     assert(delivered[east]>=(dances[east]?2:1));
+     delivered[east]=0;
+     ++dances[east];
+     start[east]=frame;
+    }
+    assert(t.position.x==-395. && t.position.y==(east?865.:665.));
+    assert(t.onExcursion && t.floorLift==48. && t.walkWeight==0.);
+    assert(t.danceWeight>=0. && t.danceWeight<=1.);
+    assert(t.heading==danceYaw(t.danceSeconds,east));
+    assert(t.heading==-danceYaw(t.danceSeconds,!east));
+   }
+   if(old.task==Task::Dance && t.task!=Task::Dance)
+   {
+    assert(std::abs(frame-start[east]-16*fps)<=1);
+    assert(t.returning && t.heading==0. && t.danceWeight==0.);
+   }
+   if(old.onExcursion && !t.onExcursion)
+   {
+    assert((t.position-route(east,t.poker).at(0.).p).length()<.01);
+    ++returns[east];
+   }
+  }
+  if(dances[0]==dances[1]) assert(std::abs(start[0]-start[1])<=1);
+  if(pair[0].task==Task::Dance && pair[1].task==Task::Dance)
+   assert(std::abs(pair[0].danceSeconds-pair[1].danceSeconds)<1.01/fps);
+ }
+ assert(returns[0]>=3 && returns[1]>=3);
+ std::printf("%d Hz, %d synchronized duets, both returned to service\n",fps,returns[0]);
+}
+
+static void blockedStep(bool east)
+{
+ Duet duet;
+ Trip blocked(east),other(!east);
+ const Point player{-265.,east?865.:665.};
+ bool servedAgain=false;
+ for(int frame=0;frame<115*30;++frame)
+ {
+  blocked.advance(1./30.,player,3.4,&duet);
+  other.advance(1./30.,player,3.4,&duet);
+  assert((blocked.position-player).length()>=70.);
+  if(other.task==Task::Deliver && other.poker==east) servedAgain=true;
+ }
+ assert(blocked.onExcursion && blocked.speed==0. && servedAgain);
+ const auto paused=blocked;
+ for(int i=0;i<60;++i)
+ {
+  blocked.advance(1./30.,clear,3.4,&duet);
+  other.advance(1./30.,clear,3.4,&duet);
+ }
+ assert(blocked.distance>paused.distance && blocked.floorLift>paused.floorLift);
+ // Missing a cue cannot leave independent, out-of-sync loops going.
+ for(int i=0;i<230*30;++i)
+ {
+  blocked.advance(1./30.,clear,3.4,&duet);
+  other.advance(1./30.,clear,3.4,&duet);
+  if(blocked.task==Task::Dance && other.task==Task::Dance)
+  {
+   assert(std::abs(blocked.danceSeconds-other.danceSeconds)<.034);
+   return;
+  }
+ }
+ assert(false && "duet did not resume after player moved");
 }
 
 static void run(bool east,int fps)
@@ -104,7 +207,12 @@ int main()
  clearance();
  for(bool east:{false,true})
  {
-  for(int fps:{15,20,30,60,90}) run(east,fps);
+  for(int fps:{15,20,30,60,90})
+  {
+   run(east,fps);
+   show(fps,east);
+  }
   yieldToPlayer(east);
+  blockedStep(east);
  }
 }

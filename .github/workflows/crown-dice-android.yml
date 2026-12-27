@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Gilded Crown barmaid facing, footsteps and service routes
+run-name: Gilded Crown double hall, oak stage and barmaid duet
 on:
   workflow_dispatch:
     inputs:
@@ -17,7 +17,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
-      - name: Verify pub service routes, facing, stride and player clearance
+      - name: Test service, stage steps, synchronized dance, return trips and player clearance
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/pub-service/test.cpp -o /tmp/pub-service
           /tmp/pub-service
