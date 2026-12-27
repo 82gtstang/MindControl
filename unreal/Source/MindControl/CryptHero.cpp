@@ -1545,9 +1545,9 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
    const float U=TouchPoint.X/W,V=TouchPoint.Y/H;
    const auto Random=[](int n){return FMath::RandRange(0,n-1);};
    if(CrownDice::leaveButton().hit(U,V)){LeavePoker();return;}
-   if(CrownDice::rollButton().hit(U,V)){if(DiceGame.finished)DiceGame.start();else DiceGame.roll(Random);RefreshCrownDiceMeshes();return;}
-   for(int i=0;i<5;++i)if(CrownDice::die(i).hit(U,V)){DiceGame.toggle(i);return;}
-   for(int i=0;i<CrownDice::Categories;++i)if(CrownDice::category(i).hit(U,V)){DiceGame.score(i,Random);RefreshCrownDiceMeshes();return;}
+   if(CrownDice::rollButton().hit(U,V)){if(DiceGame.finished){DiceGame.start();RefreshCrownDiceMeshes();}else if(DiceGame.roll(Random))RefreshCrownDiceMeshes();return;}
+   for(int i=0;i<5;++i)if(CrownDice::dieTarget(i).hit(U,V)){DiceGame.toggle(i);return;}
+   for(int i=0;i<CrownDice::Categories;++i)if(CrownDice::category(i).hit(U,V)){if(DiceGame.score(i,Random))RefreshCrownDiceMeshes();return;}
    return;
   }
   const int32 AmountChoice=Layout.PokerRaiseChoice(TouchPoint,bPokerRaiseEntry);
@@ -2835,4 +2835,5 @@ void ACryptHero::LeavePoker()
  }
  GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 }
+
 
