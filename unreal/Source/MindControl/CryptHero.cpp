@@ -805,19 +805,28 @@ void ACryptHero::CalcCamera(float DeltaTime,FMinimalViewInfo& OutResult)
  Super::CalcCamera(DeltaTime,OutResult);
  if(bWatchingStage)
  {
-  // Look over the shoulder at both dancers. The gallery stairs start at X=426.
+  // Keep the camera above the front lip and directly behind the row.
+  // An offset based on chair yaw would swing the last seat toward the fire.
   const double Floor=GetActorLocation().Z-GetCapsuleComponent()->GetScaledCapsuleHalfHeight()-5.;
   const FVector Focus(CryptWorld::GildedCrownX+CrownService::StageCenter,
-   CryptWorld::GildedCrownY+765.,Floor+CrownService::StageHeight+86.);
-  OutResult.Location=GetActorLocation()-GetActorForwardVector()*68.+GetActorRightVector()*23.;
-  OutResult.Location.Z=Floor+145.;
+   CryptWorld::GildedCrownY+765.,Floor+CrownService::StageHeight+94.);
+  OutResult.Location=GetActorLocation()+FVector(90.,0.,0.);
+  // Ease the outer viewpoints a few centimetres inward to clear the velvet wings.
+  const double RowCenter=CryptWorld::GildedCrownY+765.;
+  OutResult.Location.Y=RowCenter+(OutResult.Location.Y-RowCenter)*(55./61.);
+  OutResult.Location.Z=Floor+194.;
   OutResult.Rotation=(Focus-OutResult.Location).Rotation();
   OutResult.FOV=68.f;
   if(const auto* PC=Cast<APlayerController>(GetController()))
   {
    int32 Width=0,Height=0;
    PC->GetViewportSize(Width,Height);
-   if(Height>0) OutResult.FOV=FMath::Max(68.f,FMath::RadiansToDegrees(2.f*FMath::Atan(.36f*float(Width)/float(Height))));
+   if(Width>0 && Height>0)
+   {
+    OutResult.AspectRatio=float(Width)/float(Height);
+    OutResult.bConstrainAspectRatio=true;
+    OutResult.FOV=FMath::Max(68.f,FMath::RadiansToDegrees(2.f*FMath::Atan(.43f*OutResult.AspectRatio)));
+   }
   }
   return;
  }
@@ -2932,13 +2941,16 @@ void ACryptHero::TickPoker(float DeltaSeconds)
 AActor* ACryptHero::FindAudienceSeat() const
 {
  const FVector Here=GetActorLocation();
+ constexpr double Reach=110.;
+ const auto Middle=CrownService::audienceSeat(0);
+ const auto LastChair=CrownService::audienceSeat(CrownService::SeatPairs);
  if(IsSeated() || bInventoryOpen || StrikeDuration>0.f || Health<=0.f ||
-    FMath::Abs(Here.X-CryptWorld::GildedCrownX-310.)>170. ||
-    FMath::Abs(Here.Y-CryptWorld::GildedCrownY-765.)>400. ||
+    FMath::Abs(Here.X-CryptWorld::GildedCrownX-Middle.x)>Reach ||
+    FMath::Abs(Here.Y-CryptWorld::GildedCrownY-Middle.y)>LastChair.y-Middle.y+Reach ||
     !GetCharacterMovement()->IsMovingOnGround()) return nullptr;
  const double Feet=Here.Z-GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
  AActor* Nearest=nullptr;
- double Best=FMath::Square(110.);
+ double Best=FMath::Square(Reach);
  for(TActorIterator<ATargetPoint> It(GetWorld());It;++It)
  {
   if(!It->ActorHasTag(TEXT("GildedCrownAudience"))) continue;

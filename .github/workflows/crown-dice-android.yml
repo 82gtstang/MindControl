@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Ravenshollow • 50 walkers and Crown hearth • verify nine risers and seats
+run-name: Ravenshollow • Gilded Crown side entrance and front row seats
 on:
   workflow_dispatch:
     inputs:
@@ -29,7 +29,7 @@ jobs:
           /tmp/market-life
           g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/market/gestures.cpp -o /tmp/fair-gestures
           /tmp/fair-gestures
-      - name: Test service, stage steps, synchronized dance, return trips and player clearance
+      - name: Check side entrance, synchronized dance, service routes and every front row seat
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/pub-service/test.cpp -o /tmp/pub-service
           /tmp/pub-service

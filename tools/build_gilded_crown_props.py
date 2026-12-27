@@ -269,33 +269,42 @@ for i in range(20):
     block((-441,480+30*i,deck+125),(6,29.6,250),"Oak",.6)
 for z in (deck+8,deck+121,deck+241):
     block((-437,765,z),(6,600,9),"Walnut",.7)
+# Enter from the dining-room wing. The deck itself is the ninth rise.
 for i in range(8):
-    x=10-25*(i+.5)
+    y=265+25*(i+.5)
     top=deck*(i+1)/9
-    block((x,765,(top-4)/2),(25,300,top-4),"Oak",.5)
-    block((x+1,765,top-2),(27,300,4),"Planks",.6)
-    block((x+13,765,top-4),(1,300,2),"Brass")
+    block((-310,y,(top-4)/2),(180,25,top-4),"Oak",.5)
+    block((-310,y-1,top-2),(180,27,4),"Planks",.6)
+    block((-310,y-13,top-4),(180,1,2),"Brass")
+# Continuous panelled apron faces the audience. Carry the brass nosing
+# around the top rail, leaving the walking surface flush.
+for j in range(12):
+    yy=490+j*50
+    block((-189,yy,deck/2),(4,43,145),"Oak",1)
+    block((-186,yy,deck/2),(3,17,17),"Brass",rot=Matrix.Rotation(pi/4,3,'X'))
+for z in (11,deck-11):
+    block((-188,765,z),(7,600,14),"Oak",.75)
+    block((-184,765,z),(1.5,600,2),"Brass")
 for side in (-1,1):
     y=765+side*288
     for j in range(5):
         x=-215-51*j
+        if side<0 and j!=4:continue
         block((x,y+side*12,deck/2),(44,4,145),"Oak",1)
         block((x,y+side*15,deck/2),(14,3,14),"Brass",rot=Matrix.Rotation(pi/4,3,'Y'))
-    for j in range(3):
-        yy=765+side*(176+j*49)
-        block((-189,yy,deck/2),(4,43,145),"Oak",1)
-        block((-186,yy,deck/2),(3,17,17),"Brass",rot=Matrix.Rotation(pi/4,3,'X'))
-    for x in (-220,-398):
+    front,rear=(-204,-424) if side<0 else (-220,-398)
+    for x in (front,rear):
         turn((x,y,deck),[(0,18),(12,18),(18,13),(33,11),(180,10),(197,16),(211,13),(225,20),(244,20)],"Oak",12)
         for z in (20,45,183,209,233):
             disc((x,y,deck+z),16,4,"Brass",12)
-    lantern((-198,y,deck+173))
-    beam((-220,y,deck+196),(-220,y-side*78,deck+267),12,12,"Walnut",1)
+    lantern((front+23,y,deck+173))
+    rod((front,y,deck+202),(front+23,y,deck+202),2,"Brass")
+    beam((front,y,deck+196),(front,y-side*78,deck+267),12,12,"Walnut",1)
     for k in range(3):
         block((-316,y+side*6,deck+242+10*k),(237,28,10),"Oak" if k!=1 else "Brass",1)
 # Volumetric gathered wings with braided tiebacks and scalloped pelmet.
-for x in (-394,-228):
-    for s in (-1,1):
+for s in (-1,1):
+    for x in ((-424,-212) if s<0 else (-394,-228)):
         folds=[]
         for k in range(21):
             t=k/20
@@ -313,8 +322,9 @@ for x in (-394,-228):
         for k in (9,10):
             path([(a+2,b,c) for a,b,c in folds[k]],2.2,"Brass")
         _,yy,zz=folds[9][-1]
-        rod((x+23,yy,zz),(x+23,yy,zz-34),1.7,"Brass")
-        turn((x+23,yy,zz-50),[(0,5),(11,2),(13,4),(16,2)],"Gold")
+        tie=x+18 if x==-424 else x+23
+        rod((tie,yy,zz),(tie,yy,zz-34),1.7,"Brass")
+        turn((tie,yy,zz-50),[(0,5),(11,2),(13,4),(16,2)],"Gold")
 block((-220,765,deck+273),(29,616,28),"Oak",1)
 for j in range(3):
     edge=[]
@@ -331,14 +341,15 @@ for y in (523,765,1007):
     herald(-424,y,deck+239,pi/2,93,160,"Sapphire" if y==765 else "Claret")
     rod((-441,y,deck+247),(-424,y,deck+244),3,"Brass")
 for y in (581,948):
-    lantern((-412,y,deck+177))
-    rod((-441,y,deck+207),(-412,y,deck+207),3)
-for y in (665,765,865):
-    # Compass inlay on the dancing surface.
+    x=-417 if y==581 else -412
+    lantern((x,y,deck+177))
+    rod((-441,y,deck+207),(x,y,deck+207),3)
+for x,y in ((-302,665),(-326,765),(-326,865)):
+    # Leave a clear passage behind the nearer performer's mark.
+    def tip(radius,angle):
+        return (x+radius*cos(angle),y+radius*sin(angle),deck+.18)
     for s in range(8):
         a=s*tau/8
-        def tip(radius,angle):
-            return (-326+radius*cos(angle),y+radius*sin(angle),deck+.18)
         panel([tip(8,a-pi/7),tip(40 if not s%2 else 25,a),tip(8,a+pi/7)],"Brass")
     path([tip(43,k*tau/32) for k in range(33)],.51,"Brass")
 lamps.append(((-155,765,deck+217),176,180,(1,.60,.30)))
@@ -393,10 +404,10 @@ for i in range(4):
 for s in (-1,1):
     chair(298,-245+s*82,pi if s>0 else 0.)
 hanging((274,-245,81),13,3)
-# Front-row fan. Local +Y is the chair's forward axis.
+# One close row parallel to the apron. Aim each cushion at the centre mark.
 for index in range(-4,5):
-    a=index*.106
-    chair(-326+662*cos(a),765+662*sin(a),pi/2+a)
+    offset=61*index
+    chair(-72,765+offset,pi/2+math.atan2(offset,254))
 for x,y in ((-480,155),(491,280)):
     table(x,y,51,77.43,"Planks")
     for s in (-1,1):

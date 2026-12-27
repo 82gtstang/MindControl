@@ -1026,11 +1026,14 @@ namespace CryptSettlements
    for(int32 Step=0;Step<CrownService::Risers-1;++Step)
    {
     const double Top=Deck*(Step+1)/CrownService::Risers;
-    const double X=CrownService::FirstEdge-(Step+.5)*CrownService::Tread;
-    Solid(X,765,Top*.5,CrownService::Tread,300,Top);
+    const double Y=CrownService::StairStart+(Step+.5)*CrownService::Tread;
+    Solid(CrownService::StairCenter,Y,Top*.5,CrownService::StairWidth,CrownService::Tread,Top);
    }
-   for(double Y:{529.,1001.})
-    for(double X:{-220.,-398.}) Solid(X,Y,Deck+122,32,120,244);
+   // The panelled front is continuous. The two entry lanes run between
+   // the pulled-back curtains on the dining-room side of the deck.
+   Solid(CrownService::StageFront+3.,765,Deck*.5-2.,6,600,Deck-4.);
+   for(double X:{-204.,-424.}) Solid(X,529.,Deck+122,38,120,244);
+   for(double X:{-220.,-398.}) Solid(X,1001.,Deck+122,32,120,244);
    for(int32 Index=-CrownService::SeatPairs;Index<=CrownService::SeatPairs;++Index)
    {
     const auto P=CrownService::audienceSeat(Index);

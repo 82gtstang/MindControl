@@ -34,7 +34,7 @@ namespace CrownService
  class Route
  {
   static constexpr int Resolution=48;
-  std::array<Sample,6*Resolution+1> points{};
+  std::array<Sample,8*Resolution+1> points{};
   int count=1;
  public:
   explicit Route(Point start) { points[0].p=start; }
@@ -93,44 +93,49 @@ namespace CrownService
  }
 
  // Same pub-local centimetres as the Velvet theatre in build_gilded_crown_props.
- inline constexpr double StageHeight=182.88, StageFront=-190., StageCenter=-326.;
+ inline constexpr double StageHeight=182.88, StageFront=-190., StageCenter=-326., NearMark=-302.;
  inline constexpr int Risers=9;
- inline constexpr double Tread=25., FirstEdge=StageFront+(Risers-1)*Tread;
+ inline constexpr double Tread=25., StageSide=465., StairCenter=-310., StairWidth=180.;
+ inline constexpr double StairStart=StageSide-(Risers-1)*Tread;
  inline constexpr int SeatPairs=4;
- inline Point audienceSeat(int index)
- {
-  const double a=index*.106;
-  return {StageCenter+662.*std::cos(a),765.+662.*std::sin(a)};
- }
+ inline constexpr Point audienceSeat(int index) { return {-72.,765.+61.*index}; }
+ inline constexpr double stairLane(bool east) { return StairCenter+(east?1.:-1.)*StairWidth/4.; }
 
- // Take the aisle next to the table just served. Both lanes are clear at
- // all times, including if a player pauses one of the performers on a step.
+ // Both women enter and leave through the side wing nearest the card tables.
+ // The rear lane curves around the near mark even when its performer is waiting.
  inline const Route& stageRoute(bool east,bool toCounter)
  {
   static const auto paths=[]{
    std::array<Route,4> r{Route({-326,-171}),Route({157,100}),
                          Route({410,-318}),Route({409,-118})};
-   r[0].bend({-245,-90},{-217,-83},{-217,60});
-   r[1].bend({224,100},{226,209},{226,328});
-   // Return straight to work without backtracking to a table and
-   // turning around there. Traverse these two lanes in reverse.
+   r[0].bend({-245,-90},{-258,-26},{-294,32});
+   r[1].bend({224,100},{226,210},{226,260});
+   // Reverse these two approaches to return to the bar after the duet.
    westAisle(r[2]);
-   r[2].bend({-183,-262.5},{-217,-42},{-217,60});
-   r[3].bend({409,95},{226,90},{226,328});
+   r[2].bend({-183,-262.5},{-258,-26},{-294,32});
+   r[3].bend({409,95},{226,90},{226,260});
+   constexpr double rear=stairLane(false),front=stairLane(true);
    for(int i:{0,2})
    {
-    r[i].bend({-217,335},{92,282},{92,540});
-    r[i].bend({92,617},{90,665},{34,665});
-    r[i].bend({-54,665},{-220,665},{StageCenter,665});
-    r[i+1].bend({226,396},{174,497},{174,680});
-    r[i+1].bend({174,803},{156,865},{34,865});
-    r[i+1].bend({-54,865},{-220,865},{StageCenter,865});
+    r[i].bend({-330,90},{rear,158},{rear,218});
+    r[i].bend({rear,310},{rear,452},{rear,558});
+    r[i].bend({rear,605},{-388,625},{-388,665});
+    r[i].bend({-388,716},{StageCenter,795},{StageCenter,865});
+    // Round the poker seats, then head into the front lane below the first tread.
+    r[i+1].bend({226,370},{67,349},{-44,349});
+    r[i+1].bend({-136,349},{-142,206},{-208,206});
+    r[i+1].bend({-241,206},{front,222},{front,252});
+    r[i+1].bend({front,331},{front,475},{front,560});
+    r[i+1].bend({front,610},{-287,638},{NearMark,665});
    }
    return r;
   }();
   return paths[(east?1:0)+(toCounter?2:0)];
  }
 
+ // The east approach also passes the front of the stairs at floor level.
+ // Only change elevation while inside the side access corridor.
+ inline bool inWing(Point p) { return std::abs(p.x-StairCenter)<StairWidth*.5; }
  inline constexpr double DanceDuration=16.;
  // Four phrases of eight half-second beats. The animation proxy uses the
  // same yaw at foot contact to compensate each planted foot through a turn.
@@ -217,8 +222,8 @@ namespace CrownService
     {
      returning=true;
      distance=path().length();
-     // Both lanes end facing the audience after the last beat.
-     begin(Task::Walking,0.);
+     // Pivot from the audience toward the side exit before stepping away.
+     pivot(Task::Align,path().at(distance).yaw+180.);
     }
     return;
    }
@@ -280,7 +285,7 @@ namespace CrownService
 
    const double sign=returning?-1.:1.;
    const double remaining=returning?distance:line.length()-distance;
-   const double stair=onExcursion && position.y>550.?smooth((FirstEdge+60.-position.x)/45.)*smooth((position.x-StageFront+60.)/45.):0.;
+   const double stair=onExcursion && inWing(position)?smooth((position.y-StairStart+60.)/45.)*smooth((StageSide+60.-position.y)/45.):0.;
    const double cruise=(returning?120.:(east?103.:111.))*(1.-stair)+53.*stair;
    const auto ahead=line.at(distance+sign*std::min(remaining,32.));
    const double bend=std::abs(angle(ahead.yaw-line.at(distance).yaw));
@@ -305,9 +310,9 @@ namespace CrownService
     distance=next.distance;
     heading=angle(next.yaw+(returning?180.:0.));
     // One footfall per tread. Ease through each nosing in either direction.
-    if(onExcursion && position.y>550.)
+    if(onExcursion && inWing(position))
     {
-     const double steps=(FirstEdge-position.x)/Tread+.5;
+     const double steps=(position.y-StairStart)/Tread+.5;
      const double whole=std::floor(steps);
      floorLift=StageHeight*std::clamp((whole+smooth(steps-whole))/Risers,0.,1.);
     }

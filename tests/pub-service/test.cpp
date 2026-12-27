@@ -11,13 +11,13 @@ static void clearance()
  std::vector<Circle> furniture={
   {{-400,-245},58},{{-400,-331},32},{{-400,-159},32},{{-314,-245},32},{{-486,-245},32},
   {{298,-245},47},{{298,-163},32},{{298,-327},32},{{100,-80},15},{{100,280},15},
-  {{-480,155},121},{{491,280},110},{{-460,-58},20},{{516,449},20}};
- static_assert(StageHeight==182.88 && FirstEdge==10. && Risers==9);
+  {{-480,155},51},{{-480,73},32},{{-480,237},32},{{491,280},110},{{-460,-58},20},{{516,449},20}};
+ static_assert(StageHeight==182.88 && StairStart==265. && StageSide==465. && Risers==9);
  for(int seat=-SeatPairs;seat<=SeatPairs;++seat)
  {
   const Point c=audienceSeat(seat);
-  assert(c.x+90.<=426. && c.y>450. && c.y<1080.);
-  if(seat>-SeatPairs) assert((c-audienceSeat(seat-1)).length()>65.);
+  assert(c.x==StageFront+118. && c.y>StageSide && c.y<1065.);
+  if(seat>-SeatPairs) assert((c-audienceSeat(seat-1)).length()==61.);
   furniture.push_back({c,43.}); // 43 + 33 exceeds the performers' 72 cm yield distance
  }
  for(int seat=0;seat<6;++seat)
@@ -34,8 +34,9 @@ static void clearance()
   {
    const Point p=line.at(line.length()*i/1100.).p;
    assert(p.x<415. && p.y>-430. && p.y<1000.); // rail, front wall, stairs and hearth
-   if(p.y>435. && p.x<FirstEdge+32.)
-    assert(p.y>585. && p.y<945.); // only cross the apron at the steps
+   if(p.y>StageSide) assert(p.x<StageFront-33. && p.x>-400.);
+   if(p.y>=StairStart && p.y<StageSide && p.x<StairCenter+StairWidth*.5+33.)
+    assert(std::abs(p.x-stairLane(east))<.01); // enter from the side, between the curtains
    assert(std::abs(p.x)>140. || std::abs(p.y-100.)>93.); // poker table
    for(auto c:furniture) assert((p-c.center).length()>c.radius+33.);
    if(!east) west.push_back(p);
@@ -87,13 +88,13 @@ static void show(int fps,bool eastFirst)
    if(t.onExcursion)
    {
     assert(t.mugInHand()==0. && t.carryWeight==0. && t.servePhase==0.);
-    if(t.position.y<550. || t.position.x>=FirstEdge+Tread/2.) assert(t.floorLift==0.);
-    else if(t.position.x<=StageFront-Tread/2.) assert(t.floorLift==StageHeight);
+    if(!inWing(t.position) || t.position.y<=StairStart-Tread/2.) assert(t.floorLift==0.);
+    else if(t.position.y>=StageSide+Tread/2.) assert(t.floorLift==StageHeight);
     else
     {
-     const double risers=std::floor((FirstEdge-t.position.x)/Tread)+1.;
+     const double risers=std::floor((t.position.y-StairStart)/Tread)+1.;
      assert(std::abs(t.floorLift-(StageHeight/Risers)*risers)<=StageHeight/(2.*Risers)+.001);
-     assert(std::abs(t.position.y-(east?865.:665.))<1.);
+     assert(std::abs(t.position.x-stairLane(east))<.01);
     }
    }
    if(t.task==Task::Dance)
@@ -105,7 +106,7 @@ static void show(int fps,bool eastFirst)
      ++dances[east];
      start[east]=frame;
     }
-    assert(t.position.x==StageCenter && t.position.y==(east?865.:665.));
+    assert(t.position.x==(east?NearMark:StageCenter) && t.position.y==(east?665.:865.));
     assert(t.onExcursion && t.floorLift==StageHeight && t.walkWeight==0.);
     assert(t.danceWeight>=0. && t.danceWeight<=1.);
     assert(t.heading==danceYaw(t.danceSeconds,east));
@@ -114,7 +115,7 @@ static void show(int fps,bool eastFirst)
    if(old.task==Task::Dance && t.task!=Task::Dance)
    {
     assert(std::abs(frame-start[east]-16*fps)<=1);
-    assert(t.returning && t.heading==0. && t.danceWeight==0.);
+    assert(t.returning && t.task==Task::Align && std::abs(t.heading)<2. && t.danceWeight==0.);
    }
    if(old.onExcursion && !t.onExcursion)
    {
@@ -134,7 +135,7 @@ static void blockedStep(bool east)
 {
  Duet duet;
  Trip blocked(east),other(!east);
- const Point player{-180.,east?865.:665.};
+ const Point player{stairLane(east),StairStart+5.*Tread};
  bool servedAgain=false;
  for(int frame=0;frame<115*30;++frame)
  {
