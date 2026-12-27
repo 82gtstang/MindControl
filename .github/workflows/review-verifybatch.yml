@@ -82,7 +82,8 @@ jobs:
           for line in page.splitlines():
               if 'alphaMode' in line:
                   start=line.index('alphaMode');print('VIEW ALPHA',line[max(0,start-90):start+130])
-          if good!=39:sys.exit(1)
+          if good!=len(order):sys.exit(1)
           '@ | & $py -s - $dir $root
           if($LASTEXITCODE){throw 'Inspection failed'}
+
 
