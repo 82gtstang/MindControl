@@ -132,3 +132,6 @@ if os.path.isfile(pack):
     unreal.log("SHOP_SIGN_IMPORT_COMPLETE 7")
 else:
     unreal.log_warning("SHOP_SIGN_PACK_MISSING "+pack+"; existing sign assets/fallback labels retained")
+
+from import_town_walkers import import_walkers
+import_walkers()

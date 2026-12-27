@@ -924,6 +924,11 @@ void ACryptMobileHUD::DrawHUD()
   GetTextSize(Label,Width,Height,nullptr,TextScale);
   DrawText(Label,Gold,Center.X-Width*.5,Center.Y+R*.78f-Height*.5,nullptr,TextScale,false);
  };
+ if(Hero->bWatchingStage)
+ {
+  Button(Layout.Interact,EIcon::Talk,TEXT("STAND UP"));
+  return;
+ }
  const bool bSwimming=Hero && Hero->IsSwimmingInPool();
  Button(Layout.Jump,bSwimming?EIcon::Swim:EIcon::Jump,bSwimming?TEXT("SWIM FAST"):TEXT("JUMP"));
  const bool bBow=Hero->EquippedWeapon==ECryptWeapon::Bow;

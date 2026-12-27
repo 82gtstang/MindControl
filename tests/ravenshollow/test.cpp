@@ -1,4 +1,5 @@
 #include "RavenGardens.h"
+#include "RavenFootTraffic.h"
 #include <iostream>
 #include <fstream>
 #include <cassert>
@@ -114,5 +115,30 @@ int main(int argc,char** argv)
  for(int i=0;i<Species;++i){std::cout<<species[i]<<" "<<numbers[i]<<" ";assert(numbers[i]>0);}
  std::cout<<"\n";
  assert(plants.size()==1390);
+ // Exercise the same paths and avoidance used by the Android game. Include
+ // an obstruction on the fountain approach and several full bridge crossings.
+ FootTraffic crowd(std::move(streets),curbs);
+ static_assert(WalkerCount==50 && PatrolCount==16);
+ std::array<unsigned,PatrolCount> visited{};
+ for(int frame=0;frame<12000;++frame)
+ {
+  crowd.Advance(.05,{-24500.,880.});
+  for(int i=0;i<WalkerCount;++i)
+  {
+   const auto& w=crowd.people[i];
+   if(i<PatrolCount) visited[i]|=1u<<w.post;
+   assert(w.route.size()>=2);
+   assert(std::isfinite(w.at.x) && std::isfinite(w.at.y));
+   for(int j=0;j<i;++j) assert(Dist2(w.at,crowd.people[j].at)>Sq(60.));
+   if(frame%10) continue;
+   assert(Dist2(w.at,Market)>Sq(510.));
+   for(int stall=0;stall<8;++stall) assert(Dist2(w.at,Stall(stall))>Sq(265.));
+   for(auto b:plots) assert(!Contains(b,w.at,60.));
+   if(InChannel(w.at,700.)) assert(OnBridge(w.at,140.));
+  }
+ }
+ for(auto posts:visited) assert(posts==7u);
+ for(auto& w:crowd.people) assert(w.walked>45000.);
+ std::cout<<"50 walkers completed a 10-minute simulation, all 16 patrols visited every post\n";
  return errors?1:0;
 }

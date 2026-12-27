@@ -234,19 +234,25 @@ for s in (-1,1):
     hanging((s*123,1129,250),32,6)
     hanging((s*145,1143,250),19,5)
 herald(0,1101,409,0,99,124,"Sapphire",True)
-for i in range(11):
-    x=(i-5)*15
-    rod((x-22,1130,20),(x+18,1196,32),10,"Walnut",8)
-    block((x,1144,24),(14,34,12),"Coal",1)
-    h=rng.uniform(36,107)
-    for j,m in enumerate(("Blaze","Heart")):
-        xx=x+rng.uniform(-8,8)
-        hh=h*(1 if not j else rng.uniform(.35,.82))
-        pts=[]
-        for k,(t,r) in enumerate(((0,12),(.34,18),(.69,7),(1,.4))):
-            dx=sin(i*4.7+k*1.7+j)*t*16
-            pts.extend((xx+dx+r*cos(a*tau/7),1169-24*j+cos(i*4.7+k)*t*9+r*sin(a*tau/7),30+t*hh) for a in range(7))
-        part(pts,[(k*7+a,k*7+(a+1)%7,k*7+(a+1)%7+7,k*7+a+7) for k in range(3) for a in range(7)],m,0,True)
+# Flames render independently above the fuel in M_CrownHearth. Leave
+# silhouettes of charred oak and glowing split bark against the hot bed.
+crown.surface("Char",(.031,.018,.012),.94)
+crown.surface("Cinder",(.73,.043,.003),.79,0.,.79)
+for i in range(9):
+    x=(i-4)*19
+    y=1143+9*sin(i*1.7)
+    rod((x-9,y-9,23),(x+9,1201,28),10,"Char",9)
+    for j in range(4):
+        block((x+7,1135+j*17,24+2*sin(i+j)),(8,13,9),"Coal" if (i+j)%3 else "Cinder",1)
+for i in range(3):
+    y=1143+i*23
+    z=34+3*i
+    rod((-81,y-6,z),(82,y+5,z+8),9,"Char",10)
+    for j in range(11):
+        x=j*14-74
+        p=y-15+j
+        h=z+j*.73+2*sin(j*7+i)
+        rod((x,p,h),(x+7+4*cos(j+i),p+.8,h+1.7*cos(j*3)),.82,"Cinder" if j%3 else "Coal",5)
 for x in range(-90,91,18):
     rod((x,1121,14),(x,1121,55),2.6)
 for h in (23,43):
@@ -254,31 +260,41 @@ for h in (23,43):
 lamps.extend([((0,1100,89),370,51,(1,.31,.046)),((0,1061,300),145,88,(1,.52,.23))])
 
 crown.section="Velvet theatre"
-block((-445,765,20),(330,600,40),"Walnut",1.6)
+# The gallery underside is only 302 cm above the floor. Keep the entire
+# raised deck forward of it, with a paneled back wall below the rail.
+deck=182.88
+block((-317,765,(deck-8)/2),(254,600,deck-8),"Walnut",1.6)
 for i in range(20):
-    block((-445,480+30*i,44),(330,29.7,8),"Planks",.6)
-for i in range(3):
-    x=-205-30*i
-    top=12*(i+1)
-    block((x,765,(top-4)/2),(30,430,top-4),"Oak",.5)
-    block((x+1,765,top-2),(32,430,4),"Planks",.6)
-    block((x+15.7,765,top-4),(1,430,2),"Brass")
+    block((-317,480+30*i,deck-4),(254,29.7,8),"Planks",.6)
+    block((-441,480+30*i,deck+125),(6,29.6,250),"Oak",.6)
+for z in (deck+8,deck+121,deck+241):
+    block((-437,765,z),(6,600,9),"Walnut",.7)
+for i in range(8):
+    x=10-25*(i+.5)
+    top=deck*(i+1)/9
+    block((x,765,(top-4)/2),(25,300,top-4),"Oak",.5)
+    block((x+1,765,top-2),(27,300,4),"Planks",.6)
+    block((x+13,765,top-4),(1,300,2),"Brass")
 for side in (-1,1):
     y=765+side*288
-    for j in range(6):
-        x=-304-54*j
-        block((x,y+side*12,21),(47,4,28),"Oak",1)
-        block((x,y+side*15,21),(14,3,14),"Brass",rot=Matrix.Rotation(pi/4,3,'Y'))
-    for x in (-310,-498):
-        turn((x,y,48),[(0,18),(12,18),(18,13),(33,11),(180,10),(197,16),(211,13),(225,20),(244,20)],"Oak",12)
-        for z in (68,93,231,257,281):
-            disc((x,y,z),16,4,"Brass",12)
-    lantern((-288,y,221))
-    beam((-310,y,244),(-310,y-side*78,315),12,12,"Walnut",1)
+    for j in range(5):
+        x=-215-51*j
+        block((x,y+side*12,deck/2),(44,4,145),"Oak",1)
+        block((x,y+side*15,deck/2),(14,3,14),"Brass",rot=Matrix.Rotation(pi/4,3,'Y'))
+    for j in range(3):
+        yy=765+side*(176+j*49)
+        block((-189,yy,deck/2),(4,43,145),"Oak",1)
+        block((-186,yy,deck/2),(3,17,17),"Brass",rot=Matrix.Rotation(pi/4,3,'X'))
+    for x in (-220,-398):
+        turn((x,y,deck),[(0,18),(12,18),(18,13),(33,11),(180,10),(197,16),(211,13),(225,20),(244,20)],"Oak",12)
+        for z in (20,45,183,209,233):
+            disc((x,y,deck+z),16,4,"Brass",12)
+    lantern((-198,y,deck+173))
+    beam((-220,y,deck+196),(-220,y-side*78,deck+267),12,12,"Walnut",1)
     for k in range(3):
-        block((-416,y+side*6,290+10*k),(237,28,10),"Oak" if k!=1 else "Brass",1)
+        block((-316,y+side*6,deck+242+10*k),(237,28,10),"Oak" if k!=1 else "Brass",1)
 # Volumetric gathered wings with braided tiebacks and scalloped pelmet.
-for x in (-493,-318):
+for x in (-394,-228):
     for s in (-1,1):
         folds=[]
         for k in range(21):
@@ -288,7 +304,7 @@ for x in (-493,-318):
             for j in range(25):
                 u=j/24
                 a=tau*u*5
-                row.append((x+8*cos(a)+8*sin(t*pi),765+s*(288-width*u),52+238*t+2*sin(a)))
+                row.append((x+8*cos(a)+8*sin(t*pi),765+s*(288-width*u),deck+4+238*t+2*sin(a)))
             folds.append(row)
         for k in range(20):
             for j in range(24):
@@ -299,37 +315,37 @@ for x in (-493,-318):
         _,yy,zz=folds[9][-1]
         rod((x+23,yy,zz),(x+23,yy,zz-34),1.7,"Brass")
         turn((x+23,yy,zz-50),[(0,5),(11,2),(13,4),(16,2)],"Gold")
-block((-310,765,321),(29,616,28),"Oak",1)
+block((-220,765,deck+273),(29,616,28),"Oak",1)
 for j in range(3):
     edge=[]
     for i in range(33):
         t=i/32
         y=477+192*j+t*192
-        x=-289+4*cos(8*tau*t)
-        p=(x,y,310-41*sin(pi*t))
-        if i:panel([last,top,(x,y,330),p],"Velvet")
+        x=-199+4*cos(8*tau*t)
+        p=(x,y,deck+262-41*sin(pi*t))
+        if i:panel([last,top,(x,y,deck+282),p],"Velvet")
         edge.append(p)
-        last,top=p,(x,y,330)
+        last,top=p,(x,y,deck+282)
     path(edge,1.7,"Gold")
 for y in (523,765,1007):
-    herald(-546,y,287,pi/2,93,160,"Sapphire" if y==765 else "Claret")
-    rod((-615,y,295),(-546,y,292),3,"Brass")
+    herald(-424,y,deck+239,pi/2,93,160,"Sapphire" if y==765 else "Claret")
+    rod((-441,y,deck+247),(-424,y,deck+244),3,"Brass")
 for y in (581,948):
-    lantern((-529,y,225))
-    rod((-606,y,255),(-529,y,255),3)
-for y in (555,765,975):
+    lantern((-412,y,deck+177))
+    rod((-441,y,deck+207),(-412,y,deck+207),3)
+for y in (665,765,865):
     # Compass inlay on the dancing surface.
     for s in range(8):
         a=s*tau/8
         def tip(radius,angle):
-            return (-396+radius*cos(angle),y+radius*sin(angle),48.18)
+            return (-326+radius*cos(angle),y+radius*sin(angle),deck+.18)
         panel([tip(8,a-pi/7),tip(40 if not s%2 else 25,a),tip(8,a+pi/7)],"Brass")
     path([tip(43,k*tau/32) for k in range(33)],.51,"Brass")
-lamps.append(((-195,765,265),176,180,(1,.60,.30)))
+lamps.append(((-155,765,deck+217),176,180,(1,.60,.30)))
 
 crown.section="Chandeliers"
 wheel(0,75,344,95,16)
-wheel(-117,615,376,108,16)
+wheel(-36,615,397,108,16)
 wheel(295,885,372,58,12)
 for y in (-286,298):
     wheel(398,y,315,51,8)
@@ -377,7 +393,11 @@ for i in range(4):
 for s in (-1,1):
     chair(298,-245+s*82,pi if s>0 else 0.)
 hanging((274,-245,81),13,3)
-for x,y in ((-480,155),(491,280),(283,898)):
+# Front-row fan. Local +Y is the chair's forward axis.
+for index in range(-4,5):
+    a=index*.106
+    chair(-326+662*cos(a),765+662*sin(a),pi/2+a)
+for x,y in ((-480,155),(491,280)):
     table(x,y,51,77.43,"Planks")
     for s in (-1,1):
         chair(x,y+s*82,pi if s>0 else 0.)

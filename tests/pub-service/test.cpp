@@ -11,7 +11,15 @@ static void clearance()
  std::vector<Circle> furniture={
   {{-400,-245},58},{{-400,-331},32},{{-400,-159},32},{{-314,-245},32},{{-486,-245},32},
   {{298,-245},47},{{298,-163},32},{{298,-327},32},{{100,-80},15},{{100,280},15},
-  {{-480,155},121},{{491,280},110},{{283,898},110},{{-460,-58},20},{{516,449},20}};
+  {{-480,155},121},{{491,280},110},{{-460,-58},20},{{516,449},20}};
+ static_assert(StageHeight==182.88 && FirstEdge==10. && Risers==9);
+ for(int seat=-SeatPairs;seat<=SeatPairs;++seat)
+ {
+  const Point c=audienceSeat(seat);
+  assert(c.x+90.<=426. && c.y>450. && c.y<1080.);
+  if(seat>-SeatPairs) assert((c-audienceSeat(seat-1)).length()>65.);
+  furniture.push_back({c,43.}); // 43 + 33 exceeds the performers' 72 cm yield distance
+ }
  for(int seat=0;seat<6;++seat)
  {
   const double a=(seat/3.-.5)*std::acos(-1.);
@@ -26,7 +34,7 @@ static void clearance()
   {
    const Point p=line.at(line.length()*i/1100.).p;
    assert(p.x<415. && p.y>-430. && p.y<1000.); // rail, front wall, stairs and hearth
-   if(p.y>300. && p.x< -175.)
+   if(p.y>435. && p.x<FirstEdge+32.)
     assert(p.y>585. && p.y<945.); // only cross the apron at the steps
    assert(std::abs(p.x)>140. || std::abs(p.y-100.)>93.); // poker table
    for(auto c:furniture) assert((p-c.center).length()>c.radius+33.);
@@ -36,12 +44,34 @@ static void clearance()
  }
 }
 
+static void watchFromEachChair()
+{
+ for(int seat=-SeatPairs;seat<=SeatPairs;++seat)
+ {
+  const Point player=audienceSeat(seat);
+  Duet duet;
+  Trip pair[]={Trip(false),Trip(true)};
+  bool witnessed=false;
+  for(int frame=0;frame<120*30;++frame)
+  {
+   for(auto& t:pair)
+    t.advance(1./30.,player,3.4,&duet);
+   if(pair[0].task==Task::Dance && pair[1].task==Task::Dance)
+   {
+    witnessed=true;
+    break;
+   }
+  }
+  assert(witnessed);
+ }
+}
+
 static void show(int fps,bool eastFirst)
 {
  Duet duet;
  Trip pair[]={Trip(false),Trip(true)};
  int delivered[2]{},dances[2]{},start[2]{},returns[2]{};
- for(int frame=0;frame<290*fps;++frame)
+ for(int frame=0;frame<360*fps;++frame)
  {
   for(bool east:{eastFirst,!eastFirst})
   {
@@ -52,17 +82,17 @@ static void show(int fps,bool eastFirst)
    const auto delta=t.position-old.position;
    assert(delta.length()<=120.01/fps);
    if(delta.length()>.01) assert(std::abs(angle(t.heading-delta.yaw()))<6.);
-   assert(t.floorLift>=0. && t.floorLift<=48.);
-   assert(std::abs(t.floorLift-old.floorLift)<40./fps);
+   assert(t.floorLift>=0. && t.floorLift<=StageHeight);
+   assert(std::abs(t.floorLift-old.floorLift)<74./fps);
    if(t.onExcursion)
    {
     assert(t.mugInHand()==0. && t.carryWeight==0. && t.servePhase==0.);
-    if(t.position.y<550. || t.position.x>=-175.) assert(t.floorLift==0.);
-    else if(t.position.x<=-295.) assert(t.floorLift==48.);
+    if(t.position.y<550. || t.position.x>=FirstEdge+Tread/2.) assert(t.floorLift==0.);
+    else if(t.position.x<=StageFront-Tread/2.) assert(t.floorLift==StageHeight);
     else
     {
-     const double risers=std::clamp(std::floor((-t.position.x-160.)/30.),0.,4.);
-     assert(std::abs(t.floorLift-12.*risers)<=6.001);
+     const double risers=std::floor((FirstEdge-t.position.x)/Tread)+1.;
+     assert(std::abs(t.floorLift-(StageHeight/Risers)*risers)<=StageHeight/(2.*Risers)+.001);
      assert(std::abs(t.position.y-(east?865.:665.))<1.);
     }
    }
@@ -75,8 +105,8 @@ static void show(int fps,bool eastFirst)
      ++dances[east];
      start[east]=frame;
     }
-    assert(t.position.x==-395. && t.position.y==(east?865.:665.));
-    assert(t.onExcursion && t.floorLift==48. && t.walkWeight==0.);
+    assert(t.position.x==StageCenter && t.position.y==(east?865.:665.));
+    assert(t.onExcursion && t.floorLift==StageHeight && t.walkWeight==0.);
     assert(t.danceWeight>=0. && t.danceWeight<=1.);
     assert(t.heading==danceYaw(t.danceSeconds,east));
     assert(t.heading==-danceYaw(t.danceSeconds,!east));
@@ -104,7 +134,7 @@ static void blockedStep(bool east)
 {
  Duet duet;
  Trip blocked(east),other(!east);
- const Point player{-265.,east?865.:665.};
+ const Point player{-180.,east?865.:665.};
  bool servedAgain=false;
  for(int frame=0;frame<115*30;++frame)
  {
@@ -205,6 +235,7 @@ static void yieldToPlayer(bool east)
 int main()
 {
  clearance();
+ watchFromEachChair();
  for(bool east:{false,true})
  {
   for(int fps:{15,20,30,60,90})

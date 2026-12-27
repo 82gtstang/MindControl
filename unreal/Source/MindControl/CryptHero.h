@@ -35,13 +35,19 @@ public:
  UFUNCTION(BlueprintCallable) void Interact();
  UFUNCTION(BlueprintCallable) void EquipSword(bool bEquip);
  void DefeatedRoadRaider();
- bool bPokerOpen=false; // Shared seated pub-game modal.
+ bool bPokerOpen=false;
+ bool bWatchingStage=false;
+ bool IsSeated() const { return bPokerOpen || bWatchingStage; }
+ AActor* FindAudienceSeat() const;
+ void SitDown(const FVector& Location,const FRotator& Facing);
+ void StandUpFromSeat();
  bool bDiceGame=false;
  CrownDice::Game DiceGame;
  GildedCrown::Table Poker;
- FVector PokerExit=FVector::ZeroVector;
+ FVector SeatExit=FVector::ZeroVector;
+ FRotator SeatExitRotation=FRotator::ZeroRotator;
  FVector PokerTableSurface=FVector::ZeroVector;
- bool bPokerWasHidden=false;
+ bool bSeatWasHidden=false;
  bool bPokerFurnished=false;
  UPROPERTY() class UAnimSequence* OceanPokerSit=nullptr;
  float PokerDelay=0;
@@ -127,7 +133,7 @@ public:
  UPROPERTY(BlueprintReadOnly) bool bSwordEquipped = false;
  UPROPERTY(BlueprintReadOnly) int32 TreasureCount = 0;
  UPROPERTY(BlueprintReadOnly) bool bInventoryOpen = false;
- UFUNCTION(BlueprintCallable) void ToggleInventory() { if(bPokerOpen) return; EndBowAim(false); bInventoryOpen = !bInventoryOpen; SkillPage=SkillDetail=INDEX_NONE; bAudioSettings=false; bSatchelJournal=false; bGearPage=false; MerchantId=INDEX_NONE; InspectedItem.Reset(); }
+ UFUNCTION(BlueprintCallable) void ToggleInventory() { if(IsSeated()) return; EndBowAim(false); bInventoryOpen = !bInventoryOpen; SkillPage=SkillDetail=INDEX_NONE; bAudioSettings=false; bSatchelJournal=false; bGearPage=false; MerchantId=INDEX_NONE; InspectedItem.Reset(); }
  UFUNCTION(BlueprintCallable) void AddTreasure(int32 Amount = 1) { TreasureCount += Amount; }
  void TouchPressed(ETouchIndex::Type FingerIndex, FVector Location);
  void TouchReleased(ETouchIndex::Type FingerIndex,FVector Location);

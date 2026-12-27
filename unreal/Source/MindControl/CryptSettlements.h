@@ -3,6 +3,7 @@
 #include "CryptWorldLayout.h"
 #include "RavenGardens.h"
 #include "RavenMarket.h"
+#include "RavenWalkers.h"
 #include "CryptHero.h"
 #include "CryptDungeons.h"
 #include "Components/PointLightComponent.h"
@@ -28,6 +29,7 @@
 #include "TimerManager.h"
 #include "ReferenceSkeleton.h"
 #include "GildedCrownService.h"
+#include "GildedCrownHearth.h"
 #include "GildedCrownAnimInstance.h"
 
 namespace CryptSettlements
@@ -65,17 +67,11 @@ namespace CryptSettlements
   return -90.;
  }
 
- struct FResident
+ struct FHousePet
  {
   TArray<FVector> Route;
   double PathLength=0.;
-  float Shift;
-  float Height;
-  bool bPet;
-  int32 Job;
-  int32 Appearance;
-  int32 MeshSlot = INDEX_NONE;
-  int32 SpellSlot = INDEX_NONE;
+  float Shift=0.;
  };
 
  inline void SpawnMerchant(UWorld* World,FVector Floor,int32 Id,double Yaw=-90.)
@@ -132,8 +128,6 @@ namespace CryptSettlements
   };
   auto* Oak = NativeMaterial(TEXT("Oak"),Color(FLinearColor(.22f,.1f,.043f)));
   auto* Cloth = Color(FLinearColor(.32f,.12f,.075f));
-  auto* LightningColor = Color(FLinearColor(.30f,.73f,1.f));
-  auto* FireColor = Color(FLinearColor(1.f,.23f,.025f));
   auto* Glass = Color(FLinearColor(.20f,.32f,.37f));
 
   const auto Batch = [&](UStaticMesh* Mesh, UMaterialInterface* Material, bool bCollision, bool bMoving = false) -> UInstancedStaticMeshComponent*
@@ -194,7 +188,6 @@ namespace CryptSettlements
   // Entrance and plot records drive actual pedestrian routes and garden placement.
   struct FRavenDoor { FVector Threshold, Outside; };
   TArray<FRavenDoor> Doors;
-  TArray<FRavenDoor> ShopAccess;
   TArray<FBox2D> PlotBounds;
   CryptWorld::RavenRoads.Reset();
   CryptWorld::RavenPlots.Reset();
@@ -1026,16 +1019,29 @@ namespace CryptSettlements
     Solid(512,Y,Top*.5,154,30,Top);
     for(double X:{432.,592.}) Solid(X,Y,Top+44.,12,30,88);
    }
-   // Theatre apron, individual 12 cm risers and carved proscenium uprights.
-   Solid(-445,765,24,330,600,48);
-   for(int32 Step=0;Step<3;++Step)
+   // Six feet from the finished floor. Keep the steps and duet on the same rise.
+   const double Deck=CrownService::StageHeight;
+   Solid(-317,765,Deck*.5,254,600,Deck);
+   Solid(-441,765,Deck+125,6,600,250);
+   for(int32 Step=0;Step<CrownService::Risers-1;++Step)
    {
-    const double Top=(Step+1)*12.;
-    Solid(-205.-30.*Step,765,Top*.5,30,430,Top);
+    const double Top=Deck*(Step+1)/CrownService::Risers;
+    const double X=CrownService::FirstEdge-(Step+.5)*CrownService::Tread;
+    Solid(X,765,Top*.5,CrownService::Tread,300,Top);
    }
-   for(double Y:{507.,1023.})
-    for(double X:{-310.,-498.}) Solid(X,Y,174,30,84,252);
-   for(FVector2D P:{FVector2D(-480,155),FVector2D(491,280),FVector2D(283,898)})
+   for(double Y:{529.,1001.})
+    for(double X:{-220.,-398.}) Solid(X,Y,Deck+122,32,120,244);
+   for(int32 Index=-CrownService::SeatPairs;Index<=CrownService::SeatPairs;++Index)
+   {
+    const auto P=CrownService::audienceSeat(Index);
+    const FVector Chair(P.x,P.y,12.);
+    const FRotator Face=FVector(CrownService::StageCenter-P.x,765.-P.y,0).Rotation();
+    PubPart(Walkable,Chair+FVector(0,0,23),FVector(42,43,46),Face);
+    PubPart(Walkable,Chair-Face.Vector()*19.+FVector(0,0,70),FVector(7,43,49),Face);
+    if(auto* Marker=World->SpawnActor<ATargetPoint>(Pub+Chair,Face))
+     Marker->Tags.Add(TEXT("GildedCrownAudience"));
+   }
+   for(FVector2D P:{FVector2D(-480,155),FVector2D(491,280)})
    {
     Solid(P.X,P.Y,39,94,94,78);
     for(double Y:{-82.,82.}) Solid(P.X,P.Y+Y,41,40,43,82);
@@ -1057,14 +1063,7 @@ namespace CryptSettlements
    Walkable->SetCastShadow(false);
    Walkable->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
    Walkable->SetCollisionResponseToChannel(ECC_Pawn,ECR_Block);
-   // Warm hearth light is separate from the ember geometry.
-   auto* HearthLight=NewObject<UPointLightComponent>(District);
-   District->AddInstanceComponent(HearthLight);HearthLight->SetupAttachment(Root);
-   HearthLight->SetMobility(EComponentMobility::Movable);
-   HearthLight->SetRelativeLocation(Pub+FVector(0,1065,108));
-   HearthLight->SetLightColor(FLinearColor(1.f,.34f,.08f));
-   HearthLight->SetIntensity(3300);HearthLight->SetAttenuationRadius(300);
-   HearthLight->SetCastShadows(false);HearthLight->RegisterComponent();
+   GildedCrownHearth::Spawn(District,Root,Pub);
    // Floor anchored inside the return panels. No navigation or roaming AI.
    SpawnPubCharacter(TEXT("Bartender"),Pub+TableAt+FVector(6.89*80.,-4.10*80.,12),FRotator(0,180,0),190.,0.);
   }
@@ -1334,7 +1333,7 @@ namespace CryptSettlements
        if(APawn* Pawn=PC->GetPawn())
        {
         const FVector P=Pawn->GetActorLocation()-Origin;
-        if(FMath::Abs(P.Z)<180.) Player={P.X,P.Y};
+        if(FMath::Abs(P.Z-Trip.floorLift)<180.) Player={P.X,P.Y};
        }
       Trip.advance(Tick,Player,ServeSeconds,Duet.Get());
       const FVector Here=Origin+FVector(Trip.position.x,Trip.position.y,Trip.floorLift);
@@ -1469,7 +1468,7 @@ namespace CryptSettlements
   {
    return Floors==1?TEXT("H5_Cottage_OneStory"):Floors==2?TEXT("H5_Cottage_TwoStory"):TEXT("H5_Cottage");
   };
-  TArray<FResident> Residents;
+  TArray<FHousePet> HousePets;
   for(int32 Town=0;Town<5;++Town)
   {
     const float WorkDepth = 490 + 35 * (Town % 4);
@@ -1481,7 +1480,6 @@ namespace CryptSettlements
      const bool bDetailedShop=MedievalMesh(ShopAssets[Shop],FVector(ShopX,ShopY,Ground),180.f);
      if(!bDetailedShop) Building(FVector(ShopX, ShopY, Ground),440,WorkDepth,Town+Shop,true,180.f);
 
-     ShopAccess.Add(Doors.Last());
      const TCHAR* ShopNames[]={TEXT("Armory"),TEXT("Blacksmith"),TEXT("Sorcerer")};
      const TCHAR* ShopSignAssets[]={TEXT("Sign_Armory"),TEXT("Sign_Blacksmith"),TEXT("Sign_Sorcerer")};
      if(!HangingShopSign(ShopSignAssets[Shop],Doors.Last().Threshold,Doors.Last().Outside-Doors.Last().Threshold,350.))
@@ -1527,26 +1525,12 @@ namespace CryptSettlements
       Building(GroundAt(Lot.pos),420.f,420.f,Town+Home,false,Lot.yaw,false,bDungeonHouse);
      const FRavenDoor Access=Doors.Last();
 
-     for (int32 Member = 0; Member < 4; ++Member)
-     {
-      const FVector AtHome=Access.Outside+FVector((Member-1.5f)*24,0,10);
-      const FVector Door=Access.Threshold;
-      const FVector Curb=Access.Outside;
-      FResident Resident;
-      Resident.bPet = Member == 3;
-      Resident.Job = (Town+Member)%4;
-      const bool bHalflingFamily = Town == 0 && Home == 0;
-      const bool bWizard = !bHalflingFamily && Home == 0 && Member == 0 && Town % 2 == 0;
-      Resident.Appearance = bHalflingFamily ? 4 : bWizard ? 5 : (Town+Home+Member%2)%4;
-      Resident.Height = Member == 2 ? 117.f : 165.f + 7.f * ((Town+Member)%3);
-      if (Resident.Appearance == 4) Resident.Height *= .67f;
-      if (Resident.Appearance == 3) Resident.Height *= .80f;
-      Resident.Shift = FMath::Fmod(17.f*Plot+4.f*Member,240.f);
-      Resident.Route = Member < 2
-       ? TArray<FVector>{AtHome}
-       : TArray<FVector>{AtHome,Door,Curb,Curb+FVector(87,0,0),Door};
-      Residents.Add(MoveTemp(Resident));
-     }
+     FHousePet& Pet=HousePets.AddDefaulted_GetRef();
+     Pet.Shift=FMath::Fmod(17.f*Plot+12.f,240.f);
+     Pet.Route={Access.Outside+FVector(36,0,10),Access.Threshold,Access.Outside,
+                Access.Outside+FVector(87,0,0),Access.Threshold};
+     for(int32 I=1;I<Pet.Route.Num();++I)
+      Pet.PathLength+=FVector::Dist(Pet.Route[I-1],Pet.Route[I]);
     }
   }
 
@@ -1648,18 +1632,6 @@ namespace CryptSettlements
      Box(Wheat,FVector(X,Y,Z+30),FVector(24,24,60));
     }
   }
-  // The same paved graph drives work trips. Stay home if an imported entrance is obstructed.
-  for(auto& Resident:Residents)
-  {
-   if(Resident.Route.Num()!=1 || ShopAccess.IsEmpty()) continue;
-   const auto& Workplace=ShopAccess[Resident.Job%ShopAccess.Num()];
-   const FVector Start=Resident.Route[0],Goal=Workplace.Outside;
-   const auto Trip=Streets.Commute({Start.X,Start.Y},{Goal.X,Goal.Y});
-   if(Trip.empty()) { Resident.Route.Add(Start+FVector(20,0,0)); continue; }
-   for(auto Site:Trip) Resident.Route.Add(GroundAt(Site)+FVector(0,0,18));
-   Resident.Route.Add(Goal+FVector(0,0,18));
-   Resident.Route.Add(Workplace.Threshold+FVector(0,0,18));
-  }
   CryptWorld::RavenPlots=PlotBounds;
 
   // Split cascades feed the rock basin above the north-eastern curtain.
@@ -1729,89 +1701,27 @@ namespace CryptSettlements
    Box(Trunks,FVector(P.x,P.y,Z+128.*Scale),FVector(Diameter,Diameter,260.*Scale));
   }
   UE_LOG(LogTemp,Display,TEXT("Ravenshollow gardens: %d trees, %d shrubs"),CryptWorld::RavenTrees.Num(),ShrubCount);
-  const TCHAR* Cast[] = {TEXT("Villager"),TEXT("Artisan"),TEXT("Elf"),TEXT("Dwarf"),TEXT("Halfling"),TEXT("Wizard")};
-  constexpr int32 Frames = 5;
-  struct FAppearance
-  {
-   UInstancedStaticMeshComponent* Mesh[Frames]{};
-   float Scale[Frames]{};
-   float Feet[Frames]{};
-  };
-  TArray<FAppearance> Appearances;
-  auto* Fallback = LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Characters/Town/Townsperson.Townsperson"));
-  for (const TCHAR* Name : Cast)
-  {
-   auto& Appearance = Appearances.AddDefaulted_GetRef();
-   for (int32 Frame=0;Frame<Frames;++Frame)
-   {
-    const FString Asset = FString::Printf(TEXT("%s%d"),Name,Frame);
-    const FString Path = FString::Printf(TEXT("/Game/Characters/Town/Settlers/%s.%s"),*Asset,*Asset);
-    auto* Mesh = LoadObject<UStaticMesh>(nullptr,*Path);
-    if (!Mesh) Mesh = Fallback ? Fallback : Sphere;
-    const auto Bounds = Mesh->GetBounds();
-    Appearance.Mesh[Frame] = Batch(Mesh,nullptr,false,true);
-    Appearance.Scale[Frame] = 1.f/FMath::Max(1.f,float(Bounds.BoxExtent.Z*2));
-    Appearance.Feet[Frame] = Bounds.Origin.Z-Bounds.BoxExtent.Z;
-   }
-  }
-  auto* Pets = Batch(Sphere, Oak, false, true);
-  auto* Staff = Batch(Cube, Oak, false, true);
-  auto* Lightning = Batch(Cube, LightningColor, false, true);
-  auto* Flames = Batch(Sphere, FireColor, false, true);
-  TArray<int32> LastFrames;
-  LastFrames.Init(INDEX_NONE,Residents.Num());
-  int32 Wizards = 0;
+  // Each numbered rig now owns one route. The former rotating cast and
+  // distant static-pose replicas must not appear alongside those characters.
+  std::vector<RavenPlan::Point> Entrances;
+  for(const auto& Door:Doors) Entrances.push_back({Door.Outside.X,Door.Outside.Y});
+  RavenFair::StartWalkers(World,District,std::move(Streets),std::move(Entrances),Ground+18.);
+
+  auto* Pets=Batch(Sphere,Oak,false,true);
   const FTransform Hidden(FRotator::ZeroRotator,FVector::ZeroVector,FVector::ZeroVector);
-  for (FResident& Resident : Residents)
+  for(int32 Piece=0;Piece<7*HousePets.Num();++Piece) Pets->AddInstance(Hidden);
+  TBitArray<> WasVisible(false,HousePets.Num());
+  auto Update=[World,HousePets=MoveTemp(HousePets),Pets,WasVisible=MoveTemp(WasVisible)]() mutable
   {
-   for(int32 I=1;I<Resident.Route.Num();++I)
-    Resident.PathLength+=FVector::Dist(Resident.Route[I-1],Resident.Route[I]);
-   if (Resident.bPet)
+   const APawn* Player=World->GetFirstPlayerController()?World->GetFirstPlayerController()->GetPawn():nullptr;
+   const FVector Eye=Player?Player->GetActorLocation():FVector::ZeroVector;
+   const float Time=World->GetTimeSeconds();
+   bool bChanged=false;
+   for(int32 Pet=0;Pet<HousePets.Num();++Pet)
    {
-    for (int32 Piece=0;Piece<7;++Piece) Pets->AddInstance(Hidden);
-    continue;
-   }
-   for (auto* Frame : Appearances[Resident.Appearance].Mesh)
-    Resident.MeshSlot = Frame->AddInstance(Hidden);
-   if (Resident.Appearance == 5)
-   {
-    Resident.SpellSlot = Wizards++;
-    Staff->AddInstance(Hidden);
-    Flames->AddInstance(Hidden);
-    for (int32 Piece=0;Piece<5;++Piece) Lightning->AddInstance(Hidden);
-   }
-  }
-  TBitArray<> WasVisible(false, Residents.Num());
-  auto StreetCast=MakeShared<RavenFair::FStreetCast>();
-  StreetCast->Init(World,&ServiceMeshOffset);
-  auto Update = [World, Plaza, StreetCast, NextBatch=0.f, LastUpdate=-1.f, Residents = MoveTemp(Residents), Appearances = MoveTemp(Appearances), Pets, Staff, Lightning, Flames,
-                       LastFrames = MoveTemp(LastFrames), Hidden, WasVisible = MoveTemp(WasVisible)]() mutable
-  {
-   const APawn* Player = World->GetFirstPlayerController() ? World->GetFirstPlayerController()->GetPawn() : nullptr;
-   const FVector Eye = Player ? Player->GetActorLocation() : FVector::ZeroVector;
-   const float Time = World->GetTimeSeconds();
-   if(Time==LastUpdate) return;
-   LastUpdate=Time;
-   const bool bBatch=Time>=NextBatch;
-   if(bBatch) NextBatch=Time+.08f;
-   // Keep full skeletal motion near the player throughout Ravenshollow.
-   // The lower rate is reserved for distant instances and the pet batches.
-   const bool bInTown=FVector::DistSquared2D(Eye,Plaza)<FMath::Square(27800.);
-   if(!bInTown && !bBatch) return;
-   int32 Pet = 0, ResidentIndex = 0;
-   bool bChanged = false;
-   for (const FResident& Resident : Residents)
-   {
-    const auto& Route = Resident.Route;
-    if(Route.Num()<2)
-    {
-     ++ResidentIndex;
-     if(Resident.bPet) ++Pet;
-     continue;
-    }
-    const auto Trip=RavenFair::Commute(Time+74.+Resident.Shift,Resident.PathLength,Resident.Height);
-    const bool bMoving=Trip.speed>.01;
-    const bool bWorking=Route.Num()>=6 && Trip.atWork;
+    const auto& Resident=HousePets[Pet];
+    const auto& Route=Resident.Route;
+    const auto Trip=RavenFair::Commute(Time+74.+Resident.Shift,Resident.PathLength,170.);
     const auto Location=[&](double Along)
     {
      double Rest=FMath::Clamp(Along,0.,Resident.PathLength);
@@ -1825,90 +1735,28 @@ namespace CryptSettlements
      return Route.Last();
     };
     const FVector Position=Location(Trip.distance);
-    const double Nearby=FVector::DistSquared(Eye,Position);
-    const bool bVisible=!bWorking && Nearby<FMath::Square(4900.);
-    const int32 Index=ResidentIndex++;
-    if(!bVisible && !WasVisible[Index]) {if(Resident.bPet) ++Pet; continue;}
-    // Look through the bend. Eased reversals happen while planted at each end.
+    const bool bVisible=FVector::DistSquared(Eye,Position)<FMath::Square(4900.);
+    if(!bVisible && !WasVisible[Pet]) continue;
+    WasVisible[Pet]=bVisible;
+    bChanged=true;
     const FVector Tangent=Location(Trip.distance+48.)-Location(Trip.distance-48.);
     const FRotator Facing(0,Tangent.Rotation().Yaw+Trip.turn,0);
-    const bool bDetailed=bInTown && bVisible && !Resident.bPet && Resident.Height>=128.f &&
-       StreetCast->Show(Index,Resident.Appearance,Resident.Height,Position,Facing.Yaw,
-                        Time+Resident.Shift,Trip,Nearby);
-    if(!bBatch && WasVisible[Index]==bVisible && (Resident.bPet || bDetailed==(LastFrames[Index]==INDEX_NONE)))
+    const float Swing=Trip.speed>.01?FMath::Sin(Time*10+Resident.Shift)*24:0;
+    const auto Pose = [&](int32 Index, FVector Offset, FVector Size, float Pitch = 0)
     {
-     if(Resident.bPet) ++Pet;
-     continue;
-    }
-    WasVisible[Index] = bVisible;
-    bChanged = true;
-    const float Swing = bMoving ? FMath::Sin(Time*10 + Resident.Shift) * 24 : 0;
-    const auto Pose = [&](auto* Batch, int32 Index, FVector Offset, FVector Size, float Pitch = 0)
-    {
-     Batch->UpdateInstanceTransform(Index,FTransform(FRotator(Pitch,Facing.Yaw,0),
+     Pets->UpdateInstanceTransform(Index,FTransform(FRotator(Pitch,Facing.Yaw,0),
         Position+Facing.RotateVector(Offset),bVisible ? Size/100. : FVector::ZeroVector),false,false,true);
     };
-    if (Resident.bPet)
-    {
-     Pose(Pets,Pet*7,FVector(0,0,32),FVector(63,29,27));
-     Pose(Pets,Pet*7+1,FVector(33,0,42),FVector(25,23,24));
-     Pose(Pets,Pet*7+2,FVector(-31,0,39),FVector(29,8,8),-25);
-     for (int32 I=0;I<4;++I)
-      Pose(Pets,Pet*7+3+I,FVector(I<2?18:-18,I%2?10:-10,15),FVector(9,9,27),I%2?Swing:-Swing);
-     ++Pet;
-    }
-    else
-    {
-     const auto& Model = Appearances[Resident.Appearance];
-     const int32 Frame = bVisible && !bDetailed ? (bMoving ?
-      1+FMath::FloorToInt(4.*RavenFair::StepPhase(Trip.walked,Resident.Height))%4 : 0) : INDEX_NONE;
-     const int32 Previous = LastFrames[Index];
-     if (Previous != INDEX_NONE && Previous != Frame)
-      Model.Mesh[Previous]->UpdateInstanceTransform(Resident.MeshSlot,Hidden,false,false,true);
-     if (Frame != INDEX_NONE)
-     {
-      const float Scale = Resident.Height*Model.Scale[Frame];
-      const FTransform Transform(FRotator(0,Facing.Yaw-90,0),
-       Position+FVector(0,0,-Model.Feet[Frame]*Scale),FVector(Scale));
-      Model.Mesh[Frame]->UpdateInstanceTransform(Resident.MeshSlot,Transform,false,false,true);
-     }
-     LastFrames[Index] = Frame;
-     if (Resident.SpellSlot != INDEX_NONE)
-     {
-      const int32 Slot = Resident.SpellSlot;
-      const float SpellTime = FMath::Fmod(Time+Resident.Shift,8.f);
-      const bool bCasting = bVisible && SpellTime < 1.15f;
-      const bool bFire = FMath::FloorToInt((Time+Resident.Shift)/8.f)%2 != 0;
-      Pose(Staff,Slot,FVector(20,29,70),FVector(6,6,143),bCasting ? 42.f : 10.f);
-      const FVector Start = Position+Facing.RotateVector(FVector(65,29,123));
-      const FVector Direction = Facing.Vector();
-      const FVector Right = Facing.RotateVector(FVector::RightVector);
-      FVector From = Start;
-      for (int32 Piece=0;Piece<5;++Piece)
-      {
-       const FVector To = Start+Direction*(48*(Piece+1))+Right*((Piece%2 ? -1 : 1)*22)
-        +FVector(0,0,12*(Piece+1));
-       const FVector Ray = To-From;
-       const FTransform Bolt(Ray.Rotation(),(From+To)*.5,FVector(Ray.Size()/100.,.075,.075));
-       Lightning->UpdateInstanceTransform(Slot*5+Piece,bCasting && !bFire && SpellTime < .42f ? Bolt : Hidden,false,false,true);
-       From = To;
-      }
-      const FVector Fireball = Start+Direction*(SpellTime*310)+FVector(0,0,50*FMath::Sin(SpellTime*2.6f));
-      Flames->UpdateInstanceTransform(Slot,bCasting && bFire
-       ? FTransform(FRotator::ZeroRotator,Fireball,FVector(.54,.39,.42)) : Hidden,false,false,true);
-     }
-    }
+    Pose(Pet*7,FVector(0,0,32),FVector(63,29,27));
+    Pose(Pet*7+1,FVector(33,0,42),FVector(25,23,24));
+    Pose(Pet*7+2,FVector(-31,0,39),FVector(29,8,8),-25);
+    for (int32 I=0;I<4;++I)
+     Pose(Pet*7+3+I,FVector(I<2?18:-18,I%2?10:-10,15),FVector(9,9,27),I%2?Swing:-Swing);
    }
-   StreetCast->ReleaseAbsent();
-   if (bChanged)
-   {
-    for (const auto& Appearance : Appearances)
-     for (auto* Mesh : Appearance.Mesh) Mesh->MarkRenderStateDirty();
-    for (auto* Component : {Pets,Staff,Lightning,Flames}) Component->MarkRenderStateDirty();
-   }
+   if(bChanged) Pets->MarkRenderStateDirty();
   };
   FTimerHandle Timer;
-  World->GetTimerManager().SetTimer(Timer,FTimerDelegate::CreateWeakLambda(District, Update),1.f/60.f,true);
+  World->GetTimerManager().SetTimer(Timer,FTimerDelegate::CreateWeakLambda(District,Update),.08f,true);
   Update();
  }
 }

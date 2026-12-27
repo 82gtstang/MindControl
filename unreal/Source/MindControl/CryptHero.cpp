@@ -1,4 +1,6 @@
 #include "CryptHero.h"
+#include "Engine/TargetPoint.h"
+#include "GildedCrownService.h"
 #include "CryptAbilities.h"
 #include "ProceduralMeshComponent.h"
 #include "CryptHeroAnimInstance.h"
@@ -354,7 +356,12 @@ void ACryptHero::Tick(float DeltaSeconds)
 {
  Super::Tick(DeltaSeconds);
  UpdateSwordInput();
- if(bPokerOpen){if(auto* Anim=Cast<UCryptHeroAnimInstance>(GetMesh()->GetAnimInstance())) Anim->Advance(DeltaSeconds);if(!bDiceGame)TickPoker(DeltaSeconds);return;}
+ if(IsSeated())
+ {
+  if(auto* Anim=Cast<UCryptHeroAnimInstance>(GetMesh()->GetAnimInstance())) Anim->Advance(DeltaSeconds);
+  if(bPokerOpen && !bDiceGame) TickPoker(DeltaSeconds);
+  return;
+ }
  if(!bHeardPubWelcome && IsLocallyControlled()) TryPubWelcome();
  UpdateSailing(DeltaSeconds);
  UpdateSwimming(DeltaSeconds);
@@ -647,7 +654,7 @@ void ACryptHero::UpdateSwimming(float DeltaSeconds)
 
 void ACryptHero::JumpOrSwim()
 {
- if(bPokerOpen)return;
+ if(IsSeated())return;
  if(SailingShip.IsValid()) return;
  if(!bSwimmingPool)
  {
@@ -665,7 +672,7 @@ void ACryptHero::JumpOrSwim()
 void ACryptHero::MoveForward(float V)
 {
  MoveAxes.Y=FMath::Clamp(V,-1.f,1.f);
- if(bPokerOpen || bInventoryOpen || (bSpinStrike && StrikeDuration>0.f)) return;
+ if(IsSeated() || bInventoryOpen || (bSpinStrike && StrikeDuration>0.f)) return;
  if(bSwimmingPool)
  {
   SwimDepthInput=FMath::Abs(V)>.12f?FMath::Clamp(V,-1.f,1.f):0.f;
@@ -694,7 +701,7 @@ void ACryptHero::MoveForward(float V)
 void ACryptHero::MoveRight(float V)
 {
  MoveAxes.X=FMath::Clamp(V,-1.f,1.f);
- if(bPokerOpen || bInventoryOpen || (bSpinStrike && StrikeDuration>0.f)) return;
+ if(IsSeated() || bInventoryOpen || (bSpinStrike && StrikeDuration>0.f)) return;
  if(SailingShip.IsValid())
  {
   HelmInput=V;
@@ -715,7 +722,7 @@ void ACryptHero::MoveRight(float V)
 
 void ACryptHero::ApplyPrecisionMovement()
 {
- if(bInventoryOpen || bPokerOpen || bBowAiming || bSwimmingPool || SailingShip.IsValid() || (bSpinStrike && StrikeDuration>0.f)) return;
+ if(bInventoryOpen || IsSeated() || bBowAiming || bSwimmingPool || SailingShip.IsValid() || (bSpinStrike && StrikeDuration>0.f)) return;
  FVector2D Input=CryptPrecision::RadialStick(MoveAxes);
  if(Input.IsNearlyZero()) return;
  // Lower stick travel gives fine walking control; the outer travel rolls into a run.
@@ -728,18 +735,18 @@ void ACryptHero::ApplyPrecisionMovement()
  AddMovementInput(Facing.GetUnitAxis(EAxis::X),Input.Y);
  AddMovementInput(Facing.GetUnitAxis(EAxis::Y),Input.X);
 }
-void ACryptHero::Turn(float V) { if(!bBowAiming && !bInventoryOpen && !bPokerOpen) AddControllerYawInput(V); }
-void ACryptHero::LookUp(float V) { if(!bBowAiming && !bInventoryOpen && !bPokerOpen) AddControllerPitchInput(V); }
+void ACryptHero::Turn(float V) { if(!bBowAiming && !bInventoryOpen && !IsSeated()) AddControllerYawInput(V); }
+void ACryptHero::LookUp(float V) { if(!bBowAiming && !bInventoryOpen && !IsSeated()) AddControllerPitchInput(V); }
 void ACryptHero::TurnRate(float V)
 {
- if(!Controller || bBowAiming || bInventoryOpen || bPokerOpen || FMath::IsNearlyZero(V)) return;
+ if(!Controller || bBowAiming || bInventoryOpen || IsSeated() || FMath::IsNearlyZero(V)) return;
  FRotator Aim=GetControlRotation();
  Aim.Yaw=FRotator::NormalizeAxis(Aim.Yaw+CryptPrecision::CameraAxis(V)*150.f*GetWorld()->GetDeltaSeconds());
  Controller->SetControlRotation(Aim);
 }
 void ACryptHero::LookUpRate(float V)
 {
- if(!Controller || bBowAiming || bInventoryOpen || bPokerOpen || FMath::IsNearlyZero(V)) return;
+ if(!Controller || bBowAiming || bInventoryOpen || IsSeated() || FMath::IsNearlyZero(V)) return;
  FRotator Aim=GetControlRotation();
  Aim.Pitch=FMath::Clamp(FRotator::NormalizeAxis(Aim.Pitch)+CryptPrecision::CameraAxis(V)*105.f*GetWorld()->GetDeltaSeconds(),-65.,65.);
  Controller->SetControlRotation(Aim);
@@ -761,7 +768,7 @@ void ACryptHero::AttackReleased()
 namespace { constexpr double SwordHoldSeconds=.32; }
 void ACryptHero::BeginSwordInput(int32 Finger)
 {
- if(bSwordInputHeld || bInventoryOpen || bPokerOpen || bSwimmingPool || Health<=0.f || EquippedWeapon!=ECryptWeapon::Sword) return;
+ if(bSwordInputHeld || bInventoryOpen || IsSeated() || bSwimmingPool || Health<=0.f || EquippedWeapon!=ECryptWeapon::Sword) return;
  bSwordInputHeld=true; bSwordHoldFired=false; SwordInputFinger=Finger;
  SwordInputStart=GetWorld()->GetRealTimeSeconds();
 }
@@ -772,7 +779,7 @@ void ACryptHero::CancelSwordInput()
 void ACryptHero::UpdateSwordInput()
 {
  if(!bSwordInputHeld) return;
- if(bInventoryOpen || bPokerOpen || bSwimmingPool || Health<=0.f || EquippedWeapon!=ECryptWeapon::Sword) { CancelSwordInput(); return; }
+ if(bInventoryOpen || IsSeated() || bSwimmingPool || Health<=0.f || EquippedWeapon!=ECryptWeapon::Sword) { CancelSwordInput(); return; }
  if(!bSwordHoldFired && GetWorld()->GetRealTimeSeconds()-SwordInputStart>=SwordHoldSeconds)
  {
   bSwordHoldFired=true;
@@ -783,7 +790,7 @@ void ACryptHero::EndSwordInput(int32 Finger)
 {
  if(!bSwordInputHeld || SwordInputFinger!=Finger) return;
  const bool bHeld=GetWorld()->GetRealTimeSeconds()-SwordInputStart>=SwordHoldSeconds;
- const bool bFire=!bSwordHoldFired && !bInventoryOpen && !bPokerOpen && !bSwimmingPool && Health>0.f && EquippedWeapon==ECryptWeapon::Sword;
+ const bool bFire=!bSwordHoldFired && !bInventoryOpen && !IsSeated() && !bSwimmingPool && Health>0.f && EquippedWeapon==ECryptWeapon::Sword;
  CancelSwordInput();
  if(bFire) RequestSwordStrike(bHeld);
 }
@@ -796,6 +803,24 @@ FVector ACryptHero::GetBowAimOrigin() const
 void ACryptHero::CalcCamera(float DeltaTime,FMinimalViewInfo& OutResult)
 {
  Super::CalcCamera(DeltaTime,OutResult);
+ if(bWatchingStage)
+ {
+  // Look over the shoulder at both dancers. The gallery stairs start at X=426.
+  const double Floor=GetActorLocation().Z-GetCapsuleComponent()->GetScaledCapsuleHalfHeight()-5.;
+  const FVector Focus(CryptWorld::GildedCrownX+CrownService::StageCenter,
+   CryptWorld::GildedCrownY+765.,Floor+CrownService::StageHeight+86.);
+  OutResult.Location=GetActorLocation()-GetActorForwardVector()*68.+GetActorRightVector()*23.;
+  OutResult.Location.Z=Floor+145.;
+  OutResult.Rotation=(Focus-OutResult.Location).Rotation();
+  OutResult.FOV=68.f;
+  if(const auto* PC=Cast<APlayerController>(GetController()))
+  {
+   int32 Width=0,Height=0;
+   PC->GetViewportSize(Width,Height);
+   if(Height>0) OutResult.FOV=FMath::Max(68.f,FMath::RadiansToDegrees(2.f*FMath::Atan(.36f*float(Width)/float(Height))));
+  }
+  return;
+ }
  if(bPokerOpen)
  {
   // Center the camera on seat zero, perpendicular to the table's long X axis.
@@ -838,7 +863,7 @@ void ACryptHero::CalcCamera(float DeltaTime,FMinimalViewInfo& OutResult)
 
 void ACryptHero::BeginBowAim(int32 Finger)
 {
- if(bBowAiming || bInventoryOpen || AttackCooldown>0.f || !Controller) return;
+ if(IsSeated() || bBowAiming || bInventoryOpen || AttackCooldown>0.f || !Controller) return;
  if(Arrows[ArrowType]<=0)
  {
   AppendEvent(TEXT("No arrows of this type."));
@@ -870,14 +895,14 @@ void ACryptHero::EndBowAim(bool bShoot)
 
 void ACryptHero::Attack()
 {
- if(bPokerOpen || bInventoryOpen) return;
+ if(IsSeated() || bInventoryOpen) return;
  if(EquippedWeapon==ECryptWeapon::Sword) { RequestSwordStrike(false); return; }
  StartStrike(false);
 }
 
 void ACryptHero::RequestSwordStrike(bool bFullSwing)
 {
- if(bPokerOpen || bInventoryOpen || bSwimmingPool || Health<=0.f || EquippedWeapon!=ECryptWeapon::Sword) return;
+ if(IsSeated() || bInventoryOpen || bSwimmingPool || Health<=0.f || EquippedWeapon!=ECryptWeapon::Sword) return;
  if(StrikeDuration>0.f && StrikeWeapon==ECryptWeapon::Sword && !bSpinStrike)
  {
   if(SwordComboStep+QueuedSwordModes.Num()<3) QueuedSwordModes.Add(bFullSwing);
@@ -888,7 +913,7 @@ void ACryptHero::RequestSwordStrike(bool bFullSwing)
 
 void ACryptHero::SpinAttack()
 {
- if(bPokerOpen)return;
+ if(IsSeated())return;
  StartStrike(true);
 }
 
@@ -1109,7 +1134,7 @@ void ACryptHero::UpdateStrike(float DeltaSeconds)
  {
   StrikeDuration=0.f;
   StrikeTrail.Reset();
-  if(!QueuedSwordModes.IsEmpty() && SwordComboStep<3 && EquippedWeapon==ECryptWeapon::Sword && !bSpinStrike && !bInventoryOpen && !bPokerOpen && !bSwimmingPool && Health>0.f && Stamina>=10.f*(1.f-Bonus(CryptSkills::Id::Technique)))
+  if(!QueuedSwordModes.IsEmpty() && SwordComboStep<3 && EquippedWeapon==ECryptWeapon::Sword && !bSpinStrike && !bInventoryOpen && !IsSeated() && !bSwimmingPool && Health>0.f && Stamina>=10.f*(1.f-Bonus(CryptSkills::Id::Technique)))
   {
    const bool bNextFullSwing=QueuedSwordModes[0];
    QueuedSwordModes.RemoveAt(0);
@@ -1175,6 +1200,8 @@ ACryptTownActor* ACryptHero::GetInteractionTarget() const
 
 FString ACryptHero::GetInteractionLabel() const
 {
+ if(bWatchingStage) return TEXT("Stand up");
+ if(FindAudienceSeat()) return TEXT("Sit and watch the stage");
  if(bPokerOpen) return bDiceGame?TEXT("Leave Crown Dice"):TEXT("Leave poker");
  if(const auto* Seat=FindPokerSeat()) return Seat->ActorHasTag(TEXT("GildedCrownDiceSeat"))?TEXT("Join Crown Dice (free)"):TEXT("Sit at poker table (50 gold)");
  if(SailingShip.IsValid()) return TEXT("Dock near a pier | left stick sails and steers");
@@ -1294,7 +1321,16 @@ void ACryptHero::UpdateSailing(float DeltaSeconds)
 
 void ACryptHero::Interact()
 {
+ if(bWatchingStage){StandUpFromSeat();return;}
  if(bPokerOpen){LeavePoker();return;}
+ if(auto* Seat=FindAudienceSeat())
+ {
+  // The theatre cushions are 7 cm higher than the card-table chairs.
+  bWatchingStage=true;
+  const double Lift=GetCapsuleComponent()->GetScaledCapsuleHalfHeight()+5.;
+  SitDown(Seat->GetActorLocation()+FVector(0,0,Lift),Seat->GetActorRotation());
+  return;
+ }
  if(FindPokerSeat()){StartPoker();return;}
  if(InteractWithShip()) return;
  if(AActor* Secret=FindSecret())
@@ -1464,7 +1500,7 @@ namespace
 
 void ACryptHero::SaveProgress()
 {
- if(bPokerOpen)return;
+ if(IsSeated())return;
  const FVector Position=GetActorLocation();
  const double FeetZ=Position.Z-GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
  const double Floor=CryptDungeons::GetGroundHeight(Position.X,Position.Y);
@@ -1646,6 +1682,11 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
  const float W=ViewSize.X,H=ViewSize.Y;
  const FCryptHudLayout Layout(W,H);
  const FVector2D TouchPoint(Location.X,Location.Y);
+ if(bWatchingStage)
+ {
+  if(Layout.Hit(TouchPoint,Layout.Interact)) Interact();
+  return;
+ }
  if(bPokerOpen)
  {
   if(bDiceGame)
@@ -1843,13 +1884,13 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
  }
  if(FVector2D::Distance(TouchPoint,Layout.RightThumbCenter)<=Layout.RightThumbRadius)
  {
-  if(!FindPokerSeat() && EquippedWeapon==ECryptWeapon::Bow && ThumbAction!=ECryptThumbAction::Bomb)
+  if(!FindAudienceSeat() && !FindPokerSeat() && EquippedWeapon==ECryptWeapon::Bow && ThumbAction!=ECryptThumbAction::Bomb)
   {
    BeginBowAim(int32(FingerIndex));
    return;
   }
   ThumbFinger=int32(FingerIndex);
-  if(EquippedWeapon==ECryptWeapon::Sword && ThumbAction==ECryptThumbAction::Attack && !FindPokerSeat()) BeginSwordInput(int32(FingerIndex));
+  if(EquippedWeapon==ECryptWeapon::Sword && ThumbAction==ECryptThumbAction::Attack && !FindAudienceSeat() && !FindPokerSeat()) BeginSwordInput(int32(FingerIndex));
   ThumbStart=TouchPoint;
   ThumbStartTime=GetWorld()->GetRealTimeSeconds();
   return;
@@ -1910,7 +1951,7 @@ void ACryptHero::TouchReleased(ETouchIndex::Type FingerIndex,FVector Location)
   EndSwordInput(int32(FingerIndex));
   return;
  }
- if(bPokerOpen){ThumbFinger=INDEX_NONE;return;}
+ if(IsSeated()){ThumbFinger=INDEX_NONE;return;}
  if(bBowAiming && BowAimFinger==int32(FingerIndex))
  {
   EndBowAim(true);
@@ -1924,7 +1965,7 @@ void ACryptHero::TouchReleased(ETouchIndex::Type FingerIndex,FVector Location)
  GEngine->GameViewport->GetViewportSize(Size);
  const FCryptHudLayout Layout(Size.X,Size.Y);
  if(FVector2D::Distance(ThumbStart,FVector2D(Location.X,Location.Y))>24.f*Layout.Scale) return;
- if(FindPokerSeat()){Interact();return;}
+ if(FindAudienceSeat() || FindPokerSeat()){Interact();return;}
  switch(ThumbAction)
  {
   case ECryptThumbAction::Jump: JumpOrSwim(); break;
@@ -2086,7 +2127,7 @@ void ACryptHero::ShowSpell(FVector From,FVector To,ECryptDamage Element,FLinearC
 
 void ACryptHero::CastSpell(ECryptDamage Element)
 {
- if(bInventoryOpen || SpellCooldown>0.f || AttackCooldown>0.f) return;
+ if(IsSeated() || bInventoryOpen || SpellCooldown>0.f || AttackCooldown>0.f) return;
  const bool bFire=Element==ECryptDamage::Fire;
  const float Cost=(bFire?19.f:28.f)*(1.f-Bonus(CryptSkills::Id::Focus));
  if(Mana<Cost)
@@ -2557,7 +2598,7 @@ void ACryptHero::ToggleTorch()
 }
 void ACryptHero::UpdateTorch()
 {
- const bool bLit=bTorchEquipped && !bSwimmingPool && !bBowAiming && !bPokerOpen;
+ const bool bLit=bTorchEquipped && !bSwimmingPool && !bBowAiming && !IsSeated();
  if(!bLit)
  {
   if(TorchLight) TorchLight->SetVisibility(false);
@@ -2816,6 +2857,7 @@ void ACryptHero::BuyBomb()
 }
 void ACryptHero::UseBomb()
 {
+ if(IsSeated()) return;
  if(bInventoryOpen || BombCount<=0) { AppendEvent(TEXT("No bombs in backpack.")); return; }
  --BombCount;
  for(TActorIterator<AStaticMeshActor> It(GetWorld());It;++It)
@@ -2887,6 +2929,29 @@ void ACryptHero::TickPoker(float DeltaSeconds)
   PokerTurnInterval=FMath::Max(PokerTurnInterval,Duration+.12f);
  }
 }
+AActor* ACryptHero::FindAudienceSeat() const
+{
+ const FVector Here=GetActorLocation();
+ if(IsSeated() || bInventoryOpen || StrikeDuration>0.f || Health<=0.f ||
+    FMath::Abs(Here.X-CryptWorld::GildedCrownX-310.)>170. ||
+    FMath::Abs(Here.Y-CryptWorld::GildedCrownY-765.)>400. ||
+    !GetCharacterMovement()->IsMovingOnGround()) return nullptr;
+ const double Feet=Here.Z-GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+ AActor* Nearest=nullptr;
+ double Best=FMath::Square(110.);
+ for(TActorIterator<ATargetPoint> It(GetWorld());It;++It)
+ {
+  if(!It->ActorHasTag(TEXT("GildedCrownAudience"))) continue;
+  const FVector Chair=It->GetActorLocation();
+  const double Dist=FVector::DistSquared2D(Here,Chair);
+  if(Dist<Best && FMath::Abs(Feet-Chair.Z)<12.)
+  {
+   Nearest=*It;
+   Best=Dist;
+  }
+ }
+ return Nearest;
+}
 AActor* ACryptHero::FindPokerSeat() const
 {
  for(TActorIterator<AActor> It(GetWorld());It;++It)
@@ -2918,24 +2983,42 @@ void ACryptHero::StartPoker()
  auto* Seat=FindPokerSeat();if(!Seat)return;
  const bool bJoinDice=Seat->ActorHasTag(TEXT("GildedCrownDiceSeat"));
  if(!bJoinDice && TreasureCount<50){AppendEvent(TEXT("Poker buy-in requires 50 gold."));return;}
- EndBowAim(false);bInventoryOpen=false;PokerExit=GetActorLocation();bDiceGame=bJoinDice;
+ bDiceGame=bJoinDice;
  if(bDiceGame){DiceGame.start();RefreshCrownDiceMeshes();}
  else {TreasureCount-=50;Poker.Start([](int n){return FMath::RandRange(0,n-1);},PokerButton++,50);}
  bPokerOpen=true;PokerDelay=0;ThumbFinger=INDEX_NONE;
  PokerRaiseTarget=0;bPokerRaiseEntry=false;PokerRaiseDigits.Reset();
  PokerTurnInterval=bDiceGame?.65f:FMath::Max(.65f,PlayPubVoice(TEXT("Bartender"),TEXT("Offer"))+.12f);
- ConsumeMovementInputVector();
- if(auto* PC=Cast<APlayerController>(GetController())) { PC->FlushPressedKeys(); PC->SetVirtualJoystickVisibility(false); }
- GetCharacterMovement()->StopMovementImmediately();GetCharacterMovement()->DisableMovement();
  const FVector SeatLocation=Seat->GetActorLocation();
  PokerTableSurface=bDiceGame?SeatLocation+Seat->GetActorForwardVector()*86.:FVector(CryptWorld::GildedCrownX,
   CryptWorld::GildedCrownY+CryptWorld::GildedCrownTableOffsetY,SeatLocation.Z);
- bPokerWasHidden=IsHidden();
  bPokerFurnished=Seat->ActorHasTag(TEXT("GildedCrownFurnished"));
  const double FeltAboveFloor=bDiceGame?81.:CryptWorld::GildedCrownFeltHeight(bPokerFurnished);
  const double CapsuleHalfHeight=GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
  const FVector SeatedLocation=SeatLocation+Seat->GetActorRightVector()*5.+FVector(0,0,10.+CapsuleHalfHeight-FeltAboveFloor);
- SetActorLocationAndRotation(SeatedLocation,Seat->GetActorRotation(),false,nullptr,ETeleportType::TeleportPhysics);
+ SitDown(SeatedLocation,Seat->GetActorRotation());
+}
+void ACryptHero::SitDown(const FVector& Location,const FRotator& Facing)
+{
+ EndBowAim(false);
+ CancelSwordInput();
+ ThumbFinger=INDEX_NONE;
+ bInventoryOpen=false;
+ SeatExit=GetActorLocation();
+ SeatExitRotation=GetActorRotation();
+ bSeatWasHidden=IsHidden();
+ ConsumeMovementInputVector();
+ if(auto* PC=Cast<APlayerController>(GetController())) { PC->FlushPressedKeys(); PC->SetVirtualJoystickVisibility(false); }
+ GetCharacterMovement()->StopMovementImmediately();GetCharacterMovement()->DisableMovement();
+ if(bWatchingStage)
+ {
+  SetActorEnableCollision(false);
+  for(UStaticMeshComponent* Part:{SwordVisual,WeaponHead,WeaponGrip,BowVisual,QuiverVisual,ArmorVisual})
+   if(Part) Part->SetHiddenInGame(true);
+  if(SwordBlade) SwordBlade->SetHiddenInGame(true);
+  UpdateTorch();
+ }
+ SetActorLocationAndRotation(Location,Facing,false,nullptr,ETeleportType::TeleportPhysics);
  if(OceanPokerSit && GetMesh()->GetSkeletalMeshAsset() &&
     GetMesh()->GetSkeletalMeshAsset()->GetSkeleton()==OceanPokerSit->GetSkeleton())
   StartOceanClip(OceanPokerSit,true,0.f,.12f);
@@ -3005,10 +3088,24 @@ void ACryptHero::LeavePoker()
  if(!bPokerOpen)return;
  if(!bDiceGame && !Poker.complete){AppendEvent(TEXT("Finish the current hand before leaving."));return;}
  if(!bDiceGame)TreasureCount+=Poker.round.seats[0].stack;
- bDiceGame=false;bPokerOpen=false;ThumbFinger=INDEX_NONE;
+ bDiceGame=false;bPokerOpen=false;
+ StandUpFromSeat();
+}
+void ACryptHero::StandUpFromSeat()
+{
+ ThumbFinger=INDEX_NONE;
  if(auto* PC=Cast<APlayerController>(GetController())) { PC->FlushPressedKeys(); PC->SetVirtualJoystickVisibility(true); }
- SetActorLocation(PokerExit,false,nullptr,ETeleportType::TeleportPhysics);
- SetActorHiddenInGame(bPokerWasHidden);
+ SetActorLocationAndRotation(SeatExit,SeatExitRotation,false,nullptr,ETeleportType::TeleportPhysics);
+ if(bWatchingStage)
+ {
+  bWatchingStage=false;
+  SetActorEnableCollision(true);
+  for(UStaticMeshComponent* Part:{SwordVisual,WeaponHead,WeaponGrip,BowVisual,QuiverVisual,ArmorVisual})
+   if(Part) Part->SetHiddenInGame(false);
+  if(SwordBlade) SwordBlade->SetHiddenInGame(false);
+  UpdateTorch();
+ }
+ SetActorHiddenInGame(bSeatWasHidden);
  if(OceanIdle)
  {
   StartOceanClip(OceanIdle,true,0.f,.12f);

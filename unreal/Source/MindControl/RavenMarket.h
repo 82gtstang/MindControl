@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "MarketLife.h"
+#include "RavenBody.h"
 #include "GildedCrownAnimInstance.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -26,7 +27,8 @@ struct FPlayer
  TWeakObjectPtr<UMaterialInstanceDynamic> Skin;
  float Aperture=0.f;
  FName Left,Right;
- double Offset=0.,Lift=0.,Look=0.,LastLook=0.;
+ FBodyFit Fit;
+ double Look=0.,LastLook=0.;
  bool Active=false,Placed=false;
  double Height=170.;
  int32 Role=0;
@@ -61,12 +63,10 @@ struct FPlayer
   auto* Anim=Cast<UGildedCrownAnimInstance>(Body->GetAnimInstance());
   if(!Anim){Person->Destroy();return;}
   Anim->InitializeService(Walk,Serve,TArray<int32>{});
-  const auto B=Mesh->GetBounds();
-  Role=Style.role; Height=Style.height;
-  const double Scale=Height/FMath::Max(1.,B.BoxExtent.Z*2.);
-  Offset=FindFacing(Mesh);
-  Lift=(B.BoxExtent.Z-B.Origin.Z)*Scale;
-  Person->SetActorScale3D(FVector(Style.width*Scale,Style.width*Scale,Scale));
+  Role=Style.role;
+  Fit.Measure(Mesh,Style.height,FindFacing(Mesh));
+  Height=FMath::Clamp(Style.height,160.,184.);
+  Person->SetActorScale3D(FVector(Fit.Scale));
   if(bVendor)
   {
    // The same five stock IDs continue to own their inventories.
@@ -91,7 +91,7 @@ struct FPlayer
    const FLinearColor Hair[]={{.52f,.32f,.16f},{1.f,.87f,.76f},{1.29f,.55f,.32f},{.38f,.31f,.28f}};
    Dye->SetVectorParameterValue(TEXT("ClothDye"),Role==1?FLinearColor(.42f,1.85f,.93f):
        OnWatch(Style.look)?Palette[0]:Palette[Index%6]);
-   Dye->SetVectorParameterValue(TEXT("HairDye"),Role==1?FLinearColor(1.24f,.38f,.19f):Hair[Index%4]);
+   Dye->SetVectorParameterValue(TEXT("HairDye"),OnWatch(Style.look)?FLinearColor(.22f,.13f,.08f):Role==1?FLinearColor(1.24f,.38f,.19f):Hair[Index%4]);
   }
   if(Role==1 || Role==5)
   {
@@ -123,7 +123,8 @@ struct FPlayer
   // Hidden vendors still have a valid world position for interaction queries.
   if(bVisible || !Placed)
   {
-   Actor->SetActorLocationAndRotation(Feet+FVector(0,0,Lift),FRotator(0,Heading+Offset,0));
+   const FQuat Yaw=FRotator(0,Heading,0).Quaternion();
+   Actor->SetActorLocationAndRotation(Feet-Yaw.RotateVector(Fit.Sole),Yaw*Fit.Align);
    Placed=true;
   }
   SetActive(bVisible);
@@ -147,97 +148,28 @@ struct FPlayer
   }
  }
 };
-// Only nearby commuters need individual skeletons. Keep a stable assignment until
-// they leave the viewing radius, then reuse the hidden body for the next arrival.
-struct FStreetCast
-{
- struct FSlot
- {
-  FPlayer Model;
-  int32 Owner=INDEX_NONE;
-  bool Used=false;
-  Costume Look=Costume::Trader;
- };
- FSlot Pool[12];
- void Init(UWorld* World,FacingFn Offset)
- {
-  constexpr Costume Looks[]={Costume::Trader,Costume::Weaver,Costume::Herbalist,Costume::Magus,
-                            Costume::Trader,Costume::Weaver,Costume::Herbalist,Costume::Trader,
-                            Costume::Trader,Costume::Weaver,Costume::Herbalist,Costume::Trader};
-  int32 Serial=0;
-  for(auto& Slot:Pool)
-  {
-   Slot.Look=Looks[Serial];
-   const int32 Part=Slot.Look==Costume::Trader?MarketGestures::Porter:Serial%3==0?2:Serial%3==1?0:3;
-   Slot.Model.Spawn(World,Offset,{Slot.Look,Part,170.,1.},Serial+31,false);
-   ++Serial;
-  }
- }
- bool Show(int32 Id,int32 Kind,double Height,FVector At,double Yaw,double Seconds,const Journey& J,double Range)
- {
-  if(Range>2600.*2600.) return false;
-  const Costume Type=Kind==5?Costume::Magus:Kind==1?Costume::Weaver:Kind==2?Costume::Herbalist:Costume::Trader;
-  FSlot* Pick=nullptr;
-  for(auto& Slot:Pool)
-  {
-   if(!Slot.Model.Actor.IsValid()) continue;
-   if(Slot.Owner==Id) {Pick=&Slot;break;}
-   if(Slot.Owner==INDEX_NONE && Slot.Look==Type && Range<2300.*2300.) Pick=&Slot;
-  }
-  if(!Pick) return false;
-  Pick->Owner=Id;
-  Pick->Used=true;
-  auto& PerformerBody=Pick->Model;
-  if(PerformerBody.Height!=Height)
-  {
-   const double Change=Height/PerformerBody.Height;
-   PerformerBody.Actor->SetActorScale3D(PerformerBody.Actor->GetActorScale3D()*Change);
-   PerformerBody.Lift*=Change;
-   PerformerBody.Height=Height;
-  }
-  PerformerBody.Pose(At,Yaw,ActionTime(Seconds,Id+39),StepPhase(J.walked,Height),WalkBlend(J.speed,Height),true);
-  return true;
- }
- void ReleaseAbsent()
- {
-  for(auto& Slot:Pool)
-  {
-   if(!Slot.Used && Slot.Owner!=INDEX_NONE) {Slot.Model.SetActive(false);Slot.Owner=INDEX_NONE;}
-   Slot.Used=false;
-  }
- }
-};
+// Only the eight interactive merchants use the market cast.
 struct FCompany
 {
- FPlayer People[Stalls+Pedestrians+Bystanders];
- Passing Lane[Pedestrians];
+ FPlayer People[Stalls];
  void Init(UWorld* World,FacingFn Offset)
  {
   for(int32 I=0;I<Stalls;++I) People[I].Spawn(World,Offset,Staff[I],I,true);
-  for(int32 I=0;I<Pedestrians+Bystanders;++I) People[Stalls+I].Spawn(World,Offset,Crowd[I],I+9,false);
  }
  void Perform(FVector Eye,double Clock,double Z)
  {
-  for(int32 I=0;I<Stalls+Pedestrians+Bystanders;++I)
+  for(int32 I=0;I<Stalls;++I)
   {
    auto& Person=People[I];
    const auto Direction=Front(I%Stalls);
-   Motion M=I<Stalls?Motion{Behind(I),std::atan2(Direction.y,Direction.x)*360./Tau,0.,0.}:Patron(I-Stalls,Clock);
-   if(I>=Stalls && I<Stalls+Pedestrians)
-   {
-    const int32 K=I-Stalls;
-    Lane[K].Apply(M,{Eye.X,Eye.Y},Clock,Crowd[K].height*Crowd[K].width);
-   }
+   const Motion M{Behind(I),std::atan2(Direction.y,Direction.x)*360./Tau,0.,0.};
    const FVector Feet(M.at.x,M.at.y,Z);
    const double Dist=FVector::DistSquared2D(Eye,Feet);
    const double Range=Person.Active?3540.:3300.;
    const bool bVisible=Dist<Range*Range;
    if(bVisible)
    {
-    // A passerby catches the guard's eye earlier than a busy shopper's.
-    // Preserve the same target across the last stride and first idle pose.
-    const bool bGuard=I>=Stalls && OnWatch(Crowd[I-Stalls].look);
-    const double Reach=I<Stalls?470.:bGuard?580.:314.;
+    constexpr double Reach=470.;
     const FVector Sight=(Eye-Feet).GetSafeNormal2D();
     const double Angle=M.yaw*Tau/360.;
     const double FrontX=std::cos(Angle),FrontY=std::sin(Angle);

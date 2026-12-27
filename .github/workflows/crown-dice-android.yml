@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Ravenshollow • protect shared animation tracks in the market
+run-name: Ravenshollow • 50 walking residents, Crown theatre and living fire
 on:
   workflow_dispatch:
     inputs:
@@ -18,7 +18,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Verify shared Blender walk and serving tracks
-        run: python3 tests/market/test_walk.py
+        run: |
+          python3 tests/market/test_walk.py
+          python3 tests/market/test_roster.py
       - name: Verify Ravenshollow doors, bridges, merchant routes and planting clearances
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/ravenshollow/test.cpp -o /tmp/raven-town
@@ -474,7 +476,7 @@ jobs:
           $process = Start-Process -FilePath $editor -ArgumentList $arguments -PassThru
           # Wait for Unreal itself; Android tooling can leave a child process running.
           $process.WaitForExit()
-          if ($process.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'MEDIEVAL_IMPORT_COMPLETE 56' -Quiet) -or !(Select-String -Path $log -Pattern 'SHOP_SIGN_IMPORT_COMPLETE 7' -Quiet)) {
+          if ($process.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'MEDIEVAL_IMPORT_COMPLETE 56' -Quiet) -or !(Select-String -Path $log -Pattern 'SHOP_SIGN_IMPORT_COMPLETE 7' -Quiet) -or !(Select-String -Path $log -Pattern 'RAVEN_WALKERS_COMPLETE 50' -Quiet)) {
             if (Test-Path $log) { Get-Content $log -Tail 120 }
             throw "Medieval import failed: $($process.ExitCode)"
           }
@@ -692,6 +694,17 @@ jobs:
           if ($apks.Count -eq 0) { throw 'No APK was produced.' }
           $cups = @(Get-ChildItem 'unreal\Saved\Cooked\Android*\MindControl\Content\Environment\GildedCrown\Runtime\Tankard\Tankard.uasset' -ErrorAction SilentlyContinue)
           if (!$cups.Count) { throw 'Missing cooked Android tankard' }
+          if (!(Test-Path 'unreal\Saved\Cooked\Android*\MindControl\Content\Environment\GildedCrown\Runtime\M_CrownHearth.uasset')) {
+            throw 'Missing animated fireplace material'
+          }
+          $walkers = 'unreal\Saved\Cooked\Android*\MindControl\Content\Characters\Town\Walkers'
+          foreach ($index in 1..50) {
+            $id = 'W{0:D2}' -f $index
+            foreach ($part in @($id, 'Walk', "MI_$id")) {
+              if (!(Test-Path "$walkers\$id\$part.uasset")) { throw "Missing cooked resident $id/$part" }
+            }
+          }
+          Write-Host 'Verified mobile meshes, walk clips and material instances for all 50 residents and Crown fire.'
           $townMeshes = @('Stag_Inn','Guild_Hall','Town_Temple','General_Store','A2_Armory','Blacksmith_Shop','Sorcerer_Shop','Market_Fountain','Market_Stall_Green','Market_Stall_Red','Market_Stall_Ochre','H5_Cottage','H5_Cottage_OneStory','H5_Cottage_TwoStory','Grove_Oak','Grove_Elm','Grove_Birch','Grove_Pine','Grove_Willow','Grove_Hazel','Grove_Juniper','Grove_Rose','Grove_Heather','Market_Apothecary','Market_Bakery','Market_Produce','Market_Textiles','Market_Sapphire','Market_Loaf','Market_Cobbles','Market_RoyalFountain','Market_Pennant','Market_Cascade','Market_Flowers','Fair_Apothecary','Fair_Weaver','Fair_Guard','Fair_Wayfarer','Fair_Magus','Fair_Ranger')
           foreach ($actor in @('Fair_Apothecary','Fair_Guard','Fair_Magus','Fair_Wayfarer','Fair_Weaver','Fair_Ranger')) {
             foreach ($clip in @('Walk_Fast_Loop','Serve_Drinks')) {

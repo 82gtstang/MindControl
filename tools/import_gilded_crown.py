@@ -6,6 +6,7 @@ import sys
 import unreal
 
 sys.path.insert(0, os.path.dirname(__file__))
+from crown_hearth import import_hearth
 from gltf_mobile_materials import assign_materials, read_glb
 
 
@@ -164,4 +165,5 @@ for name in voice_names:
         raise RuntimeError(f"Voice recording did not import: {name}")
 unreal.log(f"GILDED_CROWN_VOICES {len(voice_names)}")
 
+import_hearth(destination)
 unreal.log(f"GILDED_CROWN_IMPORT_COMPLETE {len(names)}")
