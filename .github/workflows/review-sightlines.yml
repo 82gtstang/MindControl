@@ -33,7 +33,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           & $py -s Tools/Review/review_batch.py $dir $stage snapshot
           if($LASTEXITCODE){throw 'Snapshot unavailable'}
-          & $py -s -c "import sys,pathlib,json;p=pathlib.Path(sys.argv[1]);keys=list(json.load(open('Tools/Review/targets.json')))[int(sys.argv[2]):int(sys.argv[3])+1];p.write_text(json.dumps([m for m in json.loads(p.read_text()) if m['id'][:12] in keys]))" "$stage\requests.json" 7 38
+          & $py -s -c "import sys,pathlib,json;p=pathlib.Path(sys.argv[1]);keys=list(json.load(open('Tools/Review/targets.json')))[int(sys.argv[2]):int(sys.argv[3])+1];p.write_text(json.dumps([m for m in json.loads(p.read_text()) if m['id'][:12] in keys]))" "$stage\requests.json" 7 99
           $blender=(Get-ChildItem 'C:\Program Files\Blender Foundation' -Filter blender.exe -Recurse | Sort-Object FullName -Descending | Select-Object -First 1).FullName
           $env:EDIT_MIN='7'
           $env:EDIT_MAX='38'
@@ -41,3 +41,4 @@ jobs:
           $fail=$LASTEXITCODE
           & $py -s Tools/Review/review_batch.py $dir $stage register
           if($fail -or $LASTEXITCODE){throw 'Check outstanding requests'}
+
