@@ -336,85 +336,85 @@ void ACryptMobileHUD::DrawHUD()
     }
    }
   };
-  // A carved walnut ledger, gilt brass fittings and a leather-lined dice tray.
-  Box(0,0,1,1,FLinearColor(.008f,.006f,.004f,.46f));
-  Bevel(.18f,.035f,.64f,.92f,FLinearColor(.235f,.094f,.043f));
-  for(int i=0;i<70;++i)
+  // Keep the whole score sheet visible throughout the turn.
+  Box(0,0,1,1,FLinearColor(.008f,.006f,.004f,.58f));
+  Bevel(.09f,.035f,.82f,.93f,FLinearColor(.235f,.094f,.043f));
+  for(int i=0;i<65;++i)
   {
-   float y=.045f+i*.0127f;
-   float wobble=.0013f*FMath::Sin(i*2.4f);
-   Line(.184f,y,.816f,y+wobble,i%4==0?FLinearColor(.35f,.15f,.065f):FLinearColor(.17f,.068f,.031f),.65f);
+   const float y=.045f+i*.014f;
+   Line(.096f,y,.904f,y+.001f*FMath::Sin(i*2.4f),FLinearColor(.35f,.15f,.065f,.35f),.65f);
   }
-  Bevel(.207f,.067f,.586f,.196f,Paper);
-  for(int i=0;i<26;++i)
-  {
-   float y=.080f+i*.0065f;
-   Line(.217f,y,.783f,y,FLinearColor(.44f,.29f,.13f,.14f),.65f);
-  }
-  Crown(.253f,.105f,.015f,.014f,Sepia);Crown(.747f,.105f,.015f,.014f,Sepia);
-  Text(TEXT("THE GILDED CROWN"),.5f,.096f,1.09f,Sepia);
-  Text(TEXT("Crown Dice  |  Tavern ledger"),.5f,.133f,.78f,Sepia);
-  Line(.226f,.152f,.774f,.152f,Sepia);
+  Crown(.145f,.081f,.017f,.013f,Bright);Crown(.855f,.081f,.017f,.013f,Bright);
+  Text(TEXT("THE GILDED CROWN  /  CROWN DICE"),.5f,.078f,1.15f,Bright);
   const TCHAR* Names[]={TEXT("You"),TEXT("Maela"),TEXT("Garrick"),TEXT("Neris")};
-  for(int i=0;i<CrownDice::Seats;++i)
-  {
-   float x=.218f+i*.143f;
-   Bevel(x,.161f,.135f,.052f,i==0?Wine:FLinearColor(.21f,.12f,.06f));
-   Text(FString::Printf(TEXT("%s  %d"),Names[i],Game.total(i)),x+.0675f,.187f,.80f,Bright);
-  }
-  Text(Game.finished?TEXT("Game complete"):FString::Printf(TEXT("Round %d / 6   |   Rolls %d / 3"),Game.rounds+1,Game.rolls),.5f,.238f,.76f,Sepia);
-  Bevel(.222f,.269f,.556f,.189f,FLinearColor(.076f,.19f,.11f));
-  for(int i=0;i<38;++i)
-  {
-   float x=.229f+i*.0145f;
-   Line(x,.276f,x,.450f,FLinearColor(.14f,.29f,.17f,.26f),.6f);
-  }
-  for(int i=0;i<5;++i)
-  {
-   const auto R=CrownDice::die(i);
-   Die(R.x,R.y,R.w,R.h,Game.dice[i],Game.held[i]);
-   if(Game.dice[i]==0)Text(TEXT("-"),R.x+R.w*.5f,R.y+R.h*.5f,1.f,Sepia);
-   if(Game.held[i])Text(TEXT("HELD"),R.x+R.w*.5f,.444f,.64f,Bright);
-  }
-  if(Game.finished)
-  {
-   int Top=Game.total(0);for(int i=1;i<CrownDice::Seats;++i)Top=FMath::Max(Top,Game.total(i));
-   int Winners=0,Winner=0;for(int i=0;i<CrownDice::Seats;++i)if(Game.total(i)==Top){++Winners;Winner=i;}
-   Text(Winners>1?FString(TEXT("Tie at the top")):FString::Printf(TEXT("%s wins!"),Names[Winner]),.5f,.480f,1.f,Bright);
-  }
-  else Text(TEXT("Tap dice to hold  |  Choose a ledger entry"),.5f,.480f,.76f,Bright);
+  const bool CanScore=!Game.finished&&Game.rolls>0;
+  const bool CanHold=CanScore&&Game.rolls<3;
+  const FString Turn=Game.finished?TEXT("Game complete"):FString::Printf(TEXT("Round %d / %d   |   Roll %d / 3"),Game.rounds+1,CrownDice::Categories,Game.rolls);
+  Text(Turn,.5f,.126f,.90f,Bright);
+  Bevel(.108f,.154f,.784f,.459f,Paper);
+  const float Cols[]={.405f,.51f,.615f,.72f,.825f};
+  const float Edges[]={.355f,.455f,.565f,.665f,.77f};
+  Box(.116f,.165f,.768f,.061f,Sepia);
+  Text(TEXT("Category"),.235f,.196f,.93f,Bright);
+  Text(TEXT("You"),Cols[0],.196f,.88f,Bright);
+  Text(TEXT("Possible"),Cols[1],.196f,.82f,Bright);
+  for(int i=1;i<CrownDice::Seats;++i)Text(Names[i],Cols[i+1],.196f,.85f,Bright);
   for(int i=0;i<CrownDice::Categories;++i)
   {
    const auto R=CrownDice::category(i);
    const bool Used=!Game.available(i);
-   const int Points=Used?Game.scores[0][i]:CrownDice::Game::points(Game.dice,i);
-   Bevel(R.x,R.y,R.w,R.h,Used?FLinearColor(.40f,.32f,.22f):Paper);
-   const float x=R.x+.022f,y=R.y+.044f;
-   if(i==4)Crown(x,y,.012f,.016f,Sepia);
-   else if(i==5)
+   const bool Selectable=CanScore&&!Used;
+   const int Points=CrownDice::Game::points(Game.dice,i);
+   const float Center=R.y+R.h*.5f;
+   const FLinearColor Row=i%2?FLinearColor(.83f,.67f,.43f):FLinearColor(.90f,.75f,.50f);
+   Box(R.x,R.y,R.w,R.h,Row);
+   Box(Edges[1],R.y,Edges[2]-Edges[1],R.h,Selectable?FLinearColor(.30f,.48f,.26f):FLinearColor(.58f,.49f,.36f));
+   if(Selectable)Text(TEXT(">"),.134f,Center,.80f,Sepia);
+   Text(ANSI_TO_TCHAR(CrownDice::Labels[i]),.235f,Center,.97f,Sepia);
+   Text(Used?FString::FromInt(Game.scores[0][i]):FString(TEXT("-")),Cols[0],Center,.99f,Sepia);
+   Text(Selectable?FString::Printf(TEXT("+%d"),Points):FString(TEXT("-")),Cols[1],Center,1.02f,Selectable?FLinearColor::White:Sepia);
+   for(int j=1;j<CrownDice::Seats;++j)
    {
-    Box(x-.013f,y-.018f,.026f,.033f,Bark);
-    Box(x-.011f,y-.015f,.022f,.027f,Brass);
-    Box(x-.009f,y-.011f,.018f,.020f,Sepia);
-    Box(x-.002f,y-.004f,.004f,.010f,Bright);
+    const int Value=Game.scores[j][i];
+    Text(Value>=0?FString::FromInt(Value):FString(TEXT("-")),Cols[j+1],Center,.93f,Sepia);
    }
-   else
-   {
-    int n=i==3?4:i+2;
-    for(int j=0;j<n;++j)Die(x-.015f+(j%2)*.016f,y-.022f+(j/2)*.024f,.015f,.023f,i==3?j+1:3,false);
-   }
-   Text(ANSI_TO_TCHAR(CrownDice::Labels[i]),R.x+.095f,R.y+.031f,.77f,Sepia);
-   Text(FString::Printf(TEXT("%s%d"),Used?TEXT("Ink: "):TEXT("+"),Points),R.x+.095f,R.y+.065f,.85f,Used?Sepia:Wine);
+   Line(R.x,R.y+R.h,R.x+R.w,R.y+R.h,FLinearColor(.40f,.25f,.10f,.45f),.75f);
+  }
+  const float TotalY=.562f;
+  Box(.116f,TotalY,.768f,.041f,Sepia);
+  Text(TEXT("TOTAL"),.235f,TotalY+.0205f,.85f,Bright);
+  Text(FString::FromInt(Game.total(0)),Cols[0],TotalY+.0205f,.96f,Bright);
+  Text(TEXT("-"),Cols[1],TotalY+.0205f,.85f,Bright);
+  for(int i=1;i<CrownDice::Seats;++i)Text(FString::FromInt(Game.total(i)),Cols[i+1],TotalY+.0205f,.94f,Bright);
+  for(float X:Edges)Line(X,.226f,X,.562f,FLinearColor(.40f,.25f,.10f,.45f),.75f);
+  // The dice and their hold status are always below the scores, not above them.
+  Bevel(.116f,.622f,.768f,.212f,FLinearColor(.065f,.19f,.105f));
+  for(int i=0;i<5;++i)
+  {
+   const auto R=CrownDice::die(i,W/H);
+   Die(R.x,R.y,R.w,R.h,Game.dice[i],Game.held[i]);
+   if(Game.dice[i]==0)Text(TEXT("-"),R.x+R.w*.5f,R.y+R.h*.5f,1.f,Sepia);
+   if(CanScore)Text(Game.held[i]?TEXT("HELD"):(CanHold?TEXT("HOLD"):TEXT("-")),R.x+R.w*.5f,.808f,.82f,Game.held[i]?FLinearColor(.75f,1.f,.57f):Bright);
   }
   auto Button=[&](CrownDice::Rect R,const FString& T,FLinearColor Fill)
   {
    Bevel(R.x,R.y,R.w,R.h,Fill);
-   Line(R.x+.014f,R.y+.018f,R.x+R.w-.014f,R.y+.018f,Brass);
-   Line(R.x+.014f,R.y+R.h-.018f,R.x+R.w-.014f,R.y+R.h-.018f,Brass);
-   Text(T,R.x+R.w*.5f,R.y+R.h*.5f,1.f,Bright);
+   Text(T,R.x+R.w*.5f,R.y+R.h*.5f,1.05f,Bright);
   };
-  Button(CrownDice::rollButton(),Game.finished?TEXT("Play again"):(Game.rolls>=3?TEXT("Choose a score"):TEXT("Roll dice")),FLinearColor(.085f,.24f,.13f));
+  FString RollLabel;
+  if(Game.finished)RollLabel=TEXT("Play again");
+  else if(Game.rolls==0)RollLabel=TEXT("Roll all five dice");
+  else if(Game.rolls<3)RollLabel=FString::Printf(TEXT("Reroll unheld dice (%d left)"),3-Game.rolls);
+  else RollLabel=TEXT("No rerolls left - choose a score");
+  Button(CrownDice::rollButton(),RollLabel,Game.rolls>=3&&!Game.finished?FLinearColor(.24f,.19f,.12f):FLinearColor(.085f,.24f,.13f));
   Button(CrownDice::leaveButton(),TEXT("Leave table"),Wine);
+  if(Game.finished)
+  {
+   int Top=Game.total(0);for(int i=1;i<CrownDice::Seats;++i)Top=FMath::Max(Top,Game.total(i));
+   int Winners=0,Winner=0;for(int i=0;i<CrownDice::Seats;++i)if(Game.total(i)==Top){++Winners;Winner=i;}
+   Text(Winners>1?FString(TEXT("Tie at the top")):FString::Printf(TEXT("%s wins!"),Names[Winner]),.5f,.945f,.83f,Bright);
+  }
+  else Text(Game.rolls==0?TEXT("Roll to see your possible scores"):(CanHold?TEXT("Tap dice to hold or release; tap a row to score and finish your turn"):TEXT("Tap an unused score row to finish your turn")),.5f,.945f,.76f,Bright);
   return;
  }
  if(Hero->bPokerOpen)
@@ -1250,4 +1250,5 @@ void ACryptMobileHUD::DrawHUD()
    DrawText(Lines[Index],Gold,W*.25f,Top+Index*20*S,nullptr,1.25f*S,false);
  }
 }
+
 
