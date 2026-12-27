@@ -123,6 +123,15 @@ struct FCryptHudLayout
    FMath::Abs(Delta.Y)<=SatchelSize.Y*.040;
  }
 
+ FVector2D SkillsTab() const { return InSatchel(.50f,.27f); }
+ FVector2D SkillBack() const { return InSatchel(.86f,.105f); }
+ FVector2D SchoolTab(int32 I) const { return InSatchel(.14f+.18f*I,.22f); }
+ FVector2D RankButton(int32 Row,int32 Delta) const { return InSatchel(Delta>0?.89f:.65f,.34f+.108f*Row); }
+ bool HitRank(FVector2D P,int32 Row,int32 Delta) const
+ {
+  const FVector2D D=P-RankButton(Row,Delta);
+  return FMath::Abs(D.X)<=.055*SatchelSize.X && FMath::Abs(D.Y)<=.049*SatchelSize.Y;
+ }
  FVector2D SettingsTab() const { return InSatchel(.28f,.27f); }
  FVector2D AudioRow(int32 I) const { return InSatchel(.50f,.38f+.077f*I); }
  FVector2D LogSize,LogOrigin,LogOlder,LogNewer;

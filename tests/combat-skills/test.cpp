@@ -1,0 +1,62 @@
+#include "CryptSkills.h"
+#include <cassert>
+#include <climits>
+#include <set>
+#include <string>
+#include <iostream>
+
+int main()
+{
+ using namespace CryptSkills;
+ int level=1,xp=0,total=0;
+ Training t;
+ assert(!t.Change(1,0,1) && !t.Change(1,0,-1));
+ for(int l=1;l<99;++l)
+ {
+  total+=Need(l);
+  Award(level,xp,Need(l)-1);
+  assert(level==l && xp==Need(l)-1);
+  Award(level,xp,1);
+  assert(level==l+1 && xp==0 && t.Available(level)==l*3);
+ }
+ assert(total<=10*(35*3+150+220));
+ Award(level,xp,INT_MAX);
+ assert(level==99 && xp==0 && t.Available(level)==294);
+ level=1;
+ Award(level,xp,150);
+ assert(level==5 && xp==29 && t.Available(level)==12);
+ Award(level,xp,-1);
+ assert(level==5 && xp==29);
+ RestoreLevel(level,xp,2,5,true);
+ assert(level==4 && xp==15);
+ RestoreLevel(level,xp,100,75,true);
+ assert(level==99 && xp==0);
+ RestoreLevel(level,xp,0,INT_MAX,false);
+ assert(level==1 && xp==29);
+ RestoreLevel(level,xp,45,14,false);
+ assert(level==45 && xp==14);
+ std::set<std::string> names;
+ for(int i=0;i<Count;++i)
+ {
+  assert(names.insert(Book[i].Name).second && Book[i].Effect[0]);
+  for(int n=1;n<=50;++n)
+  {
+   assert(t.Change(level,i,1));
+   assert(t.Value(static_cast<Id>(i))==Book[i].Step*n);
+  }
+  assert(!t.Change(level,i,1));
+  Training copy;
+  copy.Restore(level,t.Ranks,Count);
+  assert(copy.Ranks[i]==50 && copy.Available(level)==82);
+  for(int n=50;n>0;--n) assert(t.Change(level,i,-1));
+  assert(!t.Change(level,i,-1));
+ }
+ assert(!t.Change(99,-1,1) && !t.Change(99,Count,1) && !t.Change(99,0,2));
+ int invalid[]={-8,INT_MAX,44,70,5};
+ t.Restore(20,invalid,5);
+ assert(t.Ranks[0]==0 && t.Ranks[1]==50 && t.Ranks[2]==7 && t.Available(20)==0);
+ assert(!t.Change(20,3,1) && t.Change(20,1,-1) && t.Change(20,3,1));
+ t.Restore(20,nullptr,0);
+ assert(t.Available(20)==57);
+ std::cout<<names.size()<<" skills, "<<total<<" XP to level 99, progression checks passed\n";
+}

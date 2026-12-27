@@ -3,6 +3,7 @@
 #include "GameFramework/Character.h"
 #include "CryptQuestData.h"
 #include "CryptCombat.h"
+#include "CryptSkills.h"
 #include "GildedCrownTable.h"
 #include "GildedCrownDice.h"
 #include "CryptHero.generated.h"
@@ -75,9 +76,12 @@ public:
  void ReceiveCombatHit(float Rating,float Dexterity,ECryptDamage Element);
  void CheckDungeonClear(int32 Dungeon);
  void ShowSpell(FVector From,FVector To,ECryptDamage Element,FLinearColor Color);
+ int32 SkillPage=INDEX_NONE;
+ int32 SkillPoints() const { return Training.Available(Level); }
+ const CryptSkills::Training& GetTraining() const { return Training; }
  int32 GetLevel() const { return Level; }
  int32 GetExperience() const { return Experience; }
- int32 ExperienceNeeded() const { return 100+(Level-1)*40; }
+ int32 ExperienceNeeded() const { return CryptSkills::Need(Level); }
  FString GetArrowLabel() const;
  bool IsSwimmingInPool() const { return bSwimmingPool; }
  bool IsBowAiming() const { return bBowAiming; }
@@ -123,7 +127,7 @@ public:
  UPROPERTY(BlueprintReadOnly) bool bSwordEquipped = false;
  UPROPERTY(BlueprintReadOnly) int32 TreasureCount = 0;
  UPROPERTY(BlueprintReadOnly) bool bInventoryOpen = false;
- UFUNCTION(BlueprintCallable) void ToggleInventory() { if(bPokerOpen) return; EndBowAim(false); bInventoryOpen = !bInventoryOpen; bSatchelJournal=false; bGearPage=false; MerchantId=INDEX_NONE; InspectedItem.Reset(); }
+ UFUNCTION(BlueprintCallable) void ToggleInventory() { if(bPokerOpen) return; EndBowAim(false); bInventoryOpen = !bInventoryOpen; SkillPage=INDEX_NONE; bAudioSettings=false; bSatchelJournal=false; bGearPage=false; MerchantId=INDEX_NONE; InspectedItem.Reset(); }
  UFUNCTION(BlueprintCallable) void AddTreasure(int32 Amount = 1) { TreasureCount += Amount; }
  void TouchPressed(ETouchIndex::Type FingerIndex, FVector Location);
  void TouchReleased(ETouchIndex::Type FingerIndex,FVector Location);
@@ -194,6 +198,8 @@ protected:
  TArray<FString> EventLog;
  TArray<int32> Relics;
  int32 GearIndex=0, StockIndex=0;
+ CryptSkills::Training Training;
+ float Bonus(CryptSkills::Id Skill) const { return Training.Fraction(Skill); }
  int32 Level=1, Experience=0;
  int32 ArrowType=0;
  int32 Arrows[3]={30,10,10};
@@ -308,5 +314,3 @@ protected:
  void SetOceanClipRate(float Rate);
  void PlayOceanAction(class UAnimSequence* Sequence, float Duration);
 };
-
-

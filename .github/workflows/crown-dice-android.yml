@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Ocean Serenity hand and forearm repair
+run-name: Combat skills and level 99 progression
 on:
   workflow_dispatch:
     inputs:
@@ -17,6 +17,10 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
+      - name: Verify combat progression and save migration
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic -Iunreal/Source/MindControl tests/combat-skills/test.cpp -o /tmp/combat-skills
+          /tmp/combat-skills
       - name: Compile and test dice scoring and pip patterns
         run: |
           g++ -std=c++17 -Wall -Wextra -pedantic -Iunreal/Source/MindControl tests/crown-dice/test.cpp -o /tmp/crown-dice-test

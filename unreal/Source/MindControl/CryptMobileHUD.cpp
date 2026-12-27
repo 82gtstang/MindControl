@@ -986,12 +986,12 @@ void ACryptMobileHUD::DrawHUD()
  Icon(WeaponIcon(Hero->EquippedWeapon),FVector2D(38*S,33*S),10*S,Gold);
  DrawText(WeaponName(Hero->EquippedWeapon),FLinearColor::White,55*S,17*S,nullptr,1.12f*S,false);
  DrawText(FString::Printf(TEXT("%d treasure"),Hero->TreasureCount),Gold,55*S,35*S,nullptr,.83f*S,false);
- const float XpFraction=Hero->GetLevel()==100?1.f:
+ const float XpFraction=Hero->GetLevel()==CryptSkills::MaxLevel?1.f:
     float(Hero->GetExperience())/Hero->ExperienceNeeded();
  DrawRect(Ink,20*S,56*S,210*S,18*S);
  DrawRect(FLinearColor(.24f,.44f,.66f),21*S,57*S,208*S*XpFraction,16*S);
- DrawText(Hero->GetLevel()==100?FString(TEXT("Level 100")):
-    FString::Printf(TEXT("Level %d  |  %d / %d XP"),Hero->GetLevel(),Hero->GetExperience(),Hero->ExperienceNeeded()),
+ DrawText(Hero->GetLevel()==CryptSkills::MaxLevel?FString::Printf(TEXT("Level 99  |  MAX  |  %d SP"),Hero->SkillPoints()):
+    FString::Printf(TEXT("Lv %d  |  %d/%d XP  |  %d SP"),Hero->GetLevel(),Hero->GetExperience(),Hero->ExperienceNeeded(),Hero->SkillPoints()),
     FLinearColor::White,28*S,58*S,nullptr,.77f*S,false);
  if(Hero->EquippedWeapon==ECryptWeapon::Bow)
   DrawText(Hero->GetArrowLabel(),Gold,28*S,76*S,nullptr,.79f*S,false);
@@ -1047,6 +1047,57 @@ void ACryptMobileHUD::DrawHUD()
     GetTextSize(Label,LabelWidth,LabelHeight,nullptr,TextScale);
     DrawText(Label,FLinearColor::White,Position.X-LabelWidth*.5f,Position.Y-LabelHeight*.5f,nullptr,TextScale,false);
    };
+   if(Hero->SkillPage!=INDEX_NONE)
+   {
+    const float SW=Layout.SatchelSize.X,SH=Layout.SatchelSize.Y;
+    const auto At=[&](float U,float V){ return Layout.InSatchel(U,V); };
+    const auto Caption=[&](const FString& Label,FVector2D P,float MaxWidth,float Size,FLinearColor Tint)
+    {
+     float TW=0,TH=0;
+     GetTextSize(Label,TW,TH,nullptr,1.f);
+     const float FontScale=FMath::Min(Size*S,MaxWidth*SW/FMath::Max(1.f,TW));
+     DrawText(Label,Tint,P.X-TW*FontScale*.5f,P.Y-TH*FontScale*.5f,nullptr,FontScale,false);
+    };
+    Frame(At(.02f,0).X,At(0,.033f).Y,.96f*SW,.96f*SH,Ink,Gold);
+    Caption(FString::Printf(TEXT("Combat skills   /   Lv %d"),Hero->GetLevel()),At(.234f,.105f),.36f,1.33f,Gold);
+    Caption(FString::Printf(TEXT("%d points left"),Hero->SkillPoints()),At(.60f,.105f),.29f,1.22f,FLinearColor::White);
+    GearControl(Layout.SkillBack(),TEXT("Back"));
+    for(int32 I=0;I<CryptSkills::Count/CryptSkills::Rows;++I)
+    {
+     const FVector2D P=Layout.SchoolTab(I);
+     const bool Active=Hero->SkillPage==I;
+     Frame(P.X-.085f*SW,P.Y-.045f*SH,.17f*SW,.09f*SH,Active?FLinearColor(.08f,.24f,.21f):Panel,Active?Gold:Bronze);
+     Caption(UTF8_TO_TCHAR(CryptSkills::Schools[I]),P,.15f,1.07f,Active?Gold:FLinearColor::White);
+    }
+    for(int32 Row=0;Row<CryptSkills::Rows;++Row)
+    {
+     const int32 I=Hero->SkillPage*CryptSkills::Rows+Row;
+     const auto& Entry=CryptSkills::Book[I];
+     const auto Key=static_cast<CryptSkills::Id>(I);
+     const int32 Rank=Hero->GetTraining().Ranks[I];
+     const bool Flat=Key==CryptSkills::Id::Aim || Key==CryptSkills::Id::Armor || Key==CryptSkills::Id::Siphon;
+     const float Y=.34f+.108f*Row;
+     const auto P=At(.317f,Y);
+     DrawRect(FLinearColor(.11f,.15f,.17f,.85f),At(.055f,Y).X,P.Y-.049f*SH,.524f*SW,.098f*SH);
+     DrawRect(Gold,At(.055f,Y).X,P.Y+.045f*SH,.524f*SW*Rank/CryptSkills::MaxRank,.004f*SH);
+     Caption(UTF8_TO_TCHAR(Entry.Name),At(.317f,Y-.020f),.49f,1.02f,Gold);
+     const FString Detail=FString::Printf(TEXT("%s  +%.1f%s%s"),UTF8_TO_TCHAR(Entry.Effect),
+      Rank?Hero->GetTraining().Value(Key):Entry.Step,Flat?TEXT(""):TEXT("%"),Rank?TEXT(""):TEXT(" per rank"));
+     Caption(Detail,At(.317f,Y+.018f),.50f,.95f,FLinearColor::White);
+     Caption(FString::Printf(TEXT("%d/50"),Rank),At(.77f,Y),.117f,1.f,Gold);
+     for(int32 Delta=-1;Delta<=1;Delta+=2)
+     {
+      const FVector2D ButtonPos=Layout.RankButton(Row,Delta);
+      const bool Enabled=Delta<0?Rank>0:(Rank<CryptSkills::MaxRank && Hero->SkillPoints()>0);
+      Frame(ButtonPos.X-.055f*SW,ButtonPos.Y-.049f*SH,.11f*SW,.098f*SH,
+       Enabled?FLinearColor(.07f,.22f,.18f):Panel,Enabled?Gold:Bronze);
+      Caption(Delta<0?TEXT("-"):TEXT("+"),ButtonPos,.09f,1.6f,Enabled?FLinearColor::White:Bronze);
+     }
+    }
+    Caption(TEXT("Earn 3 points per level   /   + Train    - Refund"),At(.5f,.959f),.89f,.93f,Gold);
+    return;
+   }
+   GearControl(Layout.SkillsTab(),Hero->SkillPoints()>0?FString::Printf(TEXT("Skills +%d"),Hero->SkillPoints()):FString(TEXT("Skills")),Hero->SkillPoints()>0);
    if(Hero->bAudioSettings)
    {
     const TCHAR* Labels[]={TEXT("Master"),TEXT("Music"),TEXT("Battle music"),TEXT("Footsteps"),TEXT("Combat effects"),TEXT("Swimming")};
@@ -1250,5 +1301,3 @@ void ACryptMobileHUD::DrawHUD()
    DrawText(Lines[Index],Gold,W*.25f,Top+Index*20*S,nullptr,1.25f*S,false);
  }
 }
-
-
