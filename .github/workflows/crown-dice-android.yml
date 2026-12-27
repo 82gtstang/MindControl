@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Ocean Serenity movement and Crown Dice scoring
+run-name: Ocean Serenity hand and forearm repair
 on:
   workflow_dispatch:
     inputs:

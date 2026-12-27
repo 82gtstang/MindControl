@@ -20,201 +20,133 @@ def smooth(a, b, value):
     return t * t * (3.0 - 2.0 * t)
 
 
-def separate_hand_hip_geometry(body):
-    """Separate the fused contact surfaces on the approved Valkyrie mesh."""
-    import bmesh
+def repair_arm_binding(body, rig):
+    """Keep the approved FBX surface intact and fix the skinning at arm contacts.
 
-    mesh = bmesh.new()
-    mesh.from_mesh(body.data)
-    deform = mesh.verts.layers.deform.active
-    for side, sign in (("L", -1), ("R", 1)):
-        arm_groups = tuple(body.vertex_groups[f"{part}_{side}"].index for part in ("forearm", "hand"))
-        hip_groups = tuple(body.vertex_groups[name].index for name in ("pelvis", "spine", f"thigh_{side}"))
-        contact = {v for v in mesh.verts if sign * v.co.x > .16 and .84 < v.co.z < 1.23}
-        arm = {v for v in contact if sum(v[deform].get(i, 0) for i in arm_groups) > .5}
-        hips = {v for v in contact if sum(v[deform].get(i, 0) for i in hip_groups) > .5}
-        bridges = [f for f in mesh.faces if any(v in arm for v in f.verts) and any(v in hips for v in f.verts)]
-        if not bridges:
-            raise RuntimeError(f"Missing expected hand-to-hip contact on {side}")
-        cut_edges = {edge for face in bridges for edge in face.edges}
-        bmesh.ops.delete(mesh, geom=bridges, context="FACES_ONLY")
-        boundary = [edge for edge in cut_edges if edge.is_boundary]
-        bmesh.ops.delete(mesh, geom=[edge for edge in cut_edges if edge.is_wire], context="EDGES")
-        # Fill each cut using only vertices from its own side of the contact.
-        for region in (arm, hips):
-            rim = [edge for edge in boundary if edge.is_valid and all(v in region for v in edge.verts)]
-            caps = bmesh.ops.holes_fill(mesh, edges=rim, sides=0)["faces"]
-            for face in caps:
-                bmesh.ops.triangulate(mesh, faces=[face])
-        print(f"Separated {len(bridges)} hand-to-hip faces on {side}")
-    mesh.to_mesh(body.data)
-    mesh.free()
-    body.data.update()
-
-
-def clean_arm_fragments(body):
-    """Remove tiny disconnected islands in the hand and underarm regions only."""
-    import bmesh
-    mesh = bmesh.new()
-    mesh.from_mesh(body.data)
-    pending = set(mesh.verts)
-    remove = []
-    islands = 0
-    while pending:
-        seed = pending.pop()
-        component = [seed]
-        stack = [seed]
-        while stack:
-            v = stack.pop()
-            for edge in v.link_edges:
-                other = edge.other_vert(v)
-                if other in pending:
-                    pending.remove(other)
-                    component.append(other)
-                    stack.append(other)
-        if len(component) > 300:
-            continue
-        xs = [v.co.x for v in component]
-        ys = [v.co.y for v in component]
-        zs = [v.co.z for v in component]
-        span = max(max(xs)-min(xs), max(ys)-min(ys), max(zs)-min(zs))
-        center = sum((v.co for v in component), Vector((0,0,0))) / len(component)
-        # Exclude large armor, fingers, hair and the main connected skin.
-        if span < .035 and abs(center.x) > .16 and .84 < center.z < 1.55:
-            remove.extend(component)
-            islands += 1
-    if remove:
-        bmesh.ops.delete(mesh, geom=remove, context="VERTS")
-    mesh.to_mesh(body.data)
-    mesh.free()
-    body.data.update()
-    print("ARM_FRAGMENT_CLEANUP", islands, "islands", len(remove), "vertices", flush=True)
-
-
-def repair_cross_weighted_arm_regions(body, rig):
-    """Correct arm/torso cross-influences away from the shoulder joint."""
-    groups = {g.index: g.name for g in body.vertex_groups}
-    changed = 0
-    for side, sign in (("L", -1), ("R", 1)):
-        names = {f"{part}_{side}" for part in ("upperarm", "forearm", "hand")}
-        arm = {i for i, name in groups.items() if name in names or
-               (name.endswith("_" + side) and any(k in name.lower() for k in ("finger", "thumb", "index", "middle", "ring", "pinky")))}
-        torso = {i for i, name in groups.items() if name in ("pelvis", "spine", "chest", "thigh_" + side)}
-        shoulder = rig.data.bones["upperarm_" + side].head_local
-        elbow = rig.data.bones["forearm_" + side].head_local
-        wrist = rig.data.bones["hand_" + side].head_local
-        def distance(p, a, b):
-            d = b-a
-            t = max(0., min(1., (p-a).dot(d)/max(d.length_squared, 1e-9)))
-            return (p-a-t*d).length
-        for v in body.data.vertices:
-            x,y,z = v.co
-            if sign*x < .12 or not (.84 < z < shoulder.z-.09):
-                continue
-            weights = {g.group:g.weight for g in v.groups}
-            aw = sum(weights.get(i,0) for i in arm)
-            tw = sum(weights.get(i,0) for i in torso)
-            if min(aw,tw) < .015:
-                continue
-            # Preserve ambiguous contact vertices and shoulder articulation.
-            d = min(distance(v.co, shoulder, elbow), distance(v.co, elbow, wrist),
-                    distance(v.co, wrist, rig.data.bones["hand_" + side].tail_local))
-            if aw > .72 and d < .075:
-                discard = torso
-            elif tw > .72 and d > .095:
-                discard = arm
-            else:
-                continue
-            kept = {i:w for i,w in weights.items() if i not in discard}
-            total = sum(kept.values())
-            if total <= 0:
-                continue
-            for i in discard.intersection(weights):
-                body.vertex_groups[i].remove([v.index])
-            for i,w in kept.items():
-                body.vertex_groups[i].add([v.index], w/total, "REPLACE")
-            changed += 1
-    print("ARM_CROSS_WEIGHT_REPAIR", changed, "vertices", flush=True)
-
-
-def separate_arm_torso_bridges(body, rig):
-    """Cut fused arm/torso contact faces below the anatomical shoulder."""
-    import bmesh
-    mesh = bmesh.new()
-    mesh.from_mesh(body.data)
-    deform = mesh.verts.layers.deform.active
-    names = {g.index:g.name for g in body.vertex_groups}
-    for side, sign in (("L",-1),("R",1)):
-        arm = {i for i,n in names.items() if n in {p+"_"+side for p in ("upperarm","forearm","hand")}}
-        torso = {i for i,n in names.items() if n in ("chest","spine","pelvis","thigh_"+side)}
-        shoulder = rig.data.bones["upperarm_"+side].head_local.z
-        def region(v):
-            w=v[deform]
-            a=sum(w.get(i,0) for i in arm)
-            t=sum(w.get(i,0) for i in torso)
-            return 1 if a>t and a>.45 else 2 if t>a and t>.45 else 0
-        faces=[]
-        for f in mesh.faces:
-            center=f.calc_center_median()
-            if sign*center.x < .12 or not (.84<center.z<shoulder-.10):
-                continue
-            if {1,2}.issubset({region(v) for v in f.verts}):
-                faces.append(f)
-        edges={e for f in faces for e in f.edges}
-        bmesh.ops.delete(mesh,geom=faces,context="FACES_ONLY")
-        boundary=[e for e in edges if e.is_valid and e.is_boundary]
-        wire=[e for e in edges if e.is_valid and e.is_wire]
-        if wire:
-            bmesh.ops.delete(mesh,geom=wire,context="EDGES")
-        for label in (1,2):
-            rim=[e for e in boundary if e.is_valid and all(region(v)==label for v in e.verts)]
-            if rim:
-                caps=bmesh.ops.holes_fill(mesh,edges=rim,sides=0)["faces"]
-                if caps:
-                    bmesh.ops.triangulate(mesh,faces=caps)
-        print("ARM_TORSO_BRIDGE_CUT",side,len(faces),flush=True)
-    mesh.to_mesh(body.data)
-    mesh.free()
-    body.data.update()
-
-
-def repair_stretched_boundary_weights(body, rig):
-    """Repair isolated conflicting weights using the connected local surface."""
+    Hand weights also occur on the skirt, and some inner arm faces are bound
+    entirely to the torso. The bind pose already has two separate arms below
+    the armpits. Identify them by connectivity, never by the erroneous weights.
+    """
     from collections import defaultdict
-    names = {g.index:g.name for g in body.vertex_groups}
-    neighbors = defaultdict(set)
-    for e in body.data.edges:
-        a,b=e.vertices
-        neighbors[a].add(b)
-        neighbors[b].add(a)
-    weights = [{g.group:g.weight for g in v.groups} for v in body.data.vertices]
-    changes = {}
-    for side in ("L","R"):
-        sign = math.copysign(1,rig.data.bones["forearm_"+side].head_local.x)
-        arm = {i for i,n in names.items() if n in {p+"_"+side for p in ("upperarm","forearm","hand")}}
-        torso = {i for i,n in names.items() if n in ("spine","chest","pelvis","thigh_"+side)}
-        def label(w):
-            a=sum(w.get(i,0) for i in arm)
-            t=sum(w.get(i,0) for i in torso)
-            return 1 if a>.7 else 2 if t>.7 else 0
-        for v in body.data.vertices:
-            if sign*v.co.x<.12 or not .84<v.co.z<rig.data.bones["upperarm_"+side].head_local.z-.12:
-                continue
-            own=label(weights[v.index])
-            if not own: continue
-            local=[j for j in neighbors[v.index] if (body.data.vertices[j].co-v.co).length<.04]
-            if len(local)<3: continue
-            opposite=[j for j in local if label(weights[j])==3-own]
-            if len(opposite)/len(local)<.8: continue
-            merged=defaultdict(float)
-            for j in opposite:
-                for i,w in weights[j].items(): merged[i]+=w/len(opposite)
-            changes[v.index]=merged
-    for j,w in changes.items():
-        for i in weights[j]: body.vertex_groups[i].remove([j])
-        total=sum(w.values())
-        for i,value in w.items(): body.vertex_groups[i].add([j],value/total,"REPLACE")
-    print("LOCAL_BOUNDARY_WEIGHT_REPAIR",len(changes),flush=True)
+    verts = body.data.vertices
+    groups = {g.name: g.index for g in body.vertex_groups}
+    limbs = {i for name, i in groups.items() if name.startswith(("upperarm_", "forearm_", "hand_"))}
+    limit = 1.395  # metre-scale Ocean Serenity bind pose, below either armpit
+    adjacent = defaultdict(list)
+    for edge in body.data.edges:
+        a, b = edge.vertices
+        if max(verts[a].co.z, verts[b].co.z) < 1.62:
+            adjacent[a].append(b)
+            adjacent[b].append(a)
+
+    arms = {}
+    for side, sign in (("L", -1), ("R", 1)):
+        wrist = rig.data.bones["hand_"+side].head_local
+        seed = min((v for v in verts if sign*v.co.x > .22), key=lambda v: (v.co-wrist).length_squared)
+        todo = [seed.index]
+        found = set()
+        while todo:
+            j = todo.pop()
+            if j not in found:
+                found.add(j)
+                todo.extend(k for k in adjacent[j] if verts[k].co.z < limit)
+        if len(found) < 500 or any(sign*verts[j].co.x < .10 or verts[j].co.z < .80 for j in found):
+            raise RuntimeError(f"Could not isolate the {side} arm below the armpit")
+        arms.update(dict.fromkeys(found, side))
+        print("ARM_SURFACE", side, len(found), "connected vertices", flush=True)
+
+    def blend(a, b, u):
+        return {i: (1-u)*a.get(i, 0) + u*b.get(i, 0) for i in a.keys() | b.keys()}
+
+    def normalized(weights):
+        total = sum(weights.values())
+        return {i: w/total for i, w in weights.items() if w > 0}
+
+    updated = {}
+    for v in verts:
+        x, y, z = v.co
+        if not (.78 < z < 1.60):
+            continue
+        side = arms.get(v.index)
+        old = {g.group: g.weight for g in v.groups}
+        if not side and not limbs.intersection(old) and abs(x) < .068:
+            continue
+        suffix = side or ("L" if x < 0 else "R")
+        upper = groups["upperarm_"+suffix]
+        core = normalized({i: w for i, w in old.items() if i not in limbs})
+        if side:
+            # Preserve a rigid palm and let the wrist and elbow bend through
+            # short smooth transition zones on both sides of each joint.
+            elbow = rig.data.bones["forearm_"+side].head_local.z
+            wrist = rig.data.bones["hand_"+side].head_local.z
+            fore = smooth(wrist-.075, wrist+.075, z)
+            up = smooth(elbow-.095, elbow+.095, z)
+            weights = {groups["hand_"+side]: 1-fore, groups["forearm_"+side]: fore*(1-up), upper: up}
+        else:
+            weights = core
+            if abs(x) > .068 and .785 < z < 1.18:
+                # Rebind the contact area of the skirt. Former hand vertices
+                # can have no remaining hip weight after removing arm weights.
+                leg = 1-smooth(.875, 1.145, z)
+                spine = smooth(.99, 1.20, z) * .79
+                hip = {groups["thigh_"+suffix]: leg, groups["spine"]: spine*(1-leg),
+                       groups["pelvis"]: (1-spine)*(1-leg)}
+                influence = smooth(.068, .133, abs(x)) * smooth(.785, .86, z) * (1-smooth(1.12, 1.18, z))
+                weights = blend(core, hip, influence) if core else hip
+
+        if z > 1.35:
+            # Ease the armpit into the chest and clavicle while leaving the
+            # bodice and front braids free of the upper arm rotation.
+            shoulder = smooth(.097, .173, abs(x)) * smooth(-.055, -.003, y)
+            shoulder *= (1-smooth(.106, .145, y)) * (1-.60*smooth(1.465, 1.57, z))
+            c = smooth(1.35, 1.54, z)
+            base = {groups["chest"]: 1-c, groups["clavicle_"+suffix]: c}
+            if not side and core and sum(old.get(i, 0) for i in limbs) < .5:
+                base = core
+            target = blend(base, {upper: 1.}, shoulder)
+            weights = blend(weights, target, smooth(1.35, limit, z))
+            weights = blend(weights, old, smooth(1.55, 1.60, z))
+
+        weights = normalized({i: w for i, w in weights.items() if w > 1e-5})
+        if not weights:
+            raise RuntimeError(f"Unweighted vertex {v.index} at {tuple(v.co)}")
+        updated[v.index] = weights
+
+    # Smooth only the shoulder transition across neighbouring skin vertices.
+    # The inverse edge lengths keep a long triangle from pulling a braid
+    # or an armpit vertex across its neighbour.
+    stencil = {}
+    for j in updated:
+        x, y, z = verts[j].co
+        if 1.365 < z < 1.56 and .09 < abs(x) < .204 and -.072 < y < .135:
+            nearby = {k: 1/max(.003, (verts[k].co-verts[j].co).length)
+                      for k in adjacent[j] if k in updated}
+            if nearby:
+                stencil[j] = normalized(nearby)
+    for _ in range(6):
+        changes = {}
+        for j, neighbours in stencil.items():
+            mean = defaultdict(float)
+            for k, influence in neighbours.items():
+                for i, w in updated[k].items():
+                    mean[i] += influence*w
+            changes[j] = blend(updated[j], mean, .58)
+        updated.update(changes)
+
+    changed = 0
+    for j, weights in updated.items():
+        v = verts[j]
+        old = {g.group: g.weight for g in v.groups}
+        strongest = sorted(weights.items(), key=lambda pair: -pair[1])[:4]
+        weights = normalized({i: w for i, w in strongest if w > 1e-5})
+        if weights.keys() == old.keys() and all(abs(weights[i]-old[i]) < 1e-6 for i in old):
+            continue
+        for i in old.keys() - weights.keys():
+            body.vertex_groups[i].remove([v.index])
+        for i, w in weights.items():
+            body.vertex_groups[i].add([v.index], w, "REPLACE")
+        changed += 1
+    print("ARM_BINDING_REPAIRED", changed, "vertices", flush=True)
 
 
 def add_hair_rig(body, rig):
@@ -719,7 +651,7 @@ def check_locomotion(scene, rig):
 
 
 def audit_arm_deformation(scene, body, rig, target_path):
-    """Measure actual skinned edge stretching over locomotion and every attack."""
+    """Check the hand, inner forearm and hip contact area across every clip."""
     import json
     from pathlib import Path
     data = rig.animation_data
@@ -731,15 +663,14 @@ def audit_arm_deformation(scene, body, rig, target_path):
         a,b = edge.vertices
         mid = (rest[a]+rest[b])*.5
         length = (rest[a]-rest[b]).length
-        if .84 < mid.z < 1.55 and abs(mid.x) > .12 and length > .0005:
-            edges.append((a,b,length))
+        if .78 < mid.z < 1.55 and abs(mid.x) > .12 and length > .0005:
+            edges.append((a, b, length, mid.z < 1.32))
     report = []
+    contact_stretch = set()
     try:
         for track in tracks:
             track.mute = True
         for track in tracks:
-            if not (track.name.startswith(("Ocean_Walk", "Ocean_Run")) or "Attack" in track.name or "SwordThrust" in track.name or track.name == "Ocean_Jump"):
-                continue
             data.action = track.strips[0].action
             start,end = data.action.frame_range
             for i in range(13):
@@ -748,8 +679,10 @@ def audit_arm_deformation(scene, body, rig, target_path):
                 obj = body.evaluated_get(bpy.context.evaluated_depsgraph_get())
                 mesh = obj.to_mesh()
                 try:
-                    for a,b,length in edges:
+                    for a, b, length, contact in edges:
                         posed = (mesh.vertices[a].co-mesh.vertices[b].co).length
+                        if contact and posed > 2*length and posed-length > .02:
+                            contact_stretch.add((a, b))
                         if posed > .025 and posed/length > 3:
                             report.append({"clip":track.name,"frame":scene.frame_current,
                                 "edge":[a,b],"rest_length":length,"posed_length":posed,
@@ -764,8 +697,11 @@ def audit_arm_deformation(scene, body, rig, target_path):
             track.mute = mute
     report.sort(key=lambda item:item["posed_length"],reverse=True)
     Path(target_path).with_name("ArmDeformationAudit.json").write_text(json.dumps(
-        {"flagged_samples":len(report),"worst_edges":report[:1000]},indent=2))
-    print("ARM_DEFORMATION_AUDIT",len(report),"flagged edge samples",flush=True)
+        {"flagged_samples":len(report), "contact_stretch_edges":len(contact_stretch), "worst_edges":report[:1000]},indent=2))
+    print("ARM_DEFORMATION_AUDIT", len(report), "flagged samples including shoulders", flush=True)
+    print("CONTACT_STRETCH_EDGES", len(contact_stretch), "over", len(tracks), "clips", flush=True)
+    if contact_stretch:
+        raise RuntimeError("Severe stretching below the elbows or at the hand/hip contact")
 
 
 def export_arm_review(scene, body, rig, target_path):
@@ -805,95 +741,6 @@ def export_arm_review(scene, body, rig, target_path):
     print("ARM_REVIEW_EXPORTED", str(folder), flush=True)
 
 
-def repair_audited_bridge_edges(scene, body, rig, target_path):
-    """Remove only faces spanning measured extreme arm/torso deformation edges."""
-    import json
-    import bmesh
-    from pathlib import Path
-    report = json.loads(Path(target_path).with_name("ArmDeformationAudit.json").read_text())
-    candidates = set()
-    for item in report["worst_edges"]:
-        if item["posed_length"] < .12 or item["ratio"] < 6:
-            continue
-        def region(weights):
-            a=sum(w for n,w in weights if n.startswith(("upperarm_","forearm_","hand_")))
-            t=sum(w for n,w in weights if n in ("spine","chest","pelvis","thigh_L","thigh_R"))
-            return 1 if a>.65 else 2 if t>.65 else 0
-        # Never sever the anatomical shoulder; only cut measured bridges well
-        # below it, where hand/forearm and torso are not meant to share faces.
-        x, _, z = item["rest_midpoint"]
-        side = "L" if abs(x-rig.data.bones["forearm_L"].head_local.x) < abs(x-rig.data.bones["forearm_R"].head_local.x) else "R"
-        if z < rig.data.bones["upperarm_"+side].head_local.z - .14 and {region(w) for w in item["weights"]} == {1,2}:
-            candidates.add(tuple(sorted(item["edge"])))
-    mesh=bmesh.new()
-    mesh.from_mesh(body.data)
-    faces={f for e in mesh.edges if tuple(sorted(v.index for v in e.verts)) in candidates for f in e.link_faces}
-    count=len(faces)
-    if faces:
-        affected_edges={e for f in faces for e in f.edges}
-        bmesh.ops.delete(mesh,geom=list(faces),context="FACES_ONLY")
-        wire=[e for e in affected_edges if e.is_valid and e.is_wire]
-        if wire: bmesh.ops.delete(mesh,geom=wire,context="EDGES")
-        mesh.to_mesh(body.data)
-        body.data.update()
-    mesh.free()
-    print("AUDITED_BRIDGE_FACE_REMOVAL",len(candidates),count,flush=True)
-
-
-def close_local_repair_openings(body, rig):
-    """Cap small closed boundary loops without reconnecting arm and torso."""
-    import bmesh
-    mesh = bmesh.new()
-    mesh.from_mesh(body.data)
-    deform = mesh.verts.layers.deform.active
-    names = {g.index:g.name for g in body.vertex_groups}
-    pending = {e for e in mesh.edges if e.is_boundary}
-    repaired = 0
-    while pending:
-        seed = pending.pop()
-        component = {seed}
-        stack = [seed]
-        while stack:
-            edge = stack.pop()
-            for v in edge.verts:
-                for other in v.link_edges:
-                    if other in pending:
-                        pending.remove(other)
-                        component.add(other)
-                        stack.append(other)
-        verts = {v for e in component for v in e.verts}
-        if not 3 <= len(verts) <= 100:
-            continue
-        if any(sum(e in component for e in v.link_edges) != 2 for v in verts):
-            continue
-        center = sum((v.co for v in verts), Vector((0,0,0))) / len(verts)
-        if not (.84 < center.z < 1.55 and abs(center.x) > .12):
-            continue
-        if max((v.co-center).length for v in verts) > .065:
-            continue
-        def region(v):
-            arm = sum(w for i,w in v[deform].items() if names.get(i,"").startswith(("upperarm_","forearm_","hand_")))
-            torso = sum(w for i,w in v[deform].items() if names.get(i,"") in ("spine","chest","pelvis","thigh_L","thigh_R"))
-            return 1 if arm > .65 else 2 if torso > .65 else 0
-        labels = {region(v) for v in verts}
-        if labels != {1} and labels != {2}:
-            continue
-        adjacent = [f for e in component for f in e.link_faces]
-        material = adjacent[0].material_index if adjacent else 0
-        faces = bmesh.ops.holes_fill(mesh, edges=list(component), sides=0)["faces"]
-        for f in faces:
-            f.material_index = material
-            f.smooth = True
-        if faces:
-            bmesh.ops.triangulate(mesh, faces=faces)
-            repaired += 1
-    bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
-    mesh.to_mesh(body.data)
-    mesh.free()
-    body.data.update()
-    print("LOCAL_REPAIR_OPENINGS_CLOSED", repaired, flush=True)
-
-
 def main():
     source_path, target_path = sys.argv[sys.argv.index("--") + 1:]
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -911,17 +758,11 @@ def main():
     missing_clips = sorted(({name for name in CLIPS if "SwordAttack" not in name and "SwordThrust" not in name} - {"Swim", "Spin", "WalkAttack", "RunAttack", "PokerSit"}) - set(originals))
     if missing_clips:
         raise RuntimeError("Input FBX missing required source clips: " + ", ".join(missing_clips))
-    separate_hand_hip_geometry(body)
-    clean_arm_fragments(body)
-    repair_cross_weighted_arm_regions(body, rig)
-    repair_stretched_boundary_weights(body, rig)
+    repair_arm_binding(body, rig)
     add_hair_rig(body, rig)
     scene.render.fps = FPS
     make_clips(scene, rig, originals)
     check_locomotion(scene, rig)
-    audit_arm_deformation(scene, body, rig, target_path)
-    repair_audited_bridge_edges(scene, body, rig, target_path)
-    close_local_repair_openings(body, rig)
     audit_arm_deformation(scene, body, rig, target_path)
     export_arm_review(scene, body, rig, target_path)
     scene.frame_set(1)
