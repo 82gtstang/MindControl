@@ -1,0 +1,58 @@
+name: Identify archived model shapes
+on:
+  push:
+    branches: [fix/review-revisions-2026-12-26]
+    paths: ['.github/workflows/review-shapes.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mindcontrol-hunyuan-review-batch
+  cancel-in-progress: false
+jobs:
+  refine:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: Tools/Review
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Read requested model edits
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          if($env:COMPUTERNAME -ne 'MSI'){throw 'Expected MSI'}
+          $task=Get-ScheduledTask -TaskName 'MindControl-Review-Private-Network'
+          $dir=@($task.Actions | ForEach-Object {$_.WorkingDirectory} | Where-Object {$_})[0]
+          $py='D:\3D\Hunyuan3D2_WinPortable\python_standalone\python.exe'
+          $archive=Join-Path $dir 'Versions'
+          $root='D:\3D\MindControl-Exterior'
+          @'
+          import sys,pathlib,base64,io
+          import numpy as np
+          from PIL import Image, ImageDraw
+          import trimesh
+          a,d=map(pathlib.Path,sys.argv[1:])
+          names=["98f55b1ebd22","69851d6b94da","2f1665a7096d","36a13262e93c","cd573ebe47b6","016d84248f5b","0b1796ca3d96","3aa15c6adb47","c8dbc5ba8742","daeb836e3957","9cd3ccdae37a","17ccf3bd7154","3f68b39efb03","8a2804b27455","9b447eb87c1d","216f773be8e5","f3aa77e1009f","c95e0c088568","42a8b69bd9c9","58af2d20c74a","cc31b94abde8","6e02c88529cf","ff81749722b0","983165ed0591","3b9b1fe39d07","e3be633b58c3","a5ffabf29037","79d3b147c0dd","781e6e1ab668","70d677a25430","fd5a877f4bae","ba0c801fc953","ac72679b1405","ac4079021690","7a8a7c7e4b20","39be83f1b656","360fa6ab47a1","2b966fd065b8"]
+          im=Image.new('RGB',(900,7*156),'#22232a')
+          draw=ImageDraw.Draw(im)
+          for i,n in enumerate(names):
+           try:
+            s=trimesh.load(next(a.glob(n+'*.glb')),force='scene')
+            v=np.vstack([m.vertices for m in s.dump() if hasattr(m,'vertices')])
+            print('SIZE',i,len(v),np.round(np.ptp(v,axis=0),3),len(s.geometry))
+            v=(v-(v.max(0)+v.min(0))/2)/np.ptp(v,axis=0).max()
+            x,y,z=v.T
+            u=(x*132+75+i%6*150).astype(int);w=(72-y*132+i//6*156).astype(int)
+            p=np.array(im);idx=z.argsort();p[w[idx],u[idx],:]=np.clip(150+210*z[idx,None],0,255).astype('uint8')
+            im=Image.fromarray(p);ImageDraw.Draw(im).text((i%6*150+5,i//6*156+137),str(i),fill='white')
+           except Exception as e:print('ERR',i,str(e)[:90])
+          b=io.BytesIO();im.save(b,'JPEG',quality=78)
+          t=base64.b64encode(b.getvalue()).decode()
+          for j in range(0,len(t),3000):print('PREVIEW',t[j:j+3000])
+          for n in ["sorcerer-merchant-counter","empty-merchant-counter","red-potion","blue-potion","purple-potion","balance-scale","open-spellbook","closed-spellbook","parchment-scroll","treasure-box","sorcerer-alchemy-bench","empty-alchemy-workbench","mortar-pestle","quill-inkwell","candle-holder","armory-weapon-rack","empty-weapon-rack","longsword","shortsword","dagger","spear","battle-axe","longbow","quiver","round-shield","arrow"]:
+           print('PROP',n,len(list(d.rglob(n+'*.glb'))))
+          '@ | & $py -s - $archive $root
+          if($LASTEXITCODE){throw 'Inspection failed'}
