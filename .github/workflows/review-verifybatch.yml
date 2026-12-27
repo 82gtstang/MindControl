@@ -77,6 +77,10 @@ jobs:
           page=(folder/'MindControl.html').read_text(encoding='utf8')
           print('VIEWER',[t for t in ['alphaMode','GLTFLoader','model-viewer','gl.BLEND','baseColorFactor'] if t in page])
           print('VERIFIED',good,'OPEN',sum(pending(m) for m in idx.values()))
+          for line in page.splitlines():
+              if 'alphaMode' in line:
+                  start=line.index('alphaMode');print('VIEW ALPHA',line[max(0,start-90):start+130])
           if good!=38:sys.exit(1)
           '@ | & $py -s - $dir $root
           if($LASTEXITCODE){throw 'Inspection failed'}
+
