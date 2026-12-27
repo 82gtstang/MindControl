@@ -1,5 +1,5 @@
-# Test build: persistent score ledger, bottom dice tray and two optional rerolls.
 name: Crown Dice Android test APK
+run-name: Ocean Serenity movement and Crown Dice scoring
 on:
   workflow_dispatch:
     inputs:
@@ -252,7 +252,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "MindControlEditor build failed with exit code $LASTEXITCODE" }
           $receipt = Join-Path $env:GITHUB_WORKSPACE 'unreal\Binaries\Win64\MindControlEditor.target'
           if (!(Test-Path $receipt)) { throw "Editor target receipt missing: $receipt" }
-      - name: Obtain rigged Ocean Serenity with identical inputs, or bake current source
+      - name: Bake and verify Ocean Serenity movement or reuse an identical rig
         shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}

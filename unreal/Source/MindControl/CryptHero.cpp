@@ -376,7 +376,9 @@ void ACryptHero::Tick(float DeltaSeconds)
   StepAudioTime=FMath::Max(0.f,StepAudioTime-DeltaSeconds);
   const bool bSwimming=bSwimmingPool;
   const float AudioSpeed=GetVelocity().Size();
-  if(StepAudioTime<=0.f && AudioSpeed>20.f && (bSwimming || GetCharacterMovement()->IsMovingOnGround()))
+  // Driven gaits trigger their sounds from the animated footfall below.
+  const bool bUseStepTimer=!OceanIdle || OceanActionTime>0.f;
+  if(StepAudioTime<=0.f && AudioSpeed>20.f && (bSwimming || (bUseStepTimer && GetCharacterMovement()->IsMovingOnGround())))
   {
    if(USoundBase* StepSound=bSwimming?SwimSound:FootstepSound)
     UGameplayStatics::PlaySoundAtLocation(this,StepSound,GetActorLocation(),MasterVolume*(bSwimming?SwimmingVolume:FootstepVolume));
@@ -446,8 +448,11 @@ void ACryptHero::Tick(float DeltaSeconds)
    {
     Desired=bDiagonal && OceanWalkDiagonal?OceanWalkDiagonal:OceanWalk;
     RunBlend=bDiagonal && OceanRunDiagonal?OceanRunDiagonal:OceanRun;
-    const float T=FMath::Clamp((Speed-150.f)/125.f,0.f,1.f);
-    GaitWeight=T*T*(3.f-2.f*T);
+    // Ease the pose mix without delaying the actual distance travelled.
+    const float T=FMath::Clamp((Speed-145.f)/165.f,0.f,1.f);
+    const float Weight=T*T*(3.f-2.f*T);
+    GaitWeight=IsGait(ActiveOceanAnimation)
+      ? FMath::Lerp(OceanRunMorph,Weight,1.f-FMath::Exp(-19.f*DeltaSeconds)) : Weight;
    }
    else if (Speed>(bWasRunning?165.f:195.f) && OceanRun)
     Desired=bDiagonal && OceanRunDiagonal?OceanRunDiagonal:OceanRun;
@@ -467,14 +472,13 @@ void ACryptHero::Tick(float DeltaSeconds)
    SetOceanClipRate(FMath::Max(0.f,OceanJump->GetPlayLength()-OceanClipPosition())/.075f);
   }
   if(Desired==OceanJump) OceanJumpPhase=0.f;
-  if(IsGait(Desired) && !IsGait(ActiveOceanAnimation)) OceanGaitRate=.8f;
   const float BlendSeconds=Desired==OceanJump?.12f:bLanding?.24f:(IsGait(ActiveOceanAnimation)&&IsGait(Desired)?.20f:.19f);
   StartOceanClip(Desired,bLoop,StridePhase*Desired->GetPlayLength(),BlendSeconds);
   ActiveOceanAnimation=Desired;
  }
  if(BlendAnim) BlendAnim->SetGaitBlend(RunBlend,GaitWeight);
  const float TargetMorph=RunBlend?GaitWeight:(Desired==OceanRun || Desired==OceanRunDiagonal)?1.f:0.f;
- OceanRunMorph=FMath::FInterpTo(OceanRunMorph,TargetMorph,DeltaSeconds,10.f);
+ OceanRunMorph=RunBlend?GaitWeight:FMath::FInterpTo(OceanRunMorph,TargetMorph,DeltaSeconds,10.f);
  GetMesh()->SetMorphTarget(TEXT("OceanRunLeftLeg"),OceanRunMorph);
  if (Desired==OceanJump && GetCharacterMovement()->IsFalling() && OceanActionTime<=0.f)
  {
@@ -490,24 +494,32 @@ void ACryptHero::Tick(float DeltaSeconds)
  if (bLoop)
  {
   const bool bRunning=Desired && (Desired==OceanRun || Desired==OceanRunDiagonal);
-  const float ReferenceSpeed=bRunning?290.f:105.f;
-  float Rate=Desired==OceanSwim?FMath::Clamp(Velocity.Size()/230.f,.72f,1.8f):IsGait(Desired)?FMath::Clamp(Speed/ReferenceSpeed,.12f,1.95f):1.f;
-  if(RunBlend)
-  {
-   // Share normalized footfall phase while interpolating stride length and cadence.
-   const float WalkLength=FMath::Max(.01f,Desired->GetPlayLength());
-   const float RunLength=FMath::Max(.01f,RunBlend->GetPlayLength());
-   const float DistancePerCycle=FMath::Lerp(105.f*WalkLength,290.f*RunLength,GaitWeight);
-   Rate=FMath::Clamp(Speed*WalkLength/FMath::Max(1.f,DistancePerCycle),.12f,2.6f);
-  }
+  float Rate=Desired==OceanSwim?FMath::Clamp(Velocity.Size()/230.f,.72f,1.8f):1.f;
   if(IsGait(Desired))
   {
-   OceanGaitRate=FMath::FInterpTo(OceanGaitRate,Rate,DeltaSeconds,14.f);
-   Rate=OceanGaitRate;
+   // Blender STRIDE distances in cm. Time scales with the actual imported clip
+   // length so switching to the longer diagonal cycle keeps the boots planted.
+   const float MeshScale=FMath::Abs(static_cast<float>(GetMesh()->GetComponentScale().X));
+   const float RunPortion=RunBlend?GaitWeight:(bRunning?1.f:0.f);
+   const float CycleCm=FMath::Lerp(114.f,252.f,RunPortion)*MeshScale;
+   Rate=FMath::Clamp(Speed*Desired->GetPlayLength()/FMath::Max(1.f,CycleCm),.04f,3.f);
   }
   SetOceanClipRate(Rate);
  }
- if(auto* Anim=Cast<UCryptHeroAnimInstance>(GetMesh()->GetAnimInstance())) Anim->Advance(DeltaSeconds);
+ if(BlendAnim) BlendAnim->Advance(DeltaSeconds);
+ // Each half-cycle starts with the opposite foot making contact.
+ if(IsLocallyControlled() && IsGait(Desired) && !bSwimmingPool && Speed>20.f && GetCharacterMovement()->IsMovingOnGround())
+ {
+  const float FootPhase=OceanClipPosition()/FMath::Max(.01f,Desired->GetPlayLength());
+  if((OceanFootPhase<0.f || (OceanFootPhase<.5f)!=(FootPhase<.5f)) && StepAudioTime<=0.f)
+  {
+   if(FootstepSound)
+    UGameplayStatics::PlaySoundAtLocation(this,FootstepSound,GetActorLocation(),MasterVolume*FootstepVolume);
+   StepAudioTime=.12f;
+  }
+  OceanFootPhase=FootPhase;
+ }
+ else OceanFootPhase=-1.f;
 }
 void ACryptHero::PlayOceanAction(UAnimSequence* Sequence,float Duration)
 {

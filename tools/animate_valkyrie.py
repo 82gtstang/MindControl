@@ -218,6 +218,8 @@ def repair_stretched_boundary_weights(body, rig):
 
 
 def add_hair_rig(body, rig):
+    if all(name in rig.data.bones and name in body.vertex_groups for name in ("hair_upper", "hair_lower")):
+        return
     bpy.context.view_layer.objects.active = rig
     rig.select_set(True)
     bpy.ops.object.mode_set(mode="EDIT")
@@ -263,79 +265,165 @@ def rotate(bone, axis, radians):
     bone.rotation_quaternion = Quaternion(local, radians)
 
 
+Y = Vector((0, 1, 0))
+# Metres travelled per complete stride, and fraction in ground contact.
+# The game advances both gaits on a single distance-based phase.
+STRIDE = {False: (1.14, .60), True: (2.52, .285)}
+
+
+def orient(bone, rotation):
+    """Apply an armature-axis delta in parent space, regardless of bone roll."""
+    basis = bone.bone.matrix_local.to_quaternion()
+    bone.rotation_quaternion = basis.inverted() @ rotation @ basis
+
+
+def two_bone_leg(thigh, shin, foot, hip, target, pelvis_rotation, pitch):
+    """Solve knee and ankle in armature space so pelvis motion cannot drag a boot."""
+    upper = shin.bone.head_local - thigh.bone.head_local
+    lower = foot.bone.head_local - shin.bone.head_local
+    line = target - hip
+    direction = line.normalized()
+    distance = max(abs(upper.length - lower.length) + .0001,
+                   min(line.length, upper.length + lower.length - .0001))
+    along = (upper.length_squared - lower.length_squared + distance**2) / (2 * distance)
+    pole = Vector((math.copysign(.04, hip.x), -1, 0))
+    bend = (pole - direction * direction.dot(pole)).normalized()
+    knee = direction * along + bend * math.sqrt(max(0., upper.length_squared - along**2))
+    thigh_rot = upper.rotation_difference(knee)
+    shin_rot = lower.rotation_difference(direction * distance - knee)
+    orient(thigh, pelvis_rotation.inverted() @ thigh_rot)
+    orient(shin, thigh_rot.inverted() @ shin_rot)
+    orient(foot, shin_rot.inverted() @ Quaternion(X, pitch))
+
+
+def foot_path(t, running):
+    distance, stance = STRIDE[running]
+    # Heel strike, flat mid-stance and push off the front of the boot.
+    heel, toe = (-.05, .59) if running else (-.14, .36)
+    if t <= stance:
+        u = t / stance
+        travel = distance * (t - .5 * stance)
+        pitch = heel * (1 - smooth(0, .22, u)) + toe * smooth(.62, 1, u)
+        lift = 0.
+    else:
+        u = (t - stance) / (1 - stance)
+        # Both end tangents match the planted foot's speed, including at wrap.
+        travel = distance * (stance * (.5 - smooth(0, 1, u)) +
+                             (1 - stance) * u * (u - 1) * (2*u - 1) / (1. + (4.5 if running else 1.) * u * (1 - u)))
+        pitch = toe + (.32 if running else .12) * smooth(0, .22, u)
+        pitch += (heel - toe - (.32 if running else .12)) * smooth(.22, .91, u)
+        lift = (.234 if running else .074) * math.sin(math.pi*u)**2
+        lift *= 1. + (.12 if running else .16) * math.sin(math.tau*u)
+    # Asymmetric contact: short reach ahead, longer drive behind.
+    if running:
+        travel += .052
+        if t > stance:
+            # Start the swing-foot recovery early enough to clear the floor
+            # without forcing a second pelvis dip in the flight phase.
+            lift += .032 * smooth(.67, .865, u) * (1 - smooth(.865, 1, u))
+    # Rotate about the planted edge, with ankle height from the source boots.
+    pivot = Vector((0, -.19 if pitch > 0 else .024, -.125))
+    return Vector((0, travel, lift)) + pivot - Quaternion(X, pitch) @ pivot, pitch
+
+
+def support_pose(rig, offset, twist, roll, step=None):
+    bones = rig.pose.bones
+    pelvis = bones["pelvis"]
+    rotation = Quaternion(Z, twist) @ Quaternion(Y, roll)
+    orient(pelvis, rotation)
+    pivot = pelvis.bone.head_local
+    legs = []
+    for side, shift in (("L", 0.), ("R", .5)):
+        thigh, shin, foot = (bones[f"{part}_{side}"] for part in ("thigh", "shin", "foot"))
+        hip = pivot + rotation @ (thigh.bone.head_local - pivot)
+        delta, pitch = foot_path((step[0] + shift) % 1, step[1]) if step else (Vector(), 0.)
+        target = foot.bone.head_local + delta
+        if step:
+            # Narrow the wide rest stance to two distinct tracks under the hips.
+            target.x -= math.copysign(.052 if step[1] else .038, target.x)
+        # Ease the pelvis down when approaching full extension. The soft minimum
+        # keeps the knee from popping as weight transfers to the other side.
+        reach = ((shin.bone.head_local - thigh.bone.head_local).length +
+                 (foot.bone.head_local - shin.bone.head_local).length - .002)
+        horizontal = target - hip - offset
+        ceiling = target.z - hip.z + math.sqrt(max(0., reach**2 - horizontal.x**2 - horizontal.y**2))
+        gap = max(0., .014 - abs(ceiling - offset.z))
+        offset.z = min(offset.z, ceiling) - gap**2 / .056
+        legs.append((thigh, shin, foot, hip, target, pitch))
+    pelvis.location = pelvis.bone.matrix_local.to_3x3().inverted() @ offset
+    for thigh, shin, foot, hip, target, pitch in legs:
+        two_bone_leg(thigh, shin, foot, hip + offset, target, rotation, pitch)
+
+
+def idle_pose(rig, phase):
+    """Quiet weight transfers and a glance, with the sword hand at rest."""
+    wave = math.tau * phase
+    sway = math.sin(wave) * .018
+    breath = math.sin(2 * wave - .3)
+    bones = rig.pose.bones
+    support_pose(rig, Vector((sway, .003 * breath, -.010 - .002 * breath)),
+                 .014 * math.sin(wave + .4), -.016 * math.sin(wave))
+    orient(bones["spine"], Quaternion(X, .022 - .013 * breath) @ Quaternion(Y, .021 * math.sin(wave)))
+    orient(bones["chest"], Quaternion(Z, -.028 * math.sin(wave + .4)) @ Quaternion(X, -.008 * breath))
+    glance = smooth(.18, .32, phase) * (1 - smooth(.43, .62, phase))
+    orient(bones["head"], Quaternion(Z, .11 * glance + .018 * math.sin(wave)) @
+           Quaternion(X, -.016 + .014 * breath + .019 * glance))
+    for side, sign in (("L", -1), ("R", 1)):
+        orient(bones["upperarm_" + side], Quaternion(Y, -sign * (.057 + .009 * breath)) @
+               Quaternion(X, .071 + sign * .025 * math.sin(wave - .35)))
+        rotate(bones["forearm_" + side], X, -.17 + .023 * math.sin(2 * wave - .65))
+        rotate(bones["hand_" + side], X, .052 + .018 * math.sin(2 * wave - .96))
+
+
 def gait(rig, phase, running, diagonal):
     wave = math.tau * phase
-    bob = (.013 if running else .009) * (-.35 - math.cos(2 * wave))
-    pelvis = rig.pose.bones["pelvis"]
-    pelvis.location = pelvis.bone.matrix_local.to_3x3().inverted() @ Vector((0, 0, bob))
-    # The Valkyrie faces -Y in armature space. Positive X pitch leans forward.
-    rotate(rig.pose.bones["spine"], X, math.radians(14 if running else 9))
-    rotate(pelvis, Z, -.045 * math.sin(wave))
-    rotate(rig.pose.bones["chest"], Z, math.sin(wave) * (.11 if diagonal else .08))
-    rotate(rig.pose.bones["head"], Z, -math.sin(wave) * .025)
-
-    for side, cycle in (("L", phase), ("R", phase + .5)):
-        t = cycle % 1
-        stance = .39 if running else .60
-        stride = .34 if running else .23
-        if t < stance:
-            forward = stride * (2 * t / stance - 1)
-            lift = 0
-        else:
-            swing = (t - stance) / (1 - stance)
-            # Match the stance velocity at both contacts and reverse smoothly.
-            travel = 2 * swing**3 - 3 * swing**2 + 1
-            tangent = ((2 * swing - 3) * swing + 1) * swing + (swing - 1) * swing**2
-            forward = stride * (2 * travel - 1 + 2 * (1 - stance) / stance * tangent)
-            lift = (.16 if running else .085) * math.sin(math.pi * swing)**2
-
-        thigh, shin, foot = (rig.pose.bones[f"{part}_{side}"] for part in ("thigh", "shin", "foot"))
-        hip = thigh.bone.head_local
-        knee = shin.bone.head_local
-        ankle = foot.bone.head_local
-        a, b = knee - hip, ankle - knee
-        first, second = math.hypot(a.y, a.z), math.hypot(b.y, b.z)
-        dy, dz = ankle.y - hip.y + forward, ankle.z - hip.z + lift - bob
-        distance = max(abs(first-second)+.001, min(math.hypot(dy, dz), first + second - .001))
-        heading = math.atan2(dy, -dz)
-        front = math.acos(max(-1, min(1, (first**2 + distance**2 - second**2) / (2 * first * distance))))
-        rear = math.acos(max(-1, min(1, (second**2 + distance**2 - first**2) / (2 * second * distance))))
-        thigh_pitch = heading - front - math.atan2(a.y, -a.z)
-        shin_pitch = heading + rear - math.atan2(b.y, -b.z)
-        rotate(thigh, X, thigh_pitch)
-        rotate(shin, X, shin_pitch - thigh_pitch)
-        rotate(foot, X, -shin_pitch + 1.1 * lift)
-
-        arm_phase = math.cos(math.tau * cycle)
-        swing_angle = arm_phase * (.57 if running else .26) - (.12 if running else 0.)
-        upper = rig.pose.bones[f"upperarm_{side}"]
-        fore = rig.pose.bones[f"forearm_{side}"]
-        # Keep the hands clear of the hips while the elbows stay softly bent.
-        outward = -math.copysign(.13 if running else .16, upper.bone.head_local.x)
-        rest_to_local = upper.bone.matrix_local.to_quaternion().inverted()
-        upper.rotation_quaternion = (
-            Quaternion(rest_to_local @ Vector((0, 1, 0)), outward)
-            @ Quaternion(rest_to_local @ X, swing_angle)
-        )
-        rotate(fore, X, -(1.02 if running else .28) - (.20 if running else .09) * arm_phase)
+    bones = rig.pose.bones
+    support = math.cos(wave - math.pi * STRIDE[running][1])
+    twist = (.093 if running else .075) * math.cos(wave)
+    roll = (.027 if running else .038) * support
+    bob = (-.055 - .037 * math.cos(2 * (wave - .80)) if running
+           else -.034 - .021 * math.cos(2 * (wave - .25)))
+    support_pose(rig, Vector((-(.021 if running else .031) * support, 0, bob)),
+                 twist, roll, (phase, running))
+    lean = (.19 if running else .055) + (.016 if running else .009) * math.sin(2*wave - .28)
+    counter = (.119 if running else .081) * (1.12 if diagonal else 1.) * math.cos(wave - .16)
+    orient(bones["spine"], Quaternion(X, lean) @ Quaternion(Y, -1.42 * roll) @ Quaternion(Z, -.53 * twist))
+    orient(bones["chest"], Quaternion(Z, -.47 * twist - counter) @ Quaternion(X, -.15 * lean))
+    orient(bones["head"], Quaternion(Z, .87 * counter) @ Quaternion(X, -.76 * lean) @ Quaternion(Y, .32 * roll))
+    for side, sign in (("L", 1.), ("R", -1.)):
+        pendulum = sign * math.cos(wave - .19)
+        # Elbows fold on the forward swing, then open on the backswing.
+        pitch = (.54 if running else .273) * pendulum + (.045 if running else .031)
+        reach = (.064 if running else .042) + (.039 if running else .019) * pendulum
+        orient(bones["upperarm_" + side], Quaternion(Y, sign * reach) @ Quaternion(X, pitch))
+        bend = (-1.18 if running else -.235) + (.245 if running else .102) * sign * math.cos(wave - .43)
+        rotate(bones["forearm_" + side], X, bend)
+        rotate(bones["hand_" + side], X, .056 + (.068 if running else .043) * sign * math.cos(wave - .74))
 
 
 def jump_pose(rig, phase):
-    # In-place anticipation, airborne tuck and landing; gameplay owns altitude.
-    crouch = .19 * (1 - smooth(0, .12, phase))
-    tuck = smooth(.10, .36, phase) * (1 - smooth(.58, .88, phase))
-    landing = .60 * smooth(.88, 1, phase)
-    bend = .55 * crouch + .42 * tuck + .72 * landing
-    rotate(rig.pose.bones["spine"], X, .30 * (crouch + landing) + .10 * tuck)
-    rotate(rig.pose.bones["chest"], X, .08 * (crouch + landing))
-    pelvis = rig.pose.bones["pelvis"]
-    pelvis.location = pelvis.bone.matrix_local.to_3x3().inverted() @ Vector((0, 0, -.085 * (crouch + landing)))
-    for side in ("L", "R"):
-        rotate(rig.pose.bones[f"thigh_{side}"], X, -bend)
-        rotate(rig.pose.bones[f"shin_{side}"], X, 1.65 * bend)
-        rotate(rig.pose.bones[f"foot_{side}"], X, -.65 * bend)
-        rotate(rig.pose.bones[f"upperarm_{side}"], X, .32 * crouch - .85 * tuck - .28 * landing)
-        rotate(rig.pose.bones[f"forearm_{side}"], X, -.28 * (crouch + tuck + landing))
+    # Unreal supplies the ballistic arc. The last 12% plays only on contact.
+    takeoff = 1 - smooth(0, .21, phase)
+    tuck = smooth(.07, .41, phase) * (1 - smooth(.53, .89, phase))
+    reach = smooth(.41, .76, phase) * (1 - smooth(.86, 1., phase))
+    landing = smooth(.88, 1., phase)
+    bones = rig.pose.bones
+    support_pose(rig, Vector((0, .031 * landing, -.012 - .07 * landing)), 0., 0.)
+    rotate(bones["spine"], X, .07 + .13 * takeoff + .082 * tuck + .246 * landing)
+    rotate(bones["head"], X, -.05 - .074 * takeoff - .058 * tuck - .13 * landing)
+    for side, sign in (("L", 1.), ("R", -1.)):
+        if phase < .88:
+            bend = .09 + (.68 + .27 * sign) * tuck + .14 * takeoff + .063 * reach
+            for limb, pitch in (("thigh", -bend + (.34 - .31*sign)*tuck),
+                                ("shin", .24 + .92*tuck + .19*takeoff),
+                                ("foot", -.15 - .24*tuck + .17 * reach)):
+                bone = bones[f"{limb}_{side}"]
+                planted = bone.rotation_quaternion.copy()
+                rotate(bone, X, pitch)
+                bone.rotation_quaternion = bone.rotation_quaternion.slerp(planted, smooth(.71, .88, phase))
+        orient(bones[f"upperarm_{side}"], Quaternion(Y, sign * (.085 + .30*tuck + .28*reach)) @
+               Quaternion(X, .29*takeoff - (.47 - .36*sign)*tuck + .18*reach - .33*landing))
+        rotate(bones[f"forearm_{side}"], X, -.22 - (.32 - .21*sign)*tuck - .21*landing)
 
 
 def side_punch(rig, phase):
@@ -518,27 +606,10 @@ def make_clips(scene, rig, source):
         original = source.get(name)
         walking = name.startswith(("Walk", "Run"))
         length = custom_lengths.get(name) or gait_lengths.get(name)
-        if length is None:
-            length = round(2 * (original.frame_range[1] - original.frame_range[0]))
-        idle_source_length = length
         if name == "Idle":
-            length = 5 * FPS  # One armor check per five seconds of uninterrupted idle.
-        poses = []
-        if not walking and "SwordAttack" not in name and "SwordThrust" not in name and name not in ("Swim", "Jump", "Attack", "Spin", "PokerSit"):
-            # Preserve the established action choreography, now evaluated at 60 Hz.
-            action_data.action = original
-            start = float(original.frame_range[0])
-            for sample in range(length + 1):
-                if name == "Idle":
-                    # Fit whole breathing cycles into the five-second loop, avoiding a seam.
-                    source_cycle = max(1, idle_source_length)
-                    repeats = max(1, round(length / source_cycle))
-                    source_sample = (sample * repeats / length % 1.0) * source_cycle
-                    time = start + source_sample / 2
-                else:
-                    time = start + sample / 2
-                scene.frame_set(int(time), subframe=time % 1)
-                poses.append({b.name: b.matrix_basis.copy() for b in rig.pose.bones})
+            length = 8 * FPS
+        elif length is None:
+            length = round(2 * (original.frame_range[1] - original.frame_range[0]))
         action_data.action = bpy.data.actions.new("Ocean_" + name)
         action = action_data.action
         for sample in range(length + 1):
@@ -548,8 +619,6 @@ def make_clips(scene, rig, source):
                 bone.rotation_quaternion = (1, 0, 0, 0)
                 bone.location = (0, 0, 0)
                 bone.scale = (1, 1, 1)
-                if poses:
-                    bone.matrix_basis = poses[sample][bone.name]
             if walking:
                 gait(rig, phase, name.startswith("Run"), name.endswith("Diagonal"))
             if name == "Swim":
@@ -568,24 +637,12 @@ def make_clips(scene, rig, source):
                 # The movement component supplies the jump arc.
                 jump_pose(rig, phase)
                 rig.pose.bones["root"].location = (0, 0, 0)
-            if walking or name == "Jump":
                 chest = rig.pose.bones["chest"]
-                amplitude = .022 if name.startswith("Run") else .012
-                bounce = amplitude * math.sin(2 * math.tau * phase - .45) if walking else .025 * math.sin(math.pi * phase)**2 * math.sin(2 * math.tau * phase)
+                bounce = .025 * math.sin(math.pi * phase)**2 * math.sin(2 * math.tau * phase)
                 local = chest.bone.matrix_local.to_quaternion().inverted()
                 chest.rotation_quaternion = chest.rotation_quaternion @ Quaternion(local @ X, bounce)
             if name == "Idle":
-                seconds = sample / FPS
-                gesture = smooth(2.85, 3.55, seconds) * (1 - smooth(4.15, 4.85, seconds))
-                tug = smooth(3.55, 3.80, seconds) * (1 - smooth(3.95, 4.15, seconds))
-                upper = rig.pose.bones["upperarm_R"]
-                fore = rig.pose.bones["forearm_R"]
-                for bone, pitch in ((upper, -.52 - .12 * tug), (fore, -1.65 - .15 * tug)):
-                    local = bone.bone.matrix_local.to_quaternion().inverted()
-                    target = Quaternion(local @ X, pitch)
-                    if bone == upper:
-                        target = Quaternion(local @ Vector((0, 1, 0)), math.copysign(.24, upper.bone.head_local.x)) @ target
-                    bone.rotation_quaternion = bone.rotation_quaternion.slerp(target, gesture)
+                idle_pose(rig, phase)
             hair_pose(rig, ("Run" if name.startswith("Run") else "Walk") if walking and ("SwordAttack" in name or "SwordThrust" in name) else "Attack" if ("SwordAttack" in name or "SwordThrust" in name) else name.removesuffix("Attack") if walking else name, phase)
             for bone in rig.pose.bones:
                 bone.keyframe_insert("rotation_quaternion", frame=sample + 1, group=bone.name)
@@ -606,6 +663,59 @@ def make_clips(scene, rig, source):
         track = action_data.nla_tracks.new()
         track.name = "Ocean_" + name
         track.strips.new(track.name, 1, action)
+
+
+def check_locomotion(scene, rig):
+    """Verify the baked actions before exporting the in-place animation set."""
+    data = rig.animation_data
+    tracks = list(data.nla_tracks)
+    mutes = [t.mute for t in tracks]
+    try:
+        for track in tracks:
+            track.mute = True
+        for clip in ("Idle", "Walk", "Run", "WalkDiagonal", "RunDiagonal"):
+            data.action = data.nla_tracks["Ocean_" + clip].strips[0].action
+            start, end = map(round, data.action.frame_range)
+            first = previous = None
+            slip = seam = max_step = 0.
+            for frame in range(start, end + 1):
+                scene.frame_set(frame)
+                bones = rig.pose.bones
+                sample = {b.name: b.matrix.copy() for b in bones}
+                if not first:
+                    first = sample
+                if previous:
+                    for key, matrix in sample.items():
+                        a, b = previous[key].to_quaternion(), matrix.to_quaternion()
+                        max_step = max(max_step, 2 * math.acos(min(1., abs(a.dot(b)))))
+                previous = sample
+                if (bones["root"].head - bones["root"].bone.head_local).length > .0001:
+                    raise RuntimeError(clip + ": unexpected root translation")
+                for side, offset in (("L", 0.), ("R", .5)):
+                    ankle = bones["foot_" + side]
+                    target = ankle.bone.head_local.copy()
+                    if clip != "Idle":
+                        running = clip.startswith("Run")
+                        t = ((frame - start) / (end - start) + offset) % 1
+                        distance, stance = STRIDE[running]
+                        # Check the foot-flat portion independently of the IK solver.
+                        if not .22 <= t / stance <= .62:
+                            continue
+                        target.y += distance * (t - stance / 2) + (.052 if running else 0.)
+                        target.x -= math.copysign(.052 if running else .038, target.x)
+                    slip = max(slip, (ankle.head - target).length)
+            for key, matrix in first.items():
+                seam = max(seam, max(abs(matrix[i][j] - previous[key][i][j]) for i in range(4) for j in range(4)))
+            print("OCEAN_MOTION_CHECK", clip, "contact_mm", round(1000 * slip, 3),
+                  "seam", round(seam, 6), "max_step_deg", round(math.degrees(max_step), 2), flush=True)
+            if slip > .002 or seam > .0005 or max_step > math.radians(35):
+                raise RuntimeError("Inspect contact, loop seam or joint motion in " + clip)
+            data.action = None
+    finally:
+        data.action = None
+        for track, mute in zip(tracks, mutes):
+            track.mute = mute
+        scene.frame_set(1)
 
 
 def audit_arm_deformation(scene, body, rig, target_path):
@@ -808,6 +918,7 @@ def main():
     add_hair_rig(body, rig)
     scene.render.fps = FPS
     make_clips(scene, rig, originals)
+    check_locomotion(scene, rig)
     audit_arm_deformation(scene, body, rig, target_path)
     repair_audited_bridge_edges(scene, body, rig, target_path)
     close_local_repair_openings(body, rig)
