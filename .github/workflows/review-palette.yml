@@ -1,0 +1,52 @@
+name: Identify archived model shapes
+on:
+  push:
+    branches: [fix/review-revisions-2026-12-26]
+    paths: ['.github/workflows/review-palette.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mindcontrol-review-palette
+  cancel-in-progress: false
+jobs:
+  refine:
+    runs-on: [self-hosted, Windows, X64, unreal-5-7, android-sdk]
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: Tools/Review
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Read requested model edits
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          if($env:COMPUTERNAME -ne 'MSI'){throw 'Expected MSI'}
+          $task=Get-ScheduledTask -TaskName 'MindControl-Review-Private-Network'
+          $dir=@($task.Actions | ForEach-Object {$_.WorkingDirectory} | Where-Object {$_})[0]
+          $py='D:\3D\Hunyuan3D2_WinPortable\python_standalone\python.exe'
+          $archive=Join-Path $dir 'Versions'
+          $root='D:\3D\MindControl-Exterior'
+          @'
+          import sys,pathlib,base64,io
+          import numpy as np
+          from PIL import Image, ImageDraw
+          import trimesh
+          a,d=map(pathlib.Path,sys.argv[1:])
+          names=["98f55b1ebd22","69851d6b94da","2f1665a7096d","36a13262e93c","cd573ebe47b6","016d84248f5b","0b1796ca3d96","3aa15c6adb47","c8dbc5ba8742","daeb836e3957","9cd3ccdae37a","17ccf3bd7154","3f68b39efb03","8a2804b27455","9b447eb87c1d","216f773be8e5","f3aa77e1009f","c95e0c088568","42a8b69bd9c9","58af2d20c74a","cc31b94abde8","6e02c88529cf","ff81749722b0","983165ed0591","3b9b1fe39d07","e3be633b58c3","a5ffabf29037","79d3b147c0dd","781e6e1ab668","70d677a25430","fd5a877f4bae","ba0c801fc953","ac72679b1405","ac4079021690","7a8a7c7e4b20","39be83f1b656","360fa6ab47a1","2b966fd065b8"]
+          im=Image.new('RGB',(800,400))
+          for j,i in enumerate([22,23,24,25,26,29,31,33]):
+           s=trimesh.load(next(a.glob(names[i]+'*.glb')),force='scene')
+           for m in s.geometry.values():
+            tex=getattr(getattr(m.visual,'material',None),'baseColorTexture',None)
+            if tex is not None:
+             im.paste(tex.resize((200,200)),(j%4*200,j//4*200));break
+           ImageDraw.Draw(im).text((j%4*200,j//4*200),str(i),fill='white')
+          b=io.BytesIO();im.save(b,'JPEG',quality=78)
+          t=base64.b64encode(b.getvalue()).decode()
+          for j in range(0,len(t),3000):print('PREVIEW',t[j:j+3000])
+          
+          '@ | & $py -s - $archive $root
+          if($LASTEXITCODE){throw 'Inspection failed'}
