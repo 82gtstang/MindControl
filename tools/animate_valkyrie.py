@@ -20,8 +20,8 @@ def smooth(a, b, value):
     return t * t * (3.0 - 2.0 * t)
 
 
-def refine_bodice(body, target_path):
-    """Bake the leather finish in bind space across the existing UV islands."""
+def refine_character_finish(body, target_path):
+    """Round inner wrists and bake the chest, bracer and palm finishes in bind space."""
     from pathlib import Path
     import numpy as np
     mesh = body.data
@@ -35,6 +35,67 @@ def refine_bodice(body, target_path):
     pixels = colors.reshape(height, width, 4)
     positions = np.empty((len(mesh.vertices), 3), np.float32)
     mesh.vertices.foreach_get("co", positions.ravel())
+    # Use the repaired limb weights, excluding the adjacent skirt and hips.
+    limbs = {g.index for g in body.vertex_groups if g.name.startswith(("hand_", "forearm_", "upperarm_"))}
+    arm = np.array([sum(g.weight for g in v.groups if g.group in limbs) > .95 for v in mesh.vertices])
+    # Soften the flat contact scars without welding fingers to the palm.
+    # Keep the outer gauntlet, grip points and joint pivots in place.
+    def ramp(t):
+        a = np.clip(t,0,1)
+        return a*a*(3-2*a)
+    def profile(z):
+        heights = [.90,.96,1.0,1.04,1.09,1.15,1.21,1.24,1.30,1.34]
+        cx = np.interp(z, heights, [.258,.254,.253,.252,.241,.226,.212,.203,.190,.184])
+        cy = np.interp(z, heights, [-.019,-.017,-.010,0,.010,.023,.033,.041,.05,.056])
+        return cx,cy
+    x,y,z = positions.T
+    cx,cy = profile(z)
+    lateral = y+.0155*np.sign(x)-cy
+    inner = ramp((cx-abs(x)+.004)/.022)*arm
+    palm = inner*ramp((z-.922)/.025)*ramp((1.035-z)/.035)
+    forearm = inner*ramp((z-1.012)/.025)*ramp((1.315-z)/.054)
+    edges = np.empty((len(mesh.edges),2),np.int32)
+    mesh.edges.foreach_get("vertices",edges.ravel())
+    a,b = np.concatenate((edges,edges[:,::-1])).T
+    original = positions.copy()
+    # Relax tight inward folds locally, including the base of the fingers.
+    # Each iteration uses only connected neighbours on the same finger.
+    import bmesh
+    check = bmesh.new()
+    check.from_mesh(mesh)
+    crease = np.zeros(len(positions))
+    for e in check.edges:
+        if e.is_manifold and all(arm[v.index] for v in e.verts) and e.calc_face_angle()>1.45:
+            for v in e.verts:
+                crease[v.index] = 1.
+    check.free()
+    scar = crease * arm * ramp((1.30-z)/.06) * ramp((cx-abs(x)+.019)/.025)
+    for _ in range(4):
+        avg = np.zeros_like(positions)
+        np.add.at(avg,a,positions[b])
+        avg /= np.maximum(1,np.bincount(a,minlength=len(avg)))[:,None]
+        positions += (.29*palm+.17*forearm+.29*scar)[:,None]*(avg-positions)
+    pad = np.exp(-((lateral-.007)/.032)**2)
+    positions[:,0] -= np.sign(x)*(.0048*palm*pad+.0028*forearm*np.exp(-(lateral/.035)**2))
+    delta = positions-original
+    positions[:] = original+delta*np.minimum(1.,.005/np.maximum(1e-8,np.linalg.norm(delta,axis=1)))[:,None]
+    mesh.vertices.foreach_set("co",positions.ravel())
+    mesh.update()
+    # Keep authored normals elsewhere, but drop stale split normals on
+    # the reconstructed surfaces and let Blender use their new geometry.
+    if mesh.has_custom_normals:
+        custom = [n.vector[:] for n in mesh.corner_normals]
+        for loop in mesh.loops:
+            k = loop.vertex_index
+            if arm[k] and z[k]<1.30 and cx[k]-abs(x[k])>-.02:
+                custom[loop.index] = (0.,0.,0.)
+        mesh.normals_split_custom_set(custom)
+    check = bmesh.new()
+    check.from_mesh(mesh)
+    if any(not e.is_manifold or not e.is_contiguous for e in check.edges):
+        raise RuntimeError("Open or reversed edge in Ocean Serenity")
+    check.free()
+    print("OCEAN_INNER_ARM_VERTICES",int(np.count_nonzero(palm+forearm)),flush=True)
     uv = np.empty((len(mesh.loops), 2), np.float32)
     mesh.uv_layers.active.data.foreach_get("uv", uv.ravel())
     uv *= (width, height)
@@ -48,7 +109,7 @@ def refine_bodice(body, target_path):
     for tri in mesh.loop_triangles:
         ids = list(tri.vertices)
         x,y,z = positions[ids].mean(axis=0)
-        if abs(x)<.175 and y<-.015 and 1.17<z<1.63:
+        if (abs(x)<.175 and y<-.015 and 1.17<z<1.63) or (z<1.34 and arm[ids].all()):
             chest.append(tri)
             for k,l in zip(ids,tri.loops):
                 groups[k][tuple(uv[l])] += 1
@@ -66,16 +127,20 @@ def refine_bodice(body, target_path):
             for l,point in zip(loops,patch):
                 mesh.uv_layers.active.data[l].uv = (float(point[0]/width),float(point[1]/height))
             repairs += 1
-    print("OCEAN_CHEST_UV_REPAIRS", repairs,flush=True)
+    print("OCEAN_CHEST_AND_ARM_UV_REPAIRS", repairs,flush=True)
     samples = []
+    tiny = []
+    covered = np.zeros((height,width),bool)
     for tri in mesh.loop_triangles:
         coords = positions[list(tri.vertices)]
         x, y, z = coords.mean(axis=0)
-        if abs(x) > .17 or y > -.025 or not 1.18 < z < 1.62:
-            continue
+        is_arm = z<1.34 and arm[list(tri.vertices)].all()
+        active = is_arm or (abs(x)<=.17 and y<=-.025 and 1.18<z<1.62)
         a, b, c = uv[list(tri.loops)].astype(float)
         ab, ac = b-a, c-a
         det = ab[0]*ac[1]-ab[1]*ac[0]
+        if is_arm and abs(det)<3.:
+            tiny.append((list(tri.loops),x,y,z))
         if abs(det) < 1e-6:
             continue
         lo = np.maximum(0, np.floor(np.minimum(np.minimum(a,b),c)).astype(int))
@@ -85,19 +150,19 @@ def refine_bodice(body, target_path):
         u = (dx*ac[1]-dy*ac[0])/det
         v = (dy*ab[0]-dx*ab[1])/det
         keep = (u>=0) & (v>=0) & (u+v<=1)
-        if keep.any():
+        if is_arm and abs(det)>=3. and not keep.any():
+            tiny.append((list(tri.loops),x,y,z))
+        covered[j[keep],i[keep]] = True
+        if active and keep.any():
             xyz = coords[0]+u[keep,None]*(coords[1]-coords[0])+v[keep,None]*(coords[2]-coords[0])
-            samples.append(np.column_stack((i[keep],j[keep],xyz)))
-    i,j,x,y,z = np.concatenate(samples).T
+            samples.append(np.column_stack((i[keep],j[keep],xyz,np.full(len(xyz),is_arm))))
+    i,j,x,y,z,limb = np.concatenate(samples).T
     i,j = i.astype(int),j.astype(int)
     rgb = pixels[j,i,:3].copy()
-    def ramp(t):
-        a = np.clip(t,0,1)
-        return a*a*(3-2*a)
     def mix(color,mask):
         rgb[:] += (color-rgb)*mask[:,None]
     ax = abs(x)
-    front = ramp((.144-ax)/.021)*ramp((-y-.052)/.05)
+    front = (1-limb)*ramp((.144-ax)/.021)*ramp((-y-.052)/.05)
     # Blend away narrow dark paint scratches above the neckline. Protect
     # the necklace, hair and the outer straps with a tapered chest mask.
     skin = ramp((.091-ax)/.014)*ramp((ax-.017)/.012)*ramp((z-1.522)/.012)*ramp((1.571-z)/.018)*front
@@ -126,13 +191,74 @@ def refine_bodice(body, target_path):
     loop = abs((z-1.25)%.029-.0145)
     mix([.12,.072,.046],panel*line(loop-ax*.88,.0016)*ramp((.017-ax)/.003))
     mix(gold,panel*line(np.hypot(ax-.015,loop-.013),.003))
+    # Continuous bracer lining, recessed leather seams and narrow cuff bands.
+    # Boundaries follow the tilted axis of each wrist rather than horizontal UV rows.
+    cx,cy = profile(z)
+    across = y+.0155*np.sign(x)-cy
+    inward = cx-ax
+    lining = limb*ramp((inward+.016)/.032)
+    level = z-.28*(ax-cx)+.20*across
+    wrist = level-1.042
+    elbow = 1.217-level
+    hide = lining*ramp((wrist+.002)/.004)*ramp((elbow+.003)/.006)
+    shine = .091+.011*grain+.018*np.cos(95*across)+.003*np.sin(450*level+52*across)
+    mix(shine[:,None]*np.array([.93,.84,.79]),hide*.83)
+    mix([.009,.006,.005],hide*line(abs(across)-.024,.002))
+    cuff = np.minimum(wrist,elbow)
+    mix([.145,.115,.089],hide*line(cuff-.009,.008))
+    mix(gold,hide*line(cuff-.005,.002))
+    mix([.105,.067,.037],hide*line(cuff-.016,.0016))
+    # Preserve the nails and the crease between the palm and thumb.
+    palm_color = np.median(rgb[(lining>.9)&(z>.945)&(z<.979)],axis=0)
+    if not np.isfinite(palm_color).all():
+        raise RuntimeError("No matching palm color samples")
+    skin = lining*ramp(-wrist/.005)*ramp((z-.878)/.04)
+    fold = np.exp(-((across+.016+.35*(z-.96))/.005)**2)*ramp((z-.93)/.02)
+    tone = .99+.05*np.cos(90*across)-.13*fold+.018*grain
+    mix(tone[:,None]*palm_color,skin*.72)
+    mix(palm_color,lining*ramp(-elbow/.01)*ramp((1.325-z)/.06)*.64)
+    # Remove isolated dark fragments copied from the skirt onto the fingers
+    # and pale skin flecks left inside the wrist guards.
+    fingers = (limb>0)&(z<1.025)&(inward>-.014)
+    rgb[fingers & (rgb[:,0]<.32)] = palm_color*.78
+    guard = (limb>0)&(wrist>.018)&(elbow>.018)&(inward>-.015)
+    rgb[guard & (rgb[:,0]>.4)] = [.115,.094,.080]
     pixels[j,i,:3] = rgb
+    # Extend colors only into unused texels so mobile filtering cannot
+    # reveal the previous seams or overwrite other clothing islands.
+    fringe = lining>.01
+    sy,sx = j[fringe],i[fringe]
+    for _ in range(3):
+        ys,xs = [],[]
+        for dy,dx in ((1,0),(-1,0),(0,1),(0,-1),(1,1),(1,-1),(-1,1),(-1,-1)):
+            y1,x1 = (sy+dy)%height,(sx+dx)%width
+            valid = ~covered[y1,x1]
+            y1,x1 = y1[valid],x1[valid]
+            pixels[y1,x1,:3] = pixels[sy[valid],sx[valid],:3]
+            covered[y1,x1] = True
+            ys.append(y1)
+            xs.append(x1)
+        sy,sx = np.concatenate(ys),np.concatenate(xs)
+    # Subpixel UV slivers cannot carry a stable color through mipmaps.
+    # Give those triangles a padded swatch in the unused lower atlas margin.
+    if not covered[:12,:32].any():
+        pixels[:12,:16,:3] = palm_color*.90
+        pixels[:12,16:32,:3] = [.108,.092,.082]
+        for loops,tx,ty,tz in tiny:
+            center,offset = profile(tz)
+            depth = center-abs(tx)
+            h = tz+.28*depth+.2*(ty+.0155*np.sign(tx)-offset)
+            if depth<-.018 or h>1.20 or 1.021<h<1.059:
+                continue
+            col = 8 if h<1.021 else 24
+            for loop,dx,dy in zip(loops,(-2,2,0),(-2,-2,2)):
+                mesh.uv_layers.active.data[loop].uv = ((col+dx)/width,(6+dy)/height)
     if np.count_nonzero(leather>.5)<1000:
         raise RuntimeError("Unexpected Ocean Serenity chest UV coverage")
     # A distinct packed file keeps the original FBX and its texture unchanged.
     image = source.copy()
-    image.name = "OceanSerenity_Leather"
-    image.filepath_raw = str(Path(target_path).resolve().with_name("OceanSerenity_Leather.png"))
+    image.name = "OceanSerenity_Armor"
+    image.filepath_raw = str(Path(target_path).resolve().with_name("OceanSerenity_Armor.png"))
     image.file_format = 'PNG'
     image.pixels.foreach_set(colors)
     image.update()
@@ -880,8 +1006,8 @@ def main():
     missing_clips = sorted(({name for name in CLIPS if "SwordAttack" not in name and "SwordThrust" not in name} - {"Swim", "Spin", "WalkAttack", "RunAttack", "PokerSit"}) - set(originals))
     if missing_clips:
         raise RuntimeError("Input FBX missing required source clips: " + ", ".join(missing_clips))
-    refine_bodice(body, target_path)
     repair_arm_binding(body, rig)
+    refine_character_finish(body, target_path)
     add_hair_rig(body, rig)
     scene.render.fps = FPS
     make_clips(scene, rig, originals)
@@ -903,3 +1029,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

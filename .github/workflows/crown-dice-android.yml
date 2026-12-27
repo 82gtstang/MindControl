@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Ocean Serenity chest texture and UV seam repair
+run-name: Ocean Serenity inner forearms, wrist guards and palms
 on:
   workflow_dispatch:
     inputs:
