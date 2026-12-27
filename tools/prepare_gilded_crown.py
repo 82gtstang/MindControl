@@ -117,7 +117,16 @@ for name in ("Gilded_Crown_Props", "Bartender", "Borin", "Elira", "Kellan", "Rav
     mesh.name = name
     mesh.data.name = name
 
-    if name != "Gilded_Crown_Props":
+    if name == "Gilded_Crown_Props":
+        # Offset the symmetric floor axis so both imported axis signs can be
+        # recovered from the bounds. Runtime recenters the floor at the pub.
+        low_x, high_x = min(v.co.x for v in mesh.data.vertices), max(v.co.x for v in mesh.data.vertices)
+        low_y, high_y = min(v.co.y for v in mesh.data.vertices), max(v.co.y for v in mesh.data.vertices)
+        if any(abs(a-b)>.02 for a,b in zip((low_x,high_x,low_y,high_y),(-4.75,7.25,-8.125,8.125))):
+            raise RuntimeError(f"Pub footprint exceeds collision bounds: {low_x}, {high_x}, {low_y}, {high_y}")
+        mesh.data.transform(Matrix.Translation(Vector((0, 1, 0))))
+        bpy.context.view_layer.update()
+    else:
         if os.environ.get("GILDED_CROWN_NATIVE_TEXTURES") == "1":
             # Native glTF uses Y up; Blender's importer converts that to Z up.
             # Standard glTF +Z forward becomes Blender -Y; rig expects +X.

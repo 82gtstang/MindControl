@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: 90 combat abilities at ranks 10, 25 and 50
+run-name: Gilded Crown bar, stair access and NPC animation stability
 on:
   workflow_dispatch:
     inputs:

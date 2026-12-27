@@ -287,6 +287,7 @@ image.pack()
 tex=rug.node_tree.nodes.new("ShaderNodeTexImage");tex.image=image
 rug.node_tree.links.new(tex.outputs["Color"],rug.node_tree.nodes.get("Principled BSDF").inputs["Base Color"])
 box("Poker woven carpet",(0,0,.001),(4.3,3.5,.004),rug,.001)
+fixed_objects=set(bpy.context.scene.objects)
 window_x=(-2.85,2.82)
 for row in range(21):
     z=.15+row*.275
@@ -348,11 +349,24 @@ for i in range(6):
     yaw=math.atan2(-x,y)
     pad=box("Leather seat cushion",(x,y,.49),(.40,.41,.07),leather,.035);pad.rotation_euler.z=yaw
     pad=box("Padded chair back",(x+.16*math.sin(angle),y+.16*math.cos(angle),.80),(.39,.07,.46),leather,.025);pad.rotation_euler.z=yaw
-# Relocate the existing bar so its shelves do not cover the fireplace.
-for obj in list(bpy.context.scene.objects):
+# The back bar runs from the hearth to the entry end of the wall.
+# Leave a full standing aisle between the counter and the bottle shelves.
+rear_shift = 3.65
+for obj in list(fixed_objects):
     if obj.location.y>=2.75 and obj.name.startswith(("Bar ", "Polished bar","Bottle ","Candlestick","Beeswax","Wick","Candle")):
-        obj.location.x=obj.location.x*.49+2.53
-        if obj.name.startswith(("Bar front","Polished bar","Bar backboard","Bottle shelf","Bar brass")):obj.scale.x*=.49
+        obj.location.x=obj.location.x*1.28+4.10
+        if obj.name.startswith(("Bar front","Polished bar","Bar backboard","Bottle shelf","Bar brass")):
+            obj.scale.x*=1.28
+        if obj.location.y < 3.5:
+            obj.location.y-=.75
+        obj.location.y+=rear_shift
+for x in (1.35,6.85):
+    box("Counter end return",(x,3.15,.55),(.15,1.48,1.1),oak,.016)
+    box("Brass return trim",(x,3.15,1.11),(.16,1.48,.04),brass,.008)
+for i in range(8):
+    x=1.65+i*.70
+    box("Raised oak panel",(x,2.08,.60),(.62,.06,.78),oak,.018)
+    box("Brass panel accent",(x,2.04,.96),(.56,.02,.024),brass,.003)
 
 # Separate hearth stones, hollow firebox, stone mantel, tapering chimney and open flue.
 fx=-.05
@@ -446,6 +460,15 @@ for cx,mat in ((-1.48,wine),(1.48,blue)):
     fleur(cx,y-.055,ztop-.48,1.4)
     for dx in (-.2,.2):fleur(cx+dx,y-.055,ztop-.20,.42)
 
+# Move the whole rear assembly together, including stairs and gallery.
+for obj in list(bpy.context.scene.objects):
+    if obj not in fixed_objects and not obj.name.startswith(("Leather seat cushion","Padded chair back")):
+        obj.location.y+=rear_shift
+bpy.context.view_layer.update()
+assert abs(bpy.data.objects["Polished bar top"].location.y - 6.1)<.001
+assert abs(bpy.data.objects["Gallery deck"].location.y - 7.08)<.001
+assert abs(bpy.data.objects["Oak stair riser"].location.y - 1.175)<.001
+
 # Double-faced sculpted tavern sign, gilded typography, crown, tankards and real chain links.
 sx=2.65;sy=1.35;sz=3.03
 shape=[(-.68,-.34),(-.74,-.24),(-.74,.20),(-.64,.30),(-.30,.30),(-.23,.43),
@@ -532,3 +555,4 @@ assert span_y > span_x * 1.5, "Poker oval must be long along local Y before pub 
 bpy.ops.wm.save_as_mainfile(filepath=str(out / "Gilded_Crown_Props.blend"))
 bpy.ops.export_scene.gltf(filepath=str(out / "Gilded_Crown_Props.glb"), export_format="GLB",
                           export_apply=True, export_lights=True)
+

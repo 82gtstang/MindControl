@@ -24,6 +24,7 @@
 #include "Engine/TargetPoint.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "TimerManager.h"
+#include "UObject/StrongObjectPtr.h"
 
 namespace CryptSettlements
 {
@@ -867,11 +868,14 @@ namespace CryptSettlements
    if(!Mesh||!Loop) return false;
    const auto Bounds=Mesh->GetBounds();
    if(Bounds.BoxExtent.Z<=0.) return false;
-   const double Scale=FMath::Min(Height/(2.*Bounds.BoxExtent.Z),
+   const bool bTender=FCString::Strcmp(Name,TEXT("Bartender"))==0;
+   const double Scale=bTender?Height/(2.*Bounds.BoxExtent.Z):FMath::Min(Height/(2.*Bounds.BoxExtent.Z),
     MaxWidth/FMath::Max(1.,2.*FMath::Max(Bounds.BoxExtent.X,Bounds.BoxExtent.Y)));
    FVector Location=FloorAt+FVector(0,0,(Bounds.BoxExtent.Z-Bounds.Origin.Z)*Scale);
    // Center the seated character laterally on the cushion even when its imported root is offset.
-   if(FCString::Strcmp(Name,TEXT("Bartender"))!=0)
+   if(bTender)
+    Location-=Rotation.RotateVector(FVector(Bounds.Origin.X,Bounds.Origin.Y,0)*Scale);
+   else
    {
     const FVector Side=Rotation.RotateVector(FVector::RightVector);
     const FVector Center=Rotation.RotateVector(Bounds.Origin*Scale);
@@ -889,7 +893,20 @@ namespace CryptSettlements
   };
   constexpr double LayoutScale=.8;
   auto* PubInterior=LoadPubMesh(TEXT("Gilded_Crown_Props"));
-  SpawnPubMesh(PubInterior,Pub+TableAt+FVector(0,0,12),FRotator(0,-90,0),FVector(LayoutScale));
+  if(PubInterior)
+  {
+   // Blender floor spans 12 x 16.25 m, center (1.25,1) after preparation.
+   // Interchange can reflect or swap the horizontal axes. Map the longer
+   // dimension to world X and match the same signed axes as LocalPubBox.
+   const auto B=PubInterior->GetBounds();
+   const bool bSwap=B.BoxExtent.X>B.BoxExtent.Y;
+   const double SX=B.Origin.X<0.?-LayoutScale:LayoutScale;
+   const double SY=B.Origin.Y<0.?-LayoutScale:LayoutScale;
+   const FVector Scale(SX,bSwap?-SY:SY,LayoutScale);
+   const FRotator Facing(0,bSwap?0.:-90.,0);
+   const FVector Center=Facing.RotateVector(FVector(B.Origin.X,B.Origin.Y,0)*Scale);
+   SpawnPubMesh(PubInterior,Pub+FVector(0,0,12)-Center,Facing,Scale);
+  }
   auto* TableWood=Batch(Cylinder?Cylinder:Cube,Oak,true);
   if(PubInterior)
   {
@@ -902,13 +919,19 @@ namespace CryptSettlements
     PubPart(Walkable,TableAt+FVector(Y*80.,-X*80.,12.+Z*80.),FVector(D*80.,W*80.,H*80.));
    };
    LocalPubBox(1.25,0,-.06,12.,16.25,.12);
-   // Blender relocates the bar to X=2.53 and scales its length by .49.
-   // Match the transformed counter and back shelves, not the original center.
-   LocalPubBox(2.53,3.2,.55,4.4*.49,.72,1.1);
-   LocalPubBox(2.53,3.2,1.14,4.55*.49,.85,.12);
-   LocalPubBox(2.53,3.9,1.1,4.4*.49,.35,2.2);
-   // Match the bar foot rail, freestanding candlesticks and timber posts.
-   LocalPubBox(2.53,2.77,.18,4.2*.49,.10,.12);
+   // Counter and rear assembly use the same dimensions as build_gilded_crown_props.py.
+   const auto Rear=[&](double X,double Y,double Z,double W,double D,double H)
+   {
+    LocalPubBox(X,Y+3.65,Z,W,D,H);
+   };
+   Rear(4.10,2.45,.55,4.4*1.28,.72,1.1);
+   Rear(4.10,2.45,1.14,4.55*1.28,.85,.12);
+   Rear(4.10,2.02,.18,4.2*1.28,.10,.12);
+   Rear(4.10,3.79,1.25,5.51,.37,2.50);
+   for(double X:{1.35,6.85}) Rear(X,3.15,.56,.16,1.48,1.12);
+   // Continuous backing across window bays, including the upper landing.
+   Rear(0,4.14,2.95,8.,.22,5.9);
+   for(double X:{-3.95,-1.85,1.85,3.95}) Rear(X,3.96,2.95,.23,.32,5.9);
    for(double X:{-2.25,2.25}) LocalPubBox(X,1.25,.63,.26,.26,1.26);
    // Seat zero is the player interaction point and remains approachable.
    for(int32 Seat=1;Seat<6;++Seat)
@@ -920,26 +943,26 @@ namespace CryptSettlements
      FVector(8,36,42),Face);
    }
    // Keep the fireplace opening hollow while blocking the jambs and rear.
-   LocalPubBox(-.70,3.62,.72,.33,.65,1.44);
-   LocalPubBox(.60,3.62,.72,.33,.65,1.44);
-   LocalPubBox(-.05,3.99,.72,1.15,.12,1.44);
-   LocalPubBox(-.05,3.62,1.96,1.92,.8,.23);
-   LocalPubBox(0,3.43,3.05,8.,1.25,.15);
+   Rear(-.70,3.62,.72,.33,.65,1.44);
+   Rear(.60,3.62,.72,.33,.65,1.44);
+   Rear(-.05,3.99,.72,1.15,.12,1.44);
+   Rear(-.05,3.62,1.96,1.92,.8,.23);
+   Rear(0,3.43,3.05,8.,1.25,.15);
    for(int32 Step=0;Step<20;++Step)
    {
     const double Top=(Step+1)*3.125/20.;
-    LocalPubBox(-3.15,-2.61+(Step+.5)*.27,Top*.5,1.27,.27,Top);
+    Rear(-3.15,-2.61+(Step+.5)*.27,Top*.5,1.27,.27,Top);
    }
    for(double X:{-3.83,-2.47})
     for(int32 Step=0;Step<20;++Step)
     {
      const double Top=(Step+1)*3.125/20.;
-     LocalPubBox(X,-2.61+(Step+.5)*.27,Top+.48,.10,.27,.96);
+     Rear(X,-2.61+(Step+.5)*.27,Top+.48,.10,.27,.96);
     }
-   LocalPubBox(-3.925,2.79,3.62,.15,.17,.99);
-   LocalPubBox(.775,2.79,3.62,6.45,.17,.99);
-   for(double X:{-3.95,3.95}) LocalPubBox(X,3.43,3.62,.15,1.25,.99);
-   LocalPubBox(0,4.14,3.62,8.,.20,.99);
+   Rear(-3.925,2.79,3.62,.15,.17,.99);
+   Rear(.775,2.79,3.62,6.45,.17,.99);
+   for(double X:{-3.95,3.95}) Rear(X,3.43,3.62,.15,1.25,.99);
+
    Walkable->SetVisibility(false);
    Walkable->SetCastShadow(false);
    Walkable->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
@@ -948,12 +971,12 @@ namespace CryptSettlements
    auto* HearthLight=NewObject<UPointLightComponent>(District);
    District->AddInstanceComponent(HearthLight);HearthLight->SetupAttachment(Root);
    HearthLight->SetMobility(EComponentMobility::Movable);
-   HearthLight->SetRelativeLocation(Pub+TableAt+FVector(3.36*80.,.05*80.,68));
+   HearthLight->SetRelativeLocation(Pub+TableAt+FVector((3.36+3.65)*80.,.05*80.,68));
    HearthLight->SetLightColor(FLinearColor(1.f,.34f,.08f));
    HearthLight->SetIntensity(3300);HearthLight->SetAttenuationRadius(300);
    HearthLight->SetCastShadows(false);HearthLight->RegisterComponent();
-   // Counter position follows the imported local-to-world transform.
-    SpawnPubCharacter(TEXT("Bartender"),Pub+TableAt+FVector(291,-202.4,12),FRotator(0,180,0),170.,65.);
+   // Floor anchored inside the return panels. No navigation or roaming AI.
+   SpawnPubCharacter(TEXT("Bartender"),Pub+TableAt+FVector(6.89*80.,-4.10*80.,12),FRotator(0,180,0),190.,0.);
   }
   else
   {
@@ -961,7 +984,9 @@ namespace CryptSettlements
    PubPart(TableWood,TableAt+FVector(0,0,40),FVector(55,55,80));
    PubPart(TableWood,TableAt+FVector(0,0,82),FVector(235,235,14));
    PubPart(TableFelt,TableAt+FVector(0,0,91),FVector(207,207,4));
-   PubPart(Timber,FVector(-490,130,54),FVector(100,550,108));
+   PubPart(Timber,FVector(488,-228,58),FVector(68,466,96));
+   PubPart(Timber,FVector(610,-228,108),FVector(30,466,196));
+   SpawnPubCharacter(TEXT("Bartender"),Pub+FVector(551,-228,10),FRotator(0,180,0),190.,0.);
   }
   for(int32 Seat=0;Seat<6;++Seat)
   {
@@ -1004,7 +1029,7 @@ namespace CryptSettlements
   auto* DiningWood=Batch(Cylinder?Cylinder:Cube,Oak,true);
   auto* DiningChairs=Batch(Cube,Oak,true);
   const double DiningFloor=PubInterior?12.:10.;
-  const FVector DiningTables[]={FVector(-400,-245,DiningFloor),FVector(400,-245,DiningFloor)};
+  const FVector DiningTables[]={FVector(-400,-245,DiningFloor),FVector(298,-245,DiningFloor)};
   const TCHAR* DiningPatrons[]={TEXT("Borin"),TEXT("Elira")};
   for(int32 I=0;I<2;++I)
   {
@@ -1117,9 +1142,8 @@ namespace CryptSettlements
     const FString Folder=FString::Printf(TEXT("/Game/Environment/GildedCrown/Runtime/%s/"),Name);
     auto* Mesh=LoadObject<USkeletalMesh>(nullptr,*(Folder+FString::Printf(TEXT("%s.%s"),Name,Name)));
     auto* Walk=LoadObject<UAnimSequence>(nullptr,*(Folder+TEXT("Walk_Fast_Loop.Walk_Fast_Loop")));
-    auto* Clean=LoadObject<UAnimSequence>(nullptr,*(Folder+TEXT("Bend_Clean_Wipe.Bend_Clean_Wipe")));
     auto* Serve=LoadObject<UAnimSequence>(nullptr,*(Folder+TEXT("Serve_Drinks.Serve_Drinks")));
-    if(!Mesh||!Walk||!Clean||!Serve)
+    if(!Mesh||!Walk||!Serve)
     {
      UE_LOG(LogTemp,Error,TEXT("Required Gilded Crown barmaid mesh or animation not cooked: %s"),Name);
      continue;
@@ -1129,11 +1153,11 @@ namespace CryptSettlements
     const double Scale=170./FMath::Max(1.,2.*Bounds.BoxExtent.Z);
     const FVector Lift(0,0,(Bounds.BoxExtent.Z-Bounds.Origin.Z)*Scale);
     // Approach the inner side of each dining table from its own aisle.
-    const FVector Start=Pub+FVector(Side*160,-145,DiningFloor)+Lift;
-    const FVector Turn=Pub+FVector(Side*160,-245,DiningFloor)+Lift;
-    const FVector Table=Pub+FVector(Side*300,-245,DiningFloor)+Lift;
-    // The existing rig faces correctly on its outward walk. Preserve its alignment;
-    // correct the return-route turnaround rather than reversing the mesh.
+    const FVector Start=Pub+FVector(Side*160,-95,DiningFloor)+Lift;
+    const FVector Turn=Pub+FVector(Side*160,I==0?-164.:-245.,DiningFloor)+Lift;
+    // Serve the dice table beside the east chair, not inside its occupant.
+    const FVector Table=Pub+FVector(I==0?-318.:219.,I==0?-164.:-245.,DiningFloor)+Lift;
+    // Both routes start facing the front tables.
     auto* Maid=World->SpawnActor<ASkeletalMeshActor>(Start,FRotator(0,-90,0));
     if(!Maid) continue;
     Maid->Tags.Add(TEXT("GildedCrownBarmaid"));
@@ -1183,15 +1207,24 @@ namespace CryptSettlements
      }
      else UE_LOG(LogTemp,Warning,TEXT("No right hand bone on %s"),Name);
     }
-    const FVector CenterLane=Pub+FVector(Side*160,45,DiningFloor)+Lift;
-    const FVector CentralTable=Pub+FVector(Side*220,100,DiningFloor)+Lift;
+    const FVector CenterLane=Pub+FVector(Side*185,45,DiningFloor)+Lift;
+    const FVector CentralTable=Pub+FVector(Side*164,100,DiningFloor)+Lift;
     const TArray<FVector> Route={Start,Turn,Table,Turn,Start,CenterLane,CentralTable,CenterLane,Start};
+    // A weak owner alone does not protect the inactive clip during GC.
+    // Keep both animations alive for exactly the timer delegate lifetime.
+    Body->SetPlayRate(I==0?.85f:0.f);
     FTimerHandle MaidTimer;
     World->GetTimerManager().SetTimer(MaidTimer,FTimerDelegate::CreateWeakLambda(Maid,
-     [World,Maid,Body,Walk,Serve,Route,Side,Carry,DiningBeer,PokerBeer,Step=1,Wait=I==0?0.:2.5,bWorking=false]() mutable
+     [World,Maid,Body,WalkClip=TStrongObjectPtr<UAnimSequence>(Walk),ServeClip=TStrongObjectPtr<UAnimSequence>(Serve),
+      Route,Side,Carry,DiningBeer,PokerBeer,Step=1,Wait=I==0?0.:2.5,bWorking=false,
+      LastTime=double(World->GetTimeSeconds()),Speed=0.]() mutable
      {
-      constexpr double Tick=.033;
-      if(Carry && Carry->IsVisible())
+      if(!IsValid(World)||!IsValid(Body)||!WalkClip.IsValid()||!ServeClip.IsValid()||!Route.IsValidIndex(Step)) return;
+      const double Now=World->GetTimeSeconds();
+      const double Tick=FMath::Clamp(Now-LastTime,0.,.08);
+      LastTime=Now;
+      if(Tick<=0.) return;
+      if(IsValid(Carry) && Carry->IsVisible() && Carry->GetStaticMesh())
       {
        const FRotator Facing(0,Maid->GetActorRotation().Yaw,0);
        Carry->SetWorldRotation(Facing);
@@ -1207,11 +1240,12 @@ namespace CryptSettlements
       if(bWorking)
       {
        bWorking=false;
-       if(Carry) Carry->SetVisibility(false);
-       if(auto* Served=Step==2?DiningBeer:PokerBeer) Served->SetVisibility(true);
+       if(IsValid(Carry)) Carry->SetVisibility(false);
+       if(auto* Served=Step==2?DiningBeer:PokerBeer; IsValid(Served)) Served->SetVisibility(true);
        // Do not replay the reported swatting clip until it has been repaired.
-       ++Step;
-       Body->PlayAnimation(Walk,true);
+       Step=(Step+1)%Route.Num();
+       Body->PlayAnimation(WalkClip.Get(),true);
+       Body->SetPlayRate(0.f);
       }
       const FVector Here=Maid->GetActorLocation();
       const FVector Delta=Route[Step]-Here;
@@ -1219,8 +1253,13 @@ namespace CryptSettlements
       {
        if(Step==2 || Step==6)
        {
-        Maid->SetActorRotation(FRotator(0,Step==2?(Side<0?180.:0.):(Side<0?0.:180.),0));
-        auto* Task=Serve;
+        const double Yaw=Step==2?(Side<0?-135.:0.):(Side<0?0.:180.);
+        const auto Facing=FMath::RInterpConstantTo(Maid->GetActorRotation(),FRotator(0,Yaw,0),float(Tick),190.f);
+        Maid->SetActorRotation(Facing);
+        Speed=0.;
+        Body->SetPlayRate(0.f);
+        if(FMath::Abs(FMath::FindDeltaAngleDegrees(Facing.Yaw,Yaw))>2.) return;
+        auto* Task=ServeClip.Get();
         Body->PlayAnimation(Task,false);
         Body->SetPlayRate(.8f);
         Wait=FMath::Max(.75,double(Task->GetPlayLength())/.8);
@@ -1228,25 +1267,28 @@ namespace CryptSettlements
         return;
        }
        ++Step;
-       if(Carry && (Step==4 || Step==8)) Carry->SetVisibility(true);
+       if(IsValid(Carry) && Step==5) Carry->SetVisibility(true);
        if(Step>=Route.Num()) Step=1;
+       if(Step==1 && IsValid(Carry)) Carry->SetVisibility(true);
        return;
       }
       const FVector Direction=Delta.GetSafeNormal2D();
-      const FVector Next=Here+Direction*FMath::Min(105.*Tick,Delta.Size2D());
+      const auto Facing=FMath::RInterpConstantTo(Maid->GetActorRotation(),Direction.Rotation(),float(Tick),190.f);
+      Maid->SetActorRotation(Facing);
+      const double Error=FMath::Abs(FMath::FindDeltaAngleDegrees(Facing.Yaw,Direction.Rotation().Yaw));
+      const double Desired=Error>15.?0.:FMath::Clamp(Delta.Size2D()*4.,22.,98.);
+      Speed=FMath::FInterpConstantTo(Speed,Desired,Tick,320.);
+      if(Error>15.) Speed=0.;
+      const FVector Next=Here+Direction*FMath::Min(Speed*Tick,Delta.Size2D());
       if(auto* PC=World->GetFirstPlayerController())
        if(APawn* Pawn=PC->GetPawn())
-        if(FVector::DistSquared2D(Pawn->GetActorLocation(),Next)<FMath::Square(68.) &&
-           FMath::Abs(Pawn->GetActorLocation().Z-Next.Z)<180.)
-        {Body->SetPlayRate(0.f);return;}
-      // Face the next waypoint before translating, so a return route never
-      // moves the barmaid backward while she is still turning toward it.
-      const FRotator TargetFacing(0,Direction.Rotation().Yaw,0);
-      const FRotator NewFacing=FMath::RInterpConstantTo(Maid->GetActorRotation(),TargetFacing,float(Tick),270.f);
-      Maid->SetActorRotation(NewFacing);
-      if(FMath::Abs(FMath::FindDeltaAngleDegrees(NewFacing.Yaw,TargetFacing.Yaw))>5.)
-      {Body->SetPlayRate(0.f);return;}
-      Body->SetPlayRate(.85f);
+       {
+        const FVector P=Pawn->GetActorLocation();
+        if(FMath::Abs(P.Z-Next.Z)<180. && FVector::DistSquared2D(P,Next)<FMath::Square(70.) &&
+           FVector::DistSquared2D(P,Next)<FVector::DistSquared2D(P,Here))
+        {Speed=0.;Body->SetPlayRate(0.f);return;}
+       }
+      Body->SetPlayRate(float(Speed/123.5));
       Maid->SetActorLocation(Next);
      }),.033f,true);
    }
@@ -1747,6 +1789,12 @@ namespace CryptSettlements
    for (const FResident& Resident : Residents)
    {
     const auto& Route = Resident.Route;
+    if(Route.Num()<2)
+    {
+     ++ResidentIndex;
+     if(Resident.bPet) ++Pet;
+     continue;
+    }
     const float Hour = FMath::Fmod(Time + 74.f + Resident.Shift, 240.f);
     const float RoutePhase = Hour < 60 ? 0.f : Hour < 104 ? (Hour-60)/44 :
                              Hour < 168 ? 1.f : Hour < 211 ? (211-Hour)/43 : 0.f;
@@ -1842,4 +1890,3 @@ namespace CryptSettlements
   Update();
  }
 }
-
