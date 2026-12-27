@@ -45,10 +45,38 @@ static void clearance()
  }
 }
 
+// Project the cane sweeps, overhead lift and foot contacts from the
+// baked performance into the seated camera at several display shapes.
+static void checkView(int seat)
+{
+ struct Target { double x,y,z; };
+ const Target points[]={{-208.,-184.,245.},{-173.,-139.,342.},{-252.,-219.,254.},
+                        {-232.,184.,245.},{-197.,139.,342.},{-276.,219.,254.},
+                        {NearMark+50.,-100.,StageHeight},{StageCenter+50.,100.,StageHeight}};
+ const double row=seat*55.,reach=18.-StageCenter;
+ const double distance=std::hypot(reach,row);
+ const double pitch=std::atan2(AudienceAim-194.,distance);
+ for(const auto& p:points)
+ {
+  const double x=18.-p.x,y=row-p.y,z=p.z-194.;
+  const double along=(x*reach+y*row)/distance;
+  const double horizontal=(y*reach-x*row)/distance;
+  const double depth=along*std::cos(pitch)+z*std::sin(pitch);
+  const double vertical=z*std::cos(pitch)-along*std::sin(pitch);
+  for(double aspect:{1.10,4./3.,16./9.,20./9.,2.4})
+  {
+   const double halfWidth=depth*std::tan(audienceFov(aspect)*std::acos(-1.)/360.);
+   assert(std::abs(horizontal)<halfWidth*.97);
+   assert(std::abs(vertical)<halfWidth*.97/aspect);
+  }
+ }
+}
+
 static void watchFromEachChair()
 {
  for(int seat=-SeatPairs;seat<=SeatPairs;++seat)
  {
+  checkView(seat);
   const Point player=audienceSeat(seat);
   Duet duet;
   Trip pair[]={Trip(false),Trip(true)};

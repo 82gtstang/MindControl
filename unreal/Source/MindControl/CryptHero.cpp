@@ -809,14 +809,14 @@ void ACryptHero::CalcCamera(float DeltaTime,FMinimalViewInfo& OutResult)
   // An offset based on chair yaw would swing the last seat toward the fire.
   const double Floor=GetActorLocation().Z-GetCapsuleComponent()->GetScaledCapsuleHalfHeight()-5.;
   const FVector Focus(CryptWorld::GildedCrownX+CrownService::StageCenter,
-   CryptWorld::GildedCrownY+765.,Floor+CrownService::StageHeight+94.);
+   CryptWorld::GildedCrownY+765.,Floor+CrownService::AudienceAim);
   OutResult.Location=GetActorLocation()+FVector(90.,0.,0.);
   // Ease the outer viewpoints a few centimetres inward to clear the velvet wings.
   const double RowCenter=CryptWorld::GildedCrownY+765.;
   OutResult.Location.Y=RowCenter+(OutResult.Location.Y-RowCenter)*(55./61.);
   OutResult.Location.Z=Floor+194.;
   OutResult.Rotation=(Focus-OutResult.Location).Rotation();
-  OutResult.FOV=68.f;
+  OutResult.FOV=float(CrownService::audienceFov(16./9.));
   if(const auto* PC=Cast<APlayerController>(GetController()))
   {
    int32 Width=0,Height=0;
@@ -825,7 +825,7 @@ void ACryptHero::CalcCamera(float DeltaTime,FMinimalViewInfo& OutResult)
    {
     OutResult.AspectRatio=float(Width)/float(Height);
     OutResult.bConstrainAspectRatio=true;
-    OutResult.FOV=FMath::Max(68.f,FMath::RadiansToDegrees(2.f*FMath::Atan(.43f*OutResult.AspectRatio)));
+    OutResult.FOV=float(CrownService::audienceFov(OutResult.AspectRatio));
    }
   }
   return;

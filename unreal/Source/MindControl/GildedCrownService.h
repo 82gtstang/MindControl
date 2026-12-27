@@ -99,6 +99,13 @@ namespace CrownService
  inline constexpr double StairStart=StageSide-(Risers-1)*Tread;
  inline constexpr int SeatPairs=4;
  inline constexpr Point audienceSeat(int index) { return {-72.,765.+61.*index}; }
+ // Horizontal and vertical coverage measured against the extended cane
+ // and grounded boots from every chair, including on a folded phone.
+ inline constexpr double AudienceAim=StageHeight+116.;
+ inline double audienceFov(double aspect)
+ {
+  return std::atan(std::max(.87,.485*aspect))*360./std::acos(-1.);
+ }
  inline constexpr double stairLane(bool east) { return StairCenter+(east?1.:-1.)*StairWidth/4.; }
 
  // Both women enter and leave through the side wing nearest the card tables.

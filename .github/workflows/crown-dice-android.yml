@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Ravenshollow • Gilded Crown duet and stage-facing seats
+run-name: Ravenshollow • Gilded Crown duet • full view from all nine chairs
 on:
   workflow_dispatch:
     inputs:
@@ -29,7 +29,7 @@ jobs:
           /tmp/market-life
           g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/market/gestures.cpp -o /tmp/fair-gestures
           /tmp/fair-gestures
-      - name: Check side entrance, synchronized dance, service routes and every front row seat
+      - name: Check side entrance, synchronized dance, service routes and framing from all nine seats
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/pub-service/test.cpp -o /tmp/pub-service
           /tmp/pub-service
