@@ -28,7 +28,7 @@ def shader():
     float x = HearthUV.x - 2.0*layer;
     float h = 1.0-HearthUV.y;
     float u = x + layer*2.13;
-    float t = HearthSeconds*.125;
+    float t = frac(HearthSeconds*.125);
     """ + _noise("draft", "float2(u*4.5, h*3.0 - 16.0*t)", 16) + """
     float warped = u + (draft-.5)*(.07+.32*h);
     """ + _noise("roll", "float2(warped*10.0, h*5.3 - 32.0*t)", 32) + """
@@ -70,8 +70,13 @@ def import_hearth(destination):
     material.set_editor_property("two_sided", True)
     uv = editor.create_material_expression(material, unreal.MaterialExpressionTextureCoordinate)
     time = editor.create_material_expression(material, unreal.MaterialExpressionTime)
-    time.set_editor_property("override_period", True)
-    time.set_editor_property("period", 8.0)
+    # Prefer the CPU-wrapped clock on mobile where the property is exposed.
+    # The shader wraps independently on builds with a read-only time node.
+    try:
+        time.set_editor_property("period", 8.0)
+        time.set_editor_property("override_period", True)
+    except Exception as error:
+        unreal.log_warning("Using shader-wrapped hearth clock: " + str(error))
     fire = editor.create_material_expression(material, unreal.MaterialExpressionCustom)
     fire.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
     wires = [("HearthUV", uv), ("HearthSeconds", time)]

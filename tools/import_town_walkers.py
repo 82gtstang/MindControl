@@ -1,39 +1,10 @@
 """Import the fifty rigged residents through UE Interchange in the medieval cook."""
 from pathlib import Path
 import unreal
-from gltf_mobile_materials import read_glb, texture_for
+from gltf_mobile_materials import read_glb, assign_materials
 
 assets = unreal.EditorAssetLibrary
-graph = unreal.MaterialEditingLibrary
-tools = unreal.AssetToolsHelpers.get_asset_tools()
 root = "/Game/Characters/Town/Walkers"
-surfaces = root + "/Surfaces"
-
-
-def shared_material(atlas):
-    name = "M_RavenWalker"
-    path = surfaces + "/" + name
-    master = assets.load_asset(path) if assets.does_asset_exist(path) else tools.create_asset(
-        name, surfaces, unreal.Material, unreal.MaterialFactoryNew())
-    if not master:
-        raise RuntimeError("Cannot create walker shader")
-    graph.delete_all_material_expressions(master)
-    sample = graph.create_material_expression(master, unreal.MaterialExpressionTextureSampleParameter2D)
-    sample.set_editor_property("parameter_name", unreal.Name("Costume"))
-    sample.set_editor_property("texture", atlas)
-    sample.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
-    if not graph.connect_material_property(sample, "RGB", unreal.MaterialProperty.MP_BASE_COLOR):
-        raise RuntimeError("Cannot connect the walker atlas")
-    for prop, value in [(unreal.MaterialProperty.MP_ROUGHNESS, .84),
-                        (unreal.MaterialProperty.MP_SPECULAR, .24)]:
-        scalar = graph.create_material_expression(master, unreal.MaterialExpressionConstant)
-        scalar.set_editor_property("r", value)
-        if not graph.connect_material_property(scalar, "", prop):
-            raise RuntimeError("Cannot set fabric response")
-    graph.set_material_usage(master, unreal.MaterialUsage.MATUSAGE_SKELETAL_MESH)
-    graph.recompile_material(master)
-    assets.save_loaded_asset(master, only_if_is_dirty=False)
-    return master
 
 
 def canonical(asset, target):
@@ -46,7 +17,6 @@ def canonical(asset, target):
 
 def import_walkers():
     source = Path(__file__).resolve().parents[1] / "assets" / "walkers"
-    master = None
     for index in range(1, 51):
         name = f"W{index:02d}"
         glb = str(source / (name + ".glb"))
@@ -72,25 +42,16 @@ def import_walkers():
         nanite.set_editor_property("enabled", False)
         mesh.set_editor_property("nanite_settings", nanite)
         doc, binary = read_glb(glb)
-        atlas = texture_for(doc, binary, 0, False, surfaces)
-        if master is None:
-            master = shared_material(atlas)
-        inst_name = "MI_" + name
-        instance = tools.create_asset(inst_name, folder, unreal.MaterialInstanceConstant,
-                                      unreal.MaterialInstanceConstantFactoryNew())
-        if not instance:
-            raise RuntimeError("Missing walker surface " + name)
-        graph.set_material_instance_parent(instance, master)
-        if not graph.set_material_instance_texture_parameter_value(instance, unreal.Name("Costume"), atlas):
-            raise RuntimeError("Cannot assign walker atlas " + name)
-        graph.update_material_instance(instance)
+        # Keep the same Android shader path as the market. The single base
+        # texture is bound directly, with one mobile material per character.
         slots = mesh.get_editor_property("materials")
         if len(slots) != 1:
             raise RuntimeError("Expected a single skin atlas for " + name)
-        slot = slots[0]
-        slot.set_editor_property("material_interface", instance)
-        slots[0] = slot
-        mesh.set_editor_property("materials", slots)
+        dest = folder + "/MobileMaterials"
+        assign_materials(mesh, slots, doc, binary, dest)
+        surface = mesh.get_editor_property("materials")[0].get_editor_property("material_interface")
+        if not surface or not surface.get_path_name().startswith(dest + "/M_Raven_"):
+            raise RuntimeError("Missing mobile material for " + name)
         assets.save_directory(folder, only_if_is_dirty=False, recursive=True)
         canonical(mesh, folder + "/" + name)
         canonical(clip, folder + "/Walk")
