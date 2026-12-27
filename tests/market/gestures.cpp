@@ -32,6 +32,14 @@ int main()
  for(int role=0;role<MarketGestures::Count;++role)
  {
   const double cycle=MarketGestures::period(role);
+  // At rest, empty hands belong beside the hips. The baker supports a
+  // loaf and the apothecary always has a vial in the right hand.
+  const auto rest=sample(role,0.);
+  if(role!=5)
+  {
+   assert(rest.left.rise<-35. && rest.left.reach<18.);
+   if(role!=1) assert(rest.right.rise<-40. && rest.right.reach<13.);
+  }
   auto previous=channels(sample(role,-1./120.));
   double peak=-100.,low=100.,leftPeak=-100.,yawMin=1.,yawMax=-1.,hipMin=1.,hipMax=-1.;
   auto walking=channels(MarketGestures::walk(role,0.,0.,0.));
@@ -67,6 +75,12 @@ int main()
    {
     const double length=std::hypot(hand.reach,hand.spread,hand.rise);
     assert(length>18. && length<48.2);
+    // The forearm must not flip above the shoulder even at the peak of
+    // the greeting. Forward distance is independent of wrist roll.
+    assert(hand.rise<1. && hand.reach>0.);
+    if(hand.rise<-40.) assert(hand.pitch<.72);
+    if((role==1 && hand.rise>-5.) || role==5)
+     assert(std::sin(hand.pitch)*std::cos(hand.inward)>.84);
    }
    if(role==5)
    {

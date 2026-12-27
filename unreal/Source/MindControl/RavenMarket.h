@@ -46,8 +46,7 @@ struct FPlayer
   const FString Folder=FString::Printf(TEXT("/Game/Environment/MindControl/Medieval/Fair_%s/"),File);
   auto* Mesh=LoadObject<USkeletalMesh>(nullptr,*(Folder+FString::Printf(TEXT("Fair_%s.Fair_%s"),File,File)));
   auto* Walk=LoadObject<UAnimSequence>(nullptr,*(Folder+TEXT("Walk_Fast_Loop.Walk_Fast_Loop")));
-  auto* Serve=LoadObject<UAnimSequence>(nullptr,*(Folder+TEXT("Serve_Drinks.Serve_Drinks")));
-  if(!Mesh || !Walk || !Serve)
+  if(!Mesh || !Walk)
   {
    UE_LOG(LogTemp,Error,TEXT("Missing market rig or motion %s"),File);return;
   }
@@ -62,9 +61,10 @@ struct FPlayer
   Body->SetAnimInstanceClass(UGildedCrownAnimInstance::StaticClass());
   auto* Anim=Cast<UGildedCrownAnimInstance>(Body->GetAnimInstance());
   if(!Anim){Person->Destroy();return;}
-  Anim->InitializeService(Walk,Serve,TArray<int32>{});
   Role=Style.role;
   Fit.Measure(Mesh,Style.height,FindFacing(Mesh));
+  const bool bGloves=Style.look!=Costume::Herbalist && Style.look!=Costume::Weaver;
+  Anim->InitializeMarket(Walk,Fit.Align,bGloves);
   Height=FMath::Clamp(Style.height,160.,184.);
   Person->SetActorScale3D(FVector(Fit.Scale));
   if(bVendor)

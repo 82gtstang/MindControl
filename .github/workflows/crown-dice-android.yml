@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Ravenshollow • Gilded Crown • working taps and stage prop pickup
+run-name: Ravenshollow • Gilded Crown • Stag Inn renovation and merchant arm poses
 on:
   workflow_dispatch:
     inputs:
@@ -438,7 +438,7 @@ jobs:
       - name: Prepare seven refined hanging shop signs
         shell: powershell
         run: ./tools/prepare_shop_signs.ps1
-      - name: Generate and import medieval meshes
+      - name: Build the new Stag Inn, validate both stair directions and import town meshes
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'

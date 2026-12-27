@@ -153,7 +153,10 @@ def dining(x,y,felt="Planks",seats=2):
 def inn_bar():
     # Framed wainscoting, sockets and transverse beams break up the taproom.
     for x in (-845,-525,-160,174,552):
-        C.block((x,0,311),(21,1178,23),"Walnut")
+        # Keep the entire stairwell open, including the camera above the player.
+        spans=((-589,-348),(-52,589)) if 80<x<656 else ((-589,589),)
+        for lo,hi in spans:
+            C.block((x,(lo+hi)/2,311),(21,hi-lo,23),"Walnut")
         for side in (-1,1):
             C.block((x,side*571,171),(20,24,307),"Oak")
             C.beam((x,side*559,231),(x,side*465,311),15,17,"Oak")
@@ -195,12 +198,13 @@ def inn_bar():
     for x in (-756,-480,-204):
         C.block((x,566,175),(9,38,134),"Planks")
     # Keep the kitchen open to the hearth.
-    C.herald(220,551,309,0,49,40,"Claret",True)
+    from stag_interior import stag
+    stag(C,220,496,291,0,.44)
     for i in range(10):
         x=165+i*12
         C.turn((x,532,47),[(0,14),(20,10),(C.rng.uniform(32,85),.9)],"Blaze" if i%3 else "Coal",6)
         C.turn((x+3,521,47),[(0,10),(12,8),(C.rng.uniform(21,46),.5)],"Heart",6)
-    for x in (-850,595):
+    for x in (-850,818):
         for y in (-340,120,440):
             C.rod((x,y,324),(x,y,293),2.5)
             C.lantern((x,y,265))
@@ -269,37 +273,13 @@ def inn():
         for side in (-1,1): box("Front wall",(side*5.1,-D/2,z),(7.8,.28,3.4),material)
         if z>2: box("Upper front center",(0,-D/2,z),(2.4,.28,3.4),material)
         else: box("Entry lintel",(0,-D/2,2.95),(2.4,.30,.9),wood)
-    box("Ground floor",(0,0,.08),(W,D,.16),wood)
-    # Ascend toward the front hall, so the upper landing never faces a bedroom partition.
-    box("Upper floor main",(-1.25,0,3.32),(15.5,D,.16),wood)
-    box("Stair rear landing",(7.75,5.0,3.32),(2.5,2.0,.16),wood)
-    box("Stair front landing",(7.75,-4.75,3.32),(2.5,2.5,.16),wood)
-    count=22
-    run=7.5
-    for i in range(count):
-        y=4.0-(i+.5)*run/count
-        top=.16+(i+1)*3.24/count
-        box("Stair solid tread",(7.75,y,top-.09),(1.92,run/count+.012,.18),wood,bevel=.003)
-    beam("Stair handrail",(6.62,4.0,1.12),(6.62,-3.5,4.36),.065,wood)
-    # Five private rooms along the back, each with a doorway facing the hall.
-    left=-8.8; room=3.02
-    for i in range(5):
-        a=left+i*room;b=a+room;x=(a+b)/2
-        box("Room partition",(a,3.35,5.0),(.13,5.1,3.2),plaster)
-        for side in (-1,1): box("Room door jamb wall",(x+side*1.065,.8,5.0),(.85,.15,3.2),plaster)
-        box("Room doorway lintel",(x,.8,6.30),(1.28,.16,.6),wood)
-        box("Bed frame",(x+.45,3.9,3.65),(1.5,2.1,.40),wood)
-        box("Mattress",(x+.45,3.9,3.94),(1.43,2.04,.19),linen)
-        box("Quilt",(x+.45,3.65,4.06),(1.45,1.40,.10),red if i%2 else green)
-        box("Pillow",(x+.45,4.57,4.10),(1.12,.44,.15),linen)
-        box("Headboard",(x+.45,4.96,4.05),(1.55,.13,1.1),wood)
-        box("Dresser",(x-.95,4.85,3.85),(.65,.75,.82),wood)
-        for z in (3.64,3.91,4.12): box("Drawer pull",(x-.95,4.45,z),(.18,.04,.04),bronze)
-        box("Woven rug",(x,2.05,3.42),(1.45,1.15,.025),red if i%2 else green)
-        C.lantern((x*100-95,483,444))
-    box("Final room partition",(left+5*room,3.35,5),(.13,5.1,3.2),plaster)
-    for x in (-5.8,-2.35,2.85):
-        for y in (-3,.2): dining(x,y,"Emerald" if y>0 else "Planks")
+    from stag_interior import staircase, lounge, ground_hall
+    from stag_rooms import guest_rooms
+    C.mats.update(Plaster=plaster,Linen=linen)
+    staircase(C)
+    guest_rooms(C)
+    lounge(C)
+    ground_hall(C,dining)
     inn_bar()
     box("Bar front",(-4.8,4.2,.55),(6,.85,1.1),wood)
     box("Polished bar top",(-4.8,4.2,1.14),(6.2,1.05,.15),wood)
@@ -342,7 +322,7 @@ def inn():
     for side in (-1,1):
         for yy in (-420,0,420):
             C.pointed_window(side*928,yy,83,side*math.pi/2)
-        C.pointed_window(side*882,-165,108,-side*math.pi/2)
+        C.pointed_window(side*875,-165,108,-side*math.pi/2)
     for side in (-1,1):
         for row in range(12):
             box("Gable infill",(side*9,0,6.8+(row+.5)*4/12),(.28,12*(1-(row+1)/12)+.1,4/12),plaster)

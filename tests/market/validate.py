@@ -38,7 +38,7 @@ class Model:
 
     def read(self, i):
         a = self.doc['accessors'][i]
-        fmt = struct.Struct('<' + {'SCALAR':'1','VEC2':'2','VEC3':'3','VEC4':'4'}[a['type']]
+        fmt = struct.Struct('<' + {'SCALAR':'1','VEC2':'2','VEC3':'3','VEC4':'4','MAT4':'16'}[a['type']]
                             + {5121:'B',5123:'H',5125:'I',5126:'f'}[a['componentType']])
         view = self.view(a['bufferView'])
         offset = a.get('byteOffset', 0)
@@ -131,6 +131,34 @@ class Model:
                 hair += 1
         assert min(hair,cloth)>len(pos)*.025 and hair+cloth<len(pos)*.85
 
+    def check_arms(self, skin):
+        # Recover the actual skinned bind frame, including the importer's
+        # quarter-turn above the pelvis. Bare hands and gloves have different
+        # finger axes. A rebake that changes either needs a new correction.
+        joints = [self.doc['nodes'][i]['name'] for i in skin['joints']]
+        bind = {}
+        for name, m in zip(joints, self.read(skin['inverseBindMatrices'])):
+            # Invert the column-major rigid transform at the joint origin.
+            bind[name] = tuple(-sum(m[4*i+j]*m[12+j] for j in range(3)) for i in range(3))
+        head, feet = bind['Head'], bind['Foot_L']
+        assert head[1]-feet[1] > .9, (self.name, 'expected upright GLB')
+        part = self.doc['meshes'][0]['primitives'][0]['attributes']
+        vertices = self.read(part['POSITION'])
+        ids, weights = self.read(part['JOINTS_0']), self.read(part['WEIGHTS_0'])
+        for side, sign in (('_L', 1), ('_R', -1)):
+            shoulder, elbow, wrist = (bind[k+side] for k in ('UpperArm', 'Forearm', 'Hand'))
+            assert shoulder[1] > elbow[1] > wrist[1] and sign*(wrist[0]-shoulder[0]) > .1
+            assert .33 < math.dist(shoulder, elbow)+math.dist(elbow, wrist) < .35
+            assert bind['Toe'+side][2] > bind['Foot'+side][2]+.05
+            hand = joints.index('Hand'+side)
+            fingers = [point for point, js, ws in zip(vertices, ids, weights)
+                       if hand in js and ws[js.index(hand)] > .95]
+            tip = min(v[1] for v in fingers)
+            tips = [v for v in fingers if v[1] < tip+.02]
+            dx, dy = (sum(v[k] for v in tips)/len(tips)-wrist[k] for k in (0, 1))
+            slope = .54 if self.name in ('Fair_Apothecary','Fair_Weaver') else .04
+            assert dy < -.05 and abs(math.atan2(sign*dx, -dy)-slope) < .20, (self.name, side, dx, dy)
+
     def rig(self):
         d = self.doc
         skin = d['skins'][0]
@@ -139,6 +167,7 @@ class Model:
         bones = {d['nodes'][i]['name'] for i in joints}
         hands = {'Hand_L','Hand_R'}
         assert hands | {'Pelvis','Spine','Chest','Head','Forearm_L','Forearm_R'} <= bones
+        self.check_arms(skin)
         clips = {a['name']:a for a in d['animations']}
         for name, expected in [('Walk_Fast_Loop',28/30), ('Serve_Drinks',102/30)]:
             anim = clips[name]

@@ -795,15 +795,18 @@ namespace CryptSettlements
    if(!bDetailed) Building(FVector(L.X,L.Y,Ground),L.W,L.D,L.Style,true);
    if(bDetailed && L.Style==2)
    {
-    // Warm local interior lighting, limited radius and no dynamic shadows for mobile.
-    for(float Z:{240.f,575.f})
-     for(float X:{-500.f,0.f,500.f})
+    // Follow the actual imported entrance, keeping the lights along the
+    // long axis in both the common room and the upstairs gallery.
+    const FVector Front=(Doors.Last().Outside-Doors.Last().Threshold).GetSafeNormal2D();
+    const FVector Along(-Front.Y,Front.X,0);
+    for(float Z:{242.f,570.f})
+     for(float X:{-533.f,0.f,533.f})
      {
       auto* Light=NewObject<UPointLightComponent>(District);
       District->AddInstanceComponent(Light);
       Light->SetupAttachment(Root);
       Light->SetMobility(EComponentMobility::Movable);
-      Light->SetRelativeLocation(FVector(L.X+X,L.Y-100,Ground+Z));
+      Light->SetRelativeLocation(FVector(L.X,L.Y,Ground+Z)+Along*X+Front*(Z>340.f?-52.:68.));
       Light->SetLightColor(FLinearColor(1.f,.67f,.37f));
       Light->SetIntensity(4600);
       Light->SetAttenuationRadius(750);

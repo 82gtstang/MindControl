@@ -58,10 +58,19 @@ namespace
    if(World->LineTraceSingleByChannel(Hit,Center+Front*1100+Raise,Center+Front*440+Raise,ECC_Visibility,Query))
     continue;
    const FVector Side(-Front.Y,Front.X,0);
-   const FVector Room=Center-Front*205-Side*125;
-   if(World->LineTraceSingleByChannel(Hit,Room+FVector(0,0,420),Room+FVector(0,0,310),ECC_Visibility,Query)
-      && Hit.ImpactNormal.Z>.7)
-    return FVector(Room.X,Room.Y,Hit.ImpactPoint.Z+Half+4);
+   // Check the way out of room III, too. Depending on the imported axes
+   // the opposite offset points at the jamb between rooms III and IV.
+   for(double Across:{-125.,125.})
+   {
+    const FVector Room=Center-Front*205+Side*Across;
+    const FVector A=Room+FVector(0,0,450);
+    const FVector Margin=Side*(Hero->GetCapsuleComponent()->GetScaledCapsuleRadius()+4.);
+    if(World->LineTraceTestByChannel(A-Margin,A-Margin+Front*175,ECC_Visibility,Query) ||
+       World->LineTraceTestByChannel(A+Margin,A+Margin+Front*175,ECC_Visibility,Query)) continue;
+    if(World->LineTraceSingleByChannel(Hit,Room+FVector(0,0,420),Room+FVector(0,0,310),ECC_Visibility,Query)
+       && Hit.ImpactNormal.Z>.7)
+     return FVector(Room.X,Room.Y,Hit.ImpactPoint.Z+Half+4);
+   }
   }
   return CryptWorld::InnBedroom(Half);
  }

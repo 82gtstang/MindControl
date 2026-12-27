@@ -1,4 +1,4 @@
-"""Run in Blender with --python-exit-code 1 -P check_interiors.py -- <medieval output>.
+"""Run in Blender with --python-exit-code 1 -P check_interiors.py -- <medieval output> [Stag_Inn].
 
 Check the generated, joined meshes including the solid decor. These sample
 rays catch most accidental blocked aisles and landings without loading Unreal.
@@ -24,6 +24,56 @@ BUILDINGS = [
 ]
 
 
+def check_inn_routes(mesh):
+    # Use the same solid furniture, rails and floor triangles as complex
+    # collision in the game. Sample between all turns, including both ends
+    # of the flight, where an isolated probe per tread misses a barrier.
+    def path_to_room(lane, room):
+        x, y = 0., -6.32
+        yield x, y, .18
+        for end_x, end_y, level in (
+            (0., lane, .16), (.76, lane, .16), (6.60, lane, None),
+            (7.55, lane, 3.4), (7.55, .32, 3.4),
+            (room, .32, 3.4), (room, 2.33, 3.4),
+        ):
+            # Four samples per tread, offset from the vertical riser faces,
+            # then one more on the top landing.
+            count = 18*4 + 1 if level is None else math.ceil(math.hypot(end_x-x, end_y-y) / .08)
+            for i in range(1, count + 1):
+                z = level if level is not None else .16 + .18 * min(18, 1 + (i-1)//4)
+                yield x + (end_x-x)*i/count, y + (end_y-y)*i/count, z
+            x, y = end_x, end_y
+
+    def traverse(points, direction):
+        feet = points[0][2]
+        for x, y, expected in points:
+            # Follow actual support from the previous foot height. Match
+            # CryptHero's 45 cm step search and 48 degree walkable surface.
+            hit, normal, _, _ = mesh.ray_cast((x, y, feet+.45), (0, 0, -1), .90)
+            if hit is None or normal.z < math.cos(math.radians(48)):
+                raise ValueError(f"Stag_Inn {direction} missing walkable floor at {x:.2f}, {y:.2f}")
+            # An 18 cm rise allows a few extra centimetres for runner trim.
+            if abs(hit.z-expected) > .06 or abs(hit.z-feet) > .23:
+                raise ValueError(f"Stag_Inn {direction} unexpected step at {x:.2f}, {y:.2f}"
+                                 f" from {feet:.2f} to {hit.z:.2f}, expected {expected:.2f}")
+            feet = hit.z
+            # Overlapping spheres cover the player's torso and head with
+            # clearance to either side. Leave room for the next riser.
+            for h in (.70, .89, 1.08, 1.27, 1.46, 1.65):
+                obstacle = mesh.find_nearest((x, y, feet+h), .43)[0]
+                if obstacle is not None:
+                    raise ValueError(f"Stag_Inn {direction} blocked at {x:.2f}, {y:.2f},"
+                                     f" floor {feet:.2f} by {obstacle}")
+
+    for room in range(5):
+        center = -8.8 + 3.02 * (room + .5)
+        for lane in (-2.70, -2., -1.30):
+            route = list(path_to_room(lane, center))
+            traverse(route, f"to room {room+1}")
+            traverse(route[::-1], f"from room {room+1}")
+    print("Stag_Inn passed 30 walks, 3 lanes, 18 risers, both landings and 5 rooms")
+
+
 def verify(folder, name, width, depth, floors, height):
     bpy.ops.wm.open_mainfile(filepath=str(folder / (name + ".blend")))
     obj = bpy.data.objects[name]
@@ -39,6 +89,8 @@ def verify(folder, name, width, depth, floors, height):
         if mesh.ray_cast(point, (0, 0, 1), 1.72)[0] is not None:
             raise ValueError(f"{name} obstructed at {label} {point}")
 
+    if name == "Stag_Inn":
+        check_inn_routes(mesh)
     for dx in (-.38, 0, .38):
         for z in (.26, .5, 1.25, 1.7, 1.98):
             door = (dx, -depth / 2 - 1, z)
@@ -54,8 +106,6 @@ def verify(folder, name, width, depth, floors, height):
                 center = -8.8 + 3.02 * (room + .5)
                 for i in range(8):
                     walk(center + dx, .3 + i * .26, 3.4, "guest room")
-            for i in range(22):
-                walk(7.75 + dx, 4 - (i + .5) * 7.5 / 22, .16 + (i + 1) * 3.24 / 22, "inn stairs")
         else:
             run = depth * .62
             steps = math.ceil(height / .16)
@@ -68,6 +118,10 @@ def verify(folder, name, width, depth, floors, height):
     print(f"{name} passed 15 entry rays and {checks} walk samples")
 
 
-root = Path(sys.argv[sys.argv.index("--") + 1]).resolve()
+args = sys.argv[sys.argv.index("--") + 1:]
+if len(args) not in (1, 2) or (len(args) == 2 and args[1] not in {b[0] for b in BUILDINGS}):
+    raise ValueError("Expected output directory and optionally one known building name")
+root = Path(args[0]).resolve()
 for building in BUILDINGS:
-    verify(root, *building)
+    if len(args) == 1 or building[0] == args[1]:
+        verify(root, *building)

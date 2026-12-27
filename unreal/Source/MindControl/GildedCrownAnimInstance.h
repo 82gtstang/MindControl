@@ -19,6 +19,7 @@ public:
  void InitializeProps(UAnimSequence* KitClip,const TArray<int32>& GripChain,int32 CaneIndex);
  void SetShowPose(double Seconds,double Weight,double KitSeconds,bool AtBarrel,bool Holding);
  // Roles 0..8 are idle, apothecary, talk, inspect, beckon, bake, sentry, scout and porter.
+ void InitializeMarket(UAnimSequence* WalkClip,const FQuat& MeshToFacing,bool bGloves);
  void SetMarketPose(double Seconds,int32 Role,double WalkPhase=0.,double WalkAlpha=0.,double LookYaw=0.);
 protected:
  virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;
@@ -33,6 +34,8 @@ private:
  int32 Cane=INDEX_NONE;
  float KitTime=0.f;
  bool bAtBarrel=false,bHoldingKit=false;
+ FQuat MarketAlignment=FQuat::Identity;
+ bool bMarketGloves=false;
  int32 MarketRole=INDEX_NONE;
  double MarketSeconds=0.,MarketLook=0.,MarketPhase=0.;
  float DanceTime=0.f,DanceWeight=0.f;

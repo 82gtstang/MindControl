@@ -6,7 +6,7 @@ scripts=Path(__file__).resolve().parent
 sys.path.insert(0,str(scripts))
 import crown_joinery as C
 signature=hashlib.sha256(b"".join((scripts/f).read_bytes() for f in
-   ("build_medieval_assets.py","ravenshollow_assets.py","crown_joinery.py"))).hexdigest()
+   ("build_medieval_assets.py","ravenshollow_assets.py","crown_joinery.py","stag_interior.py","stag_rooms.py"))).hexdigest()
 out=os.path.abspath(sys.argv[sys.argv.index("--")+1])
 os.makedirs(out,exist_ok=True)
 random.seed(42)

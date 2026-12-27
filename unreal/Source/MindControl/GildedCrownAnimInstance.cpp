@@ -12,9 +12,9 @@
 
 namespace CrownPerformance
 {
- // The approved Serve_Drinks opening pose is the bind pose on both rigs.
- // Cache the imported bind frames on the game thread. Component-space angles
- // then work across the glTF axis conversion without guessing local bone rolls.
+ // Use the same upright frame that places the merchant at the stall.
+ // The import can leave a quarter-turn above the pelvis. In that frame
+ // mesh Z may point backwards, so a downward reach would go straight out.
  struct FMarketRig
  {
   struct FJoint
@@ -23,25 +23,28 @@ namespace CrownPerformance
    FVector Bind=FVector::ZeroVector;
    FTransform Parent=FTransform::Identity;
   };
-  struct FLimb { FJoint Shoulder,Elbow,Wrist,Hip,Knee,Ankle,Toe; };
+  struct FLimb { FJoint Shoulder,Elbow,Wrist,Hip,Knee,Ankle; };
   FJoint Hips,Waist,Chest,Neck,Head;
   FLimb LegsAndArms[2];
-  FVector Forward=FVector::ForwardVector,Right=FVector::RightVector;
+  double RightSign=1.,HandSlope=0.;
   bool Ready=false,Checked=false;
 
-  void Cache(const USkeletalMesh* Mesh)
+  void Cache(const USkeletalMesh* Mesh,const FQuat& MeshToFacing,bool bGloves)
   {
    if(!Mesh) return;
    Checked=true;
    const auto& Ref=Mesh->GetRefSkeleton();
+   // Include placement in each parent space just once. Stall heading stays
+   // on the actor itself, so turning a stall never turns its gesture twice.
+   const FTransform Upright(MeshToFacing);
    auto Frames=Ref.GetRefBonePose();
    for(int32 I=0;I<Frames.Num();++I)
    {
     const int32 P=Ref.GetParentIndex(I);
-    if(P!=INDEX_NONE) Frames[I]=Frames[I]*Frames[P];
+    Frames[I]=Frames[I]*(P==INDEX_NONE?Upright:Frames[P]);
    }
    bool Complete=true;
-   auto Read=[&](const FString& Name,bool bOptional=false)
+   auto Read=[&](const FString& Name)
    {
     FJoint Joint;
     for(int32 I=0;I<Frames.Num();++I)
@@ -51,10 +54,10 @@ namespace CrownPerformance
      Joint.Index=I;
      Joint.Bind=Frames[I].GetTranslation();
      const int32 P=Ref.GetParentIndex(I);
-     if(P!=INDEX_NONE) Joint.Parent=Frames[P];
+     Joint.Parent=P==INDEX_NONE?Upright:Frames[P];
      return Joint;
     }
-    if(!bOptional) Complete=false;
+    Complete=false;
     return Joint;
    };
    Hips=Read(TEXT("Pelvis"));
@@ -72,16 +75,17 @@ namespace CrownPerformance
     Limb.Hip=Read(FString(TEXT("Thigh"))+Suffix);
     Limb.Knee=Read(FString(TEXT("Shin"))+Suffix);
     Limb.Ankle=Read(FString(TEXT("Foot"))+Suffix);
-    Limb.Toe=Read(FString(TEXT("Toe"))+Suffix,true);
    }
    const auto& L=LegsAndArms[0];
    const auto& R=LegsAndArms[1];
-   Forward=((L.Toe.Bind-L.Ankle.Bind)+(R.Toe.Bind-R.Ankle.Bind)).GetSafeNormal2D();
-   Right=(R.Hip.Bind-L.Hip.Bind).GetSafeNormal2D();
-   // Interchange can prune unweighted end joints on enclosed riding boots.
-   if(L.Toe.Index==INDEX_NONE || R.Toe.Index==INDEX_NONE)
-    Forward=FVector::CrossProduct(Right,FVector::UpVector).GetSafeNormal2D();
-   Ready=Complete && !Forward.IsNearlyZero() && !Right.IsNearlyZero();
+   const double Width=R.Shoulder.Bind.Y-L.Shoulder.Bind.Y;
+   RightSign=Width<0.?-1.:1.;
+   // The fitted gloves hang nearly vertically. The two bare-handed meshes
+   // have a pronounced outward splay in the bind pose.
+   HandSlope=bGloves?.04:.54;
+   // Leave an unknown rig in its natural rest pose instead of twisting it.
+   Ready=Complete && Head.Bind.Z>Hips.Bind.Z && Hips.Bind.Z>L.Ankle.Bind.Z &&
+         Hips.Bind.Z>R.Ankle.Bind.Z && FMath::Abs(Width)>KINDA_SMALL_NUMBER;
    if(!Ready) UE_LOG(LogTemp,Warning,TEXT("Market gestures require the approved bind pose on %s"),*Mesh->GetName());
   }
 
@@ -98,7 +102,7 @@ namespace CrownPerformance
    };
    auto Motion=MarketGestures::sample(Role,Seconds);
    Motion.yaw=std::clamp(Motion.yaw+LookYaw,-.79,.79);
-   const FVector Up=FVector::UpVector;
+   const FVector Forward=FVector::ForwardVector,Right=FVector::RightVector,Up=FVector::UpVector;
    // Move the hips across the supporting leg without dragging either boot.
    const double LegHeight=Hips.Bind.Z-LegsAndArms[0].Ankle.Bind.Z;
    const FVector Shift=LegHeight*(Right*(.026*Motion.balance)-Forward*(.029*Motion.lean)-Up*Motion.settle);
@@ -134,7 +138,7 @@ namespace CrownPerformance
    {
     const auto& Limb=LegsAndArms[I];
     const auto& Action=I==0?Motion.left:Motion.right;
-    const double Side=I==0?-1.:1.;
+    const double Side=I==0?-RightSign:RightSign;
     const FVector Upper=Limb.Elbow.Bind-Limb.Shoulder.Bind;
     const FVector Lower=Limb.Wrist.Bind-Limb.Elbow.Bind;
     const double A=Upper.Size(),B=Lower.Size();
@@ -150,10 +154,10 @@ namespace CrownPerformance
     const FVector Elbow=Axis*Along+Bend*std::sqrt(std::max(0.,A*A-Along*Along));
     const FQuat Humerus=FQuat::FindBetweenNormals(Upper/A,Elbow.GetSafeNormal());
     const FQuat Forearm=FQuat::FindBetweenNormals(Lower/B,(Axis*D-Elbow).GetSafeNormal());
-    // The bind hand slopes outward. First centre it, then articulate the palm
-    // independently of the elbow so a carried object stays upright.
+    // Centre the fingers, roll about their long axis, then lift the hand.
+    // Folding roll into the lateral bend used to turn the fingers sideways.
     const FQuat Hand=FQuat(Up,-Side*Action.inward)*FQuat(Right,-Action.pitch)*
-                     FQuat(Forward,-Side*(.42+Action.roll));
+                     FQuat(Up,Side*Action.roll)*FQuat(Forward,-Side*HandSlope);
     Turn(Limb.Shoulder,Torso.Inverse()*Humerus);
     Turn(Limb.Elbow,Humerus.Inverse()*Forearm);
     Turn(Limb.Wrist,Forearm.Inverse()*Hand);
@@ -174,7 +178,7 @@ namespace CrownPerformance
     Pose.SetRotation((Basis.Inverse()*Delta*Basis*Pose.GetRotation()).GetNormalized());
    };
    const auto Flow=MarketGestures::walk(Role,Seconds,Phase,LookYaw);
-   const FVector Up=FVector::UpVector;
+   const FVector Forward=FVector::ForwardVector,Right=FVector::RightVector,Up=FVector::UpVector;
    Add(Waist,FQuat(Right,Flow.lean)*FQuat(Up,.46*Flow.twist));
    Add(Chest,FQuat(Forward,Flow.tilt)*FQuat(Up,.54*Flow.twist));
    Add(Neck,FQuat(Up,.38*Flow.yaw)*FQuat(Right,.32*Flow.chin));
@@ -182,7 +186,7 @@ namespace CrownPerformance
    for(int32 I=0;I<2;++I)
    {
     const auto& Arm=LegsAndArms[I];
-    const double Side=I==0?-1.:1.;
+    const double Side=I==0?-RightSign:RightSign;
     Add(Arm.Shoulder,FQuat(Right,Side*Flow.swing-.46*Flow.elbow));
     Add(Arm.Elbow,FQuat(Right,Flow.elbow));
     Add(Arm.Wrist,FQuat(Right,Side*Flow.wrist-.18*Flow.elbow));
@@ -221,7 +225,7 @@ public:
   MarketLook=Anim->MarketLook;
   if(MarketRole!=INDEX_NONE && !MarketRig.Checked)
   {
-   if(auto* Body=Anim->GetOwningComponent()) MarketRig.Cache(Body->GetSkeletalMeshAsset());
+   if(auto* Body=Anim->GetOwningComponent()) MarketRig.Cache(Body->GetSkeletalMeshAsset(),Anim->MarketAlignment,Anim->bMarketGloves);
   }
  }
  virtual bool Evaluate(FPoseContext& Output) override
@@ -389,6 +393,13 @@ void UGildedCrownAnimInstance::SetShowPose(double Seconds,double Weight,double K
  DanceWeight=Dance?float(std::clamp(Weight,0.,1.)):0.f;
  if(DanceWeight>0.f)
   DanceTime=float(std::clamp(Seconds/CrownService::DanceDuration,0.,1.))*Dance->GetPlayLength();
+}
+
+void UGildedCrownAnimInstance::InitializeMarket(UAnimSequence* WalkClip,const FQuat& MeshToFacing,bool bGloves)
+{
+ Walk=WalkClip;
+ MarketAlignment=MeshToFacing;
+ bMarketGloves=bGloves;
 }
 
 void UGildedCrownAnimInstance::SetMarketPose(double Seconds,int32 Role,double WalkPhase,double WalkAlpha,double LookYaw)
