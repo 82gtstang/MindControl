@@ -858,6 +858,7 @@ void ACryptGameMode::BeginPlay()
  // Supply the mobile renderer with a real IsSky surface enclosing the ocean.
  auto* SkyMaterial=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Environment/MindControl/M_MobileAtmosphereSky.M_MobileAtmosphereSky"));
  auto* SkySphere=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+ TWeakObjectPtr<UMaterialInstanceDynamic> FairSky;
  if(SkyMaterial && SkySphere)
  {
   auto* Dome=GetWorld()->SpawnActor<AStaticMeshActor>(FVector::ZeroVector,FRotator::ZeroRotator);
@@ -868,6 +869,7 @@ void ACryptGameMode::BeginPlay()
    Mesh->SetMobility(EComponentMobility::Movable);
    Mesh->SetStaticMesh(SkySphere);
    Mesh->SetMaterial(0,SkyMaterial);
+   FairSky=Mesh->CreateDynamicMaterialInstance(0);
    Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
    Mesh->SetCastShadow(false);
    Dome->SetActorScale3D(FVector(20000.f));
@@ -891,6 +893,36 @@ void ACryptGameMode::BeginPlay()
  for(TActorIterator<ASkyLight> It(GetWorld());It;++It)
  {
   if(auto* Sky=It->GetLightComponent()) Sky->SetIntensity(1.5f);
+ }
+ if(FairSky.IsValid())
+ {
+  TArray<TWeakObjectPtr<UDirectionalLightComponent>> Sunlights;
+  for(TActorIterator<ADirectionalLight> It(GetWorld());It;++It)
+   if(auto* Day=Cast<UDirectionalLightComponent>(It->GetLightComponent()))
+    if(Day->Mobility==EComponentMobility::Movable) Sunlights.Add(Day);
+  TArray<FLinearColor> DayColors;
+  for(const auto& Lamp:Sunlights) DayColors.Add(Lamp->GetLightColor());
+  FTimerHandle TwilightTimer;
+  GetWorld()->GetTimerManager().SetTimer(TwilightTimer,FTimerDelegate::CreateWeakLambda(this,
+   [this,FairSky,Sunlights,DayColors,Last=-1.f]() mutable
+   {
+    if(!FairSky.IsValid()) return;
+    auto* Walker=UGameplayStatics::GetPlayerPawn(this,0);
+    if(!Walker) return;
+    const FVector Feet=Walker->GetActorLocation();
+    const float Distance=FVector::Dist2D(Feet,FVector(CryptWorld::RavenMarketX,0,Feet.Z));
+    const float Blend=FMath::SmoothStep(0.f,1.f,(5100.f-Distance)/3000.f);
+    if(Last==Blend) return;
+    Last=Blend;
+    FairSky->SetScalarParameterValue(TEXT("MarketEvening"),Blend);
+    for(int32 I=0;I<Sunlights.Num();++I)
+    {
+     auto* Lamp=Sunlights[I].Get();
+     if(!Lamp) continue;
+     Lamp->SetIntensity(4.f-1.58f*Blend);
+     Lamp->SetLightColor(DayColors[I]*FLinearColor(1.f,1.f-.235f*Blend,1.f-.415f*Blend));
+    }
+   }),.125f,true);
  }
  auto* Overworld=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Environment/MindControl/M_Overworld.M_Overworld"));
  CreateTerrain(GetWorld(),Grass,Dirt,Overworld,Cobble);

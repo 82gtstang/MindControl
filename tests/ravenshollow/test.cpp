@@ -69,7 +69,7 @@ int main(int argc,char** argv)
   for(auto step:trip)
   {
    check(!StreetBlocked(step,plots),"blocked commute",step);
-   for(int i=0;i<5;++i)
+   for(int i=0;i<8;++i)
    {
     const auto merchant=Merchant(i);
     check(Dist2(step,merchant)>Sq(90.),"merchant blocks route",step);

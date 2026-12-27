@@ -17,6 +17,8 @@ public:
  void InitializeService(UAnimSequence* WalkClip,UAnimSequence* ServeClip,const TArray<int32>& RightArm);
  void SetServicePose(double WalkPhase,double WalkAlpha,double ServePhase,double HoldAlpha);
  void SetDancePose(double Seconds,double Weight,bool bEast);
+ // Roles 0..5 are idle, apothecary, talk, inspect, beckon and bake.
+ void SetMarketPose(double Seconds,int32 Role,double WalkPhase=0.,double WalkAlpha=0.,double LookYaw=0.);
 protected:
  virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;
  virtual void DestroyAnimInstanceProxy(FAnimInstanceProxy* Proxy) override;
@@ -25,6 +27,8 @@ private:
  UPROPERTY(Transient) TObjectPtr<UAnimSequence> Walk=nullptr;
  UPROPERTY(Transient) TObjectPtr<UAnimSequence> Serve=nullptr;
  TArray<int32> Arm;
+ int32 MarketRole=INDEX_NONE;
+ double MarketSeconds=0.,MarketLook=0.;
  double DanceSeconds=0.,DanceWeight=0.;
  bool East=false;
  float WalkTime=0.f,ServeTime=0.f,StrideWeight=0.f,GripWeight=0.f;

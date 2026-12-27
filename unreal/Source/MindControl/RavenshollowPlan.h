@@ -25,12 +25,16 @@ inline Point Stall(int i)
  const double angle=(i+.5)*.7853981633974483;
  return {Market.x+1450.*std::cos(angle),1450.*std::sin(angle)};
 }
-inline constexpr int MerchantStalls[]={0,1,2,3,6};
+inline Point StallFront(int index)
+{
+ // The two stalls on the south approach address each other across the street.
+ const double a=(index==3?-107.:index==4?107.:(index+.5)*45.+180.)*.017453292519943295;
+ return {std::cos(a),std::sin(a)};
+}
 inline Point Merchant(int index)
 {
- const auto stall=Stall(MerchantStalls[index]);
- constexpr double ratio=1240./1450.;
- return {Market.x+(stall.x-Market.x)*ratio,stall.y*ratio};
+ const auto p=Stall(index),f=StallFront(index);
+ return {p.x-11.*f.x,p.y-11.*f.y};
 }
 // The quay passes through the western curtain. The eastern water gate spans the canal.
 inline constexpr Point WestWall[]={

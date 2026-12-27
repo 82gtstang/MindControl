@@ -13,7 +13,12 @@ names=["H5_Cottage","H5_Cottage_OneStory","H5_Cottage_TwoStory","A2_ArmorStand",
 names += ["Stag_Inn","Market_Fountain","Market_Stall_Red","Market_Stall_Green","Market_Stall_Ochre","General_Store","Guild_Hall","Town_Temple"]
 
 names += ["Grove_" + kind for kind in ("Oak","Elm","Birch","Pine","Willow","Hazel","Juniper","Rose","Heather")]
+market_props = ['Market_'+kind for kind in ['Apothecary', 'Bakery', 'Produce', 'Textiles', 'Sapphire', 'Loaf', 'Cobbles', 'RoyalFountain', 'Pennant', 'Cascade', 'Flowers']]
+market_cast = ['Fair_'+kind for kind in ['Apothecary', 'Weaver', 'Guard', 'Wayfarer', 'Magus']]
+names += market_props + market_cast
 for name in names:
+    is_actor = name in market_cast
+
     source=os.path.join(root,name+".glb")
     if not os.path.isfile(source):
         raise RuntimeError("Missing "+source)
@@ -25,9 +30,12 @@ for name in names:
     if not manager.import_asset(target,data,params):
         raise RuntimeError("Interchange import failed: "+name)
     meshes=[]
+    sequences=[]
     for asset_path in unreal.EditorAssetLibrary.list_assets(target,recursive=True):
         asset=unreal.EditorAssetLibrary.load_asset(asset_path)
-        if isinstance(asset,unreal.StaticMesh):
+        if is_actor and isinstance(asset,unreal.AnimSequence):
+            sequences.append(asset)
+        if isinstance(asset,unreal.SkeletalMesh if is_actor else unreal.StaticMesh):
             meshes.append(asset)
     if not meshes:
         raise RuntimeError("No static meshes imported: "+name)
@@ -38,12 +46,12 @@ for name in names:
         nanite=asset.get_editor_property("nanite_settings")
         nanite.set_editor_property("enabled",False)
         asset.set_editor_property("nanite_settings",nanite)
-        slots=asset.get_editor_property("static_materials")
+        slots=asset.get_editor_property("materials" if is_actor else "static_materials")
         if not slots:
             raise RuntimeError("No material slots on "+name)
         doc,binary=read_glb(source)
         assign_materials(asset,slots,doc,binary,dest+"/MobileMaterials")
-        if name in ("H5_Cottage","H5_Cottage_OneStory","H5_Cottage_TwoStory","A2_Armory","Blacksmith_Shop","Sorcerer_Shop","Stag_Inn","Market_Fountain","Market_Stall_Red","Market_Stall_Green","Market_Stall_Ochre","General_Store","Guild_Hall","Town_Temple"):
+        if name in ("Market_Apothecary","Market_Bakery","Market_Produce","Market_Textiles","Market_RoyalFountain","Market_Cobbles","H5_Cottage","H5_Cottage_OneStory","H5_Cottage_TwoStory","A2_Armory","Blacksmith_Shop","Sorcerer_Shop","Stag_Inn","Market_Fountain","Market_Stall_Red","Market_Stall_Green","Market_Stall_Ochre","General_Store","Guild_Hall","Town_Temple"):
             body=asset.get_editor_property("body_setup")
             if body is None:
                 raise RuntimeError("Missing collision body for "+name)
@@ -58,6 +66,19 @@ for name in names:
             raise RuntimeError("Cannot normalize mesh path: "+name)
         mesh=unreal.EditorAssetLibrary.load_asset(canonical)
     unreal.EditorAssetLibrary.save_loaded_asset(mesh)
+    if is_actor:
+        for clip in ("Walk_Fast_Loop","Serve_Drinks"):
+            search=clip.replace("_","").lower()
+            matches=[seq for seq in sequences if search in seq.get_name().replace("_","").lower()]
+            if len(matches)!=1 or matches[0].get_editor_property("sequence_length") < .75:
+                raise RuntimeError(name+" missing performance "+clip)
+            seq=matches[0]
+            dest_path=target+"/"+clip
+            if seq.get_path_name().split(".")[0]!=dest_path and not unreal.EditorAssetLibrary.rename_asset(seq.get_path_name(),dest_path):
+                raise RuntimeError("Cannot normalize animation "+dest_path)
+            if not unreal.EditorAssetLibrary.save_asset(dest_path,only_if_is_dirty=False):
+                raise RuntimeError("Cannot save "+dest_path)
+        unreal.EditorAssetLibrary.save_directory(target,only_if_is_dirty=False,recursive=True)
     unreal.log("MEDIEVAL_IMPORTED "+name)
 unreal.log("MEDIEVAL_IMPORT_COMPLETE "+str(len(names)))
 

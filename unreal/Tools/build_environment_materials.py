@@ -241,8 +241,32 @@ sky.set_editor_property("two_sided", True)
 mel = unreal.MaterialEditingLibrary
 mel.delete_all_material_expressions(sky)
 luminance = mel.create_material_expression(sky, unreal.MaterialExpressionSkyAtmosphereViewLuminance, -300, 0)
-if not mel.connect_material_property(luminance, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR):
-    raise RuntimeError("Unable to connect sky atmosphere luminance")
+# North over the castle the last light is apricot. Blend to the ordinary
+# atmosphere on the roads outside the square without a hard sky transition.
+evening = node(sky, unreal.MaterialExpressionScalarParameter)
+evening.set_editor_property("parameter_name",unreal.Name("MarketEvening"))
+evening.set_editor_property("default_value",0.)
+ray = node(sky, unreal.MaterialExpressionCameraVectorWS)
+horizon = node(sky, unreal.MaterialExpressionCustom)
+horizon.set_editor_property("output_type",unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+sky_ports = []
+for label in ("Daylight","ToEye","Evening"):
+    port=unreal.CustomInput()
+    port.set_editor_property("input_name",label)
+    sky_ports.append(port)
+horizon.set_editor_property("inputs",sky_ports)
+horizon.set_editor_property("code","""
+float3 dir = -ToEye.xyz;
+float h = saturate(dir.z);
+float glow = saturate(dot(dir, float3(0.951, -0.29, 0.102)));
+float3 band = lerp(float3(0.90,0.46,0.248),float3(0.47,0.34,0.584),smoothstep(0.025,0.235,h));
+float3 dusk = lerp(band,float3(0.082,0.098,0.287),smoothstep(0.17,0.62,h));
+dusk += float3(1.23,0.47,0.12) * pow(glow,18.);
+return lerp(Daylight.rgb,dusk,saturate(Evening));
+""")
+for expr,port in ((luminance,"Daylight"),(ray,"ToEye"),(evening,"Evening")):
+    connect(expr,"",horizon,port)
+output(horizon,"",unreal.MaterialProperty.MP_EMISSIVE_COLOR)
 mel.recompile_material(sky)
 unreal.EditorAssetLibrary.save_loaded_asset(sky, only_if_is_dirty=False)
 print("MOBILE_SKY_MATERIAL_SUCCESS", sky_path)

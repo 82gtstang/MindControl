@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Ravenshollow • walled town, furnished streets and riverside gardens
+run-name: Ravenshollow • lantern market, merchants and animated townspeople
 on:
   workflow_dispatch:
     inputs:
@@ -21,6 +21,10 @@ jobs:
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/ravenshollow/test.cpp -o /tmp/raven-town
           /tmp/raven-town
+          g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/market/test.cpp -o /tmp/market-life
+          /tmp/market-life
+          g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/market/gestures.cpp -o /tmp/fair-gestures
+          /tmp/fair-gestures
       - name: Test service, stage steps, synchronized dance, return trips and player clearance
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/pub-service/test.cpp -o /tmp/pub-service
@@ -444,6 +448,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Ravenshollow entrance or stair blocked' }
           & $blender.FullName -b -t 2 --python-exit-code 1 --python tools/raven_grove.py -- "$env:MEDIEVAL_ASSET_DIR"
           if ($LASTEXITCODE -ne 0) { throw 'Ravenshollow grove generation failed' }
+          foreach ($scriptName in @('raven_plaza','raven_stalls','market_people')) {
+            & $blender.FullName -b -t 2 --python-exit-code 1 --python "tools/$scriptName.py" -- "$env:MEDIEVAL_ASSET_DIR"
+            if ($LASTEXITCODE -ne 0) { throw "Market export failed in $scriptName" }
+          }
+          & $blender.FullName -b -t 2 --python-exit-code 1 --python tests/market/validate.py -- "$env:MEDIEVAL_ASSET_DIR"
+          if ($LASTEXITCODE -ne 0) { throw 'Invalid marketplace rig, material or interaction geometry' }
           $editor = Join-Path $env:UE_ROOT 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
           $project = Join-Path $env:GITHUB_WORKSPACE 'unreal\MindControl.uproject'
           $script = Join-Path $env:GITHUB_WORKSPACE 'tools\import_medieval_assets.py'
@@ -462,7 +472,7 @@ jobs:
           $process = Start-Process -FilePath $editor -ArgumentList $arguments -PassThru
           # Wait for Unreal itself; Android tooling can leave a child process running.
           $process.WaitForExit()
-          if ($process.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'MEDIEVAL_IMPORT_COMPLETE 39' -Quiet) -or !(Select-String -Path $log -Pattern 'SHOP_SIGN_IMPORT_COMPLETE 7' -Quiet)) {
+          if ($process.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'MEDIEVAL_IMPORT_COMPLETE 55' -Quiet) -or !(Select-String -Path $log -Pattern 'SHOP_SIGN_IMPORT_COMPLETE 7' -Quiet)) {
             if (Test-Path $log) { Get-Content $log -Tail 120 }
             throw "Medieval import failed: $($process.ExitCode)"
           }
@@ -680,7 +690,12 @@ jobs:
           if ($apks.Count -eq 0) { throw 'No APK was produced.' }
           $cups = @(Get-ChildItem 'unreal\Saved\Cooked\Android*\MindControl\Content\Environment\GildedCrown\Runtime\Tankard\Tankard.uasset' -ErrorAction SilentlyContinue)
           if (!$cups.Count) { throw 'Missing cooked Android tankard' }
-          $townMeshes = @('Stag_Inn','Guild_Hall','Town_Temple','General_Store','A2_Armory','Blacksmith_Shop','Sorcerer_Shop','Market_Fountain','Market_Stall_Green','Market_Stall_Red','Market_Stall_Ochre','H5_Cottage','H5_Cottage_OneStory','H5_Cottage_TwoStory','Grove_Oak','Grove_Elm','Grove_Birch','Grove_Pine','Grove_Willow','Grove_Hazel','Grove_Juniper','Grove_Rose','Grove_Heather')
+          $townMeshes = @('Stag_Inn','Guild_Hall','Town_Temple','General_Store','A2_Armory','Blacksmith_Shop','Sorcerer_Shop','Market_Fountain','Market_Stall_Green','Market_Stall_Red','Market_Stall_Ochre','H5_Cottage','H5_Cottage_OneStory','H5_Cottage_TwoStory','Grove_Oak','Grove_Elm','Grove_Birch','Grove_Pine','Grove_Willow','Grove_Hazel','Grove_Juniper','Grove_Rose','Grove_Heather','Market_Apothecary','Market_Bakery','Market_Produce','Market_Textiles','Market_Sapphire','Market_Loaf','Market_Cobbles','Market_RoyalFountain','Market_Pennant','Market_Cascade','Market_Flowers','Fair_Apothecary','Fair_Weaver','Fair_Guard','Fair_Wayfarer','Fair_Magus')
+          foreach ($actor in @('Fair_Apothecary','Fair_Guard','Fair_Magus','Fair_Wayfarer','Fair_Weaver')) {
+            foreach ($clip in @('Walk_Fast_Loop','Serve_Drinks')) {
+              if (!(Test-Path "unreal\Saved\Cooked\Android*\MindControl\Content\Environment\MindControl\Medieval\$actor\$clip.uasset")) { throw "Missing market animation $actor/$clip" }
+            }
+          }
           foreach ($asset in $townMeshes) {
             $cooked = @(Get-ChildItem "unreal\Saved\Cooked\Android*\MindControl\Content\Environment\MindControl\Medieval\$asset\$asset.uasset" -ErrorAction SilentlyContinue)
             if (!$cooked.Count) { throw "Missing cooked Ravenshollow mesh $asset" }

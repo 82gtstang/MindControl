@@ -2,6 +2,7 @@
 
 #include "CryptWorldLayout.h"
 #include "RavenGardens.h"
+#include "RavenMarket.h"
 #include "CryptHero.h"
 #include "CryptDungeons.h"
 #include "Components/PointLightComponent.h"
@@ -67,6 +68,7 @@ namespace CryptSettlements
  struct FResident
  {
   TArray<FVector> Route;
+  double PathLength=0.;
   float Shift;
   float Height;
   bool bPet;
@@ -371,76 +373,94 @@ namespace CryptSettlements
    Box(Fortification,Gateway+FVector(0,98.*I,(Z+825.)*.5),FVector(414,106,825.-Z));
    if(I%2==0) Box(Fortification,Gateway+FVector(0,116.*I,1150.),FVector(220,118,175));
   }
-  // Central marketplace, fountain and stalls.
+  // Authored local origins are in the floor plane. Keep the street flush at its edge.
   const float MarketX=CryptWorld::RavenMarketX;
-
-  auto* FountainWater=Batch(Cube,Color(FLinearColor(.025f,.36f,.48f)),false);
-  // Round, tiered stone fountain in the center of the unobstructed plaza.
-  if(Cylinder)
+  const FVector Plaza(MarketX,0,Ground+19.);
+  const auto AtMarket=[&](const TCHAR* Id,bool bSolid,UMaterialInterface* Override=nullptr)
   {
-   auto* Plaza=Batch(Cylinder,Cobble,true);
-   Box(Plaza,FVector(MarketX,0,Ground+4),FVector(3900,3900,8));
+   UStaticMesh* Mesh=RavenFair::Prop(Id);
+   if(!Mesh){UE_LOG(LogTemp,Error,TEXT("Missing market asset %s"),Id);return static_cast<UInstancedStaticMeshComponent*>(nullptr);}
+   auto* Group=Batch(Mesh,Override,bSolid);
+   if(!bSolid) Group->SetCastShadow(false);
+   return Group;
+  };
+  if(auto* Stones=AtMarket(TEXT("Cobbles"),true))
+   Stones->AddInstance(FTransform(Plaza-FVector(0,0,12)));
+  else Box(Road,Plaza-FVector(0,0,9),FVector(3900,3900,18));
+  if(auto* Spring=AtMarket(TEXT("RoyalFountain"),true)) Spring->AddInstance(FTransform(Plaza));
+  auto* Waterfall=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Environment/MindControl/M_Waterfall.M_Waterfall"));
+  auto* Current=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Environment/MindControl/M_River.M_River"));
+  if(auto* CurtainWater=AtMarket(TEXT("Cascade"),false,Waterfall)) CurtainWater->AddInstance(FTransform(Plaza));
+  auto* Pools=Batch(Cylinder?Cylinder:Cube,Current?Current:Glass,false);
+  for(auto Disc:{FVector(462,462,89),FVector(248,248,247),FVector(124,124,358)})
+   Box(Pools,Plaza+FVector(0,0,Disc.Z-2),FVector(Disc.X,Disc.Y,4));
+  auto* Mist=Batch(Sphere,Color(FLinearColor(.57f,.87f,.95f)),false,true);
+  Mist->SetCullDistances(1800,2900);
+  for(int32 I=0;I<72;++I) Mist->AddInstance(FTransform::Identity);
+  const TCHAR* Goods[]={TEXT("Textiles"),TEXT("Produce"),TEXT("Apothecary"),TEXT("Bakery")};
+  constexpr int32 Kinds[]={0,1,2,3,2,0,1,3};
+  UInstancedStaticMeshComponent* Booths[4]{};
+  for(int32 J=0;J<4;++J) Booths[J]=AtMarket(Goods[J],true);
+  for(int32 I=0;I<RavenFair::Stalls;++I)
+  {
+   auto* Booth=Booths[Kinds[I]];
+   if(!Booth) continue;
+   const auto At=RavenPlan::Stall(I),Aim=RavenFair::Front(I);
+   const FVector Counter(At.x,At.y,Plaza.Z),Face(Aim.x,Aim.y,0);
+   // All the booths extend 13 cm farther back than the origin. Detect the imported axes.
+   const FVector Back=Booth->GetStaticMesh()->GetBounds().Origin.GetSafeNormal2D();
+   const double Axis=Back.IsNearlyZero()?-90.:(-Back).Rotation().Yaw;
+   Booth->AddInstance(FTransform(FRotator(0,Face.Rotation().Yaw-Axis,0),Counter));
+   auto* Glow=NewObject<UPointLightComponent>(District);
+   District->AddInstanceComponent(Glow);Glow->SetupAttachment(Root);
+   Glow->SetMobility(EComponentMobility::Movable);
+   Glow->SetRelativeLocation(Counter+Face*68.+FVector(0,0,211.));
+   Glow->SetLightColor(FLinearColor(1.f,.48f,.165f));
+   Glow->SetIntensity(5200.f);Glow->SetAttenuationRadius(448.f);Glow->SetCastShadows(false);
+   Glow->RegisterComponent();
   }
-  else Box(Road,FVector(MarketX,0,Ground+4),FVector(3900,3900,8));
-  const bool bDetailedFountain=MedievalMesh(TEXT("Market_Fountain"),FVector(MarketX,0,Ground+12));
-  if(!bDetailedFountain && Cylinder)
+  auto* Standards=AtMarket(TEXT("Pennant"),false);
+  auto* WindowBoxes=AtMarket(TEXT("Flowers"),false);
+  const auto DressFront=[&](FVector Center,FVector Threshold,FVector Outside)
   {
-   auto* Basin=Batch(Cylinder,Stone,true);
-   auto* Pool=Batch(Cylinder,Color(FLinearColor(.025f,.36f,.48f)),false);
-   Box(Basin,FVector(MarketX,0,Ground+18),FVector(720,720,36));
-   Box(Pool,FVector(MarketX,0,Ground+39),FVector(630,630,8));
-   for(int32 I=0;I<32;++I)
+   if(FVector::DistSquared2D(Center,Plaza)>FMath::Square(6200.)) return;
+   const FVector Face=(Outside-Threshold).GetSafeNormal2D();
+   const FVector Across(-Face.Y,Face.X,0);
+   // Recover the GLB forward direction using the same import convention as the stalls.
+   if(!Booths[0]) return;
+   const FVector Direction=-Booths[0]->GetStaticMesh()->GetBounds().Origin.GetSafeNormal2D();
+   const FRotator Facing(0,Face.Rotation().Yaw-Direction.Rotation().Yaw,0);
+   if(Standards) Standards->AddInstance(FTransform(Facing,Threshold-Face*48.+Across*295.+FVector(0,0,396.)));
+   if(WindowBoxes) for(double Side:{-1.,1.})
+    WindowBoxes->AddInstance(FTransform(Facing,Threshold-Face*46.+Across*(Side*226.)+FVector(0,0,338.)));
+  };
+  auto Company=MakeShared<RavenFair::FCompany>();
+  Company->Init(World,&ServiceMeshOffset);
+  const auto FairTick=[World,Company,Plaza,Mist]()
+  {
+   auto* PC=World->GetFirstPlayerController();
+   const auto* Viewer=PC?PC->GetPawn():nullptr;
+   const FVector Eye=Viewer?Viewer->GetActorLocation():FVector::ZeroVector;
+   const double Clock=World->GetTimeSeconds();
+   Company->Perform(Eye,Clock,Plaza.Z);
+   if(FVector::DistSquared2D(Eye,Plaza)>FMath::Square(3000.)) return;
+   for(int32 I=0;I<72;++I)
    {
-    const float A=I*360.f/32.f;
-    const FVector R=FRotator(0,A,0).RotateVector(FVector(340,0,0));
-    Box(Wall,FVector(MarketX,0,Ground+62)+R,FVector(44,69,68),FRotator(0,A,0));
+    const int32 Tier=I%3;
+    constexpr double StartR[]={3.,69.,132.},EndR[]={42.,105.,195.};
+    constexpr double StartZ[]={413.,360.,249.},EndZ[]={358.,247.,89.};
+    const double Phase=Clock*(1.38-.205*Tier)+I*.618034;
+    const double T=Phase-std::floor(Phase);
+    const double A=RavenFair::Tau*(I/3)/24.+Tier*.17;
+    const double R=StartR[Tier]+(EndR[Tier]-StartR[Tier])*T;
+    const double Z=StartZ[Tier]+(EndZ[Tier]-StartZ[Tier])*T*T+(Tier?10.:96.)*T*(1.-T);
+    const FVector Position=Plaza+FVector(R*std::cos(A),R*std::sin(A),Z);
+    Mist->UpdateInstanceTransform(I,FTransform(FQuat::Identity,Position,FVector(.029,.029,.045+.068*T)),false,I==71,true);
    }
-   Box(Basin,FVector(MarketX,0,Ground+83),FVector(195,195,88));
-   Box(Basin,FVector(MarketX,0,Ground+151),FVector(72,72,125));
-   Box(Basin,FVector(MarketX,0,Ground+218),FVector(240,240,25));
-   Box(Pool,FVector(MarketX,0,Ground+234),FVector(208,208,8));
-   Box(Basin,FVector(MarketX,0,Ground+270),FVector(46,46,90));
-  }
-  else if(!bDetailedFountain)
-  {
-   Box(Wall,FVector(MarketX,0,Ground+35),FVector(480,480,70));
-   Box(FountainWater,FVector(MarketX,0,Ground+75),FVector(390,390,12));
-  }
-  if(bDetailedFountain)
-  {
-   // Independent visible water discs: not dependent on GLB translucency or face winding.
-   auto* FlowMaterial=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Environment/MindControl/M_River.M_River"));
-   auto* VisibleWater=Batch(Cylinder?Cylinder:Cube,FlowMaterial?FlowMaterial:Color(FLinearColor(.055f,.43f,.56f)),false);
-   Box(VisibleWater,FVector(MarketX,0,Ground+12+57),FVector(625,625,4));
-   Box(VisibleWater,FVector(MarketX,0,Ground+12+257),FVector(235,235,4));
-   auto* Drops=Batch(Sphere,Color(FLinearColor(.42f,.76f,.84f)),false,true);
-   for(int32 I=0;I<48;++I) Drops->AddInstance(FTransform::Identity);
-   FTimerHandle FlowTimer;
-   World->GetTimerManager().SetTimer(FlowTimer,FTimerDelegate::CreateWeakLambda(District,[World,Drops,MarketX,Ground]()
-   {
-    const float T=World->GetTimeSeconds();
-    for(int32 I=0;I<48;++I)
-    {
-     const float A=(I%12)*PI/6;
-     const float P=FMath::Fmod(T*.85f+(I/12)*.25f,1.f);
-     const float R=128+70*P;
-     Drops->UpdateInstanceTransform(I,FTransform(FRotator::ZeroRotator,FVector(MarketX+R*FMath::Cos(A),R*FMath::Sin(A),Ground+275-200*P*P),FVector(.045,.045,.12)),false,I==47,true);
-    }
-   }),.05f,true);
-  }
-  const TCHAR* Awning[]={TEXT("Market_Stall_Green"),TEXT("Market_Stall_Red"),TEXT("Market_Stall_Ochre")};
-  constexpr int32 Stripes[]={0,1,2,1,0,2,1,0};
-  for(int32 Stall=0;Stall<8;++Stall)
-   {
-    const auto Site=RavenPlan::Stall(Stall);
-    const double SX=Site.x,SY=Site.y;
-    if(MedievalMesh(Awning[Stripes[Stall]],FVector(SX,SY,Ground+12),FVector(MarketX-SX,-SY,0).Rotation().Yaw+90)) continue;
-    Box(Timber,FVector(SX,SY,Ground+55),FVector(240,130,110));
-    for(float DX:{-105.f,105.f})
-     Box(Timber,FVector(SX+DX,SY,Ground+145),FVector(15,15,290));
-    for(int32 Stripe=0;Stripe<6;++Stripe)
-     Box(Shutters[Stripe%2],FVector(SX-125+Stripe*50,SY,Ground+290),FVector(50,210,15));
-   }
+  };
+  FTimerHandle MarketClock;
+  World->GetTimerManager().SetTimer(MarketClock,FTimerDelegate::CreateWeakLambda(District,FairTick),1.f/60.f,true);
+  FairTick();
 
   // Buildings face their local street. Door and window bays are actual openings.
   const auto Building = [&](FVector Base, float W, float D, int32 Style, bool bWork, float Yaw = 0.f, bool bSecret = false, bool bDungeon = false)
@@ -1452,10 +1472,6 @@ namespace CryptSettlements
   TArray<FResident> Residents;
   for(int32 Town=0;Town<5;++Town)
   {
-    const auto Site=RavenPlan::Merchant(Town);
-    const FVector MarketCenter(MarketX,0,Ground);
-    const FVector Aisle=(GroundAt(Site)-MarketCenter).GetSafeNormal();
-    SpawnMerchant(World,GroundAt(Site)+FVector(0,0,12),Town,(-Aisle).Rotation().Yaw);
     const float WorkDepth = 490 + 35 * (Town % 4);
     for (int32 Shop = 0; Shop < (Town==0 ? 3 : 0); ++Shop)
     {
@@ -1539,6 +1555,12 @@ namespace CryptSettlements
   {
    const auto& Plot=RavenPlan::Homes[I];
    MedievalMesh(HouseType(Plot.floors),GroundAt(Plot.pos),Plot.yaw);
+  }
+  for(int32 I=0;I<Doors.Num();++I)
+  {
+   const auto C=PlotBounds[I].GetCenter();
+   if(FMath::Abs(C.X-Pub.X)<5. && FMath::Abs(C.Y-Pub.Y-480.)<5.) continue;
+   DressFront(FVector(C.X,C.Y,Ground),Doors[I].Threshold,Doors[I].Outside);
   }
   std::vector<RavenPlan::Plot> DistrictPlots;
   for(const auto& B:PlotBounds) DistrictPlots.push_back({{B.Min.X,B.Min.Y},{B.Max.X,B.Max.Y}});
@@ -1742,6 +1764,8 @@ namespace CryptSettlements
   const FTransform Hidden(FRotator::ZeroRotator,FVector::ZeroVector,FVector::ZeroVector);
   for (FResident& Resident : Residents)
   {
+   for(int32 I=1;I<Resident.Route.Num();++I)
+    Resident.PathLength+=FVector::Dist(Resident.Route[I-1],Resident.Route[I]);
    if (Resident.bPet)
    {
     for (int32 Piece=0;Piece<7;++Piece) Pets->AddInstance(Hidden);
@@ -1758,12 +1782,20 @@ namespace CryptSettlements
    }
   }
   TBitArray<> WasVisible(false, Residents.Num());
-  auto Update = [World, Residents = MoveTemp(Residents), Appearances = MoveTemp(Appearances), Pets, Staff, Lightning, Flames,
+  auto StreetCast=MakeShared<RavenFair::FStreetCast>();
+  StreetCast->Init(World,&ServiceMeshOffset);
+  auto Update = [World, Plaza, StreetCast, NextBatch=0.f, LastUpdate=-1.f, Residents = MoveTemp(Residents), Appearances = MoveTemp(Appearances), Pets, Staff, Lightning, Flames,
                        LastFrames = MoveTemp(LastFrames), Hidden, WasVisible = MoveTemp(WasVisible)]() mutable
   {
    const APawn* Player = World->GetFirstPlayerController() ? World->GetFirstPlayerController()->GetPawn() : nullptr;
    const FVector Eye = Player ? Player->GetActorLocation() : FVector::ZeroVector;
    const float Time = World->GetTimeSeconds();
+   if(Time==LastUpdate) return;
+   LastUpdate=Time;
+   const bool bBatch=Time>=NextBatch;
+   if(bBatch) NextBatch=Time+.08f;
+   const bool bAtFair=FVector::DistSquared2D(Eye,Plaza)<FMath::Square(5100.);
+   if(!bAtFair && !bBatch) return;
    int32 Pet = 0, ResidentIndex = 0;
    bool bChanged = false;
    for (const FResident& Resident : Residents)
@@ -1775,29 +1807,36 @@ namespace CryptSettlements
      if(Resident.bPet) ++Pet;
      continue;
     }
-    const float Hour = FMath::Fmod(Time + 74.f + Resident.Shift, 240.f);
-    const float RoutePhase = Hour < 60 ? 0.f : Hour < 104 ? (Hour-60)/44 :
-                             Hour < 168 ? 1.f : Hour < 211 ? (211-Hour)/43 : 0.f;
-    float Distance = 0;
-    for (int32 I = 1; I < Route.Num(); ++I) Distance += FVector::Dist(Route[I-1],Route[I]);
-    float Remaining = Distance*RoutePhase;
-    int32 Segment = 1;
-    while (Segment < Route.Num()-1 && Remaining > FVector::Dist(Route[Segment-1],Route[Segment]))
+    const auto Trip=RavenFair::Commute(Time+74.+Resident.Shift,Resident.PathLength,Resident.Height);
+    const bool bMoving=Trip.speed>.01;
+    const bool bWorking=Route.Num()>=6 && Trip.atWork;
+    const auto Location=[&](double Along)
     {
-     Remaining -= FVector::Dist(Route[Segment-1],Route[Segment]);
-     ++Segment;
-    }
-    const FVector Delta = Route[Segment]-Route[Segment-1];
-    const FVector Position = Route[Segment-1] + Delta.GetClampedToMaxSize(Remaining);
-    const bool bMoving = RoutePhase > 0.f && RoutePhase < 1.f;
-    const bool bWorking = Route.Num() >= 6 && RoutePhase == 1.f;
-    const FRotator Facing(0,Delta.Rotation().Yaw+(Hour >=168 && Hour <211 ? 180 : 0),0);
-    // Workers enter their shop for their shift instead of stacking on the doorway.
-    const bool bVisible = !bWorking && FVector::DistSquared(Eye,Position)<FMath::Square(4900.f);
-    const int32 Index = ResidentIndex++;
-    if (WasVisible[Index] == bVisible && !bVisible && Time > .2f)
+     double Rest=FMath::Clamp(Along,0.,Resident.PathLength);
+     for(int32 K=1;K<Route.Num();++K)
+     {
+      const FVector Delta=Route[K]-Route[K-1];
+      const double Length=Delta.Size();
+      if(Rest<=Length && Length>.001) return Route[K-1]+Delta*(Rest/Length);
+      Rest-=Length;
+     }
+     return Route.Last();
+    };
+    const FVector Position=Location(Trip.distance);
+    const double Nearby=FVector::DistSquared(Eye,Position);
+    const bool bVisible=!bWorking && Nearby<FMath::Square(4900.);
+    const int32 Index=ResidentIndex++;
+    if(!bVisible && !WasVisible[Index]) {if(Resident.bPet) ++Pet; continue;}
+    // Look through the bend. Eased reversals happen while planted at each end.
+    const FVector Tangent=Location(Trip.distance+48.)-Location(Trip.distance-48.);
+    const FRotator Facing(0,Tangent.Rotation().Yaw+Trip.turn,0);
+    const bool bDetailed=bAtFair && bVisible && !Resident.bPet && Resident.Height>=128.f &&
+       FVector::DistSquared2D(Position,Plaza)<FMath::Square(3700.) &&
+       StreetCast->Show(Index,Resident.Appearance,Resident.Height,Position,Facing.Yaw,
+                        Time+Resident.Shift,Trip,Nearby);
+    if(!bBatch && WasVisible[Index]==bVisible && (Resident.bPet || bDetailed==(LastFrames[Index]==INDEX_NONE)))
     {
-     if (Resident.bPet) ++Pet;
+     if(Resident.bPet) ++Pet;
      continue;
     }
     WasVisible[Index] = bVisible;
@@ -1820,7 +1859,8 @@ namespace CryptSettlements
     else
     {
      const auto& Model = Appearances[Resident.Appearance];
-     const int32 Frame = bVisible ? (bMoving ? 1+FMath::FloorToInt(Time*6+Resident.Shift)%4 : 0) : INDEX_NONE;
+     const int32 Frame = bVisible && !bDetailed ? (bMoving ?
+      1+FMath::FloorToInt(4.*RavenFair::StepPhase(Trip.walked,Resident.Height))%4 : 0) : INDEX_NONE;
      const int32 Previous = LastFrames[Index];
      if (Previous != INDEX_NONE && Previous != Frame)
       Model.Mesh[Previous]->UpdateInstanceTransform(Resident.MeshSlot,Hidden,false,false,true);
@@ -1858,6 +1898,7 @@ namespace CryptSettlements
      }
     }
    }
+   StreetCast->ReleaseAbsent();
    if (bChanged)
    {
     for (const auto& Appearance : Appearances)
@@ -1866,7 +1907,7 @@ namespace CryptSettlements
    }
   };
   FTimerHandle Timer;
-  World->GetTimerManager().SetTimer(Timer,FTimerDelegate::CreateWeakLambda(District, Update),.083f,true);
+  World->GetTimerManager().SetTimer(Timer,FTimerDelegate::CreateWeakLambda(District, Update),1.f/60.f,true);
   Update();
  }
 }

@@ -86,10 +86,13 @@ def material_for(doc,binary,index,material_dest):
             raise RuntimeError("Could not connect "+str(prop)+" on "+name)
     def scalar(value,prop):
         n=node(unreal.MaterialExpressionConstant);n.set_editor_property("r",float(value));output(n,"",prop)
+    label=spec.get("name","")
+    dyed=label=="Market_Dye" or label.startswith("Brocade_")
     def sample(tex,sampler,prop):
         n=node(unreal.MaterialExpressionTextureSample)
         n.set_editor_property("texture",tex);n.set_editor_property("sampler_type",sampler)
-        output(n,"RGB",prop)
+        if not dyed or prop!=unreal.MaterialProperty.MP_BASE_COLOR:
+            output(n,"RGB",prop)
         return n
     if color_texture:
         base_node=sample(color_texture,unreal.MaterialSamplerType.SAMPLERTYPE_COLOR,unreal.MaterialProperty.MP_BASE_COLOR)
@@ -103,8 +106,39 @@ def material_for(doc,binary,index,material_dest):
     scalar(pbr.get("roughnessFactor",.8),unreal.MaterialProperty.MP_ROUGHNESS)
     scalar(pbr.get("metallicFactor",0),unreal.MaterialProperty.MP_METALLIC)
     emission=spec.get("emissiveFactor",[0,0,0])
-    label=spec.get("name","")
     is_hall=label.startswith("Hall_") and "/GildedCrown/" in material_dest
+    if label.startswith("RavenBazaar_"):
+        strength=spec.get("extensions",{}).get("KHR_materials_emissive_strength",{}).get("emissiveStrength",1.)
+        emission=[v*min(strength,5.) for v in emission]
+    if label=="Mkt_BlueStandard":
+        mat.set_editor_property("two_sided",True)
+    if dyed:
+        # The rest-pose fabric and hair masks follow the skin through every pose.
+        coord=node(unreal.MaterialExpressionTextureCoordinate)
+        coord.set_editor_property("coordinate_index",1 if label=="Market_Dye" else 0)
+        dye=node(unreal.MaterialExpressionCustom)
+        dye.set_editor_property("output_type",unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+        inputs=[]
+        wires=[("Original",base_node,"RGB"),("Regions",coord,"")]
+        for param in ("ClothDye","HairDye"):
+            color=node(unreal.MaterialExpressionVectorParameter)
+            color.set_editor_property("parameter_name",unreal.Name(param))
+            color.set_editor_property("default_value",unreal.LinearColor(1.,1.,1.,1.))
+            wires.append((param,color,""))
+        for label_in,_,_ in wires:
+            port=unreal.CustomInput()
+            port.set_editor_property("input_name",label_in)
+            inputs.append(port)
+        dye.set_editor_property("inputs",inputs)
+        weights="saturate(Regions.xy)"
+        # A Blender texture grid uses a bottom-left origin. UV0 is V-flipped at export.
+        if label.startswith("Brocade_"):
+            weights="float2(step(Regions.y,0.25)*step(Regions.x,0.49),0.0)"
+        dye.set_editor_property("code","float2 w="+weights+"; return Original.rgb * lerp(float3(1,1,1),ClothDye.rgb,w.x) * lerp(float3(1,1,1),HairDye.rgb,w.y);")
+        for label_in,src,pin in wires:
+            if not MEL.connect_material_expressions(src,pin,dye,label_in):
+                raise RuntimeError("Market tint connection failed "+label_in)
+        output(dye,"",unreal.MaterialProperty.MP_BASE_COLOR)
     if is_hall:
         # Thin textiles and leaded panes share their front and back surfaces.
         if label[5:] in ("Claret","Velvet","Sapphire","Gold","Twilight","Dusk","Honey"):

@@ -2288,16 +2288,23 @@ int32 ACryptHero::FindMerchant() const
  if(ChartIndex!=INDEX_NONE) return INDEX_NONE;
  double Nearest=FMath::Square(290.);
  int32 Shop=INDEX_NONE;
- for(TActorIterator<AStaticMeshActor> It(GetWorld());It;++It)
+ const auto Consider=[&](const AActor* Seller)
  {
-  if(!It->ActorHasTag(TEXT("TownMerchant")) || It->Tags.Num()<2) continue;
-  const double Distance=FVector::DistSquared(GetActorLocation(),It->GetActorLocation());
+  if(!Seller->ActorHasTag(TEXT("TownMerchant")) || Seller->Tags.Num()<2) return;
+  const FVector P=Seller->GetActorLocation();
+  if(FMath::Abs(P.Z-GetActorLocation().Z)>215.) return;
+  const double Distance=FVector::DistSquared2D(GetActorLocation(),P);
   if(Distance<Nearest)
   {
    Nearest=Distance;
-   Shop=FCString::Atoi(*It->Tags[1].ToString());
+   Shop=FCString::Atoi(*Seller->Tags[1].ToString());
   }
+ };
+ if(FVector::DistSquared2D(GetActorLocation(),FVector(CryptWorld::RavenMarketX,0,0))<FMath::Square(1900.))
+ {
+  for(TActorIterator<ASkeletalMeshActor> It(GetWorld());It;++It) Consider(*It);
  }
+ else for(TActorIterator<AStaticMeshActor> It(GetWorld());It;++It) Consider(*It);
  return Shop;
 }
 

@@ -8,6 +8,7 @@
 #include "Engine/SkeletalMesh.h"
 #include "ReferenceSkeleton.h"
 #include "GildedCrownService.h"
+#include "MarketGestures.h"
 
 namespace CrownPerformance
 {
@@ -40,7 +41,7 @@ namespace CrownPerformance
     if(P!=INDEX_NONE) Frames[I]=Frames[I]*Frames[P];
    }
    bool Complete=true;
-   auto Read=[&](const FString& Name)
+   auto Read=[&](const FString& Name,bool bOptional=false)
    {
     FJoint Joint;
     for(int32 I=0;I<Frames.Num();++I)
@@ -53,7 +54,7 @@ namespace CrownPerformance
      if(P!=INDEX_NONE) Joint.Parent=Frames[P];
      return Joint;
     }
-    Complete=false;
+    if(!bOptional) Complete=false;
     return Joint;
    };
    Hips=Read(TEXT("Pelvis"));
@@ -71,14 +72,68 @@ namespace CrownPerformance
     Limb.Hip=Read(FString(TEXT("Thigh"))+Suffix);
     Limb.Knee=Read(FString(TEXT("Shin"))+Suffix);
     Limb.Ankle=Read(FString(TEXT("Foot"))+Suffix);
-    Limb.Toe=Read(FString(TEXT("Toe"))+Suffix);
+    Limb.Toe=Read(FString(TEXT("Toe"))+Suffix,true);
    }
    const auto& L=LegsAndArms[0];
    const auto& R=LegsAndArms[1];
    Forward=((L.Toe.Bind-L.Ankle.Bind)+(R.Toe.Bind-R.Ankle.Bind)).GetSafeNormal2D();
    Right=(R.Hip.Bind-L.Hip.Bind).GetSafeNormal2D();
+   // Interchange can prune unweighted end joints on enclosed riding boots.
+   if(L.Toe.Index==INDEX_NONE || R.Toe.Index==INDEX_NONE)
+    Forward=FVector::CrossProduct(Right,FVector::UpVector).GetSafeNormal2D();
    Ready=Complete && !Forward.IsNearlyZero() && !Right.IsNearlyZero();
    if(!Ready) UE_LOG(LogTemp,Warning,TEXT("Pub dance requires the approved barmaid bind pose on %s"),*Mesh->GetName());
+  }
+
+  void Trade(FPoseContext& Output,double Seconds,int32 Role,double LookYaw) const
+  {
+   if(!Ready) return;
+   auto Turn=[&](const FJoint& Joint,const FQuat& Delta)
+   {
+    const auto Index=Output.Pose.GetBoneContainer().MakeCompactPoseIndex(FMeshPoseBoneIndex(Joint.Index));
+    if(Index.GetInt()==INDEX_NONE) return;
+    const FQuat Basis=Joint.Parent.GetRotation();
+    auto& Pose=Output.Pose[Index];
+    Pose.SetRotation((Basis.Inverse()*Delta*Basis*Pose.GetRotation()).GetNormalized());
+   };
+   auto Motion=MarketGestures::sample(Role,Seconds);
+   Motion.yaw=std::clamp(Motion.yaw+LookYaw,-.79,.79);
+   const FVector Up=FVector::UpVector;
+   const FQuat Spine=FQuat(Forward,Motion.tilt)*FQuat(Right,.64*Motion.lean)*FQuat(Up,.56*Motion.turn);
+   const FQuat Ribcage=FQuat(Right,.36*Motion.lean)*FQuat(Up,.44*Motion.turn);
+   Turn(Waist,Spine);
+   Turn(Chest,Ribcage);
+   Turn(Neck,FQuat(Right,.34*Motion.gaze)*FQuat(Up,.41*Motion.yaw));
+   Turn(Head,FQuat(Right,.66*Motion.gaze+Motion.nod)*FQuat(Up,.59*Motion.yaw)*FQuat(Forward,-.77*Motion.tilt));
+   const FQuat Torso=Spine*Ribcage;
+   for(int32 I=0;I<2;++I)
+   {
+    const auto& Limb=LegsAndArms[I];
+    const auto& Action=I==0?Motion.left:Motion.right;
+    const double Side=I==0?-1.:1.;
+    const FVector Upper=Limb.Elbow.Bind-Limb.Shoulder.Bind;
+    const FVector Lower=Limb.Wrist.Bind-Limb.Elbow.Bind;
+    const double A=Upper.Size(),B=Lower.Size();
+    if(A<=1.e-4 || B<=1.e-4) continue;
+    // Solve for the shoulder-to-wrist vector in the imported actor's frame.
+    // A stable elbow pole and a short extension reserve avoid snapping straight.
+    const FVector Span=(Forward*Action.reach+Right*(Side*Action.spread)+Up*Action.rise)*((A+B)/48.7);
+    const double D=std::clamp(Span.Size(),std::abs(A-B)+1.e-6,.988*(A+B));
+    const FVector Axis=Span.GetSafeNormal();
+    const double Along=(A*A-B*B+D*D)/(2.*D);
+    const FVector Pole=Right*(Side*.38)-Forward*.52-Up*.92;
+    const FVector Bend=(Pole-Axis*FVector::DotProduct(Pole,Axis)).GetSafeNormal();
+    const FVector Elbow=Axis*Along+Bend*std::sqrt(std::max(0.,A*A-Along*Along));
+    const FQuat Humerus=FQuat::FindBetweenNormals(Upper/A,Elbow.GetSafeNormal());
+    const FQuat Forearm=FQuat::FindBetweenNormals(Lower/B,(Axis*D-Elbow).GetSafeNormal());
+    // The bind hand slopes outward. First centre it, then articulate the palm
+    // independently of the elbow so a carried object stays upright.
+    const FQuat Hand=FQuat(Up,-Side*Action.inward)*FQuat(Right,-Action.pitch)*
+                     FQuat(Forward,-Side*(.42+Action.roll));
+    Turn(Limb.Shoulder,Torso.Inverse()*Humerus);
+    Turn(Limb.Elbow,Humerus.Inverse()*Forearm);
+    Turn(Limb.Wrist,Forearm.Inverse()*Hand);
+   }
   }
 
   void Perform(FPoseContext& Output,double Seconds,double Weight,bool bEast) const
@@ -198,7 +253,10 @@ public:
   DanceSeconds=Anim->DanceSeconds;
   DanceWeight=Anim->DanceWeight;
   East=Anim->East;
-  if(DanceWeight>0. && !Duet.Checked)
+  MarketRole=Anim->MarketRole;
+  MarketSeconds=Anim->MarketSeconds;
+  MarketLook=Anim->MarketLook;
+  if((DanceWeight>0. || MarketRole!=INDEX_NONE) && !Duet.Checked)
   {
    if(auto* Body=Anim->GetOwningComponent()) Duet.Cache(Body->GetSkeletalMeshAsset());
   }
@@ -206,6 +264,25 @@ public:
  virtual bool Evaluate(FPoseContext& Output) override
  {
   Output.ResetToRefPose();
+  // Merchants start at their imported bind pose. Neither the tavern's tray
+  // animation nor its dance clock contributes to this character.
+  if(MarketRole!=INDEX_NONE)
+  {
+   if(Walk && StrideWeight>=1.f) Sample(Output,Walk,WalkTime);
+   else
+   {
+    Duet.Trade(Output,MarketSeconds,MarketRole,MarketLook);
+    if(Walk && StrideWeight>0.f)
+    {
+     FPoseContext Step(this);
+     Step.ResetToRefPose();
+     Sample(Step,Walk,WalkTime);
+     for(const FCompactPoseBoneIndex Index : Output.Pose.ForEachBoneIndex())
+      Blend(Output.Pose[Index],Step.Pose[Index],StrideWeight);
+    }
+   }
+   return true;
+  }
   if(!Walk || !Serve) return true;
   // Serve frame zero is the relaxed standing pose. Fade into shorter steps
   // when slowing or pivoting, instead of freezing a leg in midair.
@@ -254,6 +331,8 @@ private:
  }
  UAnimSequence *Walk=nullptr,*Serve=nullptr;
  TArray<int32> Arm;
+ int32 MarketRole=INDEX_NONE;
+ double MarketSeconds=0.,MarketLook=0.;
  double DanceSeconds=0.,DanceWeight=0.;
  bool East=false;
  float WalkTime=0.f,ServeTime=0.f,StrideWeight=0.f,GripWeight=0.f;
@@ -283,4 +362,13 @@ void UGildedCrownAnimInstance::SetDancePose(double Seconds,double Weight,bool bE
  DanceSeconds=Seconds;
  DanceWeight=std::clamp(Weight,0.,1.);
  East=bEast;
+}
+
+void UGildedCrownAnimInstance::SetMarketPose(double Seconds,int32 Role,double WalkPhase,double WalkAlpha,double LookYaw)
+{
+ MarketRole=std::clamp(Role,0,5);
+ MarketSeconds=Seconds;
+ MarketLook=LookYaw;
+ StrideWeight=Walk?float(std::clamp(WalkAlpha,0.,1.)):0.f;
+ WalkTime=Walk?float(WalkPhase-std::floor(WalkPhase))*Walk->GetPlayLength():0.f;
 }
