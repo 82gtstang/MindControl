@@ -57,7 +57,7 @@ jobs:
           order=list(json.load(open('Tools/Review/targets.json')))
           good=0
           for k,m in idx.items():
-           if pending(m):print('OPEN',k[:12],m['review'].get('note','')[:90])
+           if pending(m):print('OPEN',k[:12],m['review'].get('note','')[:130])
            if k[:12] not in order:continue
            i=order.index(k[:12]);r=m['review']
            try:
@@ -68,7 +68,9 @@ jobs:
                   magic,ver,size,n,t=struct.unpack('<4sIIII',f.read(20));doc=json.loads(f.read(n))
               assert size==p.stat().st_size and doc['meshes']
               assert not pending(m) and r.get('note')==json.load(open('Tools/Review/targets.json'))[k[:12]]
-              if i<9:assert any(a.get('alphaMode')=='BLEND' for a in doc['materials'])
+              if i<7 or i==38:assert any(a.get('alphaMode')=='BLEND' for a in doc['materials'])
+              if i==38:assert not any('liquid' in a.get('name','').lower() for a in doc['nodes'])
+              if i in (7,8):assert not any('arched glass' in a.get('name','').lower() for a in doc['nodes'])
               if i<7:assert any('Liquid' in a.get('name','') for a in doc['nodes'])
               if i in [16,18,20]:print('GROUPS',i,len(new['review'].get('relatedModels',[])))
               print('PASS',i,r['state'],len(doc['meshes']),len(doc.get('images',[])))
@@ -80,7 +82,7 @@ jobs:
           for line in page.splitlines():
               if 'alphaMode' in line:
                   start=line.index('alphaMode');print('VIEW ALPHA',line[max(0,start-90):start+130])
-          if good!=38:sys.exit(1)
+          if good!=39:sys.exit(1)
           '@ | & $py -s - $dir $root
           if($LASTEXITCODE){throw 'Inspection failed'}
 
