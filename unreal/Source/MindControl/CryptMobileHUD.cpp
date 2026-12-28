@@ -183,6 +183,11 @@ void ACryptMobileHUD::DrawHUD()
  const ACryptHero* Hero=Cast<ACryptHero>(GetOwningPawn());
  if(!Hero) return;
  if(Hero->GetInnStay().busy()){DrawInn(*Hero,W,H);return;}
+ if(Hero->bSpellBookOpen || Hero->bReagentShop)
+ {
+  DrawGrimoire(*Hero,W,H);
+  return;
+ }
  // North is +X. Both scales use the same live roads, footprints, quest targets and walls.
  const float CompassRadius=FMath::Min(float(Layout.MapSize.Y)*.5f,H*.125f);
  const FVector2D CompassCenter(W-CompassRadius-20*S,CompassRadius+15*S);
@@ -1006,6 +1011,7 @@ void ACryptMobileHUD::DrawHUD()
   return;
  }
 
+ bool bExpandedMap=false;
  const FVector2D Origin=Layout.MapOrigin,Size=Layout.MapSize;
  const int32 Chart=Hero->GetChartIndex();
  if(Chart!=INDEX_NONE)
@@ -1064,6 +1070,7 @@ void ACryptMobileHUD::DrawHUD()
     DrawText(Hint,Gold,X,CompassCenter.Y-TH*.5f,nullptr,.94f*S,false);
    }
   }
+  bExpandedMap=bShowAtlas;
   RavenCompass(false,bShowAtlas);
  }
  else
@@ -1436,6 +1443,8 @@ void ACryptMobileHUD::DrawHUD()
     Frame(Point.X-R,Point.Y-R,2*R,2*R,Ink,Bronze);
     Icon(Shape,Point,.52f*R,Gold);
    };
+   if(Hero->bGearPage && Hero->HasHerbShop() && !Hero->bAudioSettings && !Hero->bSatchelJournal)
+    DrawBookShortcut(*Hero,W,H);
    GearControl(Layout.SettingsTab(),Hero->bAudioSettings?TEXT("Back"):TEXT("Settings"),Hero->bAudioSettings);
    GearControl(Layout.GearTab(),Hero->bGearPage?TEXT("Bag"):TEXT("Loot & gear"),Hero->bGearPage);
    Utility(Layout.Save,EIcon::Save);
@@ -1452,6 +1461,8 @@ void ACryptMobileHUD::DrawHUD()
   if(Hero->bInventoryOpen) return;
  }
 
+ if(!bExpandedMap && !Hero->bInventoryOpen && !Hero->IsBowAiming() && !Hero->IsSeated())
+  DrawBookShortcut(*Hero,W,H);
  const auto& Log=Hero->GetEventLog();
  const int32 Offset=Hero->GetLogOffset();
  const FVector2D LogAt=Layout.LogOrigin;

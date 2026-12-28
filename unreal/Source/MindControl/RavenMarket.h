@@ -73,6 +73,7 @@ struct FPlayer
    constexpr int32 Stock[]={0,1,2,3,0,1,4,2};
    Person->Tags.Add(TEXT("TownMerchant"));
    Person->Tags.Add(FName(*FString::FromInt(Stock[Index])));
+   if(Index==2 || Index==4) Person->Tags.Add(TEXT("ReagentSeller"));
   }
   // Interchange may reorder material slots when rebuilding the skeletal mesh.
   for(int32 Slot=0;Slot<Body->GetNumMaterials();++Slot)

@@ -28,13 +28,15 @@ void ACryptTownActor::Configure(int32 InQuestIndex, bool bInQuestGiver)
  UStaticMesh* Mesh = bQuestGiver
   ? LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Characters/Town/Townsperson.Townsperson"))
   : nullptr;
+ if(!bQuestGiver && QuestIndex==1)
+  Mesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Environment/MindControl/Medieval/Herb_Chamomile/Herb_Chamomile.Herb_Chamomile"));
  Person->SetStaticMesh(Mesh);
  Person->SetVisibility(Mesh != nullptr);
  Marker->SetVisibility(Mesh == nullptr);
  if(Mesh)
  {
   const FBoxSphereBounds Bounds = Mesh->GetBounds();
-  const float Scale = (164.f + 5.f * QuestIndex) / FMath::Max(1.f, float(Bounds.BoxExtent.Z * 2));
+  const float Scale = (bQuestGiver?164.f + 5.f * QuestIndex:45.f) / FMath::Max(1.f, float(Bounds.BoxExtent.Z * 2));
   Person->SetRelativeScale3D(FVector(Scale));
   Person->SetRelativeLocation(FVector(0,0,-(Bounds.Origin.Z-Bounds.BoxExtent.Z)*Scale));
   Person->SetRelativeRotation(FRotator(0,-90,0));

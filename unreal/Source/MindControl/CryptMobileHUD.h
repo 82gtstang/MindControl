@@ -11,6 +11,8 @@ public:
 
 private:
  void DrawInn(const class ACryptHero& Hero,float W,float H);
+ void DrawGrimoire(const ACryptHero& Hero,float W,float H);
+ void DrawBookShortcut(const ACryptHero& Hero,float W,float H);
  UPROPERTY() class UTexture2D* SatchelTexture=nullptr;
  UPROPERTY() class UTexture2D* FantasyControls=nullptr;
  UPROPERTY() class UTexture2D* PokerReference=nullptr;

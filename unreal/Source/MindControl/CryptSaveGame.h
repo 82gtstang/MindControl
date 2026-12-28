@@ -17,6 +17,10 @@ public:
  UPROPERTY(SaveGame) int32 Treasure=0;
  // Optional tagged field. Older adventures load without an outstanding key.
  UPROPERTY(SaveGame) int32 StagRoom=INDEX_NONE;
+ UPROPERTY(SaveGame) TArray<int32> SpellSupplies;
+ UPROPERTY(SaveGame) double FieldMinutes=540.;
+ UPROPERTY(SaveGame) TMap<int32,double> GatherCooldowns;
+ UPROPERTY(SaveGame) int32 TrackedIngredient=INDEX_NONE;
  UPROPERTY(SaveGame) int32 BombCount=0;
  UPROPERTY(SaveGame) bool bCastlePassageOpen=false;
  UPROPERTY(SaveGame) bool bBookshelfOpen=false;

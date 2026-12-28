@@ -1,0 +1,55 @@
+#pragma once
+#include <algorithm>
+
+// Physical screen pixels, including the page turners. Touch and painting use
+// the same rectangles on both 20:9 phones and foldable landscape displays.
+namespace Grimoire
+{
+ inline constexpr int Rows=6;
+
+ struct Rect
+ {
+  float x,y,w,h;
+  float cx() const { return x+w*.5f; }
+  float cy() const { return y+h*.5f; }
+  bool hit(float px,float py) const
+  {
+   return px>=x && px<x+w && py>=y && py<y+h;
+  }
+ };
+
+ struct Layout
+ {
+  float width,height,sx,sy,ox,oy;
+  Layout(float w,float h):width(w),height(h),
+   sx(std::min(.94f*w/1200.f,1.24f*h/740.f)),sy(std::min(.94f*h/740.f,1.42f*sx)),
+   ox((w-1200.f*sx)*.5f),oy((h-740.f*sy)*.5f){}
+  Rect box(float x,float y,float w,float h) const
+  {
+   return {ox+x*sx,oy+y*sy,w*sx,h*sy};
+  }
+
+  Rect quick() const
+  {
+   // Clear the existing nine quick slots and both stick dead zones.
+   const float D=std::min(width*.058f,height*.09f);
+   const float K=std::min(width/1180.f,height/740.f);
+   return {width*.5f-130*K,height-1.1f*D-61*K,260*K,57*K};
+  }
+  Rect shop() const
+  {
+   const float W=std::min(width*.58f,height*1.03f);
+   return {width*.433f-W*.236f,.103f*height,W*.472f,.092f*height};
+  }
+  Rect spells() const {return box(43,113,239,74);}
+  Rect plants() const {return box(293,113,242,74);}
+  Rect close() const {return box(1019,18,143,73);}
+  Rect row(int i) const {return box(43,202+i*70.f,492,67);}
+  Rect prev() const {return box(43,634,144,71);}
+  Rect next() const {return box(391,634,144,71);}
+  Rect cast() const {return box(641,615,502,82);}
+  Rect track() const {return box(641,530,502,75);}
+  Rect camp() const {return box(641,621,502,76);}
+  Rect buy(int i) const {return box(878,231+126*i,245,89);}
+ };
+}

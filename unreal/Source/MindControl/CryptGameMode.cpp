@@ -11,6 +11,7 @@
 #include "CryptTownActor.h"
 #include "CryptWorldLayout.h"
 #include "CryptSettlements.h"
+#include "GatheringWorld.h"
 #include "CryptDungeons.h"
 #include "Components/TextRenderComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -137,6 +138,16 @@ namespace
   const double Canal= (1.-FMath::SmoothStep(390.,690.,FMath::Abs(X-CryptWorld::RavenCanalX(Y))))*FMath::SmoothStep(RavenPlan::RiverWest-280.,RavenPlan::RiverWest+320.,double(Y))*(1.-FMath::SmoothStep(RavenPlan::RiverEast-320.,RavenPlan::RiverEast+280.,double(Y)));
   const double Harbor=1.-FMath::SmoothStep(.90,1.10,CryptWorld::RavenHarborRadius(X,Y));
   Height=FMath::Lerp(Height,-420.f,static_cast<float>(FMath::Max(Canal,Harbor)));
+  // Low, walkable marshes. Both water meshes and herb sites use these banks.
+  if(X<-40000.f && Y<-2400.f)
+   for(const auto& Pool:GatheringSites::Marsh)
+   {
+    const double R2=Pool.radius2({X,Y});
+    if(R2>2.56) continue;
+    const double R=FMath::Sqrt(R2);
+    const double Basin=Pool.surface-28.+64.*FMath::SmoothStep(.58,1.04,R);
+    Height=static_cast<float>(FMath::Lerp(Basin,double(Height),FMath::SmoothStep(1.06,1.60,R)));
+   }
   return FMath::Lerp(Height,-420.f,static_cast<float>(1.-FMath::SmoothStep(.72,1.12,CryptWorld::PoolRadius(X,Y))));
  }
 
@@ -259,6 +270,12 @@ namespace
   }
   for(float X=-41500;X<=-33000;X+=400) Eastings.AddUnique(X);
   for(float Y=-14000;Y<=-7000;Y+=400) Northings.AddUnique(Y);
+  for(const auto& Pool:GatheringSites::Marsh)
+   for(int32 I=-7;I<=7;++I)
+   {
+    Eastings.AddUnique(float(Pool.center.x+I*150.));
+    Northings.AddUnique(float(Pool.center.y+I*150.));
+   }
   Eastings.Sort();
   Northings.Sort();
   const int32 Columns=Eastings.Num()-1;
@@ -308,6 +325,9 @@ namespace
       const float Fade=FMath::SmoothStep(0.f,250.f,FMath::Min(Y-River.Start,River.End-Y));
       Bank=FMath::Max(Bank,Fade*(1.f-FMath::SmoothStep(Edge+10.f,Edge+260.f,Distance)));
      }
+     if(X<-40000.f && Y<-2400.f)
+      for(const auto& Pool:GatheringSites::Marsh)
+       Bank=FMath::Max(Bank,float(1.-FMath::SmoothStep(1.,2.50,Pool.radius2({X,Y}))));
      TerrainMasks.Emplace(Woodland,Rocky,Bank,IsTrail(X,Y)?1.f:0.f);
      if(Row<LastRow && Column<Columns)
      {
@@ -408,13 +428,18 @@ namespace
    for(const auto& Mouth : CryptDungeons::EntrancePoints)
     if(FVector2D::DistSquared(Mouth,FVector2D(X,Y))<FMath::Square(1700.)) return;
    FHitResult Ground;
-   if(!World->LineTraceSingleByChannel(Ground,FVector(X,Y,3500),FVector(X,Y,-1800),ECC_Visibility) ||
+   static const FName GroundSurface(TEXT("GroundSurface"));
+   const FCollisionObjectQueryParams Geometry(ECC_WorldStatic);
+   if(!World->LineTraceSingleByObjectType(Ground,FVector(X,Y,3500),FVector(X,Y,-1800),Geometry) ||
       Ground.ImpactNormal.Z<.73 || Ground.ImpactPoint.Z<-490. || FMath::Abs(Ground.ImpactPoint.Z-TerrainHeight(X,Y))>35.) return;
+   if(!Ground.GetComponent() || Ground.GetComponent()->GetFName()!=GroundSurface ||
+      GatheringSites::InRegion({X,Y}) || !GatheringWorld::Clear(World,{X,Y},145.)) return;
    const FVector Foot=Ground.ImpactPoint-FVector(0,0,24);
    const float Height=Random.FRandRange(385,850);
    const float Stem=Height*Random.FRandRange(.046f,.070f);
    const FVector Lean(Random.FRandRange(-35,35),Random.FRandRange(-35,35),0);
    const bool bPine=Random.FRand()<.53f;
+   GatheringWorld::Tree(World,Ground.ImpactPoint,Stem);
    Branch(Trunks,Foot,Foot+FVector(0,0,Height*.44),Stem);
    Branch(Boughs,Foot+FVector(0,0,Height*.37),Foot+Lean+FVector(0,0,Height*.86),Stem*.67);
    for(int32 Limb=0;Limb<5;++Limb)
@@ -683,6 +708,21 @@ namespace
    if(I<96) T.Append({0,I+2,I+1});
   }
   Surface->CreateMeshSection_LinearColor(1,V,T,N,UV,{}, {},false);Surface->SetMaterial(1,Water);
+  V.Reset();N.Reset();UV.Reset();T.Reset();
+  for(const auto& Pool:GatheringSites::Marsh)
+  {
+   const int32 Base=V.Num();
+   V.Emplace(Pool.center.x,Pool.center.y,Pool.surface);N.Add(FVector::UpVector);UV.Emplace(.5,.5);
+   for(int32 I=0;I<=36;++I)
+   {
+    const double A=I*2.*PI/36.;
+    const auto P=Pool.at(A,1.025);
+    V.Emplace(P.x,P.y,Pool.surface);
+    N.Add(FVector::UpVector);UV.Emplace(.5+.5*FMath::Cos(A),.5+.5*FMath::Sin(A));
+    if(I<36) T.Append({Base,Base+I+2,Base+I+1});
+   }
+  }
+  Surface->CreateMeshSection_LinearColor(2,V,T,N,UV,{}, {},false);Surface->SetMaterial(2,Water);
  }
  void CreateWater(UWorld* World,UMaterialInterface* RiverMaterial,UMaterialInterface* FallsMaterial)
  {
@@ -904,23 +944,27 @@ void ACryptGameMode::BeginPlay()
   for(const auto& Lamp:Sunlights) DayColors.Add(Lamp->GetLightColor());
   FTimerHandle TwilightTimer;
   GetWorld()->GetTimerManager().SetTimer(TwilightTimer,FTimerDelegate::CreateWeakLambda(this,
-   [this,FairSky,Sunlights,DayColors,Last=-1.f]() mutable
+   [this,FairSky,Sunlights,DayColors,Last=-1.f,LastNight=-1.f]() mutable
    {
     if(!FairSky.IsValid()) return;
     auto* Walker=UGameplayStatics::GetPlayerPawn(this,0);
     if(!Walker) return;
     const FVector Feet=Walker->GetActorLocation();
     const float Distance=FVector::Dist2D(Feet,FVector(CryptWorld::RavenMarketX,0,Feet.Z));
-    const float Blend=FMath::SmoothStep(0.f,1.f,(5100.f-Distance)/3000.f);
-    if(Last==Blend) return;
+    const auto* Hero=Cast<ACryptHero>(Walker);
+    const float Night=Hero?Hero->NightFactor():0.f;
+    const float Blend=FMath::Max(Night,FMath::SmoothStep(0.f,1.f,(5100.f-Distance)/3000.f));
+    if(Last==Blend && LastNight==Night) return;
+    LastNight=Night;
     Last=Blend;
     FairSky->SetScalarParameterValue(TEXT("MarketEvening"),Blend);
     for(int32 I=0;I<Sunlights.Num();++I)
     {
      auto* Lamp=Sunlights[I].Get();
      if(!Lamp) continue;
-     Lamp->SetIntensity(4.f-1.58f*Blend);
-     Lamp->SetLightColor(DayColors[I]*FLinearColor(1.f,1.f-.235f*Blend,1.f-.415f*Blend));
+     Lamp->SetIntensity(4.f-1.58f*Blend-.92f*Night);
+     const FLinearColor Evening(1.f,1.f-.235f*Blend,1.f-.415f*Blend);
+     Lamp->SetLightColor(DayColors[I]*FMath::Lerp(Evening,FLinearColor(.52f,.67f,1.f),Night));
     }
    }),.125f,true);
  }
@@ -1041,6 +1085,7 @@ void ACryptGameMode::BeginPlay()
     const double X=Origin.X+DX, Y=Origin.Y+DY;
     const double Ground=TerrainHeight(X,Y);
     const float H=Random.FRandRange(580,900);
+    GatheringWorld::Tree(GetWorld(),FVector(X,Y,Ground),45.);
     PlaceBlock(FVector(X,Y,Ground+H*.5),FVector(.45,.45,H/100.),FRotator(3,0,0),Bark,Trunk);
     for(int32 Tier=0;Tier<3;++Tier)
     {

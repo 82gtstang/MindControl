@@ -1,4 +1,6 @@
 #include "RavenGardens.h"
+#include "GatheringSites.h"
+#include <set>
 #include "RavenFootTraffic.h"
 #include <iostream>
 #include <fstream>
@@ -115,6 +117,49 @@ int main(int argc,char** argv)
  for(int i=0;i<Species;++i){std::cout<<species[i]<<" "<<numbers[i]<<" ";assert(numbers[i]>0);}
  std::cout<<"\n";
  assert(plants.size()==1390);
+ // Exercise the same candidate paths that precede Unreal's final surface
+ // ray cast. Include real building, road, garden and harbor footprints.
+ {
+  std::set<int> ids;
+  for(auto p:plants) if(p.species<TreeKinds) assert(ids.insert(GatheringSites::TreeId(p.foot)).second);
+  std::array<int,Spellcraft::Wood> town{},wild{},rare{};
+  std::vector<Point> picked;
+  const auto plant=[&](int id,int k,Point p)
+  {
+   for(auto other:picked) if(Dist2(other,p)<Sq(164.)) return false;
+   assert(id>0 && ids.insert(id).second);
+   assert(!GatheringSites::Wet(p) && Harbor2(p)>1.35);
+   for(auto plot:plots) assert(!Contains(plot,p,110.));
+   if(id<100000)
+   {
+    assert(GatheringSites::Meadow(p));
+    ++wild.at(k);
+   }
+   else if(id<200000)
+   {
+    assert(!StreetBlocked(p,plots) && GardenSite(p,115.,plots,streets.lanes));
+    for(auto other:plants) assert(Dist2(p,other.foot)>Sq(other.species<TreeKinds?155.:other.radius+60.));
+    ++town.at(k);
+   }
+   else
+   {
+    assert(GatheringSites::InRegion(p) && p.x<Gate.x-1100.);
+    if(k==Spellcraft::Mandrake) assert(p.y<0.);
+    if(k==Spellcraft::Nightshade || k==Spellcraft::BloodMoss) assert(Dist2(p,GatheringSites::Plains)>Sq(1800.));
+    ++rare.at(k);
+   }
+   picked.push_back(p);
+   return true;
+  };
+  GatheringSites::Gardens(plots,streets.lanes,plants,plant);
+  GatheringSites::Rare(plant);
+  GatheringSites::Meadows(plant);
+  for(int k=0;k<10;++k) assert(town[k]>=4 && wild[k]==600);
+  assert(town[Spellcraft::Ginseng]>=4 && town[Spellcraft::Garlic]>=4);
+  assert(rare[Spellcraft::BloodMoss]>=10 && rare[Spellcraft::Mandrake]>=8 && rare[Spellcraft::Nightshade]>=10);
+  std::cout<<picked.size()<<" candidate herb sites, "<<rare[Spellcraft::BloodMoss]<<" moss, "
+           <<rare[Spellcraft::Mandrake]<<" mandrake and "<<rare[Spellcraft::Nightshade]<<" nightshade\n";
+ }
  // Exercise the same paths and avoidance used by the Android game. Include
  // an obstruction on the fountain approach and several full bridge crossings.
  FootTraffic crowd(std::move(streets),curbs);

@@ -9,7 +9,7 @@ root=os.environ.get("MEDIEVAL_ASSET_DIR")
 if not root or not os.path.isdir(root):
     raise RuntimeError("MEDIEVAL_ASSET_DIR must point to generated GLB assets")
 dest="/Game/Environment/MindControl/Medieval"
-names=["H5_Cottage","H5_Cottage_OneStory","H5_Cottage_TwoStory","A2_ArmorStand","A2_Shelves","A2_Armory","A2_Shield","Blacksmith_Sword","Blacksmith_Anvil","Sorcerer_Potion","Blacksmith_Shop","Sorcerer_Shop"]+["Herb_"+n for n in ("Lavender","Chamomile","Bloodleaf","Mint","Silverleaf","BlueSage","Firebloom","Moonflower","LemonBalm","Yarrow")]
+names=["H5_Cottage","H5_Cottage_OneStory","H5_Cottage_TwoStory","A2_ArmorStand","A2_Shelves","A2_Armory","A2_Shield","Blacksmith_Sword","Blacksmith_Anvil","Sorcerer_Potion","Blacksmith_Shop","Sorcerer_Shop"]+["Herb_"+n for n in ("Lavender","Chamomile","Bloodleaf","Mint","Silverleaf","BlueSage","Firebloom","Moonflower","LemonBalm","Yarrow","BloodMoss","Garlic","Ginseng","Mandrake","Nightshade")]
 names += ["Stag_Inn","Market_Fountain","Market_Stall_Red","Market_Stall_Green","Market_Stall_Ochre","General_Store","Guild_Hall","Town_Temple"]
 
 names += ["Grove_" + kind for kind in ("Oak","Elm","Birch","Pine","Willow","Hazel","Juniper","Rose","Heather")]
@@ -50,6 +50,11 @@ for name in names:
         if not slots:
             raise RuntimeError("No material slots on "+name)
         doc,binary=read_glb(source)
+        if name.startswith("Herb_"):
+            spec=doc["materials"][0]
+            if ("normalTexture" not in spec or "baseColorTexture" not in spec["pbrMetallicRoughness"]
+                    or len(slots)!=1 or spec["name"]!="FieldBotany"):
+                raise RuntimeError("Missing botany color or surface detail on "+name)
         assign_materials(asset,slots,doc,binary,dest+"/MobileMaterials")
         if is_actor and name not in ("Fair_Apothecary","Fair_Weaver"):
             labels=[slot.get_editor_property("material_interface").get_name() for slot in asset.get_editor_property("materials")]

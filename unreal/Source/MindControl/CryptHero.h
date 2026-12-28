@@ -7,6 +7,7 @@
 #include "GildedCrownTable.h"
 #include "GildedCrownDice.h"
 #include "StagStay.h"
+#include "Spellcraft.h"
 #include "CryptHero.generated.h"
 enum class ECryptThumbAction : uint8
 {
@@ -28,6 +29,19 @@ class MINDCONTROL_API ACryptHero : public ACharacter
  GENERATED_BODY()
 public:
  ACryptHero();
+ bool bSpellBookOpen=false,bReagentShop=false,bPlantPage=false;
+ int32 SelectedSpell=0,SelectedPlant=0,TrackedPlant=INDEX_NONE;
+ FString SpellFeedback;
+ FString BookClock() const;
+ bool IsMidnight() const { return Ingredients.midnight(); }
+ bool IsVeiled() const { return VeilTime>0.f; }
+ float NightFactor() const;
+ FString TrackHint() const;
+ FString SpellEffects() const;
+ FString CastIssue(int32 Index) const;
+ float ManaCost(int32 Index) const;
+ bool HasHerbShop() const { return MerchantId!=INDEX_NONE && bHerbVendor; }
+ int32 StockCount(int32 Kind) const { return Spellcraft::valid(Kind)?Ingredients.count[Kind]:0; }
  virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
  virtual void CalcCamera(float DeltaTime,struct FMinimalViewInfo& OutResult) override;
  virtual void Tick(float DeltaSeconds) override;
@@ -137,7 +151,7 @@ public:
  UPROPERTY(BlueprintReadOnly) bool bSwordEquipped = false;
  UPROPERTY(BlueprintReadOnly) int32 TreasureCount = 0;
  UPROPERTY(BlueprintReadOnly) bool bInventoryOpen = false;
- UFUNCTION(BlueprintCallable) void ToggleInventory() { if(IsSeated()) return; EndBowAim(false); bInventoryOpen = !bInventoryOpen; SkillPage=SkillDetail=INDEX_NONE; bAudioSettings=false; bSatchelJournal=false; bGearPage=false; MerchantId=INDEX_NONE; InspectedItem.Reset(); }
+ UFUNCTION(BlueprintCallable) void ToggleInventory() { if(IsSeated()) return; if(bSpellBookOpen || bReagentShop){CloseBook();return;} EndBowAim(false); bInventoryOpen = !bInventoryOpen; SkillPage=SkillDetail=INDEX_NONE; bAudioSettings=false; bSatchelJournal=false; bGearPage=false; MerchantId=INDEX_NONE; InspectedItem.Reset(); }
  UFUNCTION(BlueprintCallable) void AddTreasure(int32 Amount = 1) { TreasureCount += Amount; }
  void TouchPressed(ETouchIndex::Type FingerIndex, FVector Location);
  void TouchReleased(ETouchIndex::Type FingerIndex,FVector Location);
@@ -273,7 +287,26 @@ protected:
  void IgniteBuilding(FVector Position);
  void BuyArrows();
  int32 LootWeapon=INDEX_NONE, LootArmor=INDEX_NONE;
- int32 FindMerchant() const;
+ int32 FindMerchant(bool* Reagents=nullptr) const;
+ bool bHerbVendor=false;
+ Spellcraft::Pouch Ingredients;
+ TMap<int32,double> PickedUntil;
+ float WardTime=0.f,SwiftTime=0.f,CleanTime=0.f,VeilTime=0.f;
+ float FieldUpdate=0.f,ChopTime=0.f;
+ FVector TrackedSite=FVector::ZeroVector;
+ bool bFoundSite=false;
+ void ToggleBook();
+ void CloseBook();
+ void OpenReagents();
+ void CampUntilMidnight();
+ bool HandleBookTouch(float W,float H,const FVector2D& Point);
+ void TickSpellcraft(float DeltaSeconds);
+ void UpdateField();
+ void RefreshTracking();
+ bool GatherNearby();
+ FString GatherLabel() const;
+ void CastFormula(int32 Index);
+ void RefreshHandWeapon(ECryptWeapon Weapon);
  int32 StockItem() const;
  void UseGear();
  void BuyGear();

@@ -2,8 +2,10 @@
 
 #include "CryptWorldLayout.h"
 #include "RavenGardens.h"
+#include "GatheringWorld.h"
 #include "RavenMarket.h"
 #include "StagKeeper.h"
+#include "SpellSeller.h"
 #include "RavenWalkers.h"
 #include "CryptHero.h"
 #include "CryptDungeons.h"
@@ -1477,37 +1479,6 @@ namespace CryptSettlements
     Hero->GetCharacterMovement()->StopMovementImmediately();
    }
   }),.05f,true);
-  // Deterministic mainland herb populations, batched by species for mobile rendering.
-  const FLinearColor HerbColors[]={
-   {.45f,.15f,.65f},{.85f,.72f,.12f},{.75f,.12f,.16f},{.22f,.55f,.25f},
-   {.65f,.72f,.85f},{.28f,.35f,.85f},{.95f,.45f,.12f},{.72f,.28f,.55f},
-   {.55f,.72f,.32f},{.85f,.85f,.72f}};
-  auto* HerbStem=Batch(Cube,Color(FLinearColor(.16f,.38f,.12f)),false);
-  HerbStem->SetCullDistances(4500,6500);
-  FRandomStream HerbRandom(72319);
-  for(int32 Species=0;Species<10;++Species)
-  {
-   auto* Blooms=Batch(Sphere,Color(HerbColors[Species]),false);
-   Blooms->SetCullDistances(4500,6500);
-   int32 Planted=0;
-   for(int32 Attempt=0;Attempt<5000 && Planted<600;++Attempt)
-   {
-    const float X=HerbRandom.FRandRange(-59000,59000),Y=HerbRandom.FRandRange(-53000,53000);
-    if(FMath::Abs(Y)<650 || (X>-25000 && X<13500 && FMath::Abs(Y)<6500)) continue;
-    const double Z=CryptDungeons::GetGroundHeight(X,Y);
-    if(Z<CryptWorld::SeaLevel+100) continue;
-    const FVector P(X,Y,Z);
-    const float H=HerbRandom.FRandRange(18,35);
-    Box(HerbStem,P+FVector(0,0,H*.5f),FVector(2,2,H));
-    for(int32 Leaf=0;Leaf<3;++Leaf)
-    {
-     const float A=Leaf*120.f+Species*19.f;
-     Box(HerbStem,P+FVector(0,0,H*.55f),FVector(18,4,3),FRotator(0,A,0));
-     Box(Blooms,P+FVector(5*FMath::Cos(FMath::DegreesToRadians(A)),5*FMath::Sin(FMath::DegreesToRadians(A)),H),FVector(9,9,7));
-    }
-    ++Planted;
-   }
-  }
   // Curved stone lanes connect the residential clusters to the market.
   const auto StoneLane=[&](FVector A,FVector B,float Width)
   {
@@ -1545,6 +1516,8 @@ namespace CryptSettlements
      ShopLabel->SetText(FText::FromString(ShopNames[Shop]));
      ShopLabel->RegisterComponent();
      }
+     if(Shop==2)
+      RavenFair::OpenHerbStand(World,&ServiceMeshOffset,Doors.Last().Threshold,Doors.Last().Outside);
      for(int32 Item=0;!bDetailedShop && Item<4;++Item)
      {
       const FVector Display(ShopX-140+Item*85,ShopY+WorkDepth*.34f,Ground);
@@ -1737,8 +1710,12 @@ namespace CryptSettlements
   auto* Trunks=Batch(Cylinder?Cylinder:Cube,Oak,true);
   Trunks->SetVisibility(false);
   Trunks->SetCastShadow(false);
+  auto* Cuts=Batch(Cylinder?Cylinder:Cube,Color(FLinearColor(.82f,.51f,.24f)),false,true);
+  auto* Motes=Batch(Sphere,Color(FLinearColor(.72f,2.8f,2.2f)),false,true);
+  GatheringWorld::Begin(World,Cuts,Motes);
   int32 ShrubCount=0;
-  for(const auto& Sprout:RavenPlan::Gardens(DistrictPlots,Streets.lanes))
+  const auto Gardens=RavenPlan::Gardens(DistrictPlots,Streets.lanes);
+  for(const auto& Sprout:Gardens)
   {
    const int32 K=Sprout.species;
    if(!Grove[K]) continue;
@@ -1749,9 +1726,127 @@ namespace CryptSettlements
    if(K>=RavenPlan::TreeKinds) { ++ShrubCount; continue; }
    CryptWorld::RavenTrees.Add(FVector2D(P.x,P.y));
    const double Diameter=(K==0 || K==4?49.:30.)*Scale;
+   GatheringWorld::Tree(World,FVector(P.x,P.y,Z),Diameter);
    Box(Trunks,FVector(P.x,P.y,Z+128.*Scale),FVector(Diameter,Diameter,260.*Scale));
   }
   UE_LOG(LogTemp,Display,TEXT("Ravenshollow gardens: %d trees, %d shrubs"),CryptWorld::RavenTrees.Num(),ShrubCount);
+
+  // Pickable plants share one movable ISM per species. Keep the artist's
+  // materials; the bound-based placement also accommodates different GLB units.
+  const TCHAR* Herbs[]={TEXT("Lavender"),TEXT("Chamomile"),TEXT("Bloodleaf"),TEXT("Mint"),
+   TEXT("Silverleaf"),TEXT("BlueSage"),TEXT("Firebloom"),TEXT("Moonflower"),TEXT("LemonBalm"),
+   TEXT("Yarrow"),TEXT("BloodMoss"),TEXT("Garlic"),TEXT("Ginseng"),TEXT("Mandrake"),TEXT("Nightshade")};
+  static_assert(UE_ARRAY_COUNT(Herbs)==Spellcraft::Wood);
+  UInstancedStaticMeshComponent* Flowers[Spellcraft::Wood]{};
+  for(int32 K=0;K<Spellcraft::Wood;++K)
+  {
+   const FString Id=FString(TEXT("Herb_"))+Herbs[K];
+   const FString Path=FString::Printf(TEXT("/Game/Environment/MindControl/Medieval/%s/%s.%s"),*Id,*Id,*Id);
+   auto* Mesh=LoadObject<UStaticMesh>(nullptr,*Path);
+   if(!Mesh) {UE_LOG(LogTemp,Error,TEXT("Gathering mesh missing %s"),*Id);continue;}
+   Flowers[K]=Batch(Mesh,nullptr,false,true);
+   Flowers[K]->SetCullDistances(2350,3300);
+  }
+  auto* Bark=Batch(Cylinder?Cylinder:Cube,Oak,false);
+  auto* Reeds=Batch(Cube,Color(FLinearColor(.24f,.32f,.083f)),false);
+  auto* SeedHeads=Batch(Cylinder?Cylinder:Cube,Color(FLinearColor(.24f,.095f,.034f)),false);
+  for(auto* Parts:{Bark,Reeds,SeedHeads})
+  {
+   Parts->SetCullDistances(3700,5000);
+   Parts->SetCastShadow(false);
+  }
+  const auto Plant=[&](int32 Id,int32 Kind,RavenPlan::Point P)
+  {
+   if(!GatheringWorld::Plant(World,Id,Kind,P,Flowers[Kind])) return false;
+   if(Kind==Spellcraft::BloodMoss)
+   {
+    // A broken trunk and fork expose the patch of crimson moss at their base.
+    FVector At;
+    if(GatheringWorld::Ground(World,{P.x+44.,P.y},At))
+    {
+     Box(Bark,At+FVector(6,0,51),FVector(42,38,134),FRotator(6,0,0));
+     Box(Bark,At+FVector(19,16,81),FVector(16,17,63),FRotator(49,72,0));
+     Box(Bark,At+FVector(12,-7,116),FVector(19,20,38),FRotator(-14,6,0));
+    }
+   }
+   return true;
+  };
+  GatheringSites::Gardens(DistrictPlots,Streets.lanes,Gardens,Plant);
+  GatheringSites::Rare(Plant);
+  GatheringSites::Meadows(Plant);
+  // Tussocks of rushes and brown cattails follow the edges of all three pools.
+  for(const auto& Pool:GatheringSites::Marsh)
+   for(int32 I=0;I<26;++I)
+   {
+    const double Angle=I*2.399963;
+    const auto P=Pool.at(Angle,.78+.035*(I%4));
+    if(!GatheringWorld::Clear(World,P,110.)) continue;
+    for(int32 J=0;J<5;++J)
+    {
+     const double A=Angle+J*2.4;
+     const FVector At(P.x+13.*FMath::Cos(A),P.y+13.*FMath::Sin(A),Pool.surface);
+     const double H=68.+(I*13+J*19)%46;
+     const FRotator Tilt(J==0?0.:12.,FMath::RadiansToDegrees(A),0.);
+     Box(Reeds,At+FVector(0,0,H*.5-28.),FVector(3,5,H),Tilt);
+     if(J==0) Box(SeedHeads,At+FVector(0,0,H-22.),FVector(6,6,19));
+    }
+   }
+  // An uneven pine/elm canopy in Spiritwood, willow stands in the Fens
+  // and sparse birches framing the otherwise open Bloody Plains.
+  const auto Woodland=[&](RavenPlan::Point Center,int32 Count,double Radius,int32 Region)
+  {
+   for(int32 I=0;I<Count;++I)
+   {
+    const double A=I*2.39996323;
+    const double R=Radius*FMath::Sqrt((I+.5)/Count);
+    const RavenPlan::Point P{Center.x+R*FMath::Cos(A),Center.y+R*FMath::Sin(A)};
+    const int32 K=Region==0?(I%3?3:1):Region==1?4:2;
+    if(!Grove[K] || RavenPlan::Harbor2(P)<1.38 || !GatheringWorld::Clear(World,P,245.)) continue;
+    FVector At;
+    if(!GatheringWorld::Ground(World,P,At)) continue;
+    const double Scale=.80+.055*(I%9);
+    const double Diameter=(K==4?49.:30.)*Scale;
+    Grove[K]->AddInstance(FTransform(FRotator(0,I*137,0),At-FVector(0,0,5),FVector(Scale)));
+    Box(Trunks,At+FVector(0,0,128.*Scale),FVector(Diameter,Diameter,260.*Scale));
+    GatheringWorld::Tree(World,At,Diameter);
+   }
+  };
+  Woodland(GatheringSites::Spiritwood,76,1950.,0);
+  Woodland(GatheringSites::Fens,29,1850.,1);
+  Woodland(GatheringSites::Plains,10,1350.,2);
+  // Double-sided timber waymarks face the approach from the city gate.
+  const auto Waymark=[&](RavenPlan::Point Center,double Radius,const TCHAR* Name)
+  {
+   const FVector ToGate(RavenPlan::Gate.x-Center.x,RavenPlan::Gate.y-Center.y,0.);
+   const FVector Direction=ToGate.GetSafeNormal();
+   const RavenPlan::Point P{Center.x+Radius*Direction.X,Center.y+Radius*Direction.Y};
+   FVector Foot;
+   if(!GatheringWorld::Clear(World,P,165.) || !GatheringWorld::Ground(World,P,Foot)) return;
+   const FVector Plaque=Foot+FVector(0,0,168);
+   const FRotator Facing=Direction.Rotation();
+   Box(Trim,Foot+FVector(0,0,74),FVector(15,15,222),Facing);
+   Box(PubSignGold,Plaque,FVector(9,239,52),Facing);
+   Box(Trim,Plaque,FVector(12,232,45),Facing);
+   Box(PubSignGold,Foot+FVector(0,0,202),FVector(22,22,22),Facing);
+   for(double Side:{-1.,1.})
+   {
+    auto* Text=NewObject<UTextRenderComponent>(District);
+    District->AddInstanceComponent(Text);
+    Text->SetupAttachment(Root);
+    Text->SetRelativeLocation(Plaque+Direction*(Side*7.));
+    Text->SetRelativeRotation((Direction*Side).Rotation());
+    Text->SetHorizontalAlignment(EHTA_Center);
+    Text->SetVerticalAlignment(EVRTA_TextCenter);
+    Text->SetTextRenderColor(FColor(255,223,158));
+    Text->SetWorldSize(22);
+    Text->SetText(FText::FromString(Name));
+    Text->SetCullDistance(3800.f);
+    Text->RegisterComponent();
+   }
+  };
+  Waymark(GatheringSites::Spiritwood,2130.,TEXT("Spiritwood"));
+  Waymark(GatheringSites::Fens,2110.,TEXT("Fens of the Dead"));
+  Waymark(GatheringSites::Plains,1610.,TEXT("Bloody Plains"));
   // Each numbered rig now owns one route. The former rotating cast and
   // distant static-pose replicas must not appear alongside those characters.
   std::vector<RavenPlan::Point> Entrances;

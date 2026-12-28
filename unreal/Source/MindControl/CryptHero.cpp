@@ -1,4 +1,5 @@
 #include "CryptHero.h"
+#include "GatheringWorld.h"
 #include "StagInn.h"
 #include "Engine/TargetPoint.h"
 #include "GildedCrownService.h"
@@ -367,6 +368,7 @@ void ACryptHero::BeginPlay()
 void ACryptHero::Tick(float DeltaSeconds)
 {
  Super::Tick(DeltaSeconds);
+ TickSpellcraft(DeltaSeconds);
  UpdateSwordInput();
  if(Inn.busy()){TickInn(DeltaSeconds);return;}
  if(IsSeated())
@@ -602,6 +604,7 @@ void ACryptHero::SetupPlayerInputComponent(UInputComponent* Input)
  Input->BindKey(EKeys::Escape,IE_Pressed,this,&ACryptHero::LeaveDesk);
  Input->BindKey(EKeys::Left,IE_Pressed,this,&ACryptHero::PreviousRoom);
  Input->BindKey(EKeys::Right,IE_Pressed,this,&ACryptHero::NextRoom);
+ Input->BindKey(EKeys::B,IE_Pressed,this,&ACryptHero::ToggleBook);
  Input->BindKey(EKeys::Tab,IE_Pressed,this,&ACryptHero::ToggleInventory);
  Input->BindKey(EKeys::One,IE_Pressed,this,&ACryptHero::CastFire);
  Input->BindKey(EKeys::Two,IE_Pressed,this,&ACryptHero::CastStorm);
@@ -962,6 +965,7 @@ void ACryptHero::StartStrike(bool bSpin,bool bContinueSwordCombo,bool bFullSwing
   if(!bContinueSwordCombo) QueuedSwordModes.Reset();
  }
  else { SwordComboStep=0; QueuedSwordModes.Reset(); }
+ VeilTime=0.f;
  Stamina-=Cost;
  if(bSpin)
  {
@@ -1214,7 +1218,7 @@ ACryptTownActor* ACryptHero::GetInteractionTarget() const
  for(TActorIterator<ACryptTownActor> It(GetWorld());It;++It)
  {
   if(It->QuestIndex<0 || It->QuestIndex>=CryptQuests::Count || It->bCollected) continue;
-  if(!It->bQuestGiver && QuestState[It->QuestIndex]!=1) continue;
+  if(!It->bQuestGiver && It->QuestIndex!=1 && QuestState[It->QuestIndex]!=1) continue;
   const double Distance=FVector::DistSquared(GetActorLocation(),It->GetActorLocation());
   if(Distance<Closest)
   {
@@ -1243,9 +1247,15 @@ FString ACryptHero::GetInteractionLabel() const
  if(SailingShip.IsValid()) return TEXT("Dock near a pier | left stick sails and steers");
  if(FindBoardableShip()) return TEXT("Board sailing ship");
  if(FindSecret()) return TEXT("Inspect loose stone");
- if(FindMerchant()!=INDEX_NONE) return TEXT("Trade with merchant");
+ const FString Gathering=GatherLabel();
+ if(!Gathering.IsEmpty()) return Gathering;
+ bool Reagents=false;
+ if(FindMerchant(&Reagents)!=INDEX_NONE) return Reagents?TEXT("Buy herbs / trade"):TEXT("Trade with merchant");
  if(const ACryptTownActor* Target=GetInteractionTarget())
+ {
+  if(!Target->bQuestGiver && Target->QuestIndex==1) return TEXT("Gather chamomile");
   return Target->bQuestGiver ? FString(CryptQuests::Data[Target->QuestIndex].Giver) : FString(TEXT("Inspect objective"));
+ }
  return {};
 }
 
@@ -1357,6 +1367,7 @@ void ACryptHero::UpdateSailing(float DeltaSeconds)
 
 void ACryptHero::Interact()
 {
+ if(bSpellBookOpen || bReagentShop){CloseBook();return;}
  if(Inn.desk()){LeaveDesk();return;}
  if(Inn.sleeping() || InteractAtInn()) return;
  if(bWatchingStage){StandUpFromSeat();return;}
@@ -1379,7 +1390,8 @@ void ACryptHero::Interact()
   AppendEvent(TEXT("A hidden passage opens."));
   return;
  }
- const int32 Shop=FindMerchant();
+ if(GatherNearby()) return;
+ const int32 Shop=FindMerchant(&bHerbVendor);
  if(Shop!=INDEX_NONE)
  {
   ToggleInventory();
@@ -1387,6 +1399,7 @@ void ACryptHero::Interact()
   bGearPage=true;
   MerchantId=Shop;
   StockIndex=0;
+  if(HasHerbShop()) OpenReagents();
   return;
  }
  ACryptTownActor* Target=GetInteractionTarget();
@@ -1399,6 +1412,13 @@ void ACryptHero::Interact()
  const auto& Quest=CryptQuests::Data[Index];
  if(!Target->bQuestGiver)
  {
+  if(Index==1)
+  {
+   if(!Ingredients.canGather(Spellcraft::Chamomile)){Dialogue=TEXT("Chamomile pouch is full.");DialogueTime=2.f;return;}
+   ++Ingredients.count[Spellcraft::Chamomile];
+   AddExperience(Spellcraft::xp(Spellcraft::Chamomile));
+   AppendEvent(TEXT("Chamomile +1  |  Spell book"));
+  }
   QuestProgress[Index]=FMath::Min(QuestProgress[Index]+1,Quest.Target);
   Dialogue=FString::Printf(TEXT("%s (%d/%d)"),Quest.Objective,QuestProgress[Index],Quest.Target);
   Target->SetCollected(true);
@@ -1441,6 +1461,12 @@ void ACryptHero::EquipWeapon(ECryptWeapon Weapon)
  EquippedWeapon=Weapon;
  SwordComboStep=0;
  QueuedSwordModes.Reset();
+ ChopTime=0.f;
+ RefreshHandWeapon(Weapon);
+}
+
+void ACryptHero::RefreshHandWeapon(ECryptWeapon Weapon)
+{
  if(Weapon!=ECryptWeapon::Bow) { if(BowVisual) BowVisual->SetVisibility(false); if(QuiverVisual) QuiverVisual->SetVisibility(false); }
  bSwordEquipped=Weapon==ECryptWeapon::Sword;
  const bool bArmed=Weapon!=ECryptWeapon::Unarmed && Weapon!=ECryptWeapon::Bow;
@@ -1567,6 +1593,10 @@ void ACryptHero::SaveProgress()
  Save->ViewRotation=GetControlRotation();
  Save->Treasure=TreasureCount;
  Save->StagRoom=Inn.key;
+ Save->SpellSupplies.Append(Ingredients.count,Spellcraft::PlantCount);
+ Save->FieldMinutes=Ingredients.minutes;
+ Save->GatherCooldowns=PickedUntil;
+ Save->TrackedIngredient=TrackedPlant;
  Save->BombCount=BombCount;
  Save->bCastlePassageOpen=bCastlePassageOpen;
  Save->bBookshelfOpen=bBookshelfOpen;
@@ -1635,6 +1665,18 @@ void ACryptHero::RestoreProgress()
  if(AController* PC=GetController()) { FRotator View=bRecovered?FRotator(-15.f,GetActorRotation().Yaw,0.f):Save->ViewRotation.GetNormalized(); View.Pitch=FMath::ClampAngle(View.Pitch,-65.,65.); View.Roll=0; PC->SetControlRotation(View); }
  TreasureCount=FMath::Max(0,Save->Treasure);
  Inn.load(Save->StagRoom);
+ if(bSpellBookOpen || bReagentShop)CloseBook();
+ WardTime=SwiftTime=CleanTime=VeilTime=ChopTime=0.f;
+ GetCharacterMovement()->MaxWalkSpeed=520.f;
+ Ingredients.load(Save->SpellSupplies.GetData(),Save->SpellSupplies.Num(),Save->FieldMinutes);
+ TrackedPlant=Spellcraft::valid(Save->TrackedIngredient)?Save->TrackedIngredient:INDEX_NONE;
+ PickedUntil.Reset();
+ GatheringWorld::Reset(GetWorld());
+ for(const auto& Saved:Save->GatherCooldowns)
+  if(Saved.Value>Ingredients.minutes && Saved.Value<=Ingredients.minutes+Spellcraft::Day &&
+     GatheringWorld::Valid(GetWorld(),Saved.Key) && GatheringWorld::Harvest(GetWorld(),Saved.Key))
+   PickedUntil.Add(Saved.Key,Saved.Value);
+ UpdateField();
  BombCount=FMath::Clamp(Save->BombCount,0,999);
  bCastlePassageOpen=Save->bCastlePassageOpen;
  bBookshelfOpen=Save->bBookshelfOpen;
@@ -1761,6 +1803,7 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
   if(Choice!=INDEX_NONE) PokerAction(Choice);
   return;
  }
+ if(HandleBookTouch(W,H,TouchPoint))return;
  if(!bInventoryOpen && !bBowAiming)
  {
   const int32 Quick=Layout.QuickChoice(TouchPoint);
@@ -2037,7 +2080,7 @@ float ACryptHero::GetArmorRating() const
 
 float ACryptHero::GetDexterity() const
 {
- return 18.f+CompletedDungeonCount(ClearedDungeons)*.8f+(Level-1)*.5f;
+ return 18.f+CompletedDungeonCount(ClearedDungeons)*.8f+(Level-1)*.5f+(SwiftTime>0.f?10.f:0.f);
 }
 
 FString ACryptHero::GetCombatTarget() const
@@ -2074,7 +2117,7 @@ FString ACryptHero::GetCombatTarget() const
 
 void ACryptHero::ReceiveCombatHit(float Rating,float Dexterity,ECryptDamage Element)
 {
- if(HurtCooldown>0.f) return;
+ if(HurtCooldown>0.f || (Element==ECryptDamage::Poison && CleanTime>0.f)) return;
  using Skill=CryptSkills::Id;
  ACryptMonster* Source=CombatEnemy.Get();
  if(FMath::FRand()>CryptCombat::HitChance(Dexterity,GetDexterity()) ||
@@ -2091,7 +2134,8 @@ void ACryptHero::ReceiveCombatHit(float Rating,float Dexterity,ECryptDamage Elem
  const auto Block=[&](const CryptSkills::Ability& A){ if(A.Kind==CryptSkills::Effect::Block) Blocked+=A.Amount; };
  CryptSkills::Trigger(Training,Ward,Block);
  if(Low) CryptSkills::Trigger(Training,Skill::Recovery,Block);
- const float Taken=FMath::Max(0.f,CryptCombat::Damage(Rating,GetArmorRating(),Element)*(1.f-Resist)-Blocked);
+ const float Taken=FMath::Max(0.f,CryptCombat::Damage(Rating,GetArmorRating(),Element)*(1.f-Resist)-Blocked)*(WardTime>0.f?.6f:1.f);
+ if(Taken>0.f && (bSpellBookOpen || bReagentShop))CloseBook();
  if(Inn.busy() && Taken>0.f)
  {
   // Interrupt the visit without taking the key or reviving a defeated hero.
@@ -2184,53 +2228,143 @@ void ACryptHero::ShowSpell(FVector From,FVector To,ECryptDamage Element,FLinearC
  }
 }
 
+float ACryptHero::ManaCost(int32 Index) const
+{
+ return Spellcraft::known(Index)?Spellcraft::Spells[Index].mana*(1.f-Bonus(CryptSkills::Id::Focus)):0.f;
+}
+
+FString ACryptHero::CastIssue(int32 Index) const
+{
+ if(!Spellcraft::known(Index))return TEXT("Unknown spell.");
+ const auto& Art=Spellcraft::Spells[Index];
+ if(Level<Art.level)return FString::Printf(TEXT("Reach level %d to learn this spell."),Art.level);
+ const int32 Missing=Ingredients.missing(Index);
+ if(Missing!=INDEX_NONE)
+  return FString::Printf(TEXT("Missing %s. Track it under Plants."),UTF8_TO_TCHAR(Spellcraft::Plants[Missing].name));
+ if(Mana<ManaCost(Index))return TEXT("Not enough mana.");
+ if(SpellCooldown>0.f || AttackCooldown>0.f || StrikeDuration>0.f)return TEXT("Recovering...");
+ if(Index==Spellcraft::Mend && Health>=100.f)return TEXT("Health is full.");
+ if(Index==Spellcraft::Refresh && Stamina>=100.f)return TEXT("Stamina is full.");
+ return {};
+}
+
 void ACryptHero::CastSpell(ECryptDamage Element)
 {
- if(IsSeated() || bInventoryOpen || SpellCooldown>0.f || AttackCooldown>0.f) return;
- const bool bFire=Element==ECryptDamage::Fire;
- const float Cost=(bFire?19.f:28.f)*(1.f-Bonus(CryptSkills::Id::Focus));
- if(Mana<Cost)
+ if(bInventoryOpen)return;
+ CastFormula(Element==ECryptDamage::Fire?Spellcraft::Ember:Spellcraft::Storm);
+}
+
+void ACryptHero::CastFormula(int32 Index)
+{
+ if(IsSeated() || bBowAiming || (bInventoryOpen && !bSpellBookOpen))return;
+ const auto Fail=[&](const FString& Message)
  {
-  Dialogue=TEXT("Not enough mana.");
-  DialogueTime=1.25f;
-  return;
- }
+  // Transient shortages (mana and cooldown) are recomputed each draw.
+  if(!bSpellBookOpen){Dialogue=Message;DialogueTime=2.f;}
+ };
+ const FString Issue=CastIssue(Index);
+ if(!Issue.IsEmpty()){Fail(Issue);return;}
+ using Skill=CryptSkills::Id;
+ const bool bFire=Index==Spellcraft::Ember;
+ const bool bArea=Index==Spellcraft::Tempest;
  const FVector Start=GetActorLocation()+FVector(0,0,30);
  ACryptMonster* Target=nullptr;
- double Nearest=FMath::Square((bFire?770.:950.)*(1.+Bonus(CryptSkills::Id::Reach)));
- for(TActorIterator<ACryptMonster> It(GetWorld());It;++It)
+ TArray<ACryptMonster*,TInlineAllocator<8>> Others;
+ double Nearest=FMath::Square((bFire?770.:950.)*(1.+Bonus(Skill::Reach)));
+ if(Spellcraft::targeted(Index))
  {
-  if(It->GetRemainingHealth()<=0.f) continue;
-  const FVector Offset=It->GetActorLocation()-Start;
-  const double Range=Offset.SizeSquared();
-  if(Range<Nearest && FVector::DotProduct(Offset.GetSafeNormal(),GetActorForwardVector())>.39f &&
-     CombatVisible(this,*It))
+  for(TActorIterator<ACryptMonster> It(GetWorld());It;++It)
   {
-   Target=*It;
-   Nearest=Range;
+   if(It->GetRemainingHealth()<=0.f)continue;
+   const FVector Offset=It->GetActorLocation()-Start;
+   const double Range=Offset.SizeSquared();
+   if(Range>=Nearest || (!bArea && FVector::DotProduct(Offset.GetSafeNormal(),GetActorForwardVector())<=.39) ||
+      !CombatVisible(this,*It))continue;
+   if(bArea && Target)Others.Add(*It);
+   else
+   {
+    Target=*It;
+    if(!bArea)Nearest=Range;
+   }
+  }
+  if(!Target)
+  {
+   const FString Reason=bArea?TEXT("No visible foes nearby."):TEXT("Face an enemy within spell range.");
+   if(bSpellBookOpen)SpellFeedback=Reason;
+   else Fail(Reason);
+   return;
   }
  }
- if(!Target)
- {
-  Dialogue=TEXT("Face an enemy within spell range.");
-  DialogueTime=1.25f;
-  return;
- }
- Mana-=Cost;
- SpellCooldown=1.05f*(1.f-Bonus(CryptSkills::Id::Haste));
+
+ // Both the book and the two old combat shortcuts commit here, after all
+ // checks including line of sight. Target failures never take ingredients.
+ if(!Ingredients.spend(Index,Level,ManaCost(Index),Mana))return;
+ if(bSpellBookOpen)CloseBook();
+ SpellCooldown=1.05f*(1.f-Bonus(Skill::Haste));
  AttackCooldown=.42f;
  PlayOceanAction(OceanAttack,.42f);
- const FLinearColor Color=bFire?FLinearColor(1.f,.25f,.045f):FLinearColor(.35f,.72f,1.f);
+ Dialogue=FString::Printf(TEXT("Cast %s"),UTF8_TO_TCHAR(Spellcraft::Spells[Index].name));
+ DialogueTime=1.6f;
+ if(!Target)
+ {
+  switch(Index)
+  {
+   case Spellcraft::Mend: Health=FMath::Min(100.f,Health+30.f);break;
+   case Spellcraft::Refresh: Stamina=FMath::Min(100.f,Stamina+60.f);break;
+   case Spellcraft::Ward: WardTime=45.f;break;
+   case Spellcraft::Purify: Health=FMath::Min(100.f,Health+55.f);CleanTime=FMath::Max(45.f,CleanTime);break;
+   case Spellcraft::Haste: SwiftTime=60.f;GetCharacterMovement()->MaxWalkSpeed=728.f;break;
+   case Spellcraft::Veil: VeilTime=15.f;break;
+   case Spellcraft::Restore: Health=Stamina=100.f;CleanTime=90.f;break;
+   default: break;
+  }
+  const FVector Side=GetActorRightVector()*42.;
+  const FLinearColor Aura=Index==Spellcraft::Veil?FLinearColor(.55f,.12f,1.f):FLinearColor(.16f,1.f,.57f);
+  ShowSpell(Start+Side-FVector(0,0,95),Start+Side+FVector(0,0,33),ECryptDamage::Storm,Aura);
+  ShowSpell(Start-Side-FVector(0,0,95),Start-Side+FVector(0,0,33),ECryptDamage::Storm,Aura);
+  TriggerSkill(Skill::Focus,nullptr);
+  TriggerSkill(Skill::Haste,nullptr);
+  return;
+ }
+ VeilTime=0.f;
+ const bool bDark=Index==Spellcraft::Venom || Index==Spellcraft::Drain;
+ const ECryptDamage Element=bFire?ECryptDamage::Fire:bDark?ECryptDamage::Poison:ECryptDamage::Storm;
+ const FLinearColor Color=bFire?FLinearColor(1.f,.25f,.045f):bDark?FLinearColor(.58f,.15f,.86f):FLinearColor(.35f,.72f,1.f);
  const FVector Hit=Target->GetActorLocation()+FVector(0,0,22);
  ShowSpell(Start,Hit,Element,Color);
  const float SpellBefore=Target->GetRemainingHealth();
- Target->TakeHit((bFire?34.f:28.f)*(1.f+Bonus(bFire?CryptSkills::Id::Fire:CryptSkills::Id::Storm)),GetDexterity(),Element);
- using Skill=CryptSkills::Id;
- TriggerSkill(bFire?Skill::Fire:Skill::Storm,Target);
- if(Nearest>600.*600.) TriggerSkill(Skill::Reach,Target,SpellBefore-Target->GetRemainingHealth());
+ if(Index==Spellcraft::Venom)
+ {
+  Target->ApplyArrowEffect(false,8);
+  Target->ExposeArmor(8.f);
+  NoticeEnemy(Target);
+ }
+ else if(Index==Spellcraft::Drain)
+ {
+  Target->TakeHit(65.f,GetDexterity(),Element);
+  Health=FMath::Min(100.f,Health+.5f*(SpellBefore-Target->GetRemainingHealth()));
+ }
+ else
+ {
+  const float Power=(bArea?80.f:bFire?34.f:28.f)*(1.f+Bonus(bFire?Skill::Fire:Skill::Storm));
+  if(bArea)
+  {
+   Target->Pin(5.f);
+   for(auto* Other:Others)
+   {
+    const auto End=Other->GetActorLocation();
+    ShowSpell(End+FVector(0,0,285),End,Element,Color);
+    Other->Pin(5.f);
+    Other->TakeHit(Power,GetDexterity(),Element);
+   }
+  }
+  Target->TakeHit(Power,GetDexterity(),Element);
+  TriggerSkill(bFire?Skill::Fire:Skill::Storm,Target);
+ }
+ if(FVector::DistSquared(Start,Hit)>600.*600.) TriggerSkill(Skill::Reach,Target,SpellBefore-Target->GetRemainingHealth());
  TriggerSkill(Skill::Focus,Target);
  TriggerSkill(Skill::Haste,Target);
- if(bFire) return;
+ if(Index!=Spellcraft::Storm)return;
  ACryptMonster* Chain=nullptr;
  Nearest=FMath::Square(430.);
  for(TActorIterator<ACryptMonster> It(GetWorld());It;++It)
@@ -2383,8 +2517,9 @@ FString ACryptHero::GetRelicSummary() const
   FString::Printf(TEXT("Relics %d  |  %s"),Relics.Num(),*RelicName(Relics.Last()));
 }
 
-int32 ACryptHero::FindMerchant() const
+int32 ACryptHero::FindMerchant(bool* Reagents) const
 {
+ if(Reagents) *Reagents=false;
  if(ChartIndex!=INDEX_NONE) return INDEX_NONE;
  double Nearest=FMath::Square(290.);
  int32 Shop=INDEX_NONE;
@@ -2398,9 +2533,11 @@ int32 ACryptHero::FindMerchant() const
   {
    Nearest=Distance;
    Shop=FCString::Atoi(*Seller->Tags[1].ToString());
+   if(Reagents) *Reagents=Seller->ActorHasTag(TEXT("ReagentSeller"));
   }
  };
- if(FVector::DistSquared2D(GetActorLocation(),FVector(CryptWorld::RavenMarketX,0,0))<FMath::Square(1900.))
+ if(FVector::DistSquared2D(GetActorLocation(),FVector(CryptWorld::RavenMarketX,0,0))<FMath::Square(1900.) ||
+    FVector::DistSquared2D(GetActorLocation(),FVector(RavenPlan::Shops[2].x,RavenPlan::Shops[2].y,0))<FMath::Square(1600.))
  {
   for(TActorIterator<ASkeletalMeshActor> It(GetWorld());It;++It) Consider(*It);
  }
@@ -2547,6 +2684,9 @@ void ACryptHero::AddExperience(int32 Points)
  {
   AppendEvent(FString::Printf(TEXT("Level %d  +%d skill points  |  Bag > Skills"),
    Level,(Level-Previous)*CryptSkills::PerLevel));
+  for(const auto& Art:Spellcraft::Spells)
+   if(Previous<Art.level && Art.level<=Level)
+    AppendEvent(FString::Printf(TEXT("New spell: %s"),UTF8_TO_TCHAR(Art.name)));
  }
 }
 
@@ -2639,7 +2779,7 @@ void ACryptHero::BuildSwordBlade()
 void ACryptHero::UpdateSwordVisual()
 {
  if(!SwordBlade || !WeaponHead || !WeaponGrip) return;
- const bool bShow=EquippedWeapon==ECryptWeapon::Sword;
+ const bool bShow=EquippedWeapon==ECryptWeapon::Sword && ChopTime<=0.f;
  SwordBlade->SetVisibility(bShow);
  if(!bShow) return;
  SwordBlade->SetHiddenInGame(false);
@@ -2734,7 +2874,7 @@ void ACryptHero::UpdateGearVisuals()
   GetActorLocation()+FVector(0,0,38);
  const FVector Grip=GetMesh()->DoesSocketExist(TEXT("hand_L"))?GetMesh()->GetSocketLocation(TEXT("hand_L")):
   GetActorLocation()+Forward*36-GetActorRightVector()*28;
- const bool bBow=EquippedWeapon==ECryptWeapon::Bow;
+ const bool bBow=EquippedWeapon==ECryptWeapon::Bow && ChopTime<=0.f;
  Update(BowVisual,TEXT("HeroBow"),bBow,Grip,FRotator(-20,Facing.Yaw,0));
  Update(ArmorVisual,TEXT("HeroArmor"),LootArmor!=INDEX_NONE,Chest+Forward*8,Facing);
  Update(QuiverVisual,TEXT("HeroQuiver"),bBow,Chest-Forward*21+GetActorRightVector()*13,FRotator(0,Facing.Yaw,23));
@@ -2773,6 +2913,7 @@ void ACryptHero::FireBow(bool bPrecise,FVector ShotStart,FVector ShotDirection)
  const FVector Impact=bHit?Hit.ImpactPoint:Desired;
  const int32 FiredType=ArrowType;
  if(Bonus(CryptSkills::Id::Quiver)<=0.f || FMath::FRand()>=Bonus(CryptSkills::Id::Quiver)) --Arrows[FiredType];
+ VeilTime=0.f;
  Stamina-=8.f*(1.f-Bonus(CryptSkills::Id::Breath));
  AttackCooldown=.62f*(1.f-Bonus(CryptSkills::Id::Draw));
  PlayOceanAction(OceanAttack,.50f);
@@ -2918,6 +3059,7 @@ void ACryptHero::UseBomb()
 {
  if(IsSeated()) return;
  if(bInventoryOpen || BombCount<=0) { AppendEvent(TEXT("No bombs in backpack.")); return; }
+ VeilTime=0.f;
  --BombCount;
  for(TActorIterator<AStaticMeshActor> It(GetWorld());It;++It)
  {
