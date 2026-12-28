@@ -449,7 +449,7 @@ def rotate(bone, axis, radians):
 Y = Vector((0, 1, 0))
 # Metres travelled per complete stride, and fraction in ground contact.
 # The game advances both gaits on a single distance-based phase.
-STRIDE = {False: (1.14, .60), True: (2.52, .285)}
+STRIDE = {False: (1.14, .60), True: (3.48, .225)}
 
 
 def orient(bone, rotation):
@@ -481,28 +481,31 @@ def two_bone_leg(thigh, shin, foot, hip, target, pelvis_rotation, pitch, toe_out
 def foot_path(t, running):
     distance, stance = STRIDE[running]
     # Heel strike, flat mid-stance and push off the front of the boot.
-    heel, toe = (-.05, .59) if running else (-.14, .36)
+    heel, toe = (-.12, .39) if running else (-.14, .36)
     if t <= stance:
         u = t / stance
         travel = distance * (t - .5 * stance)
-        pitch = heel * (1 - smooth(0, .22, u)) + toe * smooth(.62, 1, u)
+        flat_start, flat_end = (.18, .68) if running else (.22, .62)
+        pitch = heel * (1 - smooth(0, flat_start, u)) + toe * smooth(flat_end, 1, u)
         lift = 0.
     else:
         u = (t - stance) / (1 - stance)
         # Both end tangents match the planted foot's speed, including at wrap.
         travel = distance * (stance * (.5 - smooth(0, 1, u)) +
-                             (1 - stance) * u * (u - 1) * (2*u - 1) / (1. + (4.5 if running else 1.) * u * (1 - u)))
-        pitch = toe + (.32 if running else .12) * smooth(0, .22, u)
-        pitch += (heel - toe - (.32 if running else .12)) * smooth(.22, .91, u)
+                             (1 - stance) * u * (u - 1) * (2*u - 1) / (1. + (6. if running else 1.) * u * (1 - u)))
+        curl = .18 if running else .12
+        pitch = toe + curl * smooth(0, .22, u)
+        pitch += (heel - toe - curl) * smooth(.22, .91, u)
         lift = (.234 if running else .074) * math.sin(math.pi*u)**2
         lift *= 1. + (.12 if running else .16) * math.sin(math.tau*u)
     # Asymmetric contact: short reach ahead, longer drive behind.
     if running:
         travel += .052
         if t > stance:
-            # Start the swing-foot recovery early enough to clear the floor
-            # without forcing a second pelvis dip in the flight phase.
-            lift += .032 * smooth(.67, .865, u) * (1 - smooth(.865, 1, u))
+            # Gather the trailing boot and clear the ground on the forward
+            # reach, so the longer swing never pulls the pelvis down in flight.
+            lift += .088 * smooth(0, .09, u) * (1 - smooth(.09, .43, u))
+            lift += .079 * smooth(.62, .855, u) * (1 - smooth(.91, 1, u))
     # Rotate about the planted edge, with ankle height from the source boots.
     pivot = Vector((0, -.19 if pitch > 0 else .024, -.125))
     return Vector((0, travel, lift)) + pivot - Quaternion(X, pitch) @ pivot, pitch
@@ -563,7 +566,7 @@ def gait(rig, phase, running, diagonal):
     support = math.cos(wave - math.pi * STRIDE[running][1])
     twist = (.093 if running else .075) * math.cos(wave)
     roll = (.027 if running else .038) * support
-    bob = (-.055 - .037 * math.cos(2 * (wave - .80)) if running
+    bob = (-.069 - .032 * math.cos(2 * (wave - math.pi * STRIDE[True][1])) if running
            else -.034 - .021 * math.cos(2 * (wave - .25)))
     support_pose(rig, Vector((-(.021 if running else .031) * support, 0, bob)),
                  twist, roll, (phase, running))
@@ -974,8 +977,8 @@ def make_clips(scene, rig, source):
                 bone.location = (0, 0, 0)
                 bone.scale = (1, 1, 1)
             if walking:
-                # The .9 s run cast spans most of two strides at normal run speed.
-                stride = (phase*1.68) % 1. if name == "RunCast" else phase
+                # Cover the same ground during the timed cast without speeding up the boots.
+                stride = (phase * length / FPS * 4.7 / STRIDE[True][0]) % 1. if name == "RunCast" else phase
                 gait(rig, stride, name.startswith("Run"), name.endswith("Diagonal"))
             if name in CAST_CLIPS:
                 cast_pose(rig, "Cast" if walking else name, phase, walking)
@@ -1083,6 +1086,7 @@ def check_locomotion(scene, rig):
             start, end = map(round, data.action.frame_range)
             first = previous = None
             slip = seam = max_step = 0.
+            run_reach = peak_pitch = 0.
             chest_depth = []
             for frame in range(start, end + 1):
                 scene.frame_set(frame)
@@ -1104,6 +1108,8 @@ def check_locomotion(scene, rig):
                     for anchor in ("foot_L", "foot_R", "head", "hand_L", "hand_R"):
                         slip = max(slip, (bones[anchor].head - first[anchor].translation).length)
                     continue
+                if clip.startswith("Run"):
+                    run_reach = max(run_reach, abs(bones["foot_L"].head.y - bones["foot_R"].head.y))
                 for side, offset in (("L", 0.), ("R", .5)):
                     ankle = bones["foot_" + side]
                     target = ankle.bone.head_local.copy()
@@ -1111,14 +1117,26 @@ def check_locomotion(scene, rig):
                         running = clip.startswith("Run")
                         t = ((frame - start) / (end - start) + offset) % 1
                         distance, stance = STRIDE[running]
+                        # Measure the boot's pitch relative to its flat bind pose.
+                        if running:
+                            delta = ankle.matrix.to_quaternion() @ ankle.bone.matrix_local.to_quaternion().inverted()
+                            pitch = abs(delta.to_euler().x)
+                            peak_pitch = max(peak_pitch, pitch)
+                            if .18 <= t / stance <= .68 and pitch > math.radians(1):
+                                raise RuntimeError(clip + ": boot tips during flat stance")
                         # Check the foot-flat portion independently of the IK solver.
-                        if not .22 <= t / stance <= .62:
+                        if not (.18 <= t / stance <= .68 if running else .22 <= t / stance <= .62):
                             continue
                         target.y += distance * (t - stance / 2) + (.052 if running else 0.)
                         target.x -= math.copysign(.052 if running else .038, target.x)
                     slip = max(slip, (ankle.head - target).length)
             for key, matrix in first.items():
                 seam = max(seam, max(abs(matrix[i][j] - previous[key][i][j]) for i in range(4) for j in range(4)))
+            if clip.startswith("Run"):
+                print("OCEAN_RUN_CHECK", clip, "reach_cm", round(run_reach * 100, 1),
+                      "peak_pitch_deg", round(math.degrees(peak_pitch), 1), flush=True)
+                if run_reach < .78 or peak_pitch > math.radians(35):
+                    raise RuntimeError(clip + ": short stride or excessive boot pitch")
             if chest_depth and not .004 <= max(chest_depth) - min(chest_depth) <= .012:
                 raise RuntimeError("Sleep: check breathing amplitude")
             print("OCEAN_MOTION_CHECK", clip, "contact_mm", round(1000 * slip, 3),

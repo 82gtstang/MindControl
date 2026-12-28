@@ -488,8 +488,9 @@ void ACryptHero::Tick(float DeltaSeconds)
    {
     Desired=bDiagonal && OceanWalkDiagonal?OceanWalkDiagonal:OceanWalk;
     RunBlend=bDiagonal && OceanRunDiagonal?OceanRunDiagonal:OceanRun;
-    // Ease the pose mix without delaying the actual distance travelled.
-    const float T=FMath::Clamp((Speed-145.f)/165.f,0.f,1.f);
+    // Ease into the full stride over the upper stick range. Reaching full
+    // extension at jogging speed would slow the legs mid-acceleration.
+    const float T=FMath::Clamp((Speed-145.f)/(435.f-145.f),0.f,1.f);
     const float Weight=T*T*(3.f-2.f*T);
     GaitWeight=IsGait(ActiveOceanAnimation)
       ? FMath::Lerp(OceanRunMorph,Weight,1.f-FMath::Exp(-19.f*DeltaSeconds)) : Weight;
@@ -541,7 +542,7 @@ void ACryptHero::Tick(float DeltaSeconds)
    // length so switching to the longer diagonal cycle keeps the boots planted.
    const float MeshScale=FMath::Abs(static_cast<float>(GetMesh()->GetComponentScale().X));
    const float RunPortion=RunBlend?GaitWeight:(bRunning?1.f:0.f);
-   const float CycleCm=FMath::Lerp(114.f,252.f,RunPortion)*MeshScale;
+   const float CycleCm=FMath::Lerp(114.f,348.f,RunPortion)*MeshScale;
    Rate=FMath::Clamp(Speed*Desired->GetPlayLength()/FMath::Max(1.f,CycleCm),.04f,3.f);
   }
   SetOceanClipRate(Rate);

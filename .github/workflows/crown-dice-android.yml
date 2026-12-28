@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Ravenshollow • Gilded Crown • Red Maggie’s gate ambush
+run-name: Ravenshollow • Ocean Serenity’s longer running stride
 on:
   workflow_dispatch:
     inputs:
