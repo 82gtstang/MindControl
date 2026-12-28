@@ -492,6 +492,9 @@ jobs:
             '-unattended'
             '-nop4'
             '-nullrhi'
+            # Red Maggie imports a PCM SoundWave. Initialize the audio decoder
+            # just as the earlier environment sound-import commandlet does.
+            '-AllowCommandletAudio'
             ('-abslog="{0}"' -f $log)
           )
           Remove-Item $log -Force -ErrorAction SilentlyContinue
