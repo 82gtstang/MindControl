@@ -4,6 +4,7 @@
 #include "CryptQuestData.h"
 #include "CryptCombat.h"
 #include "CryptSkills.h"
+#include "SkillAttack.h"
 #include "GildedCrownTable.h"
 #include "GildedCrownDice.h"
 #include "StagStay.h"
@@ -116,6 +117,12 @@ public:
  bool IsPreviewingSkill() const { return SkillPreviewTime>0.f; }
  void ToggleSkillTrial() { if(IsSkillTrialAvailable() && !IsPreviewingSkill()) bSkillTrial=!bSkillTrial; }
  void PreviewAbility(int32 SkillIndex,int32 Tier);
+ int32 AssignedSkill() const {return AttackSlot.available(GetTraining())?AttackSlot.skill:INDEX_NONE;}
+ int32 AssignedTier() const {return AssignedSkill()!=INDEX_NONE?AttackSlot.tier:INDEX_NONE;}
+ int32 DraggedSkill() const {return SkillDrag.moving?SkillDrag.skill:INDEX_NONE;}
+ int32 DraggedTier() const {return SkillDrag.moving?SkillDrag.tier:INDEX_NONE;}
+ FVector2D SkillDragPoint() const {return FVector2D(SkillDrag.x,SkillDrag.y);}
+ float SkillAttackCooldown() const {return FMath::Max(AttackCooldown,StrikeDuration-StrikeAge);}
  const CryptSkills::Training& GetTraining() const { return CryptSkills::Effective(Training,IsSkillTrial()); }
  int32 GetLevel() const { return Level; }
  int32 GetExperience() const { return Experience; }
@@ -165,7 +172,7 @@ public:
  UPROPERTY(BlueprintReadOnly) bool bSwordEquipped = false;
  UPROPERTY(BlueprintReadOnly) int32 TreasureCount = 0;
  UPROPERTY(BlueprintReadOnly) bool bInventoryOpen = false;
- UFUNCTION(BlueprintCallable) void ToggleInventory() { if(IsSeated() || IsPreviewingSkill()) return; if(bSpellBookOpen || bReagentShop){CloseBook();return;} EndBowAim(false); bInventoryOpen = !bInventoryOpen; SkillPage=SkillDetail=INDEX_NONE; bAudioSettings=false; bSatchelJournal=false; bGearPage=false; MerchantId=INDEX_NONE; InspectedItem.Reset(); }
+ UFUNCTION(BlueprintCallable) void ToggleInventory() { if(IsSeated() || IsPreviewingSkill()) return; if(bSpellBookOpen || bReagentShop){CloseBook();return;} SkillDrag.cancel(); EndBowAim(false); bInventoryOpen = !bInventoryOpen; SkillPage=SkillDetail=INDEX_NONE; bAudioSettings=false; bSatchelJournal=false; bGearPage=false; MerchantId=INDEX_NONE; InspectedItem.Reset(); }
  UFUNCTION(BlueprintCallable) void AddTreasure(int32 Amount = 1) { TreasureCount += Amount; }
  void TouchPressed(ETouchIndex::Type FingerIndex, FVector Location);
  void TouchReleased(ETouchIndex::Type FingerIndex,FVector Location);
@@ -259,6 +266,23 @@ protected:
  float SkillPreviewTime=0.f;
  TWeakPtr<SpellCastVisual::FPlayback> SkillVisuals;
  uint8 SkillVisualCycle[CryptSkills::Count]={};
+ SwordSlot::Slot AttackSlot;
+ SwordSlot::Drag SkillDrag;
+ SwordSlot::Sequence SkillStrike;
+ TWeakObjectPtr<ACryptMonster> SkillVictim;
+ TWeakPtr<SpellCastVisual::FPlayback> AttackVisuals;
+ float SkillDragThreshold=0.f,PendingBlock=0.f;
+ int32 MotionSkill=INDEX_NONE;
+ void SetAttackSlot(const SwordSlot::Slot& Slot);
+ void EndSkillDrag(int32 Finger,FVector2D Point);
+ UAnimSequence* FindSkillClip(int32 SkillIndex);
+ void ShowSkillWeapon(int32 SkillIndex);
+ ECryptWeapon VisibleWeapon() const;
+ void StartSkillStrike();
+ void UpdateSkillStrike();
+ void ResolveSkillContact();
+ bool InSkillRange(ACryptMonster* Foe,CryptSkills::Id Id) const;
+ void ApplyAbility(const CryptSkills::Ability& Ability,ACryptMonster* Enemy,float DamageDealt,ACryptMonster* Exclude);
  void TriggerSkill(CryptSkills::Id Skill,ACryptMonster* Enemy,float DamageDealt=0.f,ACryptMonster* Exclude=nullptr);
  float Bonus(CryptSkills::Id Skill) const { return GetTraining().Fraction(Skill); }
  int32 Level=1, Experience=0;
@@ -345,6 +369,7 @@ protected:
  float RecoveryDelay=0.f, HurtCooldown=0.f, SpellCooldown=0.f;
  uint32 ClearedDungeons=0;
  float WeaponReach() const;
+ float WeaponDamageFor(ECryptWeapon Weapon) const;
  void CycleWeapon();
  void StartStrike(bool bSpin,bool bContinueSwordCombo=false,bool bFullSwing=false);
  int32 SwordComboStep=0;

@@ -1,6 +1,7 @@
 #include "CryptMobileHUD.h"
 #include "CryptHero.h"
 #include "CryptAbilities.h"
+#include "SwordSlot.h"
 #include "CryptMonster.h"
 #include "CryptDungeons.h"
 #include "CryptHudLayout.h"
@@ -937,10 +938,47 @@ void ACryptMobileHUD::DrawHUD()
   return;
  }
  const bool bSwimming=Hero && Hero->IsSwimmingInPool();
- Button(Layout.Jump,bSwimming?EIcon::Swim:EIcon::Jump,bSwimming?TEXT("SWIM FAST"):TEXT("JUMP"));
  const bool bBow=Hero->EquippedWeapon==ECryptWeapon::Bow;
- if(!bBow) Button(Layout.Attack,WeaponIcon(Hero->EquippedWeapon),bArmed?TEXT("ATTACK"):TEXT("PUNCH"),Strength>.1f);
- Button(Layout.Spin,EIcon::Spin,TEXT("SPIN"));
+ const SwordSlot::Slot Assigned{Hero->AssignedSkill(),Hero->AssignedTier()};
+ const bool bAssignedSkill=Assigned.available(Hero->GetTraining());
+ const auto AbilityName=[](const SwordSlot::Slot& Slot)->FString
+ {
+  return UTF8_TO_TCHAR(CryptSkills::Tracks[Slot.skill].Tiers[Slot.tier].Name);
+ };
+ const auto SwordLabel=[&](const FString& Text,FVector2D P,float MaxWidth,float MaxHeight,FLinearColor Tint)
+ {
+  float TW=0,TH=0;
+  GetTextSize(Text,TW,TH,nullptr,1.f);
+  const float K=FMath::Min(1.14f*S,FMath::Min(MaxWidth/FMath::Max(1.f,TW),MaxHeight/FMath::Max(1.f,TH)));
+  DrawText(Text,Tint,P.X-TW*K*.5f,P.Y-TH*K*.5f,nullptr,K,false);
+ };
+ if(!Hero->bInventoryOpen || Hero->SkillPage==INDEX_NONE)
+ {
+  Button(Layout.Jump,bSwimming?EIcon::Swim:EIcon::Jump,bSwimming?TEXT("SWIM FAST"):TEXT("JUMP"));
+  if(bAssignedSkill)
+  {
+   const float R=Layout.Radius;
+   const FVector2D A=Layout.Attack;
+   const float Cooldown=Hero->SkillAttackCooldown();
+   Frame(A.X-R,A.Y-R,2*R,2*R,Ink,Cooldown>0.f?Bronze:Gold);
+   Icon(EIcon::Sword,A-FVector2D(0,.37f*R),.59f*R,Gold);
+   const FString Name=AbilityName(Assigned);
+   FString First,Rest;
+   if(Name.Split(TEXT(" "),&First,&Rest))
+   {
+    SwordLabel(First,A+FVector2D(0,.41f*R),1.87f*R,.32f*R,Gold);
+    SwordLabel(Rest,A+FVector2D(0,.75f*R),1.87f*R,.32f*R,Gold);
+   }
+   else SwordLabel(Name,A+FVector2D(0,.58f*R),1.87f*R,.44f*R,Gold);
+   if(Cooldown>0.f)
+   {
+    DrawRect(Ink,A.X-.72f*R,A.Y-.64f*R,1.44f*R,.57f*R);
+    SwordLabel(FString::Printf(TEXT("%.1fs"),FMath::Max(.1f,Cooldown)),A-FVector2D(0,.36f*R),1.35f*R,.47f*R,FLinearColor::White);
+   }
+  }
+  else if(!bBow) Button(Layout.Attack,WeaponIcon(Hero->EquippedWeapon),bArmed?TEXT("ATTACK"):TEXT("PUNCH"),Strength>.1f);
+  Button(Layout.Spin,EIcon::Spin,TEXT("SPIN"));
+ }
  if(!Hero->bInventoryOpen)
  {
   const float BarWidth=FMath::Min(200.f*S,W*.18f);
@@ -996,8 +1034,11 @@ void ACryptMobileHUD::DrawHUD()
  if(!Hero->bInventoryOpen)
  {
   const EIcon ThumbIcons[]={bSwimming?EIcon::Swim:EIcon::Jump,WeaponIcon(Hero->EquippedWeapon),EIcon::Spin,EIcon::Fire,EIcon::Storm,EIcon::Bomb};
-  Icon(bBow && Hero->GetThumbAction()!=ECryptThumbAction::Bomb?EIcon::Bow:ThumbIcons[int32(Hero->GetThumbAction())],Layout.RightThumbCenter,17*S,Gold);
-  if(bBow)
+  const bool BoundThumb=bAssignedSkill && Hero->GetThumbAction()==ECryptThumbAction::Attack;
+  const EIcon ThumbIcon=BoundThumb?EIcon::Sword:
+   bBow && Hero->GetThumbAction()!=ECryptThumbAction::Bomb?EIcon::Bow:ThumbIcons[int32(Hero->GetThumbAction())];
+  Icon(ThumbIcon,Layout.RightThumbCenter,17*S,Gold);
+  if(bBow && !BoundThumb)
   {
    const TCHAR* BowHint=Hero->IsBowAiming()?TEXT("RELEASE TO SHOOT"):TEXT("HOLD TO AIM");
    float HintWidth=0,HintHeight=0;
@@ -1290,14 +1331,19 @@ void ACryptMobileHUD::DrawHUD()
      Caption(Trial?TEXT("Restore ranks"):TEXT("Test all skills"),P,.27f,1.13f,Gold);
     }
     GearControl(Layout.SkillBack(),TEXT("Back"));
-    for(int32 I=0;I<CryptSkills::Count/CryptSkills::Rows;++I)
+    const FVector2D TabSize=Layout.SchoolTabSize();
+    for(int32 I=0;I<Layout.SchoolCount;++I)
     {
      const FVector2D P=Layout.SchoolTab(I);
      const bool Active=Hero->SkillPage==I;
-     Frame(P.X-.085f*SW,P.Y-.045f*SH,.17f*SW,.09f*SH,Active?FLinearColor(.08f,.24f,.21f):Panel,Active?Gold:Bronze);
-     Caption(UTF8_TO_TCHAR(CryptSkills::Schools[I]),P,.15f,1.07f,Active?Gold:FLinearColor::White);
+     Frame(P.X-.5f*TabSize.X,P.Y-.5f*TabSize.Y,TabSize.X,TabSize.Y,Active?FLinearColor(.08f,.24f,.21f):Panel,Active?Gold:Bronze);
+     Caption(UTF8_TO_TCHAR(CryptSkills::Schools[I]),P,Layout.SchoolWidth-.012f,1.07f,Active?Gold:FLinearColor::White);
     }
     const bool InDetail=Hero->SkillDetail!=INDEX_NONE;
+    const auto IsWeaponSkill=[](CryptSkills::Id Key)
+    {
+     return Key>=CryptSkills::Id::Cleave && Key<=CryptSkills::Id::ArrowRain;
+    };
     for(int32 Row=0;Row<(InDetail?1:CryptSkills::Rows);++Row)
     {
      const int32 I=InDetail?Hero->SkillDetail:Hero->SkillPage*CryptSkills::Rows+Row;
@@ -1307,15 +1353,19 @@ void ACryptMobileHUD::DrawHUD()
      const bool Flat=Key==CryptSkills::Id::Aim || Key==CryptSkills::Id::Armor || Key==CryptSkills::Id::Siphon;
      const float Y=.34f+.108f*Row;
      const auto P=At(.317f,Y);
-     DrawRect(FLinearColor(.11f,.15f,.17f,.85f),At(.055f,Y).X,P.Y-.049f*SH,.524f*SW,.098f*SH);
+     const bool OnSword=bAssignedSkill && I==Assigned.skill;
+     DrawRect(OnSword?FLinearColor(.08f,.29f,.21f):FLinearColor(.11f,.15f,.17f,.85f),At(.055f,Y).X,P.Y-.049f*SH,.524f*SW,.098f*SH);
      DrawRect(Gold,At(.055f,Y).X,P.Y+.045f*SH,.524f*SW*Rank/CryptSkills::MaxRank,.004f*SH);
-     Caption(UTF8_TO_TCHAR(Entry.Name),At(.263f,Y-.020f),.395f,1.02f,Gold);
+     const bool WeaponSkill=IsWeaponSkill(Key);
+     if(WeaponSkill)
+      Icon(Key<CryptSkills::Id::SplitShot?EIcon::Sword:EIcon::Bow,At(.096f,Y),FMath::Min(.033f*SW,.039f*SH),Gold);
+     Caption(UTF8_TO_TCHAR(Entry.Name),At(WeaponSkill?.303f:.263f,Y-.020f),WeaponSkill?.319f:.395f,1.02f,Gold);
      for(int32 Tier=0;Tier<3;++Tier)
-      DrawRect(Rank>=CryptSkills::Gates[Tier]?Gold:Bronze,At(.482f+.029f*Tier,Y-.030f).X,
+      DrawRect(OnSword && Tier==Assigned.tier?FLinearColor::White:Rank>=CryptSkills::Gates[Tier]?Gold:Bronze,At(.482f+.029f*Tier,Y-.030f).X,
        P.Y-.030f*SH,.020f*SW,.019f*SH);
      const FString Detail=FString::Printf(TEXT("%s  +%.1f%s%s"),UTF8_TO_TCHAR(Entry.Effect),
       Rank?Hero->GetTraining().Value(Key):Entry.Step,Flat?TEXT(""):TEXT("%"),Rank?TEXT(""):TEXT(" per rank"));
-     Caption(Detail,At(.317f,Y+.018f),.50f,.95f,FLinearColor::White);
+     Caption(Detail,At(WeaponSkill?.355f:.317f,Y+.018f),WeaponSkill?.423f:.50f,.95f,FLinearColor::White);
      if(Trial)
      {
       if(!InDetail)
@@ -1339,7 +1389,9 @@ void ACryptMobileHUD::DrawHUD()
      const int32 I=Hero->SkillDetail;
      const auto& Track=CryptSkills::Tracks[I];
      const int32 Rank=Hero->GetTraining().Ranks[I];
-     Caption(FString(TEXT("Activates on  /  "))+UTF8_TO_TCHAR(Track.Trigger),At(.50f,.440f),.84f,1.06f,Gold);
+     const FString Trigger=IsWeaponSkill(Track.Skill)?FString(UTF8_TO_TCHAR(Track.Trigger)):
+      FString(TEXT("Activates on  /  "))+UTF8_TO_TCHAR(Track.Trigger);
+     Caption(Trigger,At(.50f,.440f),.87f,1.06f,Gold);
      for(int32 Tier=0;Tier<3;++Tier)
      {
       const auto& Power=Track.Tiers[Tier];
@@ -1350,17 +1402,50 @@ void ACryptMobileHUD::DrawHUD()
       const float Y=Layout.SkillTierY(Tier);
       Frame(Corner.X,Corner.Y,TierSize.X,TierSize.Y,Learned?FLinearColor(.055f,.19f,.17f):Panel,Learned?Gold:Bronze);
       Caption(FString::Printf(TEXT("Rank %d"),Gate),At(.17f,Y-.021f),.17f,1.05f,Gold);
-      const FString State=Trial?FString(TEXT("3D demo")):Learned?FString(TEXT("Active")):FString::Printf(TEXT("%d to go"),Gate-Rank);
+      const bool OnSword=bAssignedSkill && I==Assigned.skill && Tier==Assigned.tier;
+      const FString State=OnSword?FString(TEXT("On sword")):Trial?FString(TEXT("3D demo")):
+       Learned?FString(TEXT("Active")):FString::Printf(TEXT("%d to go"),Gate-Rank);
       Caption(State,At(.17f,Y+.022f),.17f,.94f,Learned?FLinearColor(.43f,1.f,.71f):FLinearColor::White);
       Caption(UTF8_TO_TCHAR(Power.Name),At(.59f,Y-.022f),.63f,1.17f,Gold);
       Caption(UTF8_TO_TCHAR(Power.Description),At(.59f,Y+.022f),.63f,1.01f,FLinearColor::White);
      }
     }
-    const TCHAR* SkillHint=Trial
-     ? (InDetail?TEXT("Tap any ability to play its 3D demo"):TEXT("Tap a skill to see its three abilities"))
-     : (InDetail?TEXT("Abilities stack   /   Refunds remove unlocks below their rank"):
-        TEXT("Tap a skill name for abilities   /   + Train    - Refund"));
+    const TCHAR* SkillHint=InDetail
+     ? (Trial?TEXT("Tap for a 3D demo   /   Drag an ability to the sword"):TEXT("Drag an unlocked ability to the sword"))
+     : TEXT("Tap for abilities   /   Drag a skill to use its highest unlock");
     Caption(SkillHint,At(.5f,.959f),.89f,.93f,Gold);
+
+    const FVector2D A=Layout.Attack,Point=Hero->SkillDragPoint();
+    const float R=Layout.Radius;
+    const int32 DragSkill=Hero->DraggedSkill(),DragTier=Hero->DraggedTier();
+    const bool Dragging=SwordSlot::validSkill(DragSkill);
+    SwordSlot::Slot Candidate;
+    const bool CanDrop=Dragging && Candidate.assign(Hero->GetTraining(),DragSkill,DragTier);
+    const bool OverSword=CanDrop && Layout.Hit(Point,A);
+    const FLinearColor Accent=OverSword?FLinearColor(.48f,1.f,.71f):
+     Dragging && !CanDrop?FLinearColor(1.f,.51f,.38f):Gold;
+    Frame(A.X-R,A.Y-R,2*R,2*R,OverSword?FLinearColor(.06f,.37f,.20f):CanDrop?FLinearColor(.25f,.16f,.055f):Ink,Accent);
+    Icon(EIcon::Sword,A-FVector2D(0,.18f*R),.74f*R,Accent);
+    SwordLabel(OverSword?TEXT("Release"):CanDrop?TEXT("Drop here"):TEXT("Attack"),
+     A+FVector2D(0,.75f*R),1.84f*R,.35f*R,Accent);
+    const float InfoWidth=Layout.SkillHintWidth();
+    const FVector2D Info=A+FVector2D(R+8*S+InfoWidth*.5f,0);
+    Frame(Info.X-InfoWidth*.5f,Info.Y-R,InfoWidth,2*R,Ink,Bronze);
+    const FString Equipped=bAssignedSkill?AbilityName(Assigned):FString(TEXT("No skill assigned"));
+    const TCHAR* Hint=Dragging
+     ? (CanDrop?(OverSword?TEXT("Release to assign"):TEXT("Drop on sword")):TEXT("Ability locked"))
+     : (bAssignedSkill?TEXT("Tap sword to clear"):TEXT("Drag skill to sword"));
+    SwordLabel(Equipped,Info-FVector2D(0,R*.31f),InfoWidth*.92f,R*.49f,FLinearColor::White);
+    SwordLabel(Hint,Info+FVector2D(0,R*.31f),InfoWidth*.92f,R*.43f,Accent);
+    if(Dragging)
+    {
+     const FVector2D Badge=Layout.SkillDragBadge(Point),Size2D=Layout.SkillDragBadgeSize();
+     const int32 Gate=CryptSkills::Gates[SwordSlot::validTier(DragTier)?DragTier:0];
+     const FString Label=CanDrop?AbilityName(Candidate):FString::Printf(TEXT("Unlock at rank %d"),Gate);
+     Frame(Badge.X-Size2D.X*.5f,Badge.Y-Size2D.Y*.5f,Size2D.X,Size2D.Y,Ink,Accent);
+     Icon(EIcon::Sword,Badge-FVector2D((Size2D.X-Size2D.Y)*.5f,0),Size2D.Y*.43f,Accent);
+     SwordLabel(Label,Badge+FVector2D(Size2D.Y*.45f,0),Size2D.X-1.25f*Size2D.Y,Size2D.Y*.67f,Accent);
+    }
     return;
    }
    GearControl(Layout.SkillsTab(),Hero->IsSkillTrial()?FString(TEXT("Skill test")):

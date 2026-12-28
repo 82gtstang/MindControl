@@ -73,7 +73,7 @@ namespace SkillAnimation
    }
   };
   const float swing=3.65f*(age-Contact);
-  if(strike>.003f)switch(track.Skill)
+  if(strike>.003f || track.Skill==Id::Flurry)switch(track.Skill)
   {
    case Id::Fists:
     for(int i=-1;i<=1;++i)
@@ -265,6 +265,87 @@ namespace SkillAnimation
       const float v=u*travel;
       return between(target,chest,v)+radial(2*turn+Tau*i/3+4*v,.39f*(1-v),1.4f*v*(1-v));
      },.046f,Plum*strike,true);
+    break;
+
+   // Weapon moves. The leading edge crosses the target at Contact, with
+   // enough follow-through for a playback that starts on the combat hit.
+   case Id::Cleave:
+   {
+    const float reach=std::clamp(distance,1.05f,2.15f);
+    const float angle=2.36f*ramp(age,.13f,.77f)-1.18f;
+    const V pivot=target-forward*reach;
+    const auto blade=[&](float u,float radius)
+    {
+     const float a=angle-(1-u)*std::min(1.37f,angle+1.18f);
+     return pivot+(forward*std::cos(a)-side*std::sin(a))*radius-up(.19f*a);
+    };
+    draw.trail(22,[&](float u){return blade(u,reach);},.081f*size,edge,true);
+    draw.trail(18,[&](float u){return blade(u,reach*.79f);},.032f,Sun*strike,true);
+    draw.line(blade(1,.38f),blade(1,reach),.042f,Pearl*strike);
+    break;
+   }
+   case Id::Riposte:
+   {
+    const V guard=chest+forward*.52f;
+    const float deflect=pulse(age,0,.28f,.6f);
+    for(float sign:{-1.f,1.f})
+    {
+     const V span=side*(.33f*sign)+up(.48f);
+     draw.line(guard-span,guard+span,.055f,Ice*deflect);
+    }
+    draw.star(guard,.21f,Sun*deflect);
+    const float thrust=ramp(age,.28f,Contact)-ramp(age,.51f,.84f);
+    draw.line(guard,between(guard,target,thrust),.053f,edge);
+    cut(up(.81f)-side*.58f,swing,edge);
+    break;
+   }
+   case Id::Flurry:
+    // Space the follow-up cuts like the three contacts in SkillAttack.
+    for(int i=0;i<3;++i)
+    {
+     const float beat=age-.20f*i;
+     const float follow=pulse(beat,0,Contact,.71f);
+     if(follow<=.003f)continue;
+     const V across=i==1?side:side*(-.64f)+up(i==0?.77f:-.77f);
+     cut(across,6.f*(beat-Contact),between(hue,Sun,.35f*i)*follow);
+     if(i)draw.star(target,.16f,Pearl*pulse(beat,.34f,Contact,.54f));
+    }
+    break;
+   case Id::SplitShot:
+    for(int i=-1;i<=1;++i)
+    {
+     const V hit=target+side*(.88f*i)-forward*(.16f*i*i);
+     const V head=between(hand,hit,travel);
+     draw.line(between(hand,head,.21f),head,.023f,edge);
+     shaft(head,forward+side*(.49f*i),.49f,Sun*strike);
+    }
+    break;
+   case Id::PiercingShot:
+   {
+    const float through=ramp(age,Contact,.79f);
+    const V head=tip+forward*(1.31f*through);
+    draw.line(between(hand,target,through),head,.048f,edge);
+    shaft(head,forward,.74f,Pearl*strike);
+    for(int i=0;i<2;++i)
+     draw.trail(16,[&](float u)
+     {
+      const float a=Tau*u;
+      return head-forward*(.25f+.33f*i)+(side*std::cos(a)+up(std::sin(a)))*(.12f+.11f*i);
+     },.025f,edge);
+    break;
+   }
+   case Id::ArrowRain:
+    for(int i=0;i<9;++i)
+    {
+     const float hitTime=Contact+i*.029f;
+     const float fall=ramp(age,hitTime-.41f,hitTime+.11f);
+     const V base=target+radial(i*2.4f,.35f*std::sqrt(float(i)),0);
+     const V axis=forward*.23f-up(.97f);
+     const V head=base+axis*(2.91f*fall-2.18f);
+     const float light=pulse(age,hitTime-.41f,hitTime,hitTime+.22f);
+     shaft(head,axis,.61f,Sun*light);
+     draw.line(head-axis*1.01f,head-axis*.6f,.034f,hue*light);
+    }
     break;
    case Id::Count:return;
   }

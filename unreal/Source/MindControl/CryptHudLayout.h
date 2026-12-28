@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "CryptSkills.h"
 
 struct FCryptHudLayout
 {
@@ -24,6 +25,8 @@ struct FCryptHudLayout
   Interact=FVector2D(110*Scale,FMath::Min(210*Scale,H*.47f));
   SatchelSize=FVector2D(FMath::Min(W*.58f,H*1.03f),H*.88f);
   SatchelOrigin=FVector2D(W*.433f-SatchelSize.X*.5f,H*.025f);
+  // Keep Attack and Bag clear of the satchel on compact landscape screens.
+  SatchelOrigin.X=FMath::Min(SatchelOrigin.X,Attack.X-Radius-SatchelSize.X-12*Scale);
   ItemRadius=FMath::Min(SatchelSize.X*.101f,SatchelSize.Y*.077f);
   UtilityRadius=FMath::Min(ItemRadius*.76f,32.f*Scale);
   Save=InSatchel(.18f,.95f);
@@ -130,12 +133,32 @@ struct FCryptHudLayout
  static float SkillTierY(int32 Tier) { return .56f+.145f*Tier; }
  FVector2D SkillTier(int32 Tier) const { return InSatchel(.50f,SkillTierY(Tier)); }
  FVector2D SkillTierSize() const { return SatchelSize*FVector2D(.88f,.126f); }
+ // While in Skills the inactive Jump area explains the adjacent sword slot.
+ float SkillHintWidth() const { return float(MapOrigin.X+MapSize.X-Attack.X)-Radius-8*Scale; }
+ FVector2D SkillDragBadgeSize() const { return FVector2D(FMath::Min(238.0*Scale,ScreenWidth*.32),Radius*.83f); }
+ FVector2D SkillDragBadge(FVector2D Point) const
+ {
+  const FVector2D Half=SkillDragBadgeSize()*.5;
+  // Lift the caption clear of the finger and the entire drop target.
+  const double Top=Half.Y+6*Scale;
+  const double Y=Point.Y-Radius-Half.Y-8*Scale;
+  return FVector2D(FMath::Clamp(Point.X,Half.X+6*Scale,ScreenWidth-Half.X-6*Scale),
+   FMath::Clamp(Hit(Point,Attack)?Attack.Y-Radius-Half.Y-8*Scale:Y,Top,ScreenHeight-Top));
+ }
  bool HitSkillControl(FVector2D P,FVector2D Center,FVector2D Size) const
  {
   const FVector2D D=P-Center;
   return FMath::Abs(D.X)<=.5*Size.X && FMath::Abs(D.Y)<=.5*Size.Y;
  }
- FVector2D SchoolTab(int32 I) const { return InSatchel(.14f+.18f*I,.22f); }
+ static constexpr int32 SchoolCount=CryptSkills::Count/CryptSkills::Rows;
+ static constexpr float SchoolStep=.90f/SchoolCount;
+ static constexpr float SchoolWidth=SchoolStep-.010f;
+ FVector2D SchoolTab(int32 I) const { return InSatchel(.05f+(I+.5f)*SchoolStep,.22f); }
+ FVector2D SchoolTabSize() const { return SatchelSize*FVector2D(SchoolWidth,.102f); }
+ bool HitSchool(FVector2D Point,int32 I) const
+ {
+  return I>=0 && I<SchoolCount && HitSkillControl(Point,SchoolTab(I),SchoolTabSize());
+ }
  FVector2D RankButton(int32 Row,int32 Delta) const { return InSatchel(Delta>0?.89f:.65f,.34f+.108f*Row); }
  bool HitSkillName(FVector2D P,int32 Row,bool bTrial=false) const
  {

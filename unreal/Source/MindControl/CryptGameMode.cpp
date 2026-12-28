@@ -787,7 +787,7 @@ namespace
 
   FReply OnTouchStarted(const FGeometry& Geometry,const FPointerEvent& Event) override
   {
-   if(auto* Hero=GetHero();Hero && (Hero->IsSeated() || Hero->bSpellBookOpen || Hero->bReagentShop)) return FReply::Unhandled();
+   if(auto* Hero=GetHero();Hero && (Hero->IsSeated() || Hero->bSpellBookOpen || Hero->bReagentShop || (Hero->bInventoryOpen && Hero->SkillPage!=INDEX_NONE))) return FReply::Unhandled();
    if(auto* Hero=GetHero();Hero && !Hero->bInventoryOpen)
    {
     FVector2D Point,Size;
@@ -799,6 +799,11 @@ namespace
      if(!Hero->IsBowAiming() && Spellcraft::known(Hero->QuickSpells.at(Layout.QuickChoice(Point))))
      {
       Hero->TouchPressed(Finger(Event),FVector(Point.X,Point.Y,0));
+      return FReply::Handled();
+     }
+     if(!Hero->IsBowAiming() && Hero->AssignedSkill()!=INDEX_NONE && Layout.Hit(Point,Layout.Attack))
+     {
+      Hero->Attack();
       return FReply::Handled();
      }
      if(Layout.Hit(Point,Layout.Spin))

@@ -102,6 +102,6 @@ int main()
    sample(frame,i,tier,.45f,Torso,{},Palm);
    assert(frame.empty()==(i!=0 || tier!=0));
   }
- assert(previews.size()==90 && contacts.size()==90);
+ assert(previews.size()==CryptSkills::Count*3 && contacts.size()==CryptSkills::Count*3);
  std::cout<<previews.size()<<" distinct skill previews and impact sequences, peak "<<peak<<" strokes\n";
 }

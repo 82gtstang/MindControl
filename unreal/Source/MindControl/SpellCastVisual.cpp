@@ -2,6 +2,7 @@
 #include "CryptHero.h"
 #include "SpellAnimation.h"
 #include "SkillAnimation.h"
+#include "SkillAttack.h"
 #include "ProceduralMeshComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -78,11 +79,14 @@ namespace SpellCastVisual
    if(bSkill)
    {
     const V Feet=Local(Hero->GetActorLocation()-FVector(0,0,HalfHeight));
-    const V Hand=Body && Body->DoesSocketExist(TEXT("hand_R"))?
+    const V RightPalm=Body && Body->DoesSocketExist(TEXT("hand_R"))?
       Local(Body->GetSocketLocation(TEXT("hand_R"))):Feet+V{.34f,.24f,1.15f};
+    const V LeftPalm=Body && Body->DoesSocketExist(TEXT("hand_L"))?
+      Local(Body->GetSocketLocation(TEXT("hand_L"))):Feet+V{.34f,-.24f,1.15f};
     Strokes.clear();
     for(const auto& Layer:Layers)
     {
+     const V Hand=SwordSlot::isBow(Layer.Skill)?LeftPalm:RightPalm;
      SkillAnimation::sample(LayerStrokes,Layer.Skill,Layer.Tier,World->GetTimeSeconds()-Layer.StartTime,Layer.Target,Feet,Hand);
      if(Strokes.size()+LayerStrokes.size()<=SpellAnimation::Limit)
       Strokes.insert(Strokes.end(),LayerStrokes.begin(),LayerStrokes.end());
@@ -179,7 +183,7 @@ namespace SpellCastVisual
    for(const FVector& P:ImpactPoints) Playhead->Impacts.Add(Playhead->Local(P));
  }
 
- void PlaySkill(ACryptHero* Caster,TWeakPtr<FPlayback>& Active,int32 Skill,int32 Tier,const FVector& Target,bool bPreview)
+ void PlaySkill(ACryptHero* Caster,TWeakPtr<FPlayback>& Active,int32 Skill,int32 Tier,const FVector& Target,bool bFromStart)
  {
   auto Playhead=Active.Pin();
   if(!Playhead)
@@ -189,14 +193,14 @@ namespace SpellCastVisual
    Active=Playhead;
   }
   auto& Layers=Playhead->Layers;
-  if(bPreview)
+  if(bFromStart)
   {
    Layers.Reset();
    Playhead->Bearing=FRotator(0,Caster->GetActorRotation().Yaw,0);
    Playhead->Start=Caster->GetActorLocation()-FVector(0,0,Playhead->HalfHeight);
   }
   const float Now=Caster->GetWorld()->GetTimeSeconds();
-  const float StartTime=bPreview?Now:Now-SkillAnimation::Contact+.1f;
+  const float StartTime=bFromStart?Now:Now-SkillAnimation::Contact+.1f;
   Layers.RemoveAll([&](const FPlayback::FLayer& Layer){
    return Layer.Skill==Skill || Now-Layer.StartTime>=SkillAnimation::Duration;
   });

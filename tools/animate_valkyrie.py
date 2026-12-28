@@ -658,19 +658,23 @@ _CAST_SHAPES = {
 }
 
 
-def arm_curve(keys, seconds):
+def pose_curve(keys, seconds):
     """Cubic Hermite interpolation preserves velocity at the flourish keys."""
     i = next(i for i in range(1, len(keys)) if keys[i][0] >= seconds)
     a, b = keys[i-1], keys[i]
     prev, after = keys[max(0, i-2)], keys[min(i+1, len(keys)-1)]
     dt = b[0] - a[0]
     u = (seconds - a[0]) / dt
-    def angle(k):
+    def channel(k):
         m0 = (b[k] - prev[k]) * dt / (b[0] - prev[0]) if i > 1 else 0.
         m1 = (after[k] - a[k]) * dt / (after[0] - a[0]) if i+1 < len(keys) else 0.
-        return math.radians(a[k] + (b[k]-a[k])*u*u*(3.-2.*u) +
-                            u*(1.-u)*((1.-u)*m0-u*m1))
-    return (angle(k) for k in range(1, 7))
+        return (a[k] + (b[k]-a[k])*u*u*(3.-2.*u) +
+                u*(1.-u)*((1.-u)*m0-u*m1))
+    return (channel(k) for k in range(1, len(a)))
+
+
+def arm_curve(keys, seconds):
+    return map(math.radians, pose_curve(keys, seconds))
 
 
 def arm_pose(bones, side, angles, weight):
@@ -747,7 +751,7 @@ def cast_pose(rig, name, phase, walking):
         arm_pose(bones, side, arm_curve(_CAST_SHAPES[shape], t), weight)
 
 
-# Preview-only clips in CryptSkills::Id order. Both arms use the same signed
+# Skill clips in CryptSkills::Id order. Both arms use the same signed
 # chest-space convention as the playable spells (degrees, mirrored by side).
 # Upper-arm elevation/fan, forearm elevation/fan, wrist lift and palm roll.
 _SKILL_ARMS = {
@@ -788,6 +792,20 @@ _SKILL_ARMS = {
     "shelter": (104, 14, 151, -31, 22, 47),
     "draw": (66, 55, 88, 12, 14, 57),
     "absorb": (37, 24, 127, -26, 9, 70),
+    "wind": (97, 86, 116, 50, -50, -65),
+    "slash": (86, 16, 82, 0, -50, -44),
+    "cross": (72, -12, 74, -28, -56, 18),
+    "block": (57, 18, 132, -45, -49, -16),
+    "deflect": (62, 36, 114, 24, -52, -28),
+    "point": (89, 9, 90, 9, -52, -28),
+    "rise": (99, 21, 110, -7, -58, -44),
+    "recoil": (91, 62, 115, 16, -49, -65),
+    "spread": (94, 27, 97, 21, -3, 41),
+    "sight": (88, 32, 92, 30, 0, 7),
+    "sky": (124, 38, 132, 32, -4, 5),
+    "drawstring": (71, 99, 115, -67, 1, 7),
+    "release": (84, 117, 111, -47, -3, 19),
+    "highdraw": (58, 108, 129, -52, 4, 13),
 }
 
 # Gather, release, follow-through and recovery (right / left hand).
@@ -825,13 +843,81 @@ _SKILL_BEATS = {
     "Recovery":  ("low low", "heart cup", "absorb heart", "draw draw", -4, -2, 0, 2),
     "Siphon":    ("fan brace", "fire draw", "absorb cup", "heart low", -14, 13, -5, 8),
 }
-SKILL_CLIPS = tuple(f"Skill{i:02d}" for i in range(len(_SKILL_BEATS)))
+
+# The six weapon actions have their own timing. Frame, right hand, left hand,
+# yaw and lean (degrees), sideways shift and knee compression (centimetres).
+# The blade crosses the centre line or the string releases at frame 27.
+_WEAPON_BEATS = {
+    "Cleave": (
+        (15, "wind", "brace", 31, 1, 5, 8),
+        (27, "slash", "counter", -26, 9, -4, 10),
+        (36, "cross", "fan", -48, 13, -9, 12),
+        (54, "lowcut", "low", -15, 5, -2, 5)),
+    "Riposte": (
+        (11, "block", "guard", 9, -3, 3, 5),
+        (18, "deflect", "brace", 19, -6, 4, 8),
+        (27, "point", "counter", -26, 15, -5, 10),
+        (34, "point", "counter", -28, 13, -6, 9),
+        (51, "block", "low", 6, 2, 2, 4)),
+    "Flurry": (
+        (16, "recoil", "brace", 14, 2, 3, 5),
+        (27, "slash", "low", -24, 7, -3, 7),
+        (33, "cross", "brace", -32, 9, -4, 8),
+        (39, "rise", "guard", -17, 4, 0, 5),
+        (45, "recoil", "low", 7, 2, 2, 4),
+        (51, "point", "fan", -25, 14, -5, 10),
+        (59, "hammer", "fan", -19, 10, -3, 6),
+        (70, "low", "low", -6, 3, -1, 3)),
+    "SplitShot": (
+        (12, "nock", "check", 14, 5, 1, 6),
+        (23, "drawstring", "bow", 28, 4, -3, 7),
+        (27, "drawstring", "spread", 32, 4, -4, 7),
+        (35, "loose", "spread", 39, 2, -5, 6),
+        (53, "chamber", "fan", 18, 2, -3, 4)),
+    "PiercingShot": (
+        (10, "nock", "low", 14, 9, -2, 7),
+        (21, "drawstring", "sight", 41, 7, -5, 10),
+        (27, "drawstring", "sight", 43, 7, -6, 10),
+        (33, "release", "sight", 45, 4, -5, 8),
+        (46, "loose", "sight", 42, 5, -4, 7),
+        (63, "low", "check", 17, 3, -1, 3)),
+    "ArrowRain": (
+        (12, "nock", "bow", 16, 6, 0, 7),
+        (22, "highdraw", "bowup", 32, -5, -2, 4),
+        (27, "highdraw", "sky", 36, -12, -3, 2),
+        (35, "release", "sky", 40, -14, -3, 2),
+        (49, "loose", "bowup", 31, -8, -2, 4),
+        (64, "low", "bow", 14, 2, 0, 3)),
+}
+_SKILL_ORDER = (*_SKILL_BEATS, *_WEAPON_BEATS)
+SKILL_CLIPS = tuple(f"Skill{i:02d}" for i in range(len(_SKILL_ORDER)))
 SKILL_FRAMES = 3 * FPS // 2
 
 
+def skill_stance(rig, turn, pitch, flank, sink, recoil=0.):
+    support_pose(rig, Vector((flank, recoil - .36 * pitch, -.015 - sink)),
+                 .27 * turn, -.23 * flank)
+    bones = rig.pose.bones
+    orient(bones["spine"], Quaternion(Z, .37 * turn) @ Quaternion(X, .60 * pitch + .02))
+    orient(bones["chest"], Quaternion(Z, .36 * turn) @ Quaternion(X, .40 * pitch) @
+           Quaternion(Y, .68 * flank))
+    orient(bones["head"], Quaternion(Z, -.83 * turn) @ Quaternion(X, -.68 * pitch))
+
+
 def skill_pose(rig, skill, phase):
-    """Preview each rank on a common, planted base with an impact at 0.43 s."""
+    """Preview or execute each skill on a planted base, ending at rest."""
     t = phase * SKILL_FRAMES
+    bones = rig.pose.bones
+    if skill in _WEAPON_BEATS:
+        rest = ("rest", "rest", 0, 0, 0, 0)
+        beats = ((0, *rest), *_WEAPON_BEATS[skill], (SKILL_FRAMES, *rest))
+        body = [(frame, *channels) for frame, _, _, *channels in beats]
+        yaw, lean, shift, dip = pose_curve(body, t)
+        skill_stance(rig, math.radians(yaw), math.radians(lean), .01 * shift, .01 * dip)
+        for side, i in (("R", 1), ("L", 2)):
+            keys = [(beat[0], *_SKILL_ARMS[beat[i]]) for beat in beats]
+            arm_pose(bones, side, arm_curve(keys, t), 1.)
+        return
     gather, impact, follow, recover, yaw, lean, shift, dip = _SKILL_BEATS[skill]
     load = smooth(0, 14, t) * (1 - smooth(14, 26, t))
     drive = smooth(14, 26, t) * (1 - smooth(30, 63, t))
@@ -840,13 +926,7 @@ def skill_pose(rig, skill, phase):
     pitch = math.radians(lean) * drive + .05 * load
     flank = .01 * shift * (drive - .30 * load)
     sink = .01 * dip * drive + .045 * load + .018 * settle
-    support_pose(rig, Vector((flank, .032 * load - .36 * pitch, -.015 - sink)),
-                 .27 * turn, -.23 * flank)
-    bones = rig.pose.bones
-    orient(bones["spine"], Quaternion(Z, .37 * turn) @ Quaternion(X, .60 * pitch + .02))
-    orient(bones["chest"], Quaternion(Z, .36 * turn) @ Quaternion(X, .40 * pitch) @
-           Quaternion(Y, .68 * flank))
-    orient(bones["head"], Quaternion(Z, -.83 * turn) @ Quaternion(X, -.68 * pitch))
+    skill_stance(rig, turn, pitch, flank, sink, .032 * load)
     # A bow draw holds the anchor, then opens at release. The other schools
     # carry through the blow or spell and settle back onto both feet.
     for side, i in (("R", 0), ("L", 1)):
@@ -880,7 +960,7 @@ def check_skills(scene, rig, data):
                     dot = sample[key].to_quaternion().dot(previous[key].to_quaternion())
                     if abs(dot) < math.cos(math.radians(35) / 2):
                         raise RuntimeError(f"Joint snap in {name} {key} at {frame}")
-            if frame - start in (14, 26, 38, 55):
+            if frame - start in (14, 26, 27, 38, 39, 51, 55):
                 for key in ("hand_R", "hand_L", "pelvis"):
                     signature.extend(round(v, 3) for v in sample[key].translation)
             previous = sample
@@ -889,8 +969,8 @@ def check_skills(scene, rig, data):
             raise RuntimeError("Skill has a non-looping seam: " + name)
         signatures.add(tuple(signature))
         data.action = None
-    if len(signatures) != 30:
-        raise RuntimeError("Expected 30 unique skill demonstrations")
+    if len(signatures) != 36:
+        raise RuntimeError("Expected 36 unique skill demonstrations")
     print("OCEAN_SKILL_CHECK", len(signatures), "unique demonstrations", flush=True)
 
 
@@ -1105,7 +1185,7 @@ def make_clips(scene, rig, source):
     custom_lengths = {"SwordThrust": 43, "WalkSwordThrust": 43, "RunSwordThrust": 43, "Spin": 67, "Swim": 90, "PokerSit": 180, "Sleep": 4 * FPS, "SwordAttack": 47, "WalkSwordAttack": 47, "RunSwordAttack": 47, **{prefix+"SwordAttack"+str(i): (44 if i==2 else 52) for prefix in ("","Walk","Run") for i in (2,3)}}
     custom_lengths.update({name: 54 for name in CAST_CLIPS})
     custom_lengths.update({name: SKILL_FRAMES for name in SKILL_CLIPS})
-    skills = dict(zip(SKILL_CLIPS, _SKILL_BEATS))
+    skills = dict(zip(SKILL_CLIPS, _SKILL_ORDER))
     tracks = []
     for name in CLIPS + SKILL_CLIPS:
         original = source.get(name)

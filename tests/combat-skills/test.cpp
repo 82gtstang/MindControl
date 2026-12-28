@@ -8,6 +8,22 @@
 int main()
 {
  using namespace CryptSkills;
+ static_assert(static_cast<int>(Id::Siphon)==29 && static_cast<int>(Id::Cleave)==30 && Count==36);
+ constexpr Id moves[]={Id::Cleave,Id::Riposte,Id::Flurry,Id::SplitShot,Id::PiercingShot,Id::ArrowRain};
+ assert(std::string(Schools[5])=="Weapons");
+ for(int n=0;n<Rows;++n)
+ {
+  const int id=30+n;
+  assert(Tracks[id].Skill==moves[n] && Book[id].Step==.6f);
+  assert(std::string(Tracks[id].Trigger).find(n<3?"Sword / ":"Bow / ")==0);
+ }
+ // A pre-Weapons save keeps every earned rank, even when loaded into
+ // a build which previously had all of the new moves unlocked.
+ int previous[30]={};
+ for(int i=0;i<30;++i)previous[i]=i%10;
+ Training migrated=Effective(Training{},true);
+ migrated.Restore(99,previous,30);
+ for(int i=0;i<Count;++i)assert(migrated.Ranks[i]==(i<30?previous[i]:0));
  std::set<std::string> abilities;
  for(int i=0;i<Count;++i)
  {
@@ -33,8 +49,8 @@ int main()
    }
   }
  }
- assert(abilities.size()==90);
- std::cout<<"90 unlocks, refunds and rank restores passed\n";
+ assert(abilities.size()==Count*3);
+ std::cout<<abilities.size()<<" unlocks, refunds and rank restores passed\n";
  Training earned;
  for(int i=0;i<10;++i) assert(earned.Change(5,0,1));
  int fired=0;
@@ -47,14 +63,14 @@ int main()
    ++fired;
   });
  }
- assert(fired==90 && earned.Available(5)==2);
+ assert(fired==Count*3 && earned.Available(5)==2);
  Training saved;
  saved.Restore(5,earned.Ranks,Count);
  assert(saved.Change(5,1,1));
  assert(Effective(saved,true).Ranks[1]==MaxRank);
  assert(Effective(saved,false).Ranks[0]==10 && Effective(saved,false).Ranks[1]==1);
  assert(Effective(saved,false).Available(5)==1 && earned.Ranks[1]==0);
- std::cout<<"Temporary ranks activate all 90 powers without spending saved points\n";
+ std::cout<<"Temporary ranks activate all "<<fired<<" powers without spending saved points\n";
  int level=1,xp=0,total=0;
  Training t;
  assert(!t.Change(1,0,1) && !t.Change(1,0,-1));

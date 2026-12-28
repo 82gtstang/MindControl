@@ -158,6 +158,36 @@ namespace CryptSkills
    {"Soul Harvest", "Restore 8 mana", Effect::Mana, 8.0f},
    {"Deathless", "Gain 1.5s of hit protection", Effect::Guard, 1.5f},
   }},
+  {Id::Cleave, "Sword / Slash a wide arc", {
+   {"Rending Cut", "Weaken armor for 2s", Effect::Expose, 2.0f},
+   {"Guard Break", "Interrupt attacks for 0.5s", Effect::Stagger, 0.5f},
+   {"Thunder Sweep", "Shock nearby foes for 16 power", Effect::Shockwave, 16.0f},
+  }},
+  {Id::Riposte, "Sword / Guard then counter", {
+   {"Firm Stance", "Restore 4 stamina", Effect::Stamina, 4.0f},
+   {"Steel Resolve", "Gain 0.6s of hit protection", Effect::Guard, 0.6f},
+   {"Storm Counter", "Strike with 21 storm power", Effect::Bolt, 21.0f},
+  }},
+  {Id::Flurry, "Sword / Strike three times", {
+   {"Swift Cuts", "Cut attack cooldown by 0.06s", Effect::Quick, 0.06f},
+   {"Ember Dance", "Ignite for 3 ticks", Effect::Burn, 3.0f},
+   {"Crimson Waltz", "Heal for 12% of damage dealt", Effect::Drain, 12.0f},
+  }},
+  {Id::SplitShot, "Bow / Fan out to 3 foes", {
+   {"Snaring Shot", "Stop movement for 0.5s", Effect::Root, 0.5f},
+   {"Viper Fangs", "Poison for 3 ticks", Effect::Poison, 3.0f},
+   {"Forked Storm", "Arc to another foe for 16 storm power", Effect::Bounce, 16.0f},
+  }},
+  {Id::PiercingShot, "Bow / Pierce foes in a line", {
+   {"Armor Needle", "Weaken armor for 3s", Effect::Expose, 3.0f},
+   {"Molten Shaft", "Strike with 9 fire power", Effect::Flame, 9.0f},
+   {"Sky Lance", "Strike with 23 storm power", Effect::Bolt, 23.0f},
+  }},
+  {Id::ArrowRain, "Bow / Rain arrows around target", {
+   {"Pinning Hail", "Stop movement for 0.7s", Effect::Root, 0.7f},
+   {"Cinder Shower", "Ignite for 4 ticks", Effect::Burn, 4.0f},
+   {"Firestorm", "Blast nearby foes for 18 fire power", Effect::Blast, 18.0f},
+  }},
  };
  constexpr bool Ordered()
  {
