@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Ravenshollow • Melee Slide and Roll • Sword, Bow and spellbook • Android test
+run-name: Ravenshollow • Dual sticks, separate combat buttons and smooth minimap • Android test
 on:
   workflow_dispatch:
     inputs:
@@ -49,6 +49,12 @@ jobs:
           g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/pub-service/test.cpp -o /tmp/pub-service
           /tmp/pub-service
           python3 tests/pub-service/test_duet.py
+      - name: Check dual stick touch targets and minimap motion
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Wshadow -Werror -pedantic -Itests/mobile -Iunreal/Source/MindControl tests/mobile/controls.cpp -o /tmp/mobile-controls
+          /tmp/mobile-controls
+          g++ -std=c++17 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/combat-skills/compass.cpp -o /tmp/compass-motion
+          /tmp/compass-motion
       - name: Verify all 114 abilities, refunds and save migration
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic -Iunreal/Source/MindControl tests/combat-skills/test.cpp -o /tmp/combat-skills

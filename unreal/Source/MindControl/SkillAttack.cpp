@@ -40,7 +40,7 @@ void ACryptHero::EndSkillDrag(int32 Finger,FVector2D Point)
  if(Gesture.moving)
  {
   SwordSlot::Slot Selection;
-  if(Layout.Hit(Point,Layout.Attack) && Selection.assign(GetTraining(),Gesture.skill,Gesture.tier))
+  if(Layout.Hit(Point,Layout.Skill) && Selection.assign(GetTraining(),Gesture.skill,Gesture.tier))
    SetAttackSlot(Selection);
   return;
  }

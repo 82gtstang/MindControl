@@ -27,7 +27,7 @@ void ACryptMobileHUD::DrawHUD()
  const FLinearColor Gold(.96f,.79f,.44f);
  const FLinearColor Bronze(.53f,.37f,.21f,.95f);
  const FLinearColor Ink(.061f,.083f,.099f,.97f);
- enum class EIcon { Fist, Sword, Axe, Spear, Jump, Swim, Spin, Bag, Talk, Save, Restore, Castle, Town, Fire, Storm, Bow, Bomb, Book };
+ enum class EIcon { Fist, Sword, Axe, Spear, Jump, Swim, Bag, Talk, Save, Restore, Castle, Town, Fire, Storm, Bow, Bomb, Book };
  if(!bFantasyControlsChecked)
  {
   bFantasyControlsChecked=true;
@@ -40,7 +40,6 @@ void ACryptMobileHUD::DrawHUD()
    case EIcon::Fist:return 0;
    case EIcon::Sword:case EIcon::Axe:case EIcon::Spear:return 1;
    case EIcon::Jump:return 2;
-   case EIcon::Spin:return 3;
    case EIcon::Bag:return 4;
    case EIcon::Talk:return 5;
    case EIcon::Fire:return 6;
@@ -137,10 +136,6 @@ void ACryptMobileHUD::DrawHUD()
     Path({{-.41,-.32},{.53,-.32},{.16,-.68}});
     Segment(.53,-.32,.16,-.05);
     break;
-   case EIcon::Spin:
-    Path({{.72,-.54},{.28,-.83},{-.33,-.79},{-.77,-.39},{-.80,.25},{-.42,.71},{.17,.82},{.73,.44}});
-    Path({{.78,-.92},{.77,-.51},{.34,-.46}});
-    break;
    case EIcon::Bag:
     Path({{-.63,-.29},{-.49,-.01},{-.83,.37},{-.66,.77},{.66,.77},{.83,.37},{.48,-.01},{.63,-.29},{-.63,-.29}});
     Path({{-.55,-.34},{-.67,-.72},{.66,-.72},{.55,-.34}}); Segment(-.43,-.08,.43,-.08);
@@ -199,8 +194,8 @@ void ACryptMobileHUD::DrawHUD()
   return;
  }
  // North is +X. Both scales use the same live roads, footprints, quest targets and walls.
- const float CompassRadius=FMath::Min(float(Layout.MapSize.Y)*.5f,H*.125f);
- const FVector2D CompassCenter(W-CompassRadius-20*S,CompassRadius+15*S);
+ const float CompassRadius=FMath::Min(FMath::Min(float(Layout.MapSize.Y)*.5f,H*.119f),W*.09f);
+ const FVector2D CompassCenter(Layout.RightThumbCenter.X,CompassRadius+15*S);
  const auto InRaven=[](double X,double Y)
  {
   return X>=-42500. && X<=-4000. && Y>=-14600. && Y<=12800.;
@@ -209,10 +204,19 @@ void ACryptMobileHUD::DrawHUD()
  {
   const float R=CompassRadius,Inner=R-7*S;
   const FVector2D C=CompassCenter;
-  const FVector P=bAtPoker?FVector(CryptWorld::GildedCrownX,CryptWorld::GildedCrownY,0):Hero->GetActorLocation();
+  FVector P=bAtPoker?FVector(CryptWorld::GildedCrownX,CryptWorld::GildedCrownY,0):Hero->GetActorLocation();
+  const bool bFollow=!bAtlas && !bAtPoker;
+  if(bFollow)
+  {
+   const FVector Heading=Hero->GetActorForwardVector();
+   CompassView.sample(P.X,P.Y,std::atan2(Heading.Y,Heading.X),GetWorld()->GetTimeSeconds(),Hero->GetUniqueID());
+   P.X=CompassView.x;
+   P.Y=CompassView.y;
+  }
+  else CompassView.reset();
   // Fit the page in the clear space between the log, action buttons and quick slots.
   const float LeftEdge=Layout.LogOrigin.X+Layout.LogSize.X+8*S;
-  const float RightEdge=Layout.Bag.X-Layout.Radius-8*S;
+  const float RightEdge=Layout.Skill.X-Layout.Radius-8*S;
   const float K=bAtlas?FMath::Min((RightEdge-LeftEdge)/1000.f,H*.77f/680.f):S;
   if(K<=0.f) return;
   const FVector2D Page((LeftEdge+RightEdge)*.5f-500*K,H*.49f-340*K);
@@ -346,16 +350,31 @@ void ACryptMobileHUD::DrawHUD()
   };
   Wall(RavenPlan::WestWall,RavenPlan::Quay,false);Wall(RavenPlan::EastWall,RavenPlan::WaterGate,true);
 
+  // Blend fractional pixel coverage on the moving roof edges.
+  const auto RoofBox=[&](FLinearColor Paint,double X0,double Y0,double X1,double Y1)
+  {
+   const double LX=std::ceil(X0),TY=std::ceil(Y0),RX=std::floor(X1),BY=std::floor(Y1);
+   if(!bFollow || RX<=LX || BY<=TY)
+   {
+    DrawRect(Paint,X0,Y0,X1-X0,Y1-Y0);
+    return;
+   }
+   DrawRect(Paint,LX,TY,RX-LX,BY-TY);
+   if(LX>X0) DrawRect(Paint.CopyWithNewOpacity(float(LX-X0)),LX-1,TY,1,BY-TY);
+   if(RX<X1) DrawRect(Paint.CopyWithNewOpacity(float(X1-RX)),RX,TY,1,BY-TY);
+   if(TY>Y0) DrawRect(Paint.CopyWithNewOpacity(float(TY-Y0)),LX,TY-1,RX-LX,1);
+   if(BY<Y1) DrawRect(Paint.CopyWithNewOpacity(float(Y1-BY)),LX,BY,RX-LX,1);
+  };
   for(const auto& Plot:CryptWorld::RavenPlots)
   {
    const auto A=At(Plot.Max.X,Plot.Min.Y),B=At(Plot.Min.X,Plot.Max.Y);
-   if(!Inside((A+B)*.5,0)) continue;
+   if(bAtlas ? !Inside((A+B)*.5,0) : (A.X>C.X+Inner || B.X<C.X-Inner || A.Y>C.Y+Inner || B.Y<C.Y-Inner)) continue;
    if(Inside(A,K) && Inside(B,K) && Inside({A.X,B.Y},K) && Inside({B.X,A.Y},K))
    {
-    DrawRect(Sepia,A.X,A.Y,B.X-A.X,B.Y-A.Y);
+    RoofBox(Sepia,A.X,A.Y,B.X,B.Y);
     if(B.X-A.X>2*K && B.Y-A.Y>2*K)
     {
-     DrawRect(Roof,A.X+K,A.Y+K,B.X-A.X-2*K,B.Y-A.Y-2*K);
+     RoofBox(Roof,A.X+K,A.Y+K,B.X-K,B.Y-K);
      if(bAtlas && B.X-A.X>10*K && B.Y-A.Y>6*K)
      {
       DrawRect(FLinearColor(.63f,.26f,.09f),A.X+K,A.Y+K,B.X-A.X-2*K,(B.Y-A.Y)*.5f-K);
@@ -477,10 +496,11 @@ void ACryptMobileHUD::DrawHUD()
    Disk(V,(bAtlas?8:4)*K,Sepia);Disk(V,(bAtlas?5:2.5f)*K,Gold);
   }
   const FVector Position=Hero->GetActorLocation(),Forward=Hero->GetActorForwardVector();
-  const auto Player=At(Position.X,Position.Y);
+  const auto Player=bFollow?C:At(Position.X,Position.Y);
   if(Inside(Player,7*K))
   {
-   const FVector2D Dir=FVector2D(Forward.Y,-Forward.X).GetSafeNormal(),Side(-Dir.Y,Dir.X);
+   const FVector2D Dir=bFollow?FVector2D(std::sin(CompassView.yaw),-std::cos(CompassView.yaw)):FVector2D(Forward.Y,-Forward.X).GetSafeNormal();
+   const FVector2D Side(-Dir.Y,Dir.X);
    const float D=(bAtlas?2.f:1.f)*K;
    Disk(Player,7*D,Sepia);
    const auto Tip=Player+Dir*6*D,Back=Player-Dir*4*D;
@@ -960,32 +980,31 @@ void ACryptMobileHUD::DrawHUD()
   const float K=FMath::Min(1.14f*S,FMath::Min(MaxWidth/FMath::Max(1.f,TW),MaxHeight/FMath::Max(1.f,TH)));
   DrawText(Text,Tint,P.X-TW*K*.5f,P.Y-TH*K*.5f,nullptr,K,false);
  };
- if(!Hero->bInventoryOpen || Hero->SkillPage==INDEX_NONE)
+ if(!Hero->bInventoryOpen)
  {
-  Button(Layout.Jump,bSwimming?EIcon::Swim:EIcon::Jump,bSwimming?TEXT("SWIM FAST"):TEXT("JUMP"));
-  if(bAssignedSkill)
+  const float R=Layout.Radius;
+  Button(Layout.Attack,WeaponIcon(Hero->EquippedWeapon),Hero->IsBowAiming()?TEXT("RELEASE"):TEXT("ATTACK"),Strength>.1f || Hero->IsBowAiming());
+  if(!Hero->IsBowAiming())
   {
-   const float R=Layout.Radius;
-   const FVector2D A=Layout.Attack;
-   const float Cooldown=Hero->SkillAttackCooldown();
-   Frame(A.X-R,A.Y-R,2*R,2*R,Ink,Cooldown>0.f?Bronze:Gold);
-   Icon(EIcon::Sword,A-FVector2D(0,.37f*R),.59f*R,Gold);
-   const FString Name=AbilityName(Assigned);
-   FString First,Rest;
-   if(Name.Split(TEXT(" "),&First,&Rest))
-   {
-    ActionLabel(First,A+FVector2D(0,.41f*R),1.87f*R,.32f*R,Gold);
-    ActionLabel(Rest,A+FVector2D(0,.75f*R),1.87f*R,.32f*R,Gold);
-   }
-   else ActionLabel(Name,A+FVector2D(0,.58f*R),1.87f*R,.44f*R,Gold);
+   Button(Layout.Jump,bSwimming?EIcon::Swim:EIcon::Jump,bSwimming?TEXT("SWIM FAST"):TEXT("JUMP"));
+   const FVector2D SpellButton=Layout.CastSpell;
+   DrawQuickSpell(*Hero,Hero->SelectedSpell,SpellButton.X,SpellButton.Y-.19f*R,1.59f*R);
+   ActionLabel(TEXT("CAST SPELL"),SpellButton+FVector2D(0,.80f*R),1.96f*R,.37f*R,Gold);
+
+   // The assignment stays on its own sword tile, independent of equipment.
+   const FVector2D A=Layout.Skill;
+   const float Cooldown=bAssignedSkill?Hero->SkillAttackCooldown():0.f;
+   const FLinearColor Accent=bAssignedSkill && Cooldown<=0.f?Gold:Bronze;
+   Frame(A.X-.79f*R,A.Y-.96f*R,1.58f*R,1.54f*R,Ink,Accent);
    if(Cooldown>0.f)
-   {
-    DrawRect(Ink,A.X-.72f*R,A.Y-.64f*R,1.44f*R,.57f*R);
-    ActionLabel(FString::Printf(TEXT("%.1fs"),FMath::Max(.1f,Cooldown)),A-FVector2D(0,.36f*R),1.35f*R,.47f*R,FLinearColor::White);
-   }
+    ActionLabel(FString::Printf(TEXT("%.1fs"),FMath::Max(.1f,Cooldown)),A-FVector2D(0,.43f*R),1.42f*R,.56f*R,FLinearColor::White);
+   else Icon(EIcon::Sword,A-FVector2D(0,.43f*R),.46f*R,Accent);
+   const FString AssignedName=bAssignedSkill?AbilityName(Assigned):FString(TEXT("Assign"));
+   ActionLabel(AssignedName,A+FVector2D(0,.28f*R),1.49f*R,.38f*R,FLinearColor::White);
+   ActionLabel(TEXT("SKILL"),A+FVector2D(0,.80f*R),1.96f*R,.37f*R,Gold);
   }
-  else if(!bBow) Button(Layout.Attack,WeaponIcon(Hero->EquippedWeapon),bArmed?TEXT("ATTACK"):TEXT("PUNCH"),Strength>.1f);
-  Button(Layout.Spin,EIcon::Spin,TEXT("SPIN"));
+  else if(bBow)
+   ActionLabel(TEXT("DRAG TO AIM"),Layout.Jump,2.1f*R,.47f*R,Gold);
  }
  if(!Hero->bInventoryOpen)
  {
@@ -1039,24 +1058,6 @@ void ACryptMobileHUD::DrawHUD()
    }
   }
  }
- if(!Hero->bInventoryOpen)
- {
-  const EIcon ThumbIcons[]={bSwimming?EIcon::Swim:EIcon::Jump,WeaponIcon(Hero->EquippedWeapon),EIcon::Spin,EIcon::Fire,EIcon::Storm,EIcon::Bomb};
-  const bool BoundThumb=bAssignedSkill && Hero->GetThumbAction()==ECryptThumbAction::Attack;
-  const EIcon ThumbIcon=BoundThumb?EIcon::Sword:
-   bBow && Hero->GetThumbAction()!=ECryptThumbAction::Bomb?EIcon::Bow:ThumbIcons[int32(Hero->GetThumbAction())];
-  Icon(ThumbIcon,Layout.RightThumbCenter,17*S,Gold);
-  if(bBow && !BoundThumb)
-  {
-   const TCHAR* BowHint=Hero->IsBowAiming()?TEXT("RELEASE TO SHOOT"):TEXT("HOLD TO AIM");
-   float HintWidth=0,HintHeight=0;
-   GetTextSize(BowHint,HintWidth,HintHeight,nullptr,.76f*S);
-   DrawText(BowHint,Gold,Layout.RightThumbCenter.X-HintWidth*.5f,
-    Layout.RightThumbCenter.Y-Layout.RightThumbRadius-HintHeight-4*S,nullptr,.76f*S,false);
-  }
- }
-
-
  if(Hero->IsBowAiming())
  {
   const FVector2D Center(W*.5f,H*.5f);
@@ -1088,8 +1089,9 @@ void ACryptMobileHUD::DrawHUD()
   const int32 Tile=CryptDungeons::ChartTile(Chart,Hero->GetActorLocation());
   if(Tile!=INDEX_NONE)
   {
-   const FVector2D Point=Grid+FVector2D((Tile%CryptDungeons::ChartColumns+.5)*Cell.X,
-     (Tile/CryptDungeons::ChartColumns+.5)*Cell.Y);
+   const FVector2D UV=CryptDungeons::ChartUV(Chart,Hero->GetActorLocation());
+   const FVector2D Point=Grid+FVector2D(UV.X*CryptDungeons::ChartColumns*Cell.X,
+     UV.Y*CryptDungeons::ChartRows*Cell.Y);
    const FVector Forward=Hero->GetActorForwardVector();
    const FVector2D Direction=FVector2D(Forward.X,-Forward.Y).GetSafeNormal();
    const FVector2D Across(-Direction.Y,Direction.X);
@@ -1413,14 +1415,14 @@ void ACryptMobileHUD::DrawHUD()
       Frame(Corner.X,Corner.Y,TierSize.X,TierSize.Y,Learned?FLinearColor(.055f,.19f,.17f):Panel,Learned?Gold:Bronze);
       Caption(FString::Printf(TEXT("Rank %d"),Gate),At(.17f,Y-.021f),.17f,1.05f,Gold);
       const bool OnSword=bAssignedSkill && I==Assigned.skill && Tier==Assigned.tier;
-      const FString State=OnSword?FString(TEXT("On sword")):Trial?FString(TEXT("3D demo")):
+      const FString State=OnSword?FString(TEXT("On Skill")):Trial?FString(TEXT("3D demo")):
        Learned?FString(TEXT("Active")):FString::Printf(TEXT("%d to go"),Gate-Rank);
       Caption(State,At(.17f,Y+.022f),.17f,.94f,Learned?FLinearColor(.43f,1.f,.71f):FLinearColor::White);
       Caption(UTF8_TO_TCHAR(Power.Name),At(.59f,Y-.022f),.63f,1.17f,Gold);
       Caption(UTF8_TO_TCHAR(Power.Description),At(.59f,Y+.022f),.63f,1.01f,FLinearColor::White);
      }
     }
-    const FVector2D A=Layout.Attack,Info=Layout.SkillHintCenter();
+    const FVector2D A=Layout.Skill,Info=Layout.SkillHintCenter();
     const float R=Layout.Radius,InfoWidth=Layout.SkillHintWidth();
     if(MagicPage)
     {
@@ -1434,11 +1436,11 @@ void ACryptMobileHUD::DrawHUD()
      return;
     }
     const TCHAR* SkillHint=MovementDetail
-     ? (Trial?TEXT("Tap to preview. Drag to the sword. Aim with the left stick."):
-        TEXT("Drag an unlocked ability to the sword. Aim with the left stick."))
+     ? (Trial?TEXT("Tap to preview. Drag to Skill. Aim with the left stick."):
+        TEXT("Drag an unlocked ability to Skill. Aim with the left stick."))
      : InDetail
-     ? (Trial?TEXT("Tap for a 3D demo   /   Drag an ability to the sword"):TEXT("Drag an unlocked ability to the sword"))
-     : TEXT("Tap for abilities   /   Drag a skill to use its highest unlock");
+     ? (Trial?TEXT("Tap for a 3D demo   /   Drag an ability to Skill"):TEXT("Drag an unlocked ability to Skill"))
+     : TEXT("Tap for abilities   /   Drag to Skill for the highest unlocked tier");
     Caption(SkillHint,At(.5f,.959f),.89f,.93f,Gold);
 
     const FVector2D Point=Hero->SkillDragPoint();
@@ -1451,13 +1453,13 @@ void ACryptMobileHUD::DrawHUD()
      Dragging && !CanDrop?FLinearColor(1.f,.51f,.38f):Gold;
     Frame(A.X-R,A.Y-R,2*R,2*R,OverSword?FLinearColor(.06f,.37f,.20f):CanDrop?FLinearColor(.25f,.16f,.055f):Ink,Accent);
     Icon(EIcon::Sword,A-FVector2D(0,.18f*R),.74f*R,Accent);
-    ActionLabel(OverSword?TEXT("Release"):CanDrop?TEXT("Drop here"):TEXT("Attack"),
+    ActionLabel(OverSword?TEXT("Release"):CanDrop?TEXT("Drop here"):TEXT("Skill"),
      A+FVector2D(0,.75f*R),1.84f*R,.35f*R,Accent);
     Frame(Info.X-InfoWidth*.5f,Info.Y-R,InfoWidth,2*R,Ink,Bronze);
     const FString Equipped=bAssignedSkill?AbilityName(Assigned):FString(TEXT("No skill assigned"));
     const TCHAR* Hint=Dragging
-     ? (CanDrop?(OverSword?TEXT("Release to assign"):TEXT("Drop on sword")):TEXT("Ability locked"))
-     : (bAssignedSkill?TEXT("Tap sword to clear"):TEXT("Drag skill to sword"));
+     ? (CanDrop?(OverSword?TEXT("Release to assign"):TEXT("Drop on Skill")):TEXT("Ability locked"))
+     : (bAssignedSkill?TEXT("Tap Skill to clear"):TEXT("Drag onto Skill"));
     ActionLabel(Equipped,Info-FVector2D(0,R*.31f),InfoWidth*.92f,R*.49f,FLinearColor::White);
     ActionLabel(Hint,Info+FVector2D(0,R*.31f),InfoWidth*.92f,R*.43f,Accent);
     if(Dragging)
@@ -1552,26 +1554,11 @@ void ACryptMobileHUD::DrawHUD()
 
    if(!Hero->bAudioSettings && !Hero->bSatchelJournal && !Hero->bGearPage)
    {
-    const FVector2D Heading=Layout.InSatchel(.12f,.722f);
-    DrawText(FString::Printf(TEXT("Right thumb tap | Bombs: %d"),Hero->BombCount),Gold,Heading.X,Heading.Y,nullptr,1.08f*S,false);
-    const float HalfWidth=Layout.SatchelSize.X*.069f;
-    const float HalfHeight=Layout.SatchelSize.Y*.040f;
-    for(int32 Index=0;Index<int32(ECryptThumbAction::Count);++Index)
-    {
-     const FVector2D Option=Layout.ThumbActionOption(Index);
-     const bool bAssigned=Index==int32(Hero->GetThumbAction());
-     Frame(Option.X-HalfWidth,Option.Y-HalfHeight,2*HalfWidth,2*HalfHeight,
-       bAssigned?FLinearColor(.37f,.27f,.14f,.99f):Ink,bAssigned?Gold:Bronze);
-     float LabelWidth=0,LabelHeight=0;
-     const float TextScale=FMath::Min(.99f*S,HalfWidth/31.f);
-     GetTextSize(CryptThumbActionLabels[Index],LabelWidth,LabelHeight,nullptr,TextScale);
-     DrawText(CryptThumbActionLabels[Index],FLinearColor::White,Option.X-LabelWidth*.5f,
-       Option.Y-LabelHeight*.5f,nullptr,TextScale,false);
-    }
-   }
-
-   if(!Hero->bAudioSettings && !Hero->bSatchelJournal && !Hero->bGearPage)
-   {
+    const FVector2D BombPoint=Layout.BombCenter(),BombBounds=Layout.BombSize();
+    Frame(BombPoint.X-.5*BombBounds.X,BombPoint.Y-.5*BombBounds.Y,BombBounds.X,BombBounds.Y,Ink,Bronze);
+    Icon(EIcon::Bomb,BombPoint-FVector2D(BombBounds.X*.37,0),BombBounds.Y*.34,Gold);
+    ActionLabel(FString::Printf(TEXT("Use bomb  (%d)"),Hero->BombCount),
+     BombPoint+FVector2D(.08*BombBounds.X,0),BombBounds.X*.71,BombBounds.Y*.62,Hero->BombCount?Gold:Bronze);
     const FVector2D Relic=Layout.InSatchel(.17f,.30f);
     DrawText(Hero->GetRelicSummary(),Gold,Relic.X,Relic.Y,nullptr,.87f*S,false);
    }

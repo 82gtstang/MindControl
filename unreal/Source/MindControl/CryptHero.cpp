@@ -311,10 +311,6 @@ void ACryptHero::BeginPlay()
  PunchSound=LoadObject<USoundBase>(nullptr,TEXT("/Game/Environment/MindControl/Audio/Punch.Punch"));
  SwordSound=LoadObject<USoundBase>(nullptr,TEXT("/Game/Environment/MindControl/Audio/SwordSwing.SwordSwing"));
 
- int32 StoredAction=0;
- if(GConfig && GConfig->GetInt(TEXT("MindControl.Controls"),TEXT("RightThumbAction"),StoredAction,GGameUserSettingsIni) &&
-    StoredAction>=0 && StoredAction<int32(ECryptThumbAction::Count))
-  ThumbAction=static_cast<ECryptThumbAction>(StoredAction);
  GetMesh()->VisibilityBasedAnimTickOption=EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
  for(const FName Candidate : {FName(TEXT("hand_R")),FName(TEXT("RightHand")),FName(TEXT("mixamorig:RightHand")),FName(TEXT("hand_rSocket")),FName(TEXT("wrist_R")),FName(TEXT("r_hand")),FName(TEXT("Hand.R"))})
  {
@@ -372,7 +368,11 @@ void ACryptHero::BeginPlay()
    AttackSlot.restore(GetTraining(),SavedSlot);
   FCoreDelegates::ApplicationWillEnterBackgroundDelegate.AddWeakLambda(this,[this]()
   {
+   CancelSwordInput();
+   EndBowAim(false);
    MoveAxes=FVector2D::ZeroVector;
+   SailThrottle=HelmInput=SwimDepthInput=0.f;
+   ConsumeMovementInputVector();
    SpellDrag.reset();
    SkillDrag.cancel();
    OrbitFinger=INDEX_NONE;
@@ -380,7 +380,11 @@ void ACryptHero::BeginPlay()
   });
   FCoreDelegates::ApplicationWillDeactivateDelegate.AddWeakLambda(this,[this]()
   {
+   CancelSwordInput();
+   EndBowAim(false);
    MoveAxes=FVector2D::ZeroVector;
+   SailThrottle=HelmInput=SwimDepthInput=0.f;
+   ConsumeMovementInputVector();
    SpellDrag.reset();
    SkillDrag.cancel();
    OrbitFinger=INDEX_NONE;
@@ -783,16 +787,6 @@ void ACryptHero::MoveForward(float V)
   SailThrottle=V;
   return;
  }
- if(bBowAiming)
- {
-  if(Controller && FMath::Abs(V)>.12f)
-  {
-   FRotator Aim=GetControlRotation();
-   Aim.Pitch=FMath::Clamp(FRotator::NormalizeAxis(Aim.Pitch)+V*68.f*GetWorld()->GetDeltaSeconds(),-62.f,62.f);
-   Controller->SetControlRotation(Aim);
-  }
-  return;
- }
  // Walking uses the combined radial input once per frame.
 }
 
@@ -805,22 +799,12 @@ void ACryptHero::MoveRight(float V)
   HelmInput=V;
   return;
  }
- if(bBowAiming)
- {
-  if(Controller && FMath::Abs(V)>.12f)
-  {
-   FRotator Aim=GetControlRotation();
-   Aim.Yaw+=V*92.f*GetWorld()->GetDeltaSeconds();
-   Controller->SetControlRotation(Aim);
-  }
-  return;
- }
  if(bSwimmingPool && FMath::Abs(V)>.01f) AddMovementInput(FRotationMatrix(FRotator(0,GetControlRotation().Yaw,0)).GetUnitAxis(EAxis::Y),V);
 }
 
 void ACryptHero::ApplyPrecisionMovement()
 {
- if(bInventoryOpen || IsSeated() || bBowAiming || bSwimmingPool || SailingShip.IsValid() || ((bSpinStrike || SkillStrike.active()) && StrikeDuration>0.f)) return;
+ if(bInventoryOpen || IsSeated() || bSwimmingPool || SailingShip.IsValid() || ((bSpinStrike || SkillStrike.active()) && StrikeDuration>0.f)) return;
  FVector2D Input=CryptPrecision::RadialStick(MoveAxes);
  if(Input.IsNearlyZero()) return;
  // Lower stick travel gives fine walking control; the outer travel rolls into a run.
@@ -833,26 +817,25 @@ void ACryptHero::ApplyPrecisionMovement()
  AddMovementInput(Facing.GetUnitAxis(EAxis::X),Input.Y);
  AddMovementInput(Facing.GetUnitAxis(EAxis::Y),Input.X);
 }
-void ACryptHero::Turn(float V) { if(!bBowAiming && !bInventoryOpen && !IsSeated()) AddControllerYawInput(V); }
-void ACryptHero::LookUp(float V) { if(!bBowAiming && !bInventoryOpen && !IsSeated()) AddControllerPitchInput(V); }
+void ACryptHero::Turn(float V) { if(!bInventoryOpen && !IsSeated()) AddControllerYawInput(V); }
+void ACryptHero::LookUp(float V) { if(!bInventoryOpen && !IsSeated()) AddControllerPitchInput(V); }
 void ACryptHero::TurnRate(float V)
 {
- if(!Controller || bBowAiming || bInventoryOpen || IsSeated() || FMath::IsNearlyZero(V)) return;
+ if(!Controller || bInventoryOpen || IsSeated() || FMath::IsNearlyZero(V)) return;
  FRotator Aim=GetControlRotation();
- Aim.Yaw=FRotator::NormalizeAxis(Aim.Yaw+CryptPrecision::CameraAxis(V)*150.f*GetWorld()->GetDeltaSeconds());
+ Aim.Yaw=FRotator::NormalizeAxis(Aim.Yaw+CryptPrecision::CameraAxis(V)*(bBowAiming?92.f:150.f)*GetWorld()->GetDeltaSeconds());
  Controller->SetControlRotation(Aim);
 }
 void ACryptHero::LookUpRate(float V)
 {
- if(!Controller || bBowAiming || bInventoryOpen || IsSeated() || FMath::IsNearlyZero(V)) return;
+ if(!Controller || bInventoryOpen || IsSeated() || FMath::IsNearlyZero(V)) return;
  FRotator Aim=GetControlRotation();
- Aim.Pitch=FMath::Clamp(FRotator::NormalizeAxis(Aim.Pitch)+CryptPrecision::CameraAxis(V)*105.f*GetWorld()->GetDeltaSeconds(),-65.,65.);
+ Aim.Pitch=FMath::Clamp(FRotator::NormalizeAxis(Aim.Pitch)+CryptPrecision::CameraAxis(V)*(bBowAiming?68.f:105.f)*GetWorld()->GetDeltaSeconds(),-65.,65.);
  Controller->SetControlRotation(Aim);
 }
 
 void ACryptHero::AttackPressed()
 {
- if(AssignedSkill()!=INDEX_NONE){Attack();return;}
  if(EquippedWeapon==ECryptWeapon::Bow) BeginBowAim(INDEX_NONE);
  else if(EquippedWeapon==ECryptWeapon::Sword) BeginSwordInput(INDEX_NONE);
  else Attack();
@@ -867,7 +850,7 @@ void ACryptHero::AttackReleased()
 namespace { constexpr double SwordHoldSeconds=.32; }
 void ACryptHero::BeginSwordInput(int32 Finger)
 {
- if(bSwordInputHeld || bInventoryOpen || IsSeated() || bSwimmingPool || Health<=0.f || EquippedWeapon!=ECryptWeapon::Sword) return;
+ if(SkillStrike.active() || bSwordInputHeld || bInventoryOpen || IsSeated() || bSwimmingPool || Health<=0.f || EquippedWeapon!=ECryptWeapon::Sword) return;
  bSwordInputHeld=true; bSwordHoldFired=false; SwordInputFinger=Finger;
  SwordInputStart=GetWorld()->GetRealTimeSeconds();
 }
@@ -983,9 +966,6 @@ void ACryptHero::BeginBowAim(int32 Finger)
  bAimWasHidden=IsHidden();
  bBowAiming=true;
  BowAimFinger=Finger;
- ThumbFinger=INDEX_NONE;
- GetCharacterMovement()->StopMovementImmediately();
- ConsumeMovementInputVector();
  SetActorHiddenInGame(true);
 }
 
@@ -1005,14 +985,13 @@ void ACryptHero::EndBowAim(bool bShoot)
 void ACryptHero::Attack()
 {
  if(IsSeated() || bInventoryOpen) return;
- if(AssignedSkill()!=INDEX_NONE){StartSkillStrike();return;}
  if(EquippedWeapon==ECryptWeapon::Sword) { RequestSwordStrike(false); return; }
  StartStrike(false);
 }
 
 void ACryptHero::RequestSwordStrike(bool bFullSwing)
 {
- if(IsSeated() || bInventoryOpen || bSwimmingPool || Health<=0.f || EquippedWeapon!=ECryptWeapon::Sword) return;
+ if(SkillStrike.active() || IsSeated() || bInventoryOpen || bSwimmingPool || Health<=0.f || EquippedWeapon!=ECryptWeapon::Sword) return;
  if(StrikeDuration>0.f && StrikeWeapon==ECryptWeapon::Sword && !bSpinStrike)
  {
   if(SwordComboStep+QueuedSwordModes.Num()<3) QueuedSwordModes.Add(bFullSwing);
@@ -1050,7 +1029,6 @@ void ACryptHero::StartStrike(bool bSpin,bool bContinueSwordCombo,bool bFullSwing
  if(bSpin)
  {
   EndBowAim(false);
-  ThumbFinger=INDEX_NONE;
   ConsumeMovementInputVector();
   GetCharacterMovement()->StopMovementImmediately();
  }
@@ -1946,7 +1924,7 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
    }
    if(Quick==6) EquipWeapon(EquippedWeapon==ECryptWeapon::Sword?ECryptWeapon::Unarmed:ECryptWeapon::Sword);
    else if(Quick==7) EquipWeapon(EquippedWeapon==ECryptWeapon::Bow?ECryptWeapon::Unarmed:ECryptWeapon::Bow);
-   else if(Quick==8) { if(BombCount>0) SetThumbAction(ECryptThumbAction::Bomb); }
+   else if(Quick==8) UseBomb();
    else
    {
     ToggleInventory();
@@ -1960,12 +1938,20 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
    return;
   }
  }
- if(!bInventoryOpen && !bBowAiming && AssignedSkill()!=INDEX_NONE && Layout.Hit(TouchPoint,Layout.Attack))
+ if(!bInventoryOpen && !bBowAiming)
  {
-  Attack();
-  return;
+  if(Layout.Hit(TouchPoint,Layout.Skill))
+  {
+   if(AssignedSkill()!=INDEX_NONE) StartSkillStrike();
+   else { ToggleInventory(); if(bInventoryOpen) SkillPage=0; }
+   return;
+  }
+  if(Layout.Hit(TouchPoint,Layout.CastSpell))
+  {
+   CastFormula(SelectedSpell);
+   return;
+  }
  }
- if(!bInventoryOpen && Layout.Hit(TouchPoint,Layout.Spin)) { SpinAttack(); return; }
  if(bBowAiming && !Layout.Hit(TouchPoint,Layout.Bag)) return;
  if(Layout.Hit(TouchPoint,Layout.Bag))
  {
@@ -1985,7 +1971,7 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
     ToggleBook();
     return;
    }
-   if(!MagicPage && Layout.Hit(TouchPoint,Layout.Attack))
+   if(!MagicPage && Layout.Hit(TouchPoint,Layout.Skill))
    {
     SetAttackSlot({});
     return;
@@ -2089,13 +2075,12 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
    }
    return;
   }
-  if(!bSatchelJournal)
-   for(int32 Index=0;Index<int32(ECryptThumbAction::Count);++Index)
-    if(Layout.HitThumbAction(TouchPoint,Index))
-    {
-     SetThumbAction(static_cast<ECryptThumbAction>(Index));
-     return;
-    }
+  if(!bAudioSettings && !bSatchelJournal && !bGearPage && Layout.HitBomb(TouchPoint))
+  {
+   if(BombCount<=0) InspectedItem=TEXT("No bombs in backpack.");
+   else { ToggleInventory(); UseBomb(); }
+   return;
+  }
   if(Layout.HitPocket(TouchPoint,Layout.Save,Layout.UtilityRadius))
   {
    InspectedItem.Reset();
@@ -2152,24 +2137,15 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
   Interact();
   return;
  }
- if(FVector2D::Distance(TouchPoint,Layout.RightThumbCenter)<=Layout.RightThumbRadius)
- {
-  const bool BoundThumb=ThumbAction==ECryptThumbAction::Attack && AssignedSkill()!=INDEX_NONE;
-  if(!BoundThumb && !FindAudienceSeat() && !FindPokerSeat() && EquippedWeapon==ECryptWeapon::Bow && ThumbAction!=ECryptThumbAction::Bomb)
-  {
-   BeginBowAim(int32(FingerIndex));
-   return;
-  }
-  ThumbFinger=int32(FingerIndex);
-  if(!BoundThumb && EquippedWeapon==ECryptWeapon::Sword && ThumbAction==ECryptThumbAction::Attack && !FindAudienceSeat() && !FindPokerSeat()) BeginSwordInput(int32(FingerIndex));
-  ThumbStart=TouchPoint;
-  ThumbStartTime=GetWorld()->GetRealTimeSeconds();
-  return;
- }
  if(Layout.Hit(TouchPoint,Layout.Jump)) JumpOrSwim();
- else if(EquippedWeapon!=ECryptWeapon::Bow && Layout.Hit(TouchPoint,Layout.Attack))
+ else if(Layout.Hit(TouchPoint,Layout.Attack))
  {
-  if(EquippedWeapon==ECryptWeapon::Sword) BeginSwordInput(int32(FingerIndex));
+  if(EquippedWeapon==ECryptWeapon::Bow)
+  {
+   BowDragPoint=TouchPoint;
+   BeginBowAim(int32(FingerIndex));
+  }
+  else if(EquippedWeapon==ECryptWeapon::Sword) BeginSwordInput(int32(FingerIndex));
   else Attack();
  }
 }
@@ -2189,18 +2165,6 @@ void ACryptHero::SetAudioSetting(int32 Index,float Value)
  *Values[Index]=FMath::Clamp(Value,0.f,1.f);
  if(GConfig) { GConfig->SetFloat(TEXT("MindControl.Audio"),Keys[Index],*Values[Index],GGameUserSettingsIni); GConfig->Flush(false,GGameUserSettingsIni); }
 }
-void ACryptHero::SetThumbAction(ECryptThumbAction Action)
-{
- if(Action==ECryptThumbAction::Bomb && BombCount<=0) { InspectedItem=TEXT("No bombs in backpack."); return; }
- ThumbAction=Action;
- InspectedItem=FString::Printf(TEXT("Right thumb: %s"),CryptThumbActionLabels[int32(Action)]);
- if(GConfig)
- {
-  GConfig->SetInt(TEXT("MindControl.Controls"),TEXT("RightThumbAction"),int32(Action),GGameUserSettingsIni);
-  GConfig->Flush(false,GGameUserSettingsIni);
- }
-}
-
 void ACryptHero::TouchMoved(ETouchIndex::Type FingerIndex,FVector Location)
 {
  if(SkillDrag.finger==int32(FingerIndex))
@@ -2218,15 +2182,19 @@ void ACryptHero::TouchMoved(ETouchIndex::Type FingerIndex,FVector Location)
   OrbitStart=At;
   return;
  }
- if(ThumbFinger!=int32(FingerIndex) || !GEngine || !GEngine->GameViewport) return;
+ // Holding Attack occupies the aiming thumb. Drag that finger to steer the bow.
+ if(!bBowAiming || BowAimFinger!=int32(FingerIndex) || !Controller || !GEngine || !GEngine->GameViewport)return;
+ const FVector2D Now(Location.X,Location.Y);
+ const FVector2D Drag=Now-BowDragPoint;
+ BowDragPoint=Now;
  FVector2D Size;
  GEngine->GameViewport->GetViewportSize(Size);
- const FCryptHudLayout Layout(Size.X,Size.Y);
- if(FVector2D::Distance(ThumbStart,FVector2D(Location.X,Location.Y))>24.f*Layout.Scale)
- {
-  if(bSwordInputHeld && SwordInputFinger==int32(FingerIndex)) CancelSwordInput();
-  ThumbFinger=INDEX_NONE;
- }
+ if(Size.X<=0. || Size.Y<=0.)return;
+ const double DegreesPerPixel=100./FMath::Min(Size.X,Size.Y);
+ FRotator Aim=GetControlRotation();
+ Aim.Yaw=FRotator::NormalizeAxis(Aim.Yaw+Drag.X*DegreesPerPixel);
+ Aim.Pitch=FMath::Clamp(FRotator::NormalizeAxis(Aim.Pitch)-Drag.Y*DegreesPerPixel,-65.,65.);
+ Controller->SetControlRotation(Aim);
 }
 
 void ACryptHero::TouchReleased(ETouchIndex::Type FingerIndex,FVector Location)
@@ -2246,34 +2214,14 @@ void ACryptHero::TouchReleased(ETouchIndex::Type FingerIndex,FVector Location)
  if(OrbitFinger==int32(FingerIndex)){OrbitFinger=INDEX_NONE;return;}
  if(bSwordInputHeld && SwordInputFinger==int32(FingerIndex))
  {
-  if(ThumbFinger==int32(FingerIndex)) ThumbFinger=INDEX_NONE;
   EndSwordInput(int32(FingerIndex));
   return;
  }
- if(IsSeated()){ThumbFinger=INDEX_NONE;return;}
+ if(IsSeated())return;
  if(bBowAiming && BowAimFinger==int32(FingerIndex))
  {
   EndBowAim(true);
   return;
- }
- if(ThumbFinger!=int32(FingerIndex)) return;
- ThumbFinger=INDEX_NONE;
- if(bInventoryOpen || !GEngine || !GEngine->GameViewport ||
-    GetWorld()->GetRealTimeSeconds()-ThumbStartTime>.38f) return;
- FVector2D Size;
- GEngine->GameViewport->GetViewportSize(Size);
- const FCryptHudLayout Layout(Size.X,Size.Y);
- if(FVector2D::Distance(ThumbStart,FVector2D(Location.X,Location.Y))>24.f*Layout.Scale) return;
- if(FindAudienceSeat() || FindPokerSeat()){Interact();return;}
- switch(ThumbAction)
- {
-  case ECryptThumbAction::Jump: JumpOrSwim(); break;
-  case ECryptThumbAction::Attack: Attack(); break;
-  case ECryptThumbAction::Spin: SpinAttack(); break;
-  case ECryptThumbAction::Fire: CastFire(); break;
-  case ECryptThumbAction::Storm: CastStorm(); break;
-  case ECryptThumbAction::Bomb: UseBomb(); break;
-  default: break;
  }
 }
 
@@ -2504,7 +2452,7 @@ void ACryptHero::CastFormula(int32 Index)
   }
  }
 
- // Book, quick slots and thumb actions all commit here, after all
+ // Book, quick slots and the Cast Spell button all commit here, after all
  // checks including line of sight. Target failures never take ingredients.
  if(!Ingredients.spend(Index,Level,ManaCost(Index),Mana))return;
  if(bSpellBookOpen)CloseBook();
@@ -3415,7 +3363,7 @@ void ACryptHero::StartPoker()
  bDiceGame=bJoinDice;
  if(bDiceGame){DiceGame.start();RefreshCrownDiceMeshes();}
  else {TreasureCount-=50;Poker.Start([](int n){return FMath::RandRange(0,n-1);},PokerButton++,50);}
- bPokerOpen=true;PokerDelay=0;ThumbFinger=INDEX_NONE;
+ bPokerOpen=true;PokerDelay=0;
  PokerRaiseTarget=0;bPokerRaiseEntry=false;PokerRaiseDigits.Reset();
  PokerTurnInterval=bDiceGame?.65f:FMath::Max(.65f,PlayPubVoice(TEXT("Bartender"),TEXT("Offer"))+.12f);
  const FVector SeatLocation=Seat->GetActorLocation();
@@ -3431,7 +3379,6 @@ void ACryptHero::SitDown(const FVector& Location,const FRotator& Facing)
 {
  EndBowAim(false);
  CancelSwordInput();
- ThumbFinger=INDEX_NONE;
  bInventoryOpen=false;
  SeatExit=GetActorLocation();
  SeatExitRotation=GetActorRotation();
@@ -3519,7 +3466,6 @@ void ACryptHero::LeavePoker()
 }
 void ACryptHero::StandUpFromSeat()
 {
- ThumbFinger=INDEX_NONE;
  if(auto* PC=Cast<APlayerController>(GetController())) { PC->FlushPressedKeys(); PC->SetVirtualJoystickVisibility(true); }
  SetActorLocationAndRotation(SeatExit,SeatExitRotation,false,nullptr,ETeleportType::TeleportPhysics);
  if(bWatchingStage)

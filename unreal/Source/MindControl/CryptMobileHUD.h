@@ -3,6 +3,7 @@
 #include "GameFramework/HUD.h"
 #include "HerbPortrait.h"
 #include "SpellPreview.h"
+#include "CompassMotion.h"
 #include "CryptMobileHUD.generated.h"
 UCLASS()
 class MINDCONTROL_API ACryptMobileHUD : public AHUD
@@ -16,6 +17,7 @@ public:
  bool DrawSpellPreview(int32 Index,uint32 Revision,float X,float Y,float Width,float Height);
 
 private:
+ CompassMotion::Follow CompassView;
  UPROPERTY() TObjectPtr<class UTexture2D> SpellView;
  SpellPreview::Playback PreviewClock;
  SpellPreview::Clip PreviewClip;

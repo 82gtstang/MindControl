@@ -140,12 +140,18 @@ namespace CryptDungeons
   return Position;
  }
  inline constexpr int32 ChartColumns=96, ChartRows=48;
- inline int32 ChartTile(int32 Index,const FVector& Position)
+ inline FVector2D ChartUV(int32 Index,const FVector& Position)
  {
   const FVector Center=Room(Index);
   const double West=Center.X-RoomHalfLength-RampLength;
   const double X=(Position.X-West)/(2*RoomHalfLength+RampLength);
   const double Y=(Center.Y+RoomHalfWidth-Position.Y)/(2*RoomHalfWidth);
+  return FVector2D(X,Y);
+ }
+ inline int32 ChartTile(int32 Index,const FVector& Position)
+ {
+  const FVector2D UV=ChartUV(Index,Position);
+  const double X=UV.X,Y=UV.Y;
   if(X<0 || X>=1 || Y<0 || Y>=1) return INDEX_NONE;
   return int32(X*ChartColumns)+int32(Y*ChartRows)*ChartColumns;
  }

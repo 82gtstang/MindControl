@@ -86,7 +86,6 @@ void ACryptHero::BeginInnVisit()
  EndBowAim(false);
  CancelSwordInput();
  MoveAxes=FVector2D::ZeroVector;
- ThumbFinger=INDEX_NONE;
  ConsumeMovementInputVector();
  GetCharacterMovement()->StopMovementImmediately();
  GetCharacterMovement()->DisableMovement();

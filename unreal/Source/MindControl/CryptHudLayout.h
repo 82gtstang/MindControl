@@ -6,33 +6,34 @@
 struct FCryptHudLayout
 {
  static FVector2D LeftStickAnchor() { return FVector2D(.125f,.82f); }
- static FVector2D RightStickAnchor() { return FVector2D(.875f,.82f); }
+ static FVector2D RightStickAnchor() { return FVector2D(.89f,.405f); }
  FCryptHudLayout(float W,float H)
  {
   ScreenWidth=W; ScreenHeight=H;
   Scale=FMath::Max(.7f,FMath::Min(W/1600.f,H/900.f));
-  Radius=FMath::Min(56.f*Scale,H*.075f);
-  MapSize=FVector2D(FMath::Min(332.f*Scale,W*.32f),FMath::Min(214.f*Scale,H*.33f));
+  Radius=FMath::Min(FMath::Min(66.f*Scale,W*.047f),H*.061f);
+  MapSize=FVector2D(FMath::Min(332.f*Scale,W*.32f),FMath::Min(214.f*Scale,H*.24f));
   MapOrigin=FVector2D(W-MapSize.X-18*Scale,12*Scale);
-  const float Upper=MapOrigin.Y+MapSize.Y+Radius+8*Scale;
-  const float Lower=Upper+2*Radius+8*Scale;
-  const float Left=MapOrigin.X+MapSize.X*.25f;
-  const float Right=MapOrigin.X+MapSize.X*.75f;
-  Attack=FVector2D(Left,Upper);
+  // Leave room for the bottom quick strip on near-square foldables.
+  const float Left=W-3.8f*Radius,Right=W-1.48f*Radius;
+  const float Bottom=H-1.55f*Radius,Upper=Bottom-2.32f*Radius;
+  CastSpell=FVector2D(Left,Upper);
   Jump=FVector2D(Right,Upper);
-  Bag=FVector2D(Left,Lower);
-  Spin=FVector2D(Right,Lower);
+  Skill=FVector2D(Left,Bottom);
+  Attack=FVector2D(Right,Bottom);
+  Bag=FVector2D(Right,Upper-2.32f*Radius);
   Interact=FVector2D(110*Scale,FMath::Min(210*Scale,H*.47f));
   SatchelSize=FVector2D(FMath::Min(W*.58f,H*1.03f),H*.88f);
   SatchelOrigin=FVector2D(W*.433f-SatchelSize.X*.5f,H*.025f);
-  // Keep Attack and Bag clear of the satchel on compact landscape screens.
-  SatchelOrigin.X=FMath::Min(SatchelOrigin.X,Attack.X-Radius-SatchelSize.X-12*Scale);
+  // Keep Skill and Bag clear of the satchel on compact landscape screens.
+  SatchelOrigin.X=FMath::Min(SatchelOrigin.X,Skill.X-Radius-SatchelSize.X-12*Scale);
   ItemRadius=FMath::Min(SatchelSize.X*.101f,SatchelSize.Y*.077f);
   UtilityRadius=FMath::Min(ItemRadius*.76f,32.f*Scale);
   Save=InSatchel(.18f,.95f);
   Restore=InSatchel(.82f,.95f);
   RightThumbCenter=RightStickAnchor()*FVector2D(W,H);
-  RightThumbRadius=66.f*Scale;
+  LeftThumbCenter=LeftStickAnchor()*FVector2D(W,H);
+  StickRadius=FMath::Min(W*.107f,H*.128f);
   LogSize=FVector2D(FMath::Min(W*.235f,255.f*Scale),105.f*Scale);
   LogOrigin=FVector2D(20.f*Scale,H*.62f-LogSize.Y);
   LogOlder=LogOrigin+FVector2D(LogSize.X-46.f*Scale,13.f*Scale);
@@ -114,17 +115,9 @@ struct FCryptHudLayout
   return InSatchel(.215f+.1425f*Index,.61f);
  }
 
- FVector2D ThumbActionOption(int32 Index) const
- {
-  return InSatchel(.12f+.15f*Index,.80f);
- }
-
- bool HitThumbAction(const FVector2D& Point,int32 Index) const
- {
-  const FVector2D Delta=Point-ThumbActionOption(Index);
-  return FMath::Abs(Delta.X)<=SatchelSize.X*.069 &&
-   FMath::Abs(Delta.Y)<=SatchelSize.Y*.040;
- }
+ FVector2D BombCenter() const {return InSatchel(.5f,.79f);}
+ FVector2D BombSize() const {return SatchelSize*FVector2D(.48f,.093f);}
+ bool HitBomb(FVector2D P) const {return HitSkillControl(P,BombCenter(),BombSize());}
 
  FVector2D SkillsTab() const { return InSatchel(.50f,.27f); }
  FVector2D SkillBack() const { return InSatchel(.86f,.105f); }
@@ -133,13 +126,13 @@ struct FCryptHudLayout
  static float SkillTierY(int32 Tier) { return .56f+.145f*Tier; }
  FVector2D SkillTier(int32 Tier) const { return InSatchel(.50f,SkillTierY(Tier)); }
  FVector2D SkillTierSize() const { return SatchelSize*FVector2D(.88f,.126f); }
- // The Magic shortcut occupies both the attack icon and its adjacent label.
- float SkillHintWidth() const { return float(MapOrigin.X+MapSize.X-Attack.X)-Radius-8*Scale; }
- FVector2D SkillHintCenter() const { return Attack+FVector2D(Radius+8*Scale+.5f*SkillHintWidth(),0); }
+ // The Magic shortcut occupies both the skill icon and its adjacent label.
+ float SkillHintWidth() const { return float(MapOrigin.X+MapSize.X-Skill.X)-Radius-8*Scale; }
+ FVector2D SkillHintCenter() const { return Skill+FVector2D(Radius+8*Scale+.5f*SkillHintWidth(),0); }
  bool HitSpellBookShortcut(FVector2D Point) const
  {
-  return FMath::Abs(Point.Y-Attack.Y)<=Radius &&
-   Point.X>=Attack.X-Radius && Point.X<=MapOrigin.X+MapSize.X;
+  return FMath::Abs(Point.Y-Skill.Y)<=Radius &&
+   Point.X>=Skill.X-Radius && Point.X<=MapOrigin.X+MapSize.X;
  }
  FVector2D SkillDragBadgeSize() const { return FVector2D(FMath::Min(238.0*Scale,ScreenWidth*.32),Radius*.83f); }
  FVector2D SkillDragBadge(FVector2D Point) const
@@ -149,7 +142,7 @@ struct FCryptHudLayout
   const double Top=Half.Y+6*Scale;
   const double Y=Point.Y-Radius-Half.Y-8*Scale;
   return FVector2D(FMath::Clamp(Point.X,Half.X+6*Scale,ScreenWidth-Half.X-6*Scale),
-   FMath::Clamp(Hit(Point,Attack)?Attack.Y-Radius-Half.Y-8*Scale:Y,Top,ScreenHeight-Top));
+   FMath::Clamp(Hit(Point,Skill)?Skill.Y-Radius-Half.Y-8*Scale:Y,Top,ScreenHeight-Top));
  }
  bool HitSkillControl(FVector2D P,FVector2D Center,FVector2D Size) const
  {
@@ -190,8 +183,13 @@ struct FCryptHudLayout
  FVector2D SettingsTab() const { return InSatchel(.28f,.27f); }
  FVector2D AudioRow(int32 I) const { return InSatchel(.50f,.38f+.077f*I); }
  FVector2D LogSize,LogOrigin,LogOlder,LogNewer;
- FVector2D RightThumbCenter;
- float RightThumbRadius;
+ FVector2D LeftThumbCenter,RightThumbCenter;
+ float StickRadius;
+ bool InStick(const FVector2D& P) const
+ {
+  const double Limit=StickRadius*StickRadius;
+  return (P-LeftThumbCenter).SizeSquared()<=Limit || (P-RightThumbCenter).SizeSquared()<=Limit;
+ }
 
  FVector2D GearButton(int32 Index) const { return InSatchel(.19f+.20f*Index,.70f); }
  FVector2D GearTab() const { return InSatchel(.72f,.27f); }
@@ -210,5 +208,5 @@ struct FCryptHudLayout
  float ItemRadius,UtilityRadius;
  float Scale;
  float Radius;
- FVector2D MapOrigin,MapSize,Attack,Jump,Bag,Spin,Interact;
+ FVector2D MapOrigin,MapSize,Attack,Jump,Bag,Skill,CastSpell,Interact;
 };

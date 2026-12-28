@@ -169,7 +169,6 @@ void ACryptHero::ToggleBook()
  if(bSpellBookOpen || bReagentShop){CloseBook();return;}
  if(IsSeated() || bInventoryOpen || bBowAiming)return;
  CancelSwordInput();
- ThumbFinger=INDEX_NONE;
  MoveAxes=FVector2D::ZeroVector;
  ToggleInventory();
  bSpellBookOpen=true;

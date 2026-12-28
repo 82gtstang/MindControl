@@ -13,14 +13,6 @@
 #include "CryptHero.generated.h"
 namespace SpellCastVisual { struct FPlayback; }
 
-enum class ECryptThumbAction : uint8
-{
- Jump, Attack, Spin, Fire, Storm, Bomb, Count
-};
-
-inline constexpr const TCHAR* CryptThumbActionLabels[]={TEXT("Jump"),TEXT("Attack"),TEXT("Spin"),TEXT("Fire"),TEXT("Storm"),TEXT("Bomb")};
-static_assert(UE_ARRAY_COUNT(CryptThumbActionLabels)==int32(ECryptThumbAction::Count));
-
 struct FCryptQuestMarker
 {
  FVector Location;
@@ -172,7 +164,7 @@ public:
  UPROPERTY(BlueprintReadOnly) bool bSwordEquipped = false;
  UPROPERTY(BlueprintReadOnly) int32 TreasureCount = 0;
  UPROPERTY(BlueprintReadOnly) bool bInventoryOpen = false;
- UFUNCTION(BlueprintCallable) void ToggleInventory() { if(IsSeated() || IsPreviewingSkill()) return; if(bSpellBookOpen || bReagentShop){CloseBook();return;} SkillDrag.cancel(); EndBowAim(false); bInventoryOpen = !bInventoryOpen; SkillPage=SkillDetail=INDEX_NONE; bAudioSettings=false; bSatchelJournal=false; bGearPage=false; MerchantId=INDEX_NONE; InspectedItem.Reset(); }
+ UFUNCTION(BlueprintCallable) void ToggleInventory() { if(IsSeated() || IsPreviewingSkill()) return; if(bSpellBookOpen || bReagentShop){CloseBook();return;} SkillDrag.cancel(); CancelSwordInput(); EndBowAim(false); bInventoryOpen = !bInventoryOpen; SkillPage=SkillDetail=INDEX_NONE; bAudioSettings=false; bSatchelJournal=false; bGearPage=false; MerchantId=INDEX_NONE; InspectedItem.Reset(); }
  UFUNCTION(BlueprintCallable) void AddTreasure(int32 Amount = 1) { TreasureCount += Amount; }
  void TouchPressed(ETouchIndex::Type FingerIndex, FVector Location);
  void TouchReleased(ETouchIndex::Type FingerIndex,FVector Location);
@@ -180,7 +172,6 @@ public:
  bool bAudioSettings=false;
  float GetAudioSetting(int32 Index) const;
  void SetAudioSetting(int32 Index,float Value);
- ECryptThumbAction GetThumbAction() const { return ThumbAction; }
 protected:
  virtual void BeginPlay() override;
  StagStay::Stay Inn;
@@ -198,14 +189,10 @@ protected:
  void SetLyingDown(bool bInBed);
  void SetRestGearHidden(bool bHide);
  void InnCamera(struct FMinimalViewInfo& OutResult) const;
- void SetThumbAction(ECryptThumbAction Action);
- ECryptThumbAction ThumbAction=ECryptThumbAction::Jump;
- int32 ThumbFinger=INDEX_NONE;
  int32 OrbitFinger=INDEX_NONE;
  float OrbitRate=0.f;
  FVector2D OrbitStart=FVector2D::ZeroVector;
- FVector2D ThumbStart=FVector2D::ZeroVector;
- float ThumbStartTime=0.f;
+ FVector2D BowDragPoint=FVector2D::ZeroVector;
  bool InteractWithShip();
  AActor* FindBoardableShip() const;
  void UpdateSailing(float DeltaSeconds);

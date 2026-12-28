@@ -4,6 +4,7 @@
 #include "Engine/GameViewportClient.h"
 #include "Widgets/Input/SVirtualJoystick.h"
 #include "GameFramework/TouchInterface.h"
+#include "InputCoreTypes.h"
 #include "Engine/Texture2D.h"
 #include "CryptHero.h"
 #include "CryptMonster.h"
@@ -787,60 +788,18 @@ namespace
 
   FReply OnTouchStarted(const FGeometry& Geometry,const FPointerEvent& Event) override
   {
-   if(auto* Hero=GetHero();Hero && (Hero->IsSeated() || Hero->bSpellBookOpen || Hero->bReagentShop || (Hero->bInventoryOpen && Hero->SkillPage!=INDEX_NONE))) return FReply::Unhandled();
-   if(auto* Hero=GetHero();Hero && !Hero->bInventoryOpen)
-   {
-    FVector2D Point,Size;
-    if(ViewportPoint(Geometry,Event,Point,Size))
-    {
-     const FCryptHudLayout Layout(Size.X,Size.Y);
-     // Give the ends of the spell strip priority over the joystick's
-     // invisible capture margin, even while the other thumb is moving.
-     if(!Hero->IsBowAiming() && Spellcraft::known(Hero->QuickSpells.at(Layout.QuickChoice(Point))))
-     {
-      Hero->TouchPressed(Finger(Event),FVector(Point.X,Point.Y,0));
-      return FReply::Handled();
-     }
-     if(!Hero->IsBowAiming() && Hero->AssignedSkill()!=INDEX_NONE && Layout.Hit(Point,Layout.Attack))
-     {
-      Hero->Attack();
-      return FReply::Handled();
-     }
-     if(Layout.Hit(Point,Layout.Spin))
-     {
-      Hero->SpinAttack();
-      return FReply::Handled();
-     }
-     if(FVector2D::Distance(Point,Layout.RightThumbCenter)<=Layout.RightThumbRadius)
-      Hero->TouchPressed(Finger(Event),FVector(Point.X,Point.Y,0));
-    }
-   }
+   const auto* Hero=GetHero();
+   if(!Hero || Hero->IsSeated() || Hero->bInventoryOpen || Hero->bSpellBookOpen || Hero->bReagentShop)
+    return FReply::Unhandled();
+   FVector2D Point,Size;
+   if(!ViewportPoint(Geometry,Event,Point,Size) || !FCryptHudLayout(Size.X,Size.Y).InStick(Point))
+    return FReply::Unhandled();
+   // Slate owns only stick fingers. Let the viewport handle whole button and drag gestures.
    return SVirtualJoystick::OnTouchStarted(Geometry,Event);
-  }
-
-  FReply OnTouchMoved(const FGeometry& Geometry,const FPointerEvent& Event) override
-  {
-   FVector2D Point,Size;
-   if(auto* Hero=GetHero();Hero && ViewportPoint(Geometry,Event,Point,Size))
-    Hero->TouchMoved(Finger(Event),FVector(Point.X,Point.Y,0));
-   return SVirtualJoystick::OnTouchMoved(Geometry,Event);
-  }
-
-  FReply OnTouchEnded(const FGeometry& Geometry,const FPointerEvent& Event) override
-  {
-   FVector2D Point,Size;
-   if(auto* Hero=GetHero();Hero && ViewportPoint(Geometry,Event,Point,Size))
-    Hero->TouchReleased(Finger(Event),FVector(Point.X,Point.Y,0));
-   return SVirtualJoystick::OnTouchEnded(Geometry,Event);
   }
 
  private:
   ACryptHero* GetHero() const { return Owner.IsValid()?Cast<ACryptHero>(Owner->GetPawn()):nullptr; }
-
-  static ETouchIndex::Type Finger(const FPointerEvent& Event)
-  {
-   return static_cast<ETouchIndex::Type>(Event.GetPointerIndex());
-  }
 
   static bool ViewportPoint(const FGeometry& Geometry,const FPointerEvent& Event,FVector2D& Point,FVector2D& Size)
   {
@@ -866,6 +825,24 @@ void ACryptPlayerController::CreateTouchInterface()
  Fixed->bPreventRecenter=true;
  Fixed->Controls[0].Center=FCryptHudLayout::LeftStickAnchor();
  Fixed->Controls[1].Center=FCryptHudLayout::RightStickAnchor();
+ Fixed->Controls[0].MainInputKey=EKeys::Gamepad_LeftX;
+ Fixed->Controls[0].AltInputKey=EKeys::Gamepad_LeftY;
+ Fixed->Controls[1].MainInputKey=EKeys::Gamepad_RightX;
+ Fixed->Controls[1].AltInputKey=EKeys::Gamepad_RightY;
+ int32 ViewWidth=0,ViewHeight=0;
+ GetViewportSize(ViewWidth,ViewHeight);
+ if(ViewWidth>0 && ViewHeight>0)
+ {
+  const float Diameter=FMath::Min(.18f*ViewWidth,.22f*ViewHeight);
+  const float Reach=2.f*FCryptHudLayout(ViewWidth,ViewHeight).StickRadius;
+  for(int32 I=0;I<2;++I)
+  {
+   auto& Stick=Fixed->Controls[I];
+   Stick.VisualSize=FVector2D(Diameter/ViewWidth,Diameter/ViewHeight);
+   Stick.ThumbSize=Stick.VisualSize*.5;
+   Stick.InteractionSize=FVector2D(Reach/ViewWidth,Reach/ViewHeight);
+  }
+ }
  const TCHAR* Rings[]={TEXT("/Game/Environment/MindControl/T_MovementRing.T_MovementRing"),TEXT("/Game/Environment/MindControl/T_ActionRing.T_ActionRing")};
  const TCHAR* Knobs[]={TEXT("/Game/Environment/MindControl/T_MovementKnob.T_MovementKnob"),TEXT("/Game/Environment/MindControl/T_ActionKnob.T_ActionKnob")};
  for(int32 I=0;I<2;++I)
