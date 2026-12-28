@@ -974,6 +974,12 @@ void ACryptMobileHUD::DrawHUD()
   for(int32 I=0;I<9;++I)
   {
    const auto C=Layout.QuickSlot(I);
+   const int32 Spell=Hero->QuickSpells.at(I);
+   if(Spellcraft::known(Spell))
+   {
+    DrawQuickSpell(*Hero,Spell,C.X,C.Y,D);
+    continue;
+   }
    Frame(C.X-D*.49f,C.Y-D*.49f,D*.98f,D*.98f,FLinearColor(.025f,.016f,.009f,.94f),I==0?Gold:Bronze);
    const float Opacity=Counts[I]>0?1.f:.32f;
    if(ArtSlots[I]!=INDEX_NONE && SatchelTexture) Sprite(ArtSlots[I],C,FVector2D(D*.92f),Opacity);

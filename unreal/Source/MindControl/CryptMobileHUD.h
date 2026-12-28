@@ -12,6 +12,7 @@ public:
  virtual void DrawHUD() override;
  bool DrawPlantModel(int32 Kind,float CenterX,float CenterY,float Size,bool bLive);
 
+ void DrawQuickSpell(const class ACryptHero& Hero,int32 Index,float CenterX,float CenterY,float Size);
  bool DrawSpellPreview(int32 Index,uint32 Revision,float X,float Y,float Width,float Height);
 
 private:

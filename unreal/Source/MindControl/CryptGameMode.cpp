@@ -787,13 +787,20 @@ namespace
 
   FReply OnTouchStarted(const FGeometry& Geometry,const FPointerEvent& Event) override
   {
-   if(auto* Hero=GetHero();Hero && Hero->IsSeated()) return FReply::Unhandled();
+   if(auto* Hero=GetHero();Hero && (Hero->IsSeated() || Hero->bSpellBookOpen || Hero->bReagentShop)) return FReply::Unhandled();
    if(auto* Hero=GetHero();Hero && !Hero->bInventoryOpen)
    {
     FVector2D Point,Size;
     if(ViewportPoint(Geometry,Event,Point,Size))
     {
      const FCryptHudLayout Layout(Size.X,Size.Y);
+     // Give the ends of the spell strip priority over the joystick's
+     // invisible capture margin, even while the other thumb is moving.
+     if(!Hero->IsBowAiming() && Spellcraft::known(Hero->QuickSpells.at(Layout.QuickChoice(Point))))
+     {
+      Hero->TouchPressed(Finger(Event),FVector(Point.X,Point.Y,0));
+      return FReply::Handled();
+     }
      if(Layout.Hit(Point,Layout.Spin))
      {
       Hero->SpinAttack();

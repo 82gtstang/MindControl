@@ -3,6 +3,7 @@
 #include "SpellAnimation.h"
 #include "ProceduralMeshComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Materials/MaterialInterface.h"
 #include "GameFramework/PlayerController.h"
 #include "Engine/World.h"
@@ -22,6 +23,7 @@ namespace SpellCastVisual
   FRotator Bearing;
   TArray<V> Impacts;
   SpellAnimation::Frame Strokes;
+  SpellAnimation::Palms Hands;
   TArray<FVector> Points;
   TArray<FVector2D> UV;
   TArray<FLinearColor> Colors;
@@ -53,12 +55,25 @@ namespace SpellCastVisual
     Mesh->DestroyComponent();
     return;
    }
-   SpellAnimation::sample(Strokes,Spell,Age,Impacts.GetData(),Impacts.Num());
+   auto* Hero=Cast<ACryptHero>(Mesh->GetOwner());
+   if(!IsValid(Hero)){Mesh->DestroyComponent();return;}
+   if(!Spellcraft::targeted(Spell))Start=Hero->GetActorLocation()-FVector(0,0,HalfHeight);
+   auto* Body=Hero->GetMesh();
+   if(Body && Age<1.26f && Body->DoesSocketExist(TEXT("hand_R")) && Body->DoesSocketExist(TEXT("hand_L")))
+   {
+    const auto Palm=[&](FName Wrist,FName Elbow)
+    {
+     FVector P=Body->GetSocketLocation(Wrist);
+     if(Body->DoesSocketExist(Elbow))P+=(P-Body->GetSocketLocation(Elbow)).GetSafeNormal()*5.;
+     const FVector Local=Bearing.UnrotateVector(P-Start)*.01;
+     return V{float(Local.X),float(Local.Y),float(Local.Z)};
+    };
+    Hands.record(Age,Palm(TEXT("hand_R"),TEXT("forearm_R")),Palm(TEXT("hand_L"),TEXT("forearm_L")));
+   }
+   SpellAnimation::sample(Strokes,Spell,Age,Impacts.GetData(),Impacts.Num(),&Hands);
    const int32 Count=int32(Strokes.size());
    if(!Count){Mesh->SetVisibility(false);return;}
    Mesh->SetVisibility(true);
-   if(!Spellcraft::targeted(Spell))
-    Start=Mesh->GetOwner()->GetActorLocation()-FVector(0,0,HalfHeight);
    Mesh->SetWorldLocationAndRotation(Start,Bearing);
    FVector Eye=Start+FVector(-420,0,210);
    FRotator View=Bearing;

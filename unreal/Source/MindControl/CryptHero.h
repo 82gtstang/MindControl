@@ -8,6 +8,7 @@
 #include "GildedCrownDice.h"
 #include "StagStay.h"
 #include "Spellcraft.h"
+#include "QuickSpells.h"
 #include "CryptHero.generated.h"
 enum class ECryptThumbAction : uint8
 {
@@ -33,6 +34,8 @@ public:
  bool bInspectPlant=false;
  bool bInspectSpell=false;
  uint32 PreviewRevision=0;
+ SpellShortcuts::Bar QuickSpells;
+ SpellShortcuts::Gesture SpellDrag;
  float PlantYaw=0.f,PlantPitch=0.f;
  int32 SelectedSpell=0,SelectedPlant=0,TrackedPlant=INDEX_NONE;
  FString SpellFeedback;
@@ -308,6 +311,8 @@ protected:
  void CampUntilMidnight();
  bool HandleBookTouch(float W,float H,const FVector2D& Point);
  void TickSpellcraft(float DeltaSeconds);
+ bool BeginSpellDrag(int32 Finger,float W,float H,const FVector2D& Point);
+ bool EndSpellDrag(int32 Finger,float W,float H,const FVector2D& Point);
  void UpdateField();
  void RefreshTracking();
  bool GatherNearby();
@@ -355,6 +360,12 @@ protected:
  UPROPERTY() class UAnimSequence* OceanTreadWater = nullptr;
  UPROPERTY() class UAnimSequence* OceanJump = nullptr;
  UPROPERTY() class UAnimSequence* OceanAttack = nullptr;
+ UPROPERTY() class UAnimSequence* OceanCast=nullptr;
+ UPROPERTY() class UAnimSequence* OceanCastAura=nullptr;
+ UPROPERTY() class UAnimSequence* OceanCastLeap=nullptr;
+ UPROPERTY() class UAnimSequence* OceanWalkCast=nullptr;
+ UPROPERTY() class UAnimSequence* OceanRunCast=nullptr;
+ bool IsCastingMotion() const;
  UPROPERTY() class UAnimSequence* OceanSwordThrust = nullptr;
  UPROPERTY() class UAnimSequence* OceanWalkSwordThrust = nullptr;
  UPROPERTY() class UAnimSequence* OceanRunSwordThrust = nullptr;

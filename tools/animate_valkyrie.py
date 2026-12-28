@@ -12,7 +12,8 @@ from mathutils import Quaternion, Vector
 FPS = 60
 X = Vector((1, 0, 0))
 Z = Vector((0, 0, 1))
-CLIPS = ("Idle", "Walk", "Run", "WalkDiagonal", "RunDiagonal", "Jump", "Attack", "Spin", "Swim", "WalkAttack", "RunAttack", "SwordAttack", "WalkSwordAttack", "RunSwordAttack", "SwordAttack2", "SwordAttack3", "WalkSwordAttack2", "WalkSwordAttack3", "RunSwordAttack2", "RunSwordAttack3", "SwordThrust", "WalkSwordThrust", "RunSwordThrust", "PokerSit", "Sleep")
+CAST_CLIPS = ("Cast", "CastAura", "CastLeap", "WalkCast", "RunCast")
+CLIPS = ("Idle", "Walk", "Run", "WalkDiagonal", "RunDiagonal", "Jump", "Attack", "Spin", "Swim", "WalkAttack", "RunAttack", "SwordAttack", "WalkSwordAttack", "RunSwordAttack", "SwordAttack2", "SwordAttack3", "WalkSwordAttack2", "WalkSwordAttack3", "RunSwordAttack2", "RunSwordAttack3", "SwordThrust", "WalkSwordThrust", "RunSwordThrust", "PokerSit", "Sleep") + CAST_CLIPS
 
 
 def smooth(a, b, value):
@@ -607,6 +608,143 @@ def jump_pose(rig, phase):
         rotate(bones[f"forearm_{side}"], X, -.22 - (.32 - .21*sign)*tuck - .21*landing)
 
 
+# Each curve sweeps a continuous arc through the wrist instead of punching.
+# Seconds, upper elevation/fan, forearm elevation/fan, wrist lift, palm roll.
+# Elevation starts at the hanging arm, and fan angles open away from the chest.
+_CAST_SHAPES = {
+    "Cast": (
+        (0.,  11, 88,  16, 53,   2,   0),
+        (.11, 48, 76,  73, 36,  14,  30),
+        (.21, 44, 15, 142,-53, -13,  57),
+        (.25, 42,  4, 134,-36, -22,  71),
+        (.36, 94,  2, 101, -3,  50,  76),
+        (.43, 91,  6, 104,  6,  43,  65),
+        (.57, 70, 29, 103, 11,  10,  36),
+        (.72, 50, 64,  53, 55, -10,  18),
+        (.90, 11, 88,  16, 53,   2,   0)),
+    "Offhand": (
+        (0.,  11, 88,  16, 53,  2,   0),
+        (.11, 37, 52, 101, 18, 18,  30),
+        (.21, 34, 13,  94,-31,  4,  53),
+        (.27, 50, 26, 104,-31, 13,  43),
+        (.36, 71, 86,  82, 47, 20,  17),
+        (.48, 66, 97,  71, 62, 21,   8),
+        (.67, 41, 87,  58, 33, -5, -22),
+        (.90, 11, 88,  16, 53,  2,   0)),
+    "CastAura": (
+        (0.,  11, 88,  16, 53,   2,   0),
+        (.12, 33, 40,  84,-12,  10,  48),
+        (.20, 46,  8, 131,-16,  -6,  67),
+        (.27, 66,  6, 145, -2,  22,  78),
+        (.36, 98, 65, 124, 54,  24,  82),
+        (.46,100, 86, 111, 82,  16,  66),
+        (.61, 72, 92,  90, 75,  24,  37),
+        (.75, 38, 68,  61, 32, -16,   7),
+        (.90, 11, 88,  16, 53,   2,   0)),
+    "CastLeap": (
+        (0.,  11, 88,  16, 53,   2,   0),
+        (.12, 39,101,  34, 54, -11,  11),
+        (.21, 49, 57,  87,  3, -20,  39),
+        (.29,105, 34, 149,  0,  -4,  49),
+        (.36,144, 33, 167, 14,  13,  33),
+        (.44,139, 43, 165, 26,  23,  11),
+        (.55,110, 72, 114, 64,  34,  16),
+        (.68, 56, 96,  61, 47,  10,  15),
+        (.78, 39, 61,  57, 23,  -7,   7),
+        (.90, 11, 88,  16, 53,   2,   0)),
+}
+
+
+def cast_curve(name, seconds):
+    """Cubic Hermite interpolation preserves velocity at the flourish keys."""
+    keys = _CAST_SHAPES[name]
+    i = next(i for i in range(1, len(keys)) if keys[i][0] >= seconds)
+    a, b = keys[i-1], keys[i]
+    prev, after = keys[max(0, i-2)], keys[min(i+1, len(keys)-1)]
+    dt = b[0] - a[0]
+    u = (seconds - a[0]) / dt
+    def angle(k):
+        m0 = (b[k] - prev[k]) * dt / (b[0] - prev[0]) if i > 1 else 0.
+        m1 = (after[k] - a[k]) * dt / (after[0] - a[0]) if i+1 < len(keys) else 0.
+        return math.radians(a[k] + (b[k]-a[k])*u*u*(3.-2.*u) +
+                            u*(1.-u)*((1.-u)*m0-u*m1))
+    return (angle(k) for k in range(1, 7))
+
+
+def cast_arm(bones, side, name, seconds, weight):
+    upper, fore, hand = (bones[part+"_"+side] for part in ("upperarm", "forearm", "hand"))
+    sign = math.copysign(1., upper.bone.head_local.x)
+    pitch, spread, rise, fan, lift, twist = cast_curve(name, seconds)
+    # Orient both links in chest space, carrying the elbow's bend plane
+    # through the overhead arc. Split the palm turn between elbow and wrist.
+    swing = Quaternion(Z, sign*spread)
+    wrist = Quaternion(Z, sign*fan)
+    stem = (fore.bone.head_local-upper.bone.head_local).normalized()
+    lower = (hand.bone.head_local-fore.bone.head_local).normalized()
+    shoulder = swing @ Quaternion(X, -pitch) @ swing.inverted() @ stem.rotation_difference(-Z)
+    direction = wrist @ Quaternion(X, -rise) @ -Z
+    elbow = (shoulder @ lower).rotation_difference(direction) @ shoulder
+    palm = Quaternion(wrist @ X, -lift) @ Quaternion(direction, sign*twist) @ elbow
+    elbow = Quaternion(direction, sign*twist*.55) @ elbow
+    clavicle = Quaternion(Y, -sign*.37*smooth(.83, 2.63, pitch))
+    for bone, delta in ((bones["clavicle_"+side], clavicle), (upper, clavicle.inverted() @ shoulder),
+                        (fore, shoulder.inverted() @ elbow), (hand, elbow.inverted() @ palm)):
+        source = bone.rotation_quaternion.copy()
+        orient(bone, delta)
+        bone.rotation_quaternion = source.slerp(bone.rotation_quaternion, weight)
+
+
+def cast_pose(rig, name, phase, walking):
+    """Root stays on the capsule. The great spell lifts the body at the pelvis."""
+    bones = rig.pose.bones
+    t = .9 * phase
+    weight = smooth(0., .10, t) * (1. - smooth(.71, .90, t))
+    draw = smooth(0., .19, t) * (1. - smooth(.20, .34, t))
+    fire = smooth(.22, .36, t) * (1. - smooth(.44, .68, t))
+    if not walking:
+        idle_pose(rig, 0.)
+        if name == "CastLeap":
+            # Ballistic centre of mass over .41 s. Ease from the takeoff
+            # crouch into flight and catch both heels with flexed knees.
+            lift = max(0., 4.905 * (t-.215) * (.625-t))
+            crouch = smooth(.01, .135, t) * (1. - smooth(.135, .215, t))
+            land = smooth(.625, .697, t) * (1. - smooth(.697, .885, t))
+            settle = crouch*.118 + land*.109
+            # Match the pelvis velocity to the outgoing and incoming parabola.
+            v = 4.905 * (.625-.215)
+            push = min(1., max(0., (t-.135)/.08))
+            catch = min(1., max(0., (t-.625)/.072))
+            dip = settle + v * (.08*push**2*(1.-push) + .072*catch*(1.-catch)**2)
+            support_pose(rig, Vector((0., .59*settle, -.01-dip)), 0., 0.)
+            pelvis = bones["pelvis"]
+            pelvis.location += pelvis.bone.matrix_local.to_3x3().inverted() @ (Z*lift)
+            tuck = smooth(.215, .367, t) * (1. - smooth(.435, .625, t))
+            for side, sign in (("L", -1.), ("R", 1.)):
+                for limb, angle in (("thigh", -.42+.31*sign), ("shin", .95-.22*sign), ("foot", -.19)):
+                    part = bones[limb+"_"+side]
+                    planted = part.rotation_quaternion.copy()
+                    rotate(part, X, angle)
+                    part.rotation_quaternion = planted.slerp(part.rotation_quaternion, tuck)
+            lean = 2.2*dip - .078*fire
+            rotate(bones["spine"], X, .025+lean)
+            rotate(bones["chest"], X, -.036*fire)
+            rotate(bones["head"], X, -.80*lean-.34*fire)
+        elif name == "CastAura":
+            support_pose(rig, Vector((0., .015*draw, -.01-.054*draw)), 0., 0.)
+            rotate(bones["spine"], X, .022+.12*draw-.09*fire)
+            rotate(bones["chest"], X, .049*draw-.069*fire)
+            rotate(bones["head"], X, -.082*draw+.052*fire)
+        else:
+            support_pose(rig, Vector((.041*draw-.039*fire, .054*draw-.058*fire,
+                                     -.01-.074*draw-.023*fire)), .084*draw-.081*fire, 0.)
+            orient(bones["spine"], Quaternion(Z, .09*draw-.081*fire) @ Quaternion(X, .02+.083*fire))
+            rotate(bones["chest"], Z, .19*draw-.22*fire)
+            rotate(bones["head"], Z, -.30*draw+.31*fire)
+    for side in ("L", "R"):
+        shape = "Offhand" if name == "Cast" and side == "L" else name
+        cast_arm(bones, side, shape, t, weight)
+
+
 def side_punch(rig, phase):
     """Alternate forward head-height strikes with a guarded recovery."""
     pulses = {}
@@ -816,6 +954,7 @@ def make_clips(scene, rig, source):
     action_data = rig.animation_data_create()
     gait_lengths = {"Walk": 52, "WalkDiagonal": 54, "Run": 40, "RunDiagonal": 42, "WalkAttack": 52, "RunAttack": 40}
     custom_lengths = {"SwordThrust": 43, "WalkSwordThrust": 43, "RunSwordThrust": 43, "Spin": 67, "Swim": 90, "PokerSit": 180, "Sleep": 4 * FPS, "SwordAttack": 47, "WalkSwordAttack": 47, "RunSwordAttack": 47, **{prefix+"SwordAttack"+str(i): (44 if i==2 else 52) for prefix in ("","Walk","Run") for i in (2,3)}}
+    custom_lengths.update({name: 54 for name in CAST_CLIPS})
     tracks = []
     for name in CLIPS:
         original = source.get(name)
@@ -835,7 +974,11 @@ def make_clips(scene, rig, source):
                 bone.location = (0, 0, 0)
                 bone.scale = (1, 1, 1)
             if walking:
-                gait(rig, phase, name.startswith("Run"), name.endswith("Diagonal"))
+                # The .9 s run cast spans most of two strides at normal run speed.
+                stride = (phase*1.68) % 1. if name == "RunCast" else phase
+                gait(rig, stride, name.startswith("Run"), name.endswith("Diagonal"))
+            if name in CAST_CLIPS:
+                cast_pose(rig, "Cast" if walking else name, phase, walking)
             if name == "Swim":
                 swim_pose(rig, phase)
             if "SwordThrust" in name:
@@ -860,7 +1003,10 @@ def make_clips(scene, rig, source):
                 chest.rotation_quaternion = chest.rotation_quaternion @ Quaternion(local @ X, bounce)
             if name == "Idle":
                 idle_pose(rig, phase)
-            hair_pose(rig, ("Run" if name.startswith("Run") else "Walk") if walking and ("SwordAttack" in name or "SwordThrust" in name) else "Attack" if ("SwordAttack" in name or "SwordThrust" in name) else name.removesuffix("Attack") if walking else name, phase)
+            if name in CAST_CLIPS:
+                hair_pose(rig, "Jump" if name=="CastLeap" else "Attack", phase)
+            else:
+                hair_pose(rig, ("Run" if name.startswith("Run") else "Walk") if walking and ("SwordAttack" in name or "SwordThrust" in name) else "Attack" if ("SwordAttack" in name or "SwordThrust" in name) else name.removesuffix("Attack") if walking else name, phase)
             for bone in rig.pose.bones:
                 bone.keyframe_insert("rotation_quaternion", frame=sample + 1, group=bone.name)
                 if bone.name in ("root", "pelvis"):
@@ -882,6 +1028,47 @@ def make_clips(scene, rig, source):
         track.strips.new(track.name, 1, action)
 
 
+def check_casts(scene, rig, data):
+    """Check the release poses and ground contact on the actual exported tracks."""
+    bones = rig.pose.bones
+    for name in CAST_CLIPS:
+        data.action = data.nla_tracks["Ocean_"+name].strips[0].action
+        start, end = map(round, data.action.frame_range)
+        if end-start != 54:
+            raise RuntimeError("Unexpected cast clip duration: "+name)
+        swing = 0.
+        previous = {}
+        for frame in range(start, end+1):
+            scene.frame_set(frame)
+            if (bones["root"].head - bones["root"].bone.head_local).length > .0001:
+                raise RuntimeError("Casting moved the collision root in "+name)
+            for bone in bones:
+                q = bone.matrix.to_quaternion()
+                if bone.name in previous:
+                    swing = max(swing, 2*math.acos(min(1., abs(q.dot(previous[bone.name])))))
+                previous[bone.name] = q
+            grounded = name in ("Cast", "CastAura") or (name == "CastLeap" and
+                        (frame-start <= 12 or frame-start >= 38))
+            if grounded:
+                for boot in (bones["foot_L"], bones["foot_R"]):
+                    if (boot.head-boot.bone.head_local).length > .003:
+                        raise RuntimeError("Planted boot slides in "+name)
+            if frame-start == round(.36*FPS):
+                left, right = bones["hand_L"].head, bones["hand_R"].head
+                if name == "CastLeap":
+                    ready = min(left.z, right.z) > 2.1 and bones["pelvis"].head.z > 1.06
+                elif name == "CastAura":
+                    ready = right.x-left.x > 1. and min(left.z, right.z) > 1.6
+                else:
+                    ready = right.y < -.43
+                if not ready:
+                    raise RuntimeError("Check palm position at spell release in "+name)
+        if swing > math.radians(40.):
+            raise RuntimeError("Abrupt joint rotation in "+name)
+        print("OCEAN_CAST_CHECK", name, "peak_deg", round(math.degrees(swing), 2), flush=True)
+        data.action = None
+
+
 def check_locomotion(scene, rig):
     """Verify the baked actions before exporting the in-place animation set."""
     data = rig.animation_data
@@ -890,6 +1077,7 @@ def check_locomotion(scene, rig):
     try:
         for track in tracks:
             track.mute = True
+        check_casts(scene, rig, data)
         for clip in ("Idle", "Walk", "Run", "WalkDiagonal", "RunDiagonal", "Sleep"):
             data.action = data.nla_tracks["Ocean_" + clip].strips[0].action
             start, end = map(round, data.action.frame_range)
@@ -1050,7 +1238,7 @@ def main():
     missing = sorted(required - set(rig.data.bones.keys()))
     if missing:
         raise RuntimeError("Incompatible Ocean Serenity skeleton; missing bones: " + ", ".join(missing))
-    missing_clips = sorted(({name for name in CLIPS if "SwordAttack" not in name and "SwordThrust" not in name} - {"Swim", "Spin", "WalkAttack", "RunAttack", "PokerSit", "Sleep"}) - set(originals))
+    missing_clips = sorted(({name for name in CLIPS if name not in CAST_CLIPS and "SwordAttack" not in name and "SwordThrust" not in name} - {"Swim", "Spin", "WalkAttack", "RunAttack", "PokerSit", "Sleep"}) - set(originals))
     if missing_clips:
         raise RuntimeError("Input FBX missing required source clips: " + ", ".join(missing_clips))
     repair_arm_binding(body, rig)

@@ -1,6 +1,7 @@
 #include "GrimoireLayout.h"
 #include "Spellcraft.h"
 #include <cassert>
+#include <cmath>
 #include <iostream>
 #include <vector>
 
@@ -27,10 +28,40 @@ static void checkButtons(const Layout& layout,const std::vector<Rect>& buttons)
 
 static void checkViewport(float width,float height)
 {
- const Layout l(width,height);
+ const Layout full(width,height);
+ const Layout book(width,height,true);
+ const float side=std::min(width*.058f,height*.09f);
+ const Rect pageBounds=book.box(0,0,1200,740);
+ assert(!full.bar && book.bar && full.oy>=0 && book.oy>=0);
+ assert(book.slotSize()==side && book.slot(-1).w==0 && book.slot(9).w==0);
+ for(int i=0;i<9;++i)
+ {
+  const Rect pocket=book.slot(i);
+  const float cx=width*.5f+(i-4)*side,cy=height-.56f*side;
+  assert(std::abs(pocket.cx()-cx)<.001f && std::abs(pocket.cy()-cy)<.001f);
+  assert(std::abs(pocket.w-.96f*side)<.001f && pocket.w==pocket.h);
+  assert(pageBounds.y+pageBounds.h<pocket.y && separate(pocket,full.quick()));
+  assert(book.spellRowAt(cx,cy)==-1);
+  assert(book.slotAt(cx,cy)==i && book.slotAt(cx,pocket.y-1)==-1);
+  for(float sign:{-1.f,1.f})
+  {
+   assert(book.slotAt(cx+sign*side*.47f,cy+sign*side*.47f)==i);
+   assert(book.slotAt(cx+sign*side*.5f,cy)==-1);
+  }
+ }
+ assert(book.slotAt(book.cast().cx(),book.cast().cy())==-1);
+ assert(book.spellRowAt(book.preview().cx(),book.preview().cy())==-1);
+ for(int i=0;i<Grimoire::Rows;++i)
+ {
+  const Rect row=book.row(i);
+  assert(book.spellRowAt(row.cx(),row.cy())==i);
+  assert(book.spellRowAt(row.cx(),row.y+row.h)==-1);
+  assert(book.slotAt(row.cx(),row.cy())==-1);
+ }
  for(int count:{int(Spellcraft::SpellCount),int(Spellcraft::PlantCount)})
  {
   const bool plants=count==Spellcraft::PlantCount;
+  const Layout& l=plants?full:book;
   for(int first=0;first<count;first+=Grimoire::Rows)
   {
    std::vector<Rect> page={l.spells(),l.plants(),l.close(),l.prev(),l.next()};
@@ -39,6 +70,7 @@ static void checkViewport(float width,float height)
    {
     page.push_back(l.preview());
     page.push_back(l.cast());
+    for(int i=0;i<9;++i)page.push_back(l.slot(i));
    }
    for(int row=0;row<Grimoire::Rows && first+row<count;++row)
     page.push_back(l.row(row));
@@ -60,11 +92,12 @@ static void checkViewport(float width,float height)
    }
   }
  }
+ const Layout& l=full;
  checkButtons(l,{l.close(),l.buy(0),l.buy(1)});
  checkButtons(l,{l.close(),l.cinema(),l.previewPrev(),l.previewNext()});
  const auto movieWidth=[](Rect b){return std::min(b.w,b.h*(576.f/260.f));};
- assert(movieWidth(l.cinema())>2*movieWidth(l.preview()));
- assert(l.preview().y+l.preview().h<l.cast().y);
+ assert(movieWidth(l.cinema())>2*movieWidth(book.preview()));
+ assert(book.preview().y+book.preview().h<book.cast().y);
  assert(!l.ingredient(0,-1).hit(0,0));
  checkButtons(l,{l.close(),l.orbit(),l.inspectPrev(),l.inspectNext()});
  const float smallModel=std::min(l.specimen().w,227.f*l.sy);
@@ -73,7 +106,6 @@ static void checkViewport(float width,float height)
  assert(l.orbit().hit(width*.5f,height*.5f));
  checkButtons(l,{l.quick(),l.shop()});
  // Mirror FCryptHudLayout's quick strip and gear tab bounds.
- const float side=std::min(width*.058f,height*.09f);
  const float satchel=std::min(width*.58f,height*1.03f);
  assert(l.quick().y+l.quick().h<height-1.04f*side);
  assert(l.quick().x>width*.25f && l.quick().x+l.quick().w<width*.75f);
@@ -89,5 +121,5 @@ int main()
  checkViewport(1280,720);
  checkViewport(2400,1080);
  checkViewport(2520,1080);
- std::cout<<"Spell previews, 3D inspector, recipe and apothecary touch targets passed on six screen sizes.\n";
+ std::cout<<"Nine quick slots, spell rows, previews, 3D inspector, recipe and apothecary targets passed on six screen sizes.\n";
 }

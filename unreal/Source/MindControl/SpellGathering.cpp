@@ -188,6 +188,7 @@ void ACryptHero::OpenReagents()
 void ACryptHero::CloseBook()
 {
  const bool Trade=bReagentShop;
+ SpellDrag.reset();
  bSpellBookOpen=bReagentShop=bInspectPlant=bInspectSpell=false;
  PlantYaw=PlantPitch=0.f;
  OrbitFinger=INDEX_NONE;
@@ -196,9 +197,59 @@ void ACryptHero::CloseBook()
  if(auto* PC=Cast<APlayerController>(GetController()))PC->SetVirtualJoystickVisibility(true);
 }
 
+// A press on a row still selects and previews it immediately. Defer opening
+// the expanded view or clearing a slot until release, so either can be dragged.
+bool ACryptHero::BeginSpellDrag(int32 Finger,float W,float H,const FVector2D& Point)
+{
+ if(SpellDrag.pending())return true;
+ if(!bSpellBookOpen || bPlantPage || bInspectSpell || bReagentShop)return false;
+ const Grimoire::Layout Page(W,H,true);
+ const int32 Slot=Page.slotAt(Point.X,Point.Y);
+ const float Slop=FMath::Max(6.f,Page.slot(0).w*.19f);
+ if(Slot>=0)
+ {
+  SpellDrag.begin(Finger,Slot,QuickSpells.at(Slot),Point.X,Point.Y,Slop);
+  return true;
+ }
+ if(Page.preview().hit(Point.X,Point.Y))
+ {
+  if(!SpellShortcuts::learned(SelectedSpell,GetLevel()))return false;
+  SpellDrag.begin(Finger,SpellShortcuts::Preview,SelectedSpell,Point.X,Point.Y,Slop);
+  return true;
+ }
+ if(Page.spellRowAt(Point.X,Point.Y)<0)return false;
+ HandleBookTouch(W,H,Point);
+ if(SpellShortcuts::learned(SelectedSpell,GetLevel()))
+  SpellDrag.begin(Finger,SpellShortcuts::Row,SelectedSpell,Point.X,Point.Y,Slop);
+ return true;
+}
+
+bool ACryptHero::EndSpellDrag(int32 Finger,float W,float H,const FVector2D& Point)
+{
+ if(!SpellDrag.move(Finger,Point.X,Point.Y))return false;
+ const auto Drag=SpellDrag;
+ SpellDrag.reset();
+ if(!bSpellBookOpen || bPlantPage || bInspectSpell || bReagentShop || W<=0 || H<=0)return true;
+ const Grimoire::Layout Page(W,H,true);
+ const int32 Dest=Page.slotAt(Drag.x,Drag.y);
+ if(Drag.active())
+ {
+  if(QuickSpells.bind(Dest,Drag.spell,GetLevel()))
+   SpellFeedback=FString::Printf(TEXT("%s assigned to slot %d."),UTF8_TO_TCHAR(Spellcraft::Spells[Drag.spell].name),Dest+1);
+ }
+ else if(Drag.source==SpellShortcuts::Preview && Page.preview().hit(Drag.x,Drag.y))
+  HandleBookTouch(W,H,Point);
+ else if(SpellShortcuts::slot(Drag.source) && Drag.source==Dest)
+ {
+  QuickSpells.clear(Dest);
+  SpellFeedback=FString::Printf(TEXT("Slot %d restored."),Dest+1);
+ }
+ return true;
+}
+
 bool ACryptHero::HandleBookTouch(float W,float H,const FVector2D& Point)
 {
- const Grimoire::Layout Page(W,H);
+ const Grimoire::Layout Page(W,H,bSpellBookOpen && !bPlantPage && !bInspectSpell && !bReagentShop);
  const auto Hit=[&](Grimoire::Rect Area){return Area.hit(Point.X,Point.Y);};
  if(!bSpellBookOpen && !bReagentShop)
  {

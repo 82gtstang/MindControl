@@ -125,26 +125,89 @@ namespace SpellAnimation
   }
  };
 
- inline void sample(Frame& out,int spell,float t,const V* hits=nullptr,int count=0)
+ // History in the effect's frame of reference. The projectile keeps its
+ // launch point even while the player is running or lowering their wrists.
+ struct Palms
+ {
+  static constexpr int Steps=6;
+  V right[Steps]{},left[Steps]{},launch{};
+  int size=0;
+  float last=-1.f;
+  bool released=false;
+  void record(float t,V r,V l)
+  {
+   if(t<last || t-last>.18f)size=0;
+   if(t<last)released=false;
+   if(!size || t>last+.015f)
+   {
+    size=std::min(size+1,Steps);
+    for(int j=size-1;j>0;--j){right[j]=right[j-1];left[j]=left[j-1];}
+    last=t;
+   }
+   right[0]=r;left[0]=l;
+   if(!released){launch=r;released=t>=.36f;}
+  }
+ };
+
+ inline void flourish(Painter& draw,const Palms& hands,float age,V tint)
+ {
+  const float glow=pulse(age,.015f,.35f,.79f);
+  if(!hands.size || glow<.001f)return;
+  for(int side=0;side<2;++side)
+  {
+   const V* path=side?hands.left:hands.right;
+   const V color=side?between(tint,Pearl,.26f):tint;
+   const V center=path[0];
+   for(int j=1;j<hands.size;++j)
+   {
+    const V d=path[j]-path[j-1];
+    const float len2=d.x*d.x+d.y*d.y+d.z*d.z;
+    if(len2>.49f)break;
+    if(len2<.00001f)continue;
+    const float u=1.f-float(j)/Palms::Steps;
+    draw.line(path[j-1],path[j],.090f*u,color*(glow*u*.7f));
+    draw.line(path[j-1],path[j],.032f*u,Pearl*(glow*u*.42f));
+   }
+   draw.glow(center,.226f*glow,color*(glow*.92f));
+   draw.star(center,.099f*glow,between(color,Sun,.4f)*glow);
+   for(int k=0;k<7;++k)
+   {
+    const float a=k*2.4f+(side?-1.f:1.f)*age*12.f;
+    const float distance=.07f+.085f*(1.f-glow);
+    draw.glow(center+radial(a,distance,.112f*std::sin(2*a)),.025f*glow,color*glow);
+   }
+  }
+  const float crest=pulse(age,.27f,.37f,.54f);
+  if(crest>0.f)
+  {
+   draw.glow(hands.right[0],.35f*crest,tint*(.58f*crest));
+   draw.glow(hands.left[0],.29f*crest,tint*(.5f*crest));
+  }
+ }
+
+ inline void sample(Frame& out,int spell,float t,const V* hits=nullptr,int count=0,const Palms* palms=nullptr)
  {
   using namespace Spellcraft;
   out.clear();
   if(!known(spell) || !(t>=0 && t<Duration) || (targeted(spell) && (!hits || count<1)))return;
   Painter draw{out};
-  const V tint=Palette[spell],hand{.57f,-.11f,1.55f},chest{0,0,1.2f};
+  const V tint=Palette[spell],chest{0,0,1.2f};
   const V foot{0,0,.048f};
   const V end=count>0 && hits?hits[0]:V{};
-  const float wave=pulse(t,0,.32f,1.68f);
-  const float charge=pulse(t,0,.135f,.37f);
-  if(charge>.001f)
+  Palms fallback;
+  if(!palms || !palms->size)
   {
-   // The shoulder lifts into the first reach of OceanAttack.
-   const V point=between(V{.22f,-.29f,1.04f},hand,ramp(t,0,.126f));
-   draw.glow(point,.31f*charge,tint*charge);
-   draw.star(point,.126f*charge,Sun*charge);
-   for(int k=0;k<11;++k)
-    draw.glow(point+radial(2.4f*k+t*7,.26f*(1.f-.8f*charge),.2f*std::sin(3.4f*k+t*8)),.045f,tint*charge);
+   const float lift=pulse(t,0,.36f,.86f);
+   fallback.record(t,between({.07f,.28f,.88f},{.65f,-.13f,1.54f},lift),
+                     between({.07f,-.28f,.88f},{.11f,-.64f,1.36f},lift));
+   palms=&fallback;
   }
+  flourish(draw,*palms,t,tint);
+  const V hand=(spell==Ember || spell==Venom)?palms->launch:palms->right[0];
+  // Reserve the initial sweep for gathering energy. Keep the original impact
+  // envelopes and finish on the same last frame as the book demonstrations.
+  if(targeted(spell))t=t<.36f?t/3.f:t-.24f+.24f*ramp(t,.9f,Duration);
+  const float wave=pulse(t,0,.32f,1.68f);
   switch(spell)
   {
    case Ember:
@@ -405,8 +468,8 @@ namespace SpellAnimation
       draw.trail(13,[&](float u)
       {
        const float shape=std::sin(3.14159f*u);
-       return radial(a+side*shape*.235f,.16f+bloom*u,.11f+(.55f+1.51f*(1-bloom))*u*u+.22f*shape);
-      },.044f,(k%2?Honey:Leaf)*wave);
+       return radial(a+side*shape*.235f,.16f+(.31f+.69f*bloom)*u,.11f+(.55f+.96f*(1-bloom))*u*u+.22f*shape);
+      },.044f,(k%2?Honey:Leaf)*(wave*ramp(t,.18f,.6f)));
      const V base=radial(a,.69f,.052f);
      const float size=(.71f+.67f*std::sin(t*5.f+1.7f*k))*wave;
      draw.line(base,base+up(size),.064f,Leaf*(.36f*wave));

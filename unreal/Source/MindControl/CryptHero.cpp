@@ -177,6 +177,16 @@ ACryptHero::ACryptHero()
   static ConstructorHelpers::FObjectFinder<UAnimSequence> Run(TEXT("/Game/Characters/OceanSerenity/OceanSerenityOcean_Run.OceanSerenityOcean_Run"));
   static ConstructorHelpers::FObjectFinder<UAnimSequence> JumpAnim(TEXT("/Game/Characters/OceanSerenity/OceanSerenityOcean_Jump.OceanSerenityOcean_Jump"));
   static ConstructorHelpers::FObjectFinder<UAnimSequence> AttackAnim(TEXT("/Game/Characters/OceanSerenity/OceanSerenityOcean_Attack.OceanSerenityOcean_Attack"));
+  static ConstructorHelpers::FObjectFinder<UAnimSequence> CastMotion(TEXT("/Game/Characters/OceanSerenity/OceanSerenityOcean_Cast.OceanSerenityOcean_Cast"));
+  OceanCast=CastMotion.Object;
+  static ConstructorHelpers::FObjectFinder<UAnimSequence> CastAuraMotion(TEXT("/Game/Characters/OceanSerenity/OceanSerenityOcean_CastAura.OceanSerenityOcean_CastAura"));
+  OceanCastAura=CastAuraMotion.Object;
+  static ConstructorHelpers::FObjectFinder<UAnimSequence> CastLeapMotion(TEXT("/Game/Characters/OceanSerenity/OceanSerenityOcean_CastLeap.OceanSerenityOcean_CastLeap"));
+  OceanCastLeap=CastLeapMotion.Object;
+  static ConstructorHelpers::FObjectFinder<UAnimSequence> WalkCastMotion(TEXT("/Game/Characters/OceanSerenity/OceanSerenityOcean_WalkCast.OceanSerenityOcean_WalkCast"));
+  OceanWalkCast=WalkCastMotion.Object;
+  static ConstructorHelpers::FObjectFinder<UAnimSequence> RunCastMotion(TEXT("/Game/Characters/OceanSerenity/OceanSerenityOcean_RunCast.OceanSerenityOcean_RunCast"));
+  OceanRunCast=RunCastMotion.Object;
   static ConstructorHelpers::FObjectFinder<UAnimSequence> SpinAnim(TEXT("/Game/Characters/OceanSerenity/OceanSerenityOcean_Spin.OceanSerenityOcean_Spin"));
   static ConstructorHelpers::FObjectFinder<UAnimSequence> WalkDiagonal(TEXT("/Game/Characters/OceanSerenity/OceanSerenityOcean_WalkDiagonal.OceanSerenityOcean_WalkDiagonal"));
   static ConstructorHelpers::FObjectFinder<UAnimSequence> RunDiagonal(TEXT("/Game/Characters/OceanSerenity/OceanSerenityOcean_RunDiagonal.OceanSerenityOcean_RunDiagonal"));
@@ -353,11 +363,15 @@ void ACryptHero::BeginPlay()
   FCoreDelegates::ApplicationWillEnterBackgroundDelegate.AddWeakLambda(this,[this]()
   {
    MoveAxes=FVector2D::ZeroVector;
+   SpellDrag.reset();
+   OrbitFinger=INDEX_NONE;
    if(IsLocallyControlled() && Health>0.f) SaveProgress();
   });
   FCoreDelegates::ApplicationWillDeactivateDelegate.AddWeakLambda(this,[this]()
   {
    MoveAxes=FVector2D::ZeroVector;
+   SpellDrag.reset();
+   OrbitFinger=INDEX_NONE;
    if(IsLocallyControlled() && Health>0.f) SaveProgress();
   });
   FTimerHandle AutosaveTimer;
@@ -1600,6 +1614,7 @@ void ACryptHero::SaveProgress()
  Save->FieldMinutes=Ingredients.minutes;
  Save->GatherCooldowns=PickedUntil;
  Save->TrackedIngredient=TrackedPlant;
+ Save->QuickSpellIds.Append(QuickSpells.ids,SpellShortcuts::Count);
  Save->BombCount=BombCount;
  Save->bCastlePassageOpen=bCastlePassageOpen;
  Save->bBookshelfOpen=bBookshelfOpen;
@@ -1705,6 +1720,7 @@ void ACryptHero::RestoreProgress()
  HurtCooldown=1.f;
  RecoveryDelay=0.f;
  CryptSkills::RestoreLevel(Level,Experience,Save->HeroLevel,Save->HeroExperience,Save->Version<8);
+ QuickSpells.load(Save->QuickSpellIds.GetData(),Save->QuickSpellIds.Num(),Level);
  Training.Restore(Level,Save->CombatRanks.GetData(),Save->Version>=8?Save->CombatRanks.Num():0);
  ArrowType=FMath::Clamp(Save->ArrowType,0,2);
  if(Save->Arrows.Num()==3)
@@ -1818,12 +1834,19 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
    return;
   }
  }
+ if(BeginSpellDrag(int32(FingerIndex),W,H,TouchPoint))return;
  if(HandleBookTouch(W,H,TouchPoint))return;
  if(!bInventoryOpen && !bBowAiming)
  {
   const int32 Quick=Layout.QuickChoice(TouchPoint);
   if(Quick!=INDEX_NONE)
   {
+   const int32 Bound=QuickSpells.at(Quick);
+   if(Spellcraft::known(Bound))
+   {
+    CastFormula(Bound);
+    return;
+   }
    if(Quick==6) EquipWeapon(EquippedWeapon==ECryptWeapon::Sword?ECryptWeapon::Unarmed:ECryptWeapon::Sword);
    else if(Quick==7) EquipWeapon(EquippedWeapon==ECryptWeapon::Bow?ECryptWeapon::Unarmed:ECryptWeapon::Bow);
    else if(Quick==8) { if(BombCount>0) SetThumbAction(ECryptThumbAction::Bomb); }
@@ -2042,6 +2065,7 @@ void ACryptHero::SetThumbAction(ECryptThumbAction Action)
 
 void ACryptHero::TouchMoved(ETouchIndex::Type FingerIndex,FVector Location)
 {
+ if(SpellDrag.move(int32(FingerIndex),Location.X,Location.Y))return;
  if(bInspectPlant && OrbitFinger==int32(FingerIndex))
  {
   const FVector2D At(Location.X,Location.Y);
@@ -2064,6 +2088,13 @@ void ACryptHero::TouchMoved(ETouchIndex::Type FingerIndex,FVector Location)
 
 void ACryptHero::TouchReleased(ETouchIndex::Type FingerIndex,FVector Location)
 {
+ if(SpellDrag.finger==int32(FingerIndex))
+ {
+  FVector2D ViewSize=FVector2D::ZeroVector;
+  if(GEngine && GEngine->GameViewport)GEngine->GameViewport->GetViewportSize(ViewSize);
+  EndSpellDrag(int32(FingerIndex),ViewSize.X,ViewSize.Y,FVector2D(Location.X,Location.Y));
+  return;
+ }
  if(OrbitFinger==int32(FingerIndex)){OrbitFinger=INDEX_NONE;return;}
  if(bSwordInputHeld && SwordInputFinger==int32(FingerIndex))
  {
@@ -2321,13 +2352,21 @@ void ACryptHero::CastFormula(int32 Index)
   }
  }
 
- // Both the book and the two old combat shortcuts commit here, after all
+ // Book, quick slots and thumb actions all commit here, after all
  // checks including line of sight. Target failures never take ingredients.
  if(!Ingredients.spend(Index,Level,ManaCost(Index),Mana))return;
  if(bSpellBookOpen)CloseBook();
  SpellCooldown=1.05f*(1.f-Bonus(Skill::Haste));
  AttackCooldown=.42f;
- PlayOceanAction(OceanAttack,.42f);
+ // Keep casting in place. The high-circle jump is a pelvis/feet motion
+ // inside the baked clip, never an impulse on the player collision capsule.
+ const double GroundSpeed=GetVelocity().Size2D();
+ const bool Grounded=GetCharacterMovement()->IsMovingOnGround();
+ UAnimSequence* Motion=Target?OceanCast:OceanCastAura;
+ if(Grounded && GroundSpeed>195. && OceanRunCast)Motion=OceanRunCast;
+ else if(Grounded && GroundSpeed>15. && OceanWalkCast)Motion=OceanWalkCast;
+ else if(Grounded && (Index==Spellcraft::Restore || bArea) && OceanCastLeap)Motion=OceanCastLeap;
+ PlayOceanAction(Motion?Motion:OceanAttack,Motion?.90f:.42f);
  Dialogue=FString::Printf(TEXT("Cast %s"),UTF8_TO_TCHAR(Spellcraft::Spells[Index].name));
  DialogueTime=1.6f;
  if(!Target)
@@ -2799,16 +2838,22 @@ void ACryptHero::BuildSwordBlade()
  if(auto* Steel=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Environment/MindControl/M_HeroSwordSteel.M_HeroSwordSteel")))
   SwordBlade->SetMaterial(0,Steel);
 }
+bool ACryptHero::IsCastingMotion() const
+{
+ return OceanActionTime>0.f && ActiveOceanAnimation &&
+   (ActiveOceanAnimation==OceanCast || ActiveOceanAnimation==OceanCastAura ||
+    ActiveOceanAnimation==OceanCastLeap || ActiveOceanAnimation==OceanWalkCast ||
+    ActiveOceanAnimation==OceanRunCast);
+}
+
 void ACryptHero::UpdateSwordVisual()
 {
  if(!SwordBlade || !WeaponHead || !WeaponGrip) return;
  const bool bShow=EquippedWeapon==ECryptWeapon::Sword && ChopTime<=0.f;
  SwordBlade->SetVisibility(bShow);
  if(!bShow) return;
- SwordBlade->SetHiddenInGame(false);
  for(UStaticMeshComponent* Part : {SwordVisual,WeaponHead,WeaponGrip})
  {
-  Part->SetHiddenInGame(false);
   Part->SetVisibility(true);
  }
 }
@@ -2820,7 +2865,7 @@ void ACryptHero::ToggleTorch()
 }
 void ACryptHero::UpdateTorch()
 {
- const bool bLit=bTorchEquipped && !bSwimmingPool && !bBowAiming && !IsSeated();
+ const bool bLit=bTorchEquipped && !bSwimmingPool && !bBowAiming && !IsSeated() && !IsCastingMotion();
  if(!bLit)
  {
   if(TorchLight) TorchLight->SetVisibility(false);
@@ -2867,7 +2912,12 @@ void ACryptHero::UpdateTorch()
 }
 void ACryptHero::UpdateGearVisuals()
 {
+ // Free both palms without changing weapon ownership or attack stats.
+ const bool HandsBusy=IsCastingMotion();
  UpdateSwordVisual();
+ if(SwordBlade)SwordBlade->SetHiddenInGame(HandsBusy);
+ for(UStaticMeshComponent* Piece : {SwordVisual,WeaponHead,WeaponGrip})
+  if(Piece)Piece->SetHiddenInGame(HandsBusy);
  const auto Update=[&](UStaticMeshComponent*& Part,const TCHAR* Name,bool bShown,FVector At,FRotator Rotation)
  {
   if(!bShown)
@@ -2898,7 +2948,7 @@ void ACryptHero::UpdateGearVisuals()
  const FVector Grip=GetMesh()->DoesSocketExist(TEXT("hand_L"))?GetMesh()->GetSocketLocation(TEXT("hand_L")):
   GetActorLocation()+Forward*36-GetActorRightVector()*28;
  const bool bBow=EquippedWeapon==ECryptWeapon::Bow && ChopTime<=0.f;
- Update(BowVisual,TEXT("HeroBow"),bBow,Grip,FRotator(-20,Facing.Yaw,0));
+ Update(BowVisual,TEXT("HeroBow"),bBow && !HandsBusy,Grip,FRotator(-20,Facing.Yaw,0));
  Update(ArmorVisual,TEXT("HeroArmor"),LootArmor!=INDEX_NONE,Chest+Forward*8,Facing);
  Update(QuiverVisual,TEXT("HeroQuiver"),bBow,Chest-Forward*21+GetActorRightVector()*13,FRotator(0,Facing.Yaw,23));
 }

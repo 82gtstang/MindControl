@@ -22,6 +22,16 @@ namespace Grimoire
  static const FLinearColor Cream(.997f,.945f,.793f);
  static const FLinearColor Dim(.61f,.64f,.72f);
 
+ static void FitLine(AHUD& Hud,UFont* Font,Rect B,const FString& Line,float Height,FLinearColor Dye,float Align=.5f)
+ {
+  if(Line.IsEmpty())return;
+  float W=0,H=0;
+  Hud.GetTextSize(Line,W,H,Font,1.f);
+  if(W<1 || H<1)return;
+  const float K=FMath::Min(B.w/W,FMath::Min(B.h,Height)/H);
+  Hud.DrawText(Line,Dye,B.x+(B.w-W*K)*Align,B.cy()-.5f*H*K,Font,K,false);
+ }
+
  struct Page
  {
   ACryptMobileHUD& Hud;
@@ -36,12 +46,7 @@ namespace Grimoire
   }
   void type(Rect B,const FString& Line,float Size,FLinearColor Dye,float Align=.5f) const
   {
-   if(Line.IsEmpty())return;
-   float W=0,H=0;
-   Hud.GetTextSize(Line,W,H,Font,1.f);
-   if(W<1 || H<1)return;
-   const float K=FMath::Min(B.w/W,FMath::Min(B.h,Size*L.sy)/H);
-   Hud.DrawText(Line,Dye,B.x+(B.w-W*K)*Align,B.cy()-.5f*H*K,Font,K,false);
+   FitLine(Hud,Font,B,Line,Size*L.sy,Dye,Align);
   }
   void paragraph(Rect B,const FString& Words,float LineHeight,FLinearColor Dye) const
   {
@@ -230,6 +235,136 @@ namespace Grimoire
   }
  };
 
+ // Keep a shared palette and silhouette from the spell row to the world HUD.
+ static FLinearColor RuneDye(int Index)
+ {
+  static const FLinearColor Tints[]={
+   {1.f,.34f,.10f},{.23f,1.f,.54f},{.25f,.92f,1.f},{1.f,.74f,.19f},
+   {.45f,.92f,.95f},{1.f,.53f,.19f},{.30f,.61f,1.f},{.66f,.95f,.15f},
+   {.68f,.47f,1.f},{1.f,.27f,.75f},{.66f,1.f,.57f},{.57f,.76f,1.f}
+  };
+  return Tints[Index];
+ }
+
+ static void QuickRune(AHUD& Hud,int Index,float X,float Y,float D,bool Ready)
+ {
+  if(!Spellcraft::known(Index) || D<1.f)return;
+  static const char* Names[]={"Ember","Mend","Wind","Ward","Purify","Fleet","Storm","Venom","Veil","Drain","Restore","Tempest"};
+  const auto Ink=Ready?RuneDye(Index):Dim;
+  const auto Rim=Ready?Gilt:Bronze;
+  const float U=D/64.f;
+  Hud.DrawRect(Rim,X-31*U,Y-31*U,62*U,62*U);
+  Hud.DrawRect(Indigo,X-29*U,Y-29*U,58*U,58*U);
+  const float CY=Y-8*U;
+  const Pen Gem{Hud,X,CY,U,Ink};
+  for(int S:{-1,1})
+  {
+   Gem.line(25*S,-16,20*S,-16,1.3f);
+   Gem.line(25*S,-16,25*S,-11,1.3f);
+   Gem.line(22*S,-1,22*S,1,2.8f);
+  }
+  const auto Glow=Ready?FLinearColor(.21f,.39f,.76f,.27f):Velvet;
+  Pen{Hud,X,CY,U*1.07f,Glow}.rune(Index);
+  Gem.rune(Index);
+  if(!Ready)
+  {
+   // A slash also distinguishes unavailable spells without relying on color.
+   Pen{Hud,X,CY,U,Indigo}.line(-17,14,17,-14,6);
+   Pen{Hud,X,CY,U,FLinearColor(1.f,.27f,.19f)}.line(-17,14,17,-14,2.8f);
+  }
+  FitLine(Hud,GEngine?GEngine->GetMediumFont():nullptr,{X-27*U,Y+10*U,54*U,18*U},
+   UTF8_TO_TCHAR(Names[Index]),17*U,Ready?Cream:Dim);
+ }
+
+ static void PocketIcon(const Pen& P,int I)
+ {
+  switch(I)
+  {
+  case 0: // Satchel
+   P.line(-7,-10,-5,-15);P.line(-5,-15,5,-15);P.line(5,-15,7,-10);
+   P.line(-15,-10,15,-10);P.line(-13,13,13,13);P.line(-3,1,3,1,4);
+   for(int S:{-1,1}){P.line(15*S,-10,13*S,13);P.line(15*S,-6,3*S,1);}break;
+  case 1:P.book();break;
+  case 2:P.ring(-4,3,11);P.ring(5,-4,10);break;
+  case 3:P.botanical(Spellcraft::Mint);break;
+  case 4:P.rune(Spellcraft::Ward);break;
+  case 5:
+   P.line(-16,-4,16,-4);P.line(-16,12,16,12);P.line(-10,-12,10,-12);P.line(0,-4,0,2,5);
+   for(int S:{-1,1}){P.line(10*S,-12,16*S,-4);P.line(16*S,-4,16*S,12);}break;
+  case 6:
+   P.line(14,-14,-14,14,3);P.line(14,-14,12,-7);P.line(14,-14,7,-12);
+   P.line(-13,2,-2,13,3);break;
+  case 7: // Bow
+   for(int S:{-1,1})
+   {
+    P.line(-12,0,-7,16*S,1.3f);P.line(-7,16*S,2,13*S,2.3f);
+    P.line(2,13*S,7,7*S,2.3f);P.line(7,7*S,7,0,2.3f);P.line(16,0,11,4*S);
+   }
+   P.line(-15,0,16,0,2.5f);break;
+  default:P.ring(-2,3,12);P.line(4,-7,6,-13,4);P.line(6,-13,13,-16);break;
+  }
+ }
+
+ static void QuickStrip(const Page& P,const ACryptHero& Hero)
+ {
+  const auto& L=P.L;
+  const auto& Drag=Hero.SpellDrag;
+  const bool Moving=Drag.active() && Spellcraft::known(Drag.spell);
+  const int Over=Moving?L.slotAt(Drag.x,Drag.y):-1;
+  const float D=L.slotSize(),Y=L.slot(0).cy();
+  const float Wing=L.slot(0).x-L.ox-.12f*D;
+  const float Right=L.width-L.ox-Wing;
+  const auto Hint=[&](float X,const FString& First,const FString& Second,FLinearColor Dye)
+  {
+   P.fill({X,Y-.48f*D,Wing,.96f*D},Indigo);
+   FitLine(P.Hud,P.Font,{X+.08f*D,Y-.35f*D,Wing-.16f*D,.34f*D},First,.33f*D,Dye);
+   FitLine(P.Hud,P.Font,{X+.08f*D,Y+.01f*D,Wing-.16f*D,.34f*D},Second,.31f*D,Cream);
+  };
+  if(Moving)
+  {
+   Hint(L.ox,UTF8_TO_TCHAR(Spellcraft::Spells[Drag.spell].name),TEXT("Drag to a quick slot"),RuneDye(Drag.spell));
+   if(Over>=0)
+   {
+    const int Previous=Hero.QuickSpells.at(Over);
+    const bool Swap=Spellcraft::known(Previous) && Previous!=Drag.spell && Hero.QuickSpells.find(Drag.spell)>=0;
+    Hint(Right,FString::Printf(TEXT("Slot %d"),Over+1),Swap?TEXT("Release to swap"):TEXT("Release to assign"),Jade);
+   }
+   else Hint(Right,TEXT("Release outside"),TEXT("the slots to cancel"),Dim);
+  }
+  else
+  {
+   Hint(L.ox,TEXT("Drag a learned spell"),TEXT("to a quick slot"),Gilt);
+   Hint(Right,TEXT("Tap a slotted spell"),TEXT("here to remove it"),Jade);
+  }
+  static const char* Defaults[]={"Bag","Journal","Coins","Herbs","Crest","Chest","Sword","Bow","Bomb"};
+  for(int I=0;I<9;++I)
+  {
+   const auto B=L.slot(I);
+   const int Bound=Hero.QuickSpells.at(I);
+   if(Spellcraft::known(Bound))P.Hud.DrawQuickSpell(Hero,Bound,B.cx(),Y,D);
+   else
+   {
+    P.frame(B,Indigo,Moving?Gilt:Bronze);
+    PocketIcon({P.Hud,B.cx(),Y-.12f*D,D/68.f,Gilt},I);
+    FitLine(P.Hud,P.Font,{B.x+.05f*D,Y+.16f*D,.86f*D,.28f*D},UTF8_TO_TCHAR(Defaults[I]),.25f*D,Dim);
+   }
+   if(I==Over)
+   {
+    P.fill(B,FLinearColor(.14f,.84f,.51f,.28f));
+    const Pen Rim{P.Hud,B.cx(),Y,D/64.f,Jade};
+    for(int S:{-1,1}){Rim.line(-29,S*29,29,S*29,4);Rim.line(S*29,-29,S*29,29,4);}
+   }
+  }
+  if(!Moving)return;
+  // Float the token clear of the fingertip. Flip it below touches near the top.
+  const float X=FMath::Max(.68f*D,FMath::Min(Drag.x,L.width-.68f*D));
+  const float S=Drag.y<1.85f*D?-1.f:1.f;
+  const float CY=Drag.y-S*1.19f*D;
+  P.fill({X-.65f*D,CY-.62f*D,1.30f*D,1.31f*D},FLinearColor(.001f,.002f,.006f,.65f));
+  QuickRune(P.Hud,Drag.spell,X,CY,1.26f*D,true);
+  for(int A:{-1,1})P.Hud.DrawLine(X+A*.12f*D,CY+S*.67f*D,Drag.x,Drag.y-S*.26f*D,Over<0?Gilt:Jade,.055f*D);
+ }
+
  // Use the same plant geometry at every scale. The live view and static
  // thumbnails occupy separate slots so the selected plant can turn freely.
  static void Model(const Page& P,int Kind,Rect B,bool Live=false)
@@ -328,9 +463,17 @@ namespace Grimoire
    const FLinearColor Dye=Chosen?Cream:(Locked?Dim:Gilt);
    if(Chosen)P.frame(B,Leaf,Gilt);
    else P.fill(B,Indigo);
-   const Pen Icon{P.Hud,B.x+.068f*B.w,B.cy(),FMath::Min(L.sx,L.sy),Tracked?Jade:Dye};
    if(Herbs)Model(P,I,L.box(46,205+(I-First)*70,61,61));
-   else Icon.rune(I);
+   else
+   {
+    const float U=FMath::Min(L.sx,L.sy);
+    Pen{P.Hud,B.x+.096f*B.w,B.cy(),U,Locked?Dim:RuneDye(I)}.rune(I);
+    if(!Locked)
+    {
+     const Pen Grip{P.Hud,B.x+.035f*B.w,B.cy(),U,Chosen?Jade:Dim};
+     for(int A:{-4,4})for(int V:{-8,0,8})Grip.line(A-1,V,A+1,V,3.3f);
+    }
+   }
    const char* Name=Herbs?Spellcraft::Plants[I].name:Spellcraft::Spells[I].name;
    P.type({B.x+.145f*B.w,B.y,.54f*B.w,B.h},UTF8_TO_TCHAR(Name),29,Locked && !Chosen?Dim:Cream,0);
    const FString Note=Herbs?FString::Printf(TEXT("%s%d"),Tracked?TEXT("Track  "):TEXT("x "),Hero.StockCount(I))
@@ -551,7 +694,11 @@ namespace Grimoire
    (Spellcraft::known(Hero.SelectedSpell)?Hero.SelectedSpell:0);
   IndexPage(P,Hero,Selected);
   if(Hero.bPlantPage)PlantPage(P,Hero,Selected);
-  else SpellPage(P,Hero,Selected);
+  else
+  {
+   SpellPage(P,Hero,Selected);
+   if(L.bar)QuickStrip(P,Hero);
+  }
  }
 
  static void Shortcut(const Page& P,const ACryptHero& Hero)
@@ -584,7 +731,13 @@ namespace Grimoire
 
 void ACryptMobileHUD::DrawGrimoire(const ACryptHero& Hero,float W,float H)
 {
- Grimoire::Draw({*this,{W,H}},Hero);
+ const bool Bar=Hero.bSpellBookOpen && !Hero.bPlantPage && !Hero.bInspectSpell && !Hero.bReagentShop;
+ Grimoire::Draw({*this,{W,H,Bar}},Hero);
+}
+
+void ACryptMobileHUD::DrawQuickSpell(const ACryptHero& Hero,int32 Index,float CenterX,float CenterY,float Size)
+{
+ Grimoire::QuickRune(*this,Index,CenterX,CenterY,Size,Hero.CastIssue(Index).IsEmpty());
 }
 
 void ACryptMobileHUD::DrawBookShortcut(const ACryptHero& Hero,float W,float H)
