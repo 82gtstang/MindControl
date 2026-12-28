@@ -115,6 +115,7 @@ namespace
  }
  bool CombatVisible(const AActor* From,const AActor* To)
  {
+  if(const auto* Foe=Cast<ACryptMonster>(To);Foe && !Foe->CanBeTargeted())return false;
   FCollisionQueryParams Query;
   Query.AddIgnoredActor(From);
   Query.AddIgnoredActor(To);
@@ -2531,7 +2532,7 @@ void ACryptHero::NoticeEnemy(ACryptMonster* Enemy)
 const ACryptMonster* ACryptHero::GetCombatEnemy() const
 {
  const auto* Enemy=CombatEnemy.Get();
- return Enemy && Enemy->GetRemainingHealth()>0.f && GetWorld()->GetTimeSeconds()-CombatEnemyTime<8.f
+ return Enemy && Enemy->CanBeTargeted() && GetWorld()->GetTimeSeconds()-CombatEnemyTime<8.f
   ? Enemy : nullptr;
 }
 

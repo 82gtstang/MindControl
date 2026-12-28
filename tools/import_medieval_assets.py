@@ -142,3 +142,6 @@ else:
 
 from import_town_walkers import import_walkers
 import_walkers()
+
+from import_red_maggie import import_red_maggie
+import_red_maggie()

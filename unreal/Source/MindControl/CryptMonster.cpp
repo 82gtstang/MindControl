@@ -98,6 +98,11 @@ void ACryptMonster::Tick(float Dt)
   }
  }
  auto* Player=Cast<ACryptHero>(UGameplayStatics::GetPlayerPawn(this,0));
+ UpdateCombat(Player,Dt);
+}
+
+void ACryptMonster::UpdateCombat(ACryptHero* Player,float Dt)
+{
  if(!Player || Health<=0.f || Player->IsVeiled()) return;
  const auto& CombatProfile=Stats();
  FVector Offset=Player->GetActorLocation()-GetActorLocation();

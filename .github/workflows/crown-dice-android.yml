@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Ravenshollow • Gilded Crown • Drag spells to quick slots and cast with both hands
+run-name: Ravenshollow • Gilded Crown • Red Maggie’s gate ambush
 on:
   workflow_dispatch:
     inputs:
@@ -29,6 +29,11 @@ jobs:
           /tmp/market-life
           g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/market/gestures.cpp -o /tmp/fair-gestures
           /tmp/fair-gestures
+      - name: Test Red Maggie's roadside encounter
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -Iunreal/Source/MindControl tests/ambush/test.cpp -o /tmp/red-ambush
+          /tmp/red-ambush
+          python3 tests/ambush/test_assets.py
       - name: Verify spell unlocks, plant costs, camp clock and mobile touch layout
         run: |
           for test in test layout effects portrait preview quick; do
@@ -493,7 +498,7 @@ jobs:
           $process = Start-Process -FilePath $editor -ArgumentList $arguments -PassThru
           # Wait for Unreal itself; Android tooling can leave a child process running.
           $process.WaitForExit()
-          if ($process.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'MEDIEVAL_IMPORT_COMPLETE 61' -Quiet) -or !(Select-String -Path $log -Pattern 'SHOP_SIGN_IMPORT_COMPLETE 7' -Quiet) -or !(Select-String -Path $log -Pattern 'RAVEN_WALKERS_COMPLETE 50' -Quiet)) {
+          if ($process.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'MEDIEVAL_IMPORT_COMPLETE 61' -Quiet) -or !(Select-String -Path $log -Pattern 'SHOP_SIGN_IMPORT_COMPLETE 7' -Quiet) -or !(Select-String -Path $log -Pattern 'RAVEN_WALKERS_COMPLETE 50' -Quiet) -or !(Select-String -Path $log -Pattern 'RED_MAGGIE_COMPLETE 9' -Quiet)) {
             if (Test-Path $log) { Get-Content $log -Tail 120 }
             throw "Medieval import failed: $($process.ExitCode)"
           }
@@ -732,6 +737,10 @@ jobs:
           Write-Host 'Verified the bartender pour, tankard material, both prop kits and five clips per barmaid.'
           if (!(Test-Path 'unreal\Saved\Cooked\Android*\MindControl\Content\Environment\GildedCrown\Runtime\M_CrownHearth.uasset')) {
             throw 'Missing animated fireplace material'
+          }
+          $maggie = 'unreal\Saved\Cooked\Android*\MindControl\Content\Characters\Enemies\RedMaggie'
+          foreach ($part in @('RedMaggie','Branches','Idle','Run','Attack','Perch','Drop','Ambush','DodgeL','DodgeR','Climb','MobileMaterials\M_Raven_*','MobileMaterials\T_*_C')) {
+            if (!(Test-Path "$maggie\$part.uasset")) { throw "Missing cooked Red Maggie asset $part" }
           }
           $walkers = 'unreal\Saved\Cooked\Android*\MindControl\Content\Characters\Town\Walkers'
           foreach ($index in 1..50) {

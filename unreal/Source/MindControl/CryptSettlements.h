@@ -2,6 +2,7 @@
 
 #include "CryptWorldLayout.h"
 #include "RavenGardens.h"
+#include "RedMaggie.h"
 #include "GatheringWorld.h"
 #include "RavenMarket.h"
 #include "StagKeeper.h"
@@ -1713,6 +1714,45 @@ namespace CryptSettlements
   auto* Cuts=Batch(Cylinder?Cylinder:Cube,Color(FLinearColor(.82f,.51f,.24f)),false,true);
   auto* Motes=Batch(Sphere,Color(FLinearColor(.72f,2.8f,2.2f)),false,true);
   GatheringWorld::Begin(World,Cuts,Motes);
+  // A low fork over the road outside the Main Gate. The trunk blocks
+  // movement like the other oaks. The branch and its leaves are visual only.
+  if(Grove[0])
+  {
+   const double X=Maggie::Oak.x,Y=Maggie::Oak.y;
+   const FVector Tree(X,Y,CryptDungeons::GetGroundHeight(X,Y));
+   Grove[0]->AddInstance(FTransform(Tree-FVector(0,0,3)));
+   CryptWorld::RavenTrees.Add(FVector2D(X,Y));
+   Box(Trunks,Tree+FVector(0,0,128),FVector(68,68,260));
+   // Harvesting only marks sapwood. The trunk and perch remain standing.
+   GatheringWorld::Tree(World,Tree,68.);
+   auto* Limb=Batch(Cylinder?Cylinder:Cube,Oak,false);
+   const FVector Fork=Tree+FVector(0,0,264);
+   const FVector Tip=Tree+FVector(0,-196,337);
+   const FVector Branch=Tip-Fork;
+   Box(Limb,(Tip+Fork)*.5,FVector(29,29,Branch.Size()),FRotationMatrix::MakeFromZ(Branch).Rotator());
+   // The low fork carries two smaller sprays to screen the crouching
+   // figure from both approaches. They shake free as she takes off.
+   auto* Sprays=Grove[5]?Batch(Grove[5]->GetStaticMesh(),nullptr,false,true):nullptr;
+   if(Sprays)
+   {
+    for(double Side:{-1.,1.})
+    {
+     const FVector Twig=Tree+FVector(60.*Side,-156.,316.);
+     const FVector Joint=Fork+Branch*.41;
+     Box(Limb,(Twig+Joint)*.5,FVector(9,9,(Twig-Joint).Size()),FRotationMatrix::MakeFromZ(Twig-Joint).Rotator());
+     Sprays->AddInstance(FTransform(FRotator(0,41.*Side,0),Twig,FVector(.72,.75,.90)));
+    }
+   }
+   const FVector Perch=Tree+FVector(Maggie::Perch.x,Maggie::Perch.y,Maggie::PerchHeight);
+   if(auto* Red=World->SpawnActor<ARedMaggie>(Perch+FVector(0,0,85),FRotator(0,-90,0)))
+   {
+    if(!Red->SetPerch(Tree,Sprays))
+    {
+     UE_LOG(LogTemp,Error,TEXT("Missing Red Maggie ambush assets"));
+     Red->Destroy();
+    }
+   }
+  }
   int32 ShrubCount=0;
   const auto Gardens=RavenPlan::Gardens(DistrictPlots,Streets.lanes);
   for(const auto& Sprout:Gardens)

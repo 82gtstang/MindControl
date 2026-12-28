@@ -14,7 +14,8 @@ public:
  void ExposeArmor(float Seconds) { Exposed=FMath::Max(Exposed,Seconds); }
  void Pin(float Seconds) { RootTime=FMath::Max(RootTime,Seconds); }
  void Stagger(float Seconds) { AttackTimer+=Seconds; }
- bool TakeHit(float Rating,float Dexterity,ECryptDamage Element);
+ virtual bool CanBeTargeted() const { return Health>0.f; }
+ virtual bool TakeHit(float Rating,float Dexterity,ECryptDamage Element);
  void ConfigureCreature(int32 Index,int32 InDungeon=INDEX_NONE,bool bInBoss=false);
  const CryptCombat::FCreature& Stats() const { return Profile; }
  bool IsBoss() const { return bBoss; }
@@ -22,8 +23,9 @@ public:
  bool bRoadRaider=false;
  int32 SaveId=INDEX_NONE;
  float GetRemainingHealth() const { return Health; }
- void RestoreState(float SavedHealth,const FVector& Location);
+ virtual void RestoreState(float SavedHealth,const FVector& Location);
 protected:
+ virtual void UpdateCombat(class ACryptHero* Player,float Dt);
  UPROPERTY(VisibleAnywhere) class USphereComponent* Collision;
  UPROPERTY(VisibleAnywhere) class UStaticMeshComponent* Body;
  int32 Creature=0;
