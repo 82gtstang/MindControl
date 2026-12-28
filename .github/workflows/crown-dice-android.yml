@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Ravenshollow • Gilded Crown • Stag Inn keeper, room keys and a night of rest
+run-name: Ravenshollow • Gilded Crown • Stag Inn rentals, sleep and detailed furnishings
 on:
   workflow_dispatch:
     inputs:

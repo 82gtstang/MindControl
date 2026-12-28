@@ -801,8 +801,8 @@ namespace CryptSettlements
     // long axis in both the common room and the upstairs gallery.
     const FVector Front=(Doors.Last().Outside-Doors.Last().Threshold).GetSafeNormal2D();
     const FVector Along(-Front.Y,Front.X,0);
-    const auto* InnMesh=MedievalBatches.FindChecked(FString(L.Asset))->GetStaticMesh();
-    StagInn::Locate(World,FVector(L.X,L.Y,Ground),Front,InnMesh->GetBounds().Origin);
+    const FVector InnOrigin=MedievalBatches.FindChecked(FString(L.Asset))->GetStaticMesh()->GetBounds().Origin;
+    StagInn::Locate(World,FVector(L.X,L.Y,Ground),Front,InnOrigin);
     StagInn::OpenDesk(World,&ServiceMeshOffset);
     auto* DeskLight=NewObject<UPointLightComponent>(District);
     District->AddInstanceComponent(DeskLight);
