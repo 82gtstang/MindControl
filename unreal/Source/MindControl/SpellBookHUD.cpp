@@ -399,40 +399,92 @@ namespace Grimoire
   P.button(L.camp(),Camp,Logs && !Hero.IsMidnight()?Maroon:Velvet,Cream,26);
  }
 
+ static FString SpellStats(const ACryptHero& Hero,int Index)
+ {
+  const auto& Spell=Spellcraft::Spells[Index];
+  const float Cost=Hero.ManaCost(Index);
+  const FString Mana=Cost==int(Cost)?FString::Printf(TEXT("%.0f MP"),Cost):FString::Printf(TEXT("%.2f MP"),Cost);
+  return FString::Printf(TEXT("Lv %d    /    %s    /    %s"),Spell.level,*Mana,
+   Spellcraft::targeted(Index)?TEXT("Enemy"):TEXT("Self"));
+ }
+
+ static void Movie(const Page& P,const ACryptHero& Hero,int Index,bool Expanded)
+ {
+  const auto& L=P.L;
+  const auto Screen=Expanded?L.cinema():L.preview();
+  const float Unit=FMath::Min(L.sx,L.sy);
+  const float T=FMath::Max(1.f,2.f*Unit);
+  P.frame(Screen,FLinearColor(.003f,.006f,.014f),Bronze);
+  if(!P.Hud.DrawSpellPreview(Index,Hero.PreviewRevision,Screen.x+T,Screen.y+T,Screen.w-T*2,Screen.h-T*2))
+  {
+   P.type(Screen,TEXT("Preview unavailable"),25,Dim);
+   return;
+  }
+  if(Expanded)return;
+  // Leave the characters and travelling spell clear. An expand mark in
+  // the upper corner distinguishes this touch area from the Cast button.
+  const Rect Badge{Screen.x+Screen.w-50*Unit,Screen.y+9*Unit,41*Unit,37*Unit};
+  P.fill(Badge,FLinearColor(.002f,.005f,.014f,.78f));
+  const Pen Expand{P.Hud,Badge.cx(),Badge.cy(),Unit,Gilt};
+  for(int X:{-1,1})
+   for(int Y:{-1,1})
+   {
+    Expand.line(11*X,9*Y,4*X,9*Y,2.f);
+    Expand.line(11*X,9*Y,11*X,2*Y,2.f);
+   }
+ }
+
+ static void InspectSpell(const Page& P,const ACryptHero& Hero,int Index)
+ {
+  const auto& L=P.L;
+  const auto& Spell=Spellcraft::Spells[Index];
+  P.fill({0,0,L.width,L.height},FLinearColor(.001f,.002f,.007f,.88f));
+  P.frame(L.box(0,0,1200,740),Maroon,Bronze,3.f);
+  P.frame(L.box(8,8,1184,724),Indigo,Gilt,1.4f);
+  const auto Seal=L.box(38,26,58,56);
+  Pen{P.Hud,Seal.cx(),Seal.cy(),1.52f*FMath::Min(L.sx,L.sy),Gilt}.rune(Index);
+  P.type(L.box(115,21,335,64),UTF8_TO_TCHAR(Spell.name),41,Cream,0);
+  P.type(L.box(475,21,317,64),SpellStats(Hero,Index),27,Jade);
+  const FString Status=Hero.GetLevel()<Spell.level?TEXT("Locked"):
+   FString::Printf(TEXT("%02d    /    %d"),Index+1,int(Spellcraft::SpellCount));
+  P.type(L.box(813,21,176,64),Status,27,Gilt);
+  P.button(L.close(),TEXT("Back"),Maroon,Cream);
+  Movie(P,Hero,Index,true);
+  P.button(L.previewPrev(),TEXT("<  Prev"),Velvet,Gilt,30);
+  P.button(L.previewNext(),TEXT("Next  >"),Velvet,Gilt,30);
+  P.paragraph(L.box(240,602,720,108),UTF8_TO_TCHAR(Spell.effect),31,Cream);
+ }
+
  static void SpellPage(const Page& P,const ACryptHero& Hero,int Index)
  {
   const auto& L=P.L;
   const auto& Spell=Spellcraft::Spells[Index];
-  const auto Seal=L.box(636,116,71,78);
-  const Pen Rune{P.Hud,Seal.cx(),Seal.cy(),1.56f*FMath::Min(L.sx,L.sy),Maroon};
-  Rune.ring(0,0,21);Rune.rune(Index);
-  P.type(L.box(722,111,421,52),UTF8_TO_TCHAR(Spell.name),40,Script,0);
-  const float Cost=Hero.ManaCost(Index);
-  const FString Mana=Cost==int(Cost)?FString::Printf(TEXT("%.0f MP"),Cost):FString::Printf(TEXT("%.2f MP"),Cost);
-  P.type(L.box(722,165,421,35),FString::Printf(TEXT("Level %d    /    %s    /    %s"),Spell.level,
-   *Mana,Spellcraft::targeted(Index)?TEXT("Enemy"):TEXT("Self")),26,Umber,0);
-  P.fill(L.box(640,214,503,2),Bronze);
-  P.paragraph(L.box(642,225,498,105),UTF8_TO_TCHAR(Spell.effect),30,Script);
-  P.type(L.box(642,328,376,35),TEXT("ONE EACH    /    TAP TO VIEW"),22,Umber,0);
-  P.type(L.box(1018,328,116,35),TEXT("OWNED"),22,Umber,1);
+  P.type(L.box(619,104,262,53),UTF8_TO_TCHAR(Spell.name),36,Script,0);
+  P.type(L.box(894,104,258,53),SpellStats(Hero,Index),25,Umber,1);
+  Movie(P,Hero,Index,false);
+  P.paragraph(L.box(619,402,534,59),UTF8_TO_TCHAR(Spell.effect),26,Script);
+  P.type(L.box(621,459,264,31),TEXT("ONE OF EACH"),21,Umber,0);
+  P.type(L.box(890,459,260,31),TEXT("TAP TO INSPECT"),21,Umber,1);
   int I=0;
   for(int Need:Spell.needs)
   {
    if(Need<0)continue;
+   const auto Card=L.ingredient(I++,Index);
    const int Have=Hero.StockCount(Need);
-   const auto Line=L.ingredient(I++);
-   P.fill({Line.x,Line.y,Line.w,L.sy},Bronze);
-   const float Side=FMath::Min(Line.h-3.f*L.sy,55.f*L.sx);
-   const Rect Icon{Line.x,Line.cy()-Side*.5f,Side,Side};
-   P.fill(Icon,Showcase);
-   Model(P,Need,Icon);
-   P.type({Line.x+65*L.sx,Line.y,329*L.sx,Line.h},UTF8_TO_TCHAR(Spellcraft::Plants[Need].name),28,Have?Script:Maroon,0);
-   P.type({Line.x+399*L.sx,Line.y,90*L.sx,Line.h},FString::Printf(TEXT("%d"),Have),28,Have?Leaf:Maroon,1);
+   P.frame(Card,Showcase,Bronze,1.5f);
+   const auto Ink=Have?Jade:FLinearColor(1.f,.53f,.38f);
+   const float Unit=FMath::Min(L.sx,L.sy);
+   const float Side=44*Unit;
+   Model(P,Need,{Card.cx()-67*Unit,Card.y+2*L.sy,Side,Side});
+   P.type({Card.cx()-18*Unit,Card.y,94*Unit,43*L.sy},
+    FString::Printf(TEXT("%d owned"),Have),22,Ink,0);
+   P.type({Card.x+5*L.sx,Card.y+42*L.sy,Card.w-10*L.sx,31*L.sy},
+    UTF8_TO_TCHAR(Spellcraft::Plants[Need].name),24,Cream);
   }
   const FString Issue=Hero.CastIssue(Index);
   const bool Ready=Issue.IsEmpty();
   const FString Hint=Ready?(Spellcraft::targeted(Index)?TEXT("Cast near an enemy."):TEXT("Ready to cast")):Issue;
-  P.paragraph(L.box(642,532,498,74),Hero.SpellFeedback.IsEmpty()?Hint:Hero.SpellFeedback,25,Ready?Leaf:Maroon);
+  P.paragraph(L.box(622,570,529,41),Hero.SpellFeedback.IsEmpty()?Hint:Hero.SpellFeedback,24,Ready?Leaf:Maroon);
   P.button(L.cast(),Ready?FString::Printf(TEXT("Cast %s"),UTF8_TO_TCHAR(Spell.name)):
    (Hero.GetLevel()<Spell.level?FString::Printf(TEXT("Unlock at level %d"),Spell.level):TEXT("Cannot cast yet")),
    Ready?Leaf:Velvet,Ready?Cream:Dim,32);
@@ -470,6 +522,11 @@ namespace Grimoire
  static void Draw(const Page& P,const ACryptHero& Hero)
  {
   const auto& L=P.L;
+  if(Hero.bInspectSpell && !Hero.bPlantPage && !Hero.bReagentShop && Spellcraft::known(Hero.SelectedSpell))
+  {
+   InspectSpell(P,Hero,Hero.SelectedSpell);
+   return;
+  }
   if(Hero.bInspectPlant && Hero.bPlantPage && !Hero.bReagentShop &&
      Hero.SelectedPlant>=0 && Hero.SelectedPlant<Spellcraft::Wood)
   {

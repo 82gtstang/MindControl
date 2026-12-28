@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include "Spellcraft.h"
 
 // Physical screen pixels, including the page turners. Touch and painting use
 // the same rectangles on both 20:9 phones and foldable landscape displays.
@@ -49,7 +50,21 @@ namespace Grimoire
   Rect next() const {return box(391,634,144,71);}
   // The recipe gutters, portrait and large inspection controls share these
   // bounds with touch handling, including on tall foldable displays.
-  Rect ingredient(int i) const {return box(641,367+i*54.f,502,53);}
+  Rect preview() const {return box(618,161,536,236);}
+  Rect cinema() const {return box(19,98,1162,496);}
+  Rect previewPrev() const {return box(40,615,165,82);}
+  Rect previewNext() const {return box(995,615,165,82);}
+  Rect ingredient(int i,int spell) const
+  {
+   // Every item in a short recipe shares the entire width. Never place
+   // a tappable empty slot between a real ingredient and the cast button.
+   if(!Spellcraft::known(spell) || i<0)return {};
+   int count=0;
+   for(int kind:Spellcraft::Spells[spell].needs)if(kind>=0)++count;
+   if(i>=count)return {};
+   const float span=544.f/count;
+   return box(618+span*i,490,span-8,76);
+  }
   Rect specimen() const {return box(622,120,240,278);}
   Rect orbit() const {return box(246,106,708,538);}
   Rect inspectPrev() const {return box(52,326,180,96);}

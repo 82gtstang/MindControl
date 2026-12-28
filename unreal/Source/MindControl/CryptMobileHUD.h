@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
 #include "HerbPortrait.h"
+#include "SpellPreview.h"
 #include "CryptMobileHUD.generated.h"
 UCLASS()
 class MINDCONTROL_API ACryptMobileHUD : public AHUD
@@ -11,7 +12,14 @@ public:
  virtual void DrawHUD() override;
  bool DrawPlantModel(int32 Kind,float CenterX,float CenterY,float Size,bool bLive);
 
+ bool DrawSpellPreview(int32 Index,uint32 Revision,float X,float Y,float Width,float Height);
+
 private:
+ UPROPERTY() TObjectPtr<class UTexture2D> SpellView;
+ SpellPreview::Playback PreviewClock;
+ SpellPreview::Clip PreviewClip;
+ TArray<uint8> PreviewBytes;
+ int32 PreviewFrame=INDEX_NONE;
  UPROPERTY() TArray<TObjectPtr<class UTexture2D>> HerbViews;
  TSharedPtr<HerbPortrait::Album> HerbAlbum;
  bool bTriedHerbs=false;

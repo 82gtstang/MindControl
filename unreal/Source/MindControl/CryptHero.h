@@ -31,6 +31,8 @@ public:
  ACryptHero();
  bool bSpellBookOpen=false,bReagentShop=false,bPlantPage=false;
  bool bInspectPlant=false;
+ bool bInspectSpell=false;
+ uint32 PreviewRevision=0;
  float PlantYaw=0.f,PlantPitch=0.f;
  int32 SelectedSpell=0,SelectedPlant=0,TrackedPlant=INDEX_NONE;
  FString SpellFeedback;

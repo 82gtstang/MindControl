@@ -37,15 +37,35 @@ static void checkViewport(float width,float height)
    if(plants){page.push_back(l.specimen());page.push_back(l.track());page.push_back(l.camp());}
    else
    {
+    page.push_back(l.preview());
     page.push_back(l.cast());
-    for(int i=0;i<3;++i)page.push_back(l.ingredient(i));
    }
    for(int row=0;row<Grimoire::Rows && first+row<count;++row)
     page.push_back(l.row(row));
-   checkButtons(l,page);
+   if(plants)checkButtons(l,page);
+   else for(int index=first;index<first+Grimoire::Rows && index<count;++index)
+   {
+    auto buttons=page;
+    for(int i=0;i<3;++i)
+    {
+     const Rect entry=l.ingredient(i,index);
+     if(Spellcraft::Spells[index].needs[i]<0)
+     {
+      assert(!entry.hit(entry.cx(),entry.cy()));
+      continue;
+     }
+     buttons.push_back(entry);
+    }
+    checkButtons(l,buttons);
+   }
   }
  }
  checkButtons(l,{l.close(),l.buy(0),l.buy(1)});
+ checkButtons(l,{l.close(),l.cinema(),l.previewPrev(),l.previewNext()});
+ const auto movieWidth=[](Rect b){return std::min(b.w,b.h*(576.f/260.f));};
+ assert(movieWidth(l.cinema())>2*movieWidth(l.preview()));
+ assert(l.preview().y+l.preview().h<l.cast().y);
+ assert(!l.ingredient(0,-1).hit(0,0));
  checkButtons(l,{l.close(),l.orbit(),l.inspectPrev(),l.inspectNext()});
  const float smallModel=std::min(l.specimen().w,227.f*l.sy);
  const float largeModel=std::min(l.orbit().w,l.orbit().h);
@@ -69,5 +89,5 @@ int main()
  checkViewport(1280,720);
  checkViewport(2400,1080);
  checkViewport(2520,1080);
- std::cout<<"Spell book, 3D inspector, recipe and apothecary touch targets passed on six screen sizes.\n";
+ std::cout<<"Spell previews, 3D inspector, recipe and apothecary touch targets passed on six screen sizes.\n";
 }

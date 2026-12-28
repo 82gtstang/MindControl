@@ -173,6 +173,7 @@ void ACryptHero::ToggleBook()
  MoveAxes=FVector2D::ZeroVector;
  ToggleInventory();
  bSpellBookOpen=true;
+ ++PreviewRevision;
  SpellFeedback.Reset();
  if(auto* PC=Cast<APlayerController>(GetController()))PC->SetVirtualJoystickVisibility(false);
 }
@@ -187,7 +188,7 @@ void ACryptHero::OpenReagents()
 void ACryptHero::CloseBook()
 {
  const bool Trade=bReagentShop;
- bSpellBookOpen=bReagentShop=bInspectPlant=false;
+ bSpellBookOpen=bReagentShop=bInspectPlant=bInspectSpell=false;
  PlantYaw=PlantPitch=0.f;
  OrbitFinger=INDEX_NONE;
  SpellFeedback.Reset();
@@ -205,6 +206,17 @@ bool ACryptHero::HandleBookTouch(float W,float H,const FVector2D& Point)
   if(bInventoryOpen && bGearPage && HasHerbShop() && SkillPage==INDEX_NONE &&
      !bAudioSettings && !bSatchelJournal && Hit(Page.shop())){OpenReagents();return true;}
   return false;
+ }
+ // The enlarged preview owns every touch, including the spot occupied by
+ // Cast on the recipe page. Browsing never consults the player's inventory.
+ if(bSpellBookOpen && bInspectSpell)
+ {
+  if(Hit(Page.close()))bInspectSpell=false;
+  else if(Hit(Page.previewPrev()))SelectedSpell=(SelectedSpell+Spellcraft::SpellCount-1)%Spellcraft::SpellCount;
+  else if(Hit(Page.previewNext()))SelectedSpell=(SelectedSpell+1)%Spellcraft::SpellCount;
+  else return true;
+  ++PreviewRevision;
+  return true;
  }
  // Consume the whole inspection screen. Its arrow buttons browse species,
  // while the centre is reserved for the finger rotating the mesh.
@@ -237,7 +249,7 @@ bool ACryptHero::HandleBookTouch(float W,float H,const FVector2D& Point)
    }
   return true;
  }
- if(Hit(Page.spells())){bPlantPage=false;return true;}
+ if(Hit(Page.spells())){bPlantPage=false;++PreviewRevision;return true;}
  if(Hit(Page.plants())){bPlantPage=true;return true;}
  if(bPlantPage && SelectedPlant>=0 && SelectedPlant<Spellcraft::Wood && Hit(Page.specimen()))
  {
@@ -247,11 +259,17 @@ bool ACryptHero::HandleBookTouch(float W,float H,const FVector2D& Point)
  }
  if(!bPlantPage && Spellcraft::known(SelectedSpell))
  {
+  if(Hit(Page.preview()))
+  {
+   bInspectSpell=true;
+   ++PreviewRevision;
+   return true;
+  }
   int32 IngredientRow=0;
   for(int Kind:Spellcraft::Spells[SelectedSpell].needs)
   {
    if(Kind<0 || Kind>=Spellcraft::Wood)continue;
-   if(!Hit(Page.ingredient(IngredientRow++)))continue;
+   if(!Hit(Page.ingredient(IngredientRow++,SelectedSpell)))continue;
    // Leave the highlighted recipe intact so Spells returns to it.
    SelectedPlant=Kind;
    bPlantPage=true;
@@ -262,12 +280,18 @@ bool ACryptHero::HandleBookTouch(float W,float H,const FVector2D& Point)
  const int32 Total=bPlantPage?int32(Spellcraft::PlantCount):int32(Spellcraft::SpellCount);
  const int32 Start=Choice/Grimoire::Rows*Grimoire::Rows;
  for(int32 I=0;I<Grimoire::Rows && Start+I<Total;++I)
-  if(Hit(Page.row(I))){Choice=Start+I;return true;}
+  if(Hit(Page.row(I)))
+  {
+   Choice=Start+I;
+   if(!bPlantPage)++PreviewRevision;
+   return true;
+  }
  if(Hit(Page.prev()) || Hit(Page.next()))
  {
   const int32 Pages=(Total+Grimoire::Rows-1)/Grimoire::Rows;
   const int32 Next=(Start/Grimoire::Rows+(Hit(Page.prev())?Pages-1:1))%Pages;
   Choice=FMath::Min(Next*Grimoire::Rows+Choice-Start,Total-1);
+  if(!bPlantPage)++PreviewRevision;
  }
  else if(bPlantPage && Hit(Page.track()))
  {
