@@ -1,11 +1,11 @@
 #pragma once
-#include "CryptAbilities.h"
+#include "SkillBook.h"
 #include <cmath>
 
 namespace SwordSlot
 {
  inline constexpr int TierCount=sizeof(CryptSkills::Gates)/sizeof(*CryptSkills::Gates);
- inline constexpr bool validSkill(int index){return index>=0 && index<CryptSkills::Count;}
+ inline constexpr bool validSkill(int index){return index>=0 && index<CryptSkills::Count && !SkillBook::isMagic(index);}
  inline constexpr bool validTier(int index){return index>=0 && index<TierCount;}
 
  struct Slot

@@ -2,6 +2,7 @@
 #include "GatheringWorld.h"
 #include "SpellCastVisual.h"
 #include "SkillAnimation.h"
+#include "SkillBook.h"
 #include "GrimoireLayout.h"
 #include "StagInn.h"
 #include "Engine/TargetPoint.h"
@@ -1977,7 +1978,16 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
  {
   if(SkillPage!=INDEX_NONE)
   {
-   if(Layout.Hit(TouchPoint,Layout.Attack))
+   const bool MagicPage=SkillBook::isMagic(SkillBook::index(SkillPage,0));
+   if(MagicPage && Layout.HitSpellBookShortcut(TouchPoint))
+   {
+    SelectedSpell=SkillBook::recipe(SkillDetail,SelectedSpell);
+    bPlantPage=false;
+    ToggleInventory();
+    ToggleBook();
+    return;
+   }
+   if(!MagicPage && Layout.Hit(TouchPoint,Layout.Attack))
    {
     SetAttackSlot({});
     return;
@@ -2001,16 +2011,18 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
      for(int32 Tier=0;Tier<3;++Tier)
       if(Layout.HitSkillControl(TouchPoint,Layout.SkillTier(Tier),Layout.SkillTierSize()))
       {
-       SkillDrag.begin(int32(FingerIndex),SkillDetail,Tier,TouchPoint.X,TouchPoint.Y);
+       if(MagicPage)PreviewAbility(SkillDetail,Tier);
+       else SkillDrag.begin(int32(FingerIndex),SkillDetail,Tier,TouchPoint.X,TouchPoint.Y);
        return;
       }
     }
     for(int32 Row=0;Row<(InDetail?1:CryptSkills::Rows);++Row)
     {
-     const int32 Index=InDetail?SkillDetail:SkillPage*CryptSkills::Rows+Row;
+     const int32 Index=InDetail?SkillDetail:SkillBook::index(SkillPage,Row);
      if(Layout.HitSkillName(TouchPoint,Row,Trial))
      {
-      SkillDrag.begin(int32(FingerIndex),Index,INDEX_NONE,TouchPoint.X,TouchPoint.Y);
+      if(MagicPage)SkillDetail=Index;
+      else SkillDrag.begin(int32(FingerIndex),Index,INDEX_NONE,TouchPoint.X,TouchPoint.Y);
       return;
      }
      if(Trial) continue;
@@ -2029,7 +2041,7 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
    }
    return;
   }
-  if(Layout.HitGear(TouchPoint,Layout.SkillsTab())) { SkillPage=IsSkillTrial()?int32(CryptSkills::Id::Cleave)/CryptSkills::Rows:0; SkillDetail=INDEX_NONE; return; }
+  if(Layout.HitGear(TouchPoint,Layout.SkillsTab())) { SkillPage=0; SkillDetail=INDEX_NONE; return; }
   if(Layout.HitGear(TouchPoint,Layout.SettingsTab())) { bAudioSettings=!bAudioSettings; bGearPage=false; bSatchelJournal=false; return; }
   if(bAudioSettings) {
    for(int32 I=0;I<6;++I) { const FVector2D P=Layout.AudioRow(I); if(FMath::Abs(TouchPoint.Y-P.Y)<Layout.SatchelSize.Y*.035f && TouchPoint.X>=Layout.InSatchel(.46f,0).X && TouchPoint.X<=Layout.InSatchel(.87f,0).X) { SetAudioSetting(I,FMath::Clamp(float((TouchPoint.X-Layout.InSatchel(.46f,0).X)/(Layout.SatchelSize.X*.41f)),0.f,1.f)); return; } } return;
@@ -2429,7 +2441,7 @@ void ACryptHero::ShowSpell(FVector From,FVector To,ECryptDamage Element,FLinearC
 
 float ACryptHero::ManaCost(int32 Index) const
 {
- return Spellcraft::known(Index)?Spellcraft::Spells[Index].mana*(1.f-Bonus(CryptSkills::Id::Focus)):0.f;
+ return SkillBook::mana(GetTraining(),Index);
 }
 
 FString ACryptHero::CastIssue(int32 Index) const
@@ -2464,12 +2476,12 @@ void ACryptHero::CastFormula(int32 Index)
  const FString Issue=CastIssue(Index);
  if(!Issue.IsEmpty()){Fail(Issue);return;}
  using Skill=CryptSkills::Id;
- const bool bFire=Index==Spellcraft::Ember;
+ const bool bFire=SkillBook::applies(Skill::Fire,Index);
  const bool bArea=Index==Spellcraft::Tempest;
  const FVector Start=GetActorLocation()+FVector(0,0,30);
  ACryptMonster* Target=nullptr;
  TArray<ACryptMonster*,TInlineAllocator<8>> Others;
- double Nearest=FMath::Square((bFire?770.:950.)*(1.+Bonus(Skill::Reach)));
+ double Nearest=FMath::Square(SkillBook::range(GetTraining(),Index));
  if(Spellcraft::targeted(Index))
  {
   for(TActorIterator<ACryptMonster> It(GetWorld());It;++It)
@@ -2499,7 +2511,7 @@ void ACryptHero::CastFormula(int32 Index)
  // checks including line of sight. Target failures never take ingredients.
  if(!Ingredients.spend(Index,Level,ManaCost(Index),Mana))return;
  if(bSpellBookOpen)CloseBook();
- SpellCooldown=1.05f*(1.f-Bonus(Skill::Haste));
+ SpellCooldown=SkillBook::baseCooldown(GetTraining());
  AttackCooldown=.42f;
  // Keep casting in place. The high-circle jump is a pelvis/feet motion
  // inside the baked clip, never an impulse on the player collision capsule.
@@ -2544,12 +2556,12 @@ void ACryptHero::CastFormula(int32 Index)
  }
  else if(Index==Spellcraft::Drain)
  {
-  Target->TakeHit(65.f,GetDexterity(),Element);
+  Target->TakeHit(SkillBook::power(GetTraining(),Index),GetDexterity(),Element);
   Health=FMath::Min(100.f,Health+.5f*(SpellBefore-Target->GetRemainingHealth()));
  }
  else
  {
-  const float Power=(bArea?80.f:bFire?34.f:28.f)*(1.f+Bonus(bFire?Skill::Fire:Skill::Storm));
+  const float Power=SkillBook::power(GetTraining(),Index);
   if(bArea)
   {
    Target->Pin(5.f);
@@ -2568,7 +2580,7 @@ void ACryptHero::CastFormula(int32 Index)
  if(FVector::DistSquared(Start,Hit)>600.*600.) TriggerSkill(Skill::Reach,Target,SpellBefore-Target->GetRemainingHealth());
  TriggerSkill(Skill::Focus,Target);
  TriggerSkill(Skill::Haste,Target);
- if(Index!=Spellcraft::Storm){SpellCastVisual::Play(this,Index,Impacts);return;}
+ if(!SkillBook::applies(Skill::Chain,Index)){SpellCastVisual::Play(this,Index,Impacts);return;}
  ACryptMonster* Chain=nullptr;
  Nearest=FMath::Square(430.);
  for(TActorIterator<ACryptMonster> It(GetWorld());It;++It)
@@ -2584,7 +2596,7 @@ void ACryptHero::CastFormula(int32 Index)
  if(Chain)
  {
   Impacts.Add(Chain->GetActorLocation()+FVector(0,0,22));
-  Chain->TakeHit(17.f*(1.f+Bonus(CryptSkills::Id::Chain)),GetDexterity(),Element);
+  Chain->TakeHit(SkillBook::chainPower(GetTraining()),GetDexterity(),Element);
   TriggerSkill(Skill::Chain,Chain,0.f,Target);
  }
  SpellCastVisual::Play(this,Index,Impacts);

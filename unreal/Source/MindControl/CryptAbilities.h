@@ -98,32 +98,32 @@ namespace CryptSkills
    {"Steady Pulse", "Restore 2 HP", Effect::Heal, 2.0f},
    {"Silent Veil", "Gain 0.35s of hit protection", Effect::Guard, 0.35f},
   }},
-  {Id::Fire, "Fire spell hit", {
+  {Id::Fire, "Ember hit", {
    {"Ignition", "Ignite for 3 ticks", Effect::Burn, 3.0f},
    {"Fireball", "Blast nearby foes for 14 fire power", Effect::Blast, 14.0f},
    {"Phoenix Bite", "Heal for 18% of damage dealt", Effect::Drain, 18.0f},
   }},
-  {Id::Storm, "Storm spell hit", {
+  {Id::Storm, "Chain storm or Tempest hit", {
    {"Static Lock", "Stop movement for 0.6s", Effect::Root, 0.6f},
    {"Overload", "Interrupt attacks for 0.5s", Effect::Stagger, 0.5f},
    {"Thunderclap", "Shock nearby foes for 20 power", Effect::Shockwave, 20.0f},
   }},
-  {Id::Chain, "Secondary lightning hit", {
+  {Id::Chain, "Chain storm hits a second foe", {
    {"Arc Return", "Restore 4 mana", Effect::Mana, 4.0f},
    {"Grounding", "Stop movement for 1s", Effect::Root, 1.0f},
    {"Chain Lightning", "Arc to another foe for 22 storm power", Effect::Bounce, 22.0f},
   }},
-  {Id::Reach, "Spell hit beyond 600 cm", {
+  {Id::Reach, "Spell hit beyond 6 m", {
    {"Astral Mark", "Weaken armor for 3s", Effect::Expose, 3.0f},
    {"Remote Siphon", "Heal for 12% of damage dealt", Effect::Drain, 12.0f},
    {"Starfall", "Shock nearby foes for 22 power", Effect::Shockwave, 22.0f},
   }},
-  {Id::Focus, "Primary spell hit", {
+  {Id::Focus, "Any successful cast", {
    {"Channel", "Restore 3 stamina", Effect::Stamina, 3.0f},
    {"Arcane Rebate", "Restore 3 mana", Effect::Mana, 3.0f},
    {"Prism Shield", "Gain 0.45s of hit protection", Effect::Guard, 0.45f},
   }},
-  {Id::Haste, "Primary spell hit", {
+  {Id::Haste, "Any successful cast", {
    {"Spark Step", "Cut attack cooldown by 0.05s", Effect::Quick, 0.05f},
    {"Echo Cast", "Cut spell cooldown by 0.12s", Effect::Recharge, 0.12f},
    {"Spell Twin", "Arc to another foe for 16 storm power", Effect::Bounce, 16.0f},

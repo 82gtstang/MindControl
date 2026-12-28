@@ -14,7 +14,7 @@ namespace CryptSkills
  };
  inline constexpr int MaxLevel=99, MaxRank=50, PerLevel=3, Rows=6;
  inline constexpr int Count=static_cast<int>(Id::Count);
- inline constexpr const char* Schools[]={"Melee","Tactics","Archery","Magic","Defense","Weapons"};
+ inline constexpr const char* Schools[]={"Sword","Bow","Melee","Tactics","Magic","Defense"};
  struct Entry { const char* Name; const char* Effect; float Step; };
  // Step is the displayed and applied bonus per rank, in percentage points
  // unless the effect explicitly names a flat quantity.

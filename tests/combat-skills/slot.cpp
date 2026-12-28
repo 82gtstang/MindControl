@@ -13,6 +13,19 @@ int main()
  assert(slot.code()==0 && !slot.available(trial));
  for(int i=0;i<Count;++i)
  {
+  if(SkillBook::isMagic(i))
+  {
+   for(int tier=0;tier<3;++tier)
+   {
+    assert(slot.assign(trial,1,1));
+    assert(!slot.assign(trial,i,tier) && slot.code()==5);
+    slot.restore(trial,1+i*3+tier);
+    assert(slot.code()==0 && !slot.available(trial));
+    SwordSlot::Drag attempt;
+    assert(!attempt.begin(0,i,tier,0,0));
+   }
+   continue;
+  }
   for(int rank=0;rank<=MaxRank;++rank)
   {
    earned.Ranks[i]=rank;
@@ -93,5 +106,5 @@ int main()
  assert(slot.assign(trial,drag.skill,drag.tier) && slot.code()==108);
  drag.cancel();
  assert(slot.code()==108);
- std::cout<<Count*3<<" weapon bindings, rank and trial gates, save codes and drag cancellation passed\n";
+ std::cout<<(Count-Rows)*3<<" attack bindings, magic slot rejection, rank and trial gates, save codes and drag cancellation passed\n";
 }

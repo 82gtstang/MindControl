@@ -12,6 +12,7 @@ int main()
  {
   const Skill id=static_cast<Skill>(i);
   assert(range(id,build)>0 && multiplier(id)>0 && aimCosine(id)>=-1 && aimCosine(id)<1);
+  if(SkillBook::isMagic(i))continue;
   for(int tier=0;tier<TierCount;++tier)
    for(int fps:{1,5,15,30,60,120})
    {
@@ -50,5 +51,5 @@ int main()
  assert(!secondary(Skill::PiercingShot,1,1,-10,0,0));
  assert(secondary(Skill::ArrowRain,3,0,0,0,274*274));
  assert(!secondary(Skill::ArrowRain,3,0,0,0,276*276));
- std::cout<<Count*TierCount<<" attack bindings at six frame rates, three Flurry contacts, cone, fan, line and radius passed\n";
+ std::cout<<(Count-Rows)*TierCount<<" attack bindings at six frame rates, three Flurry contacts, cone, fan, line and radius passed\n";
 }

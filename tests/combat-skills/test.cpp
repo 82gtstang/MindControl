@@ -10,7 +10,7 @@ int main()
  using namespace CryptSkills;
  static_assert(static_cast<int>(Id::Siphon)==29 && static_cast<int>(Id::Cleave)==30 && Count==36);
  constexpr Id moves[]={Id::Cleave,Id::Riposte,Id::Flurry,Id::SplitShot,Id::PiercingShot,Id::ArrowRain};
- assert(std::string(Schools[5])=="Weapons");
+ assert(std::string(Schools[0])=="Sword" && std::string(Schools[1])=="Bow");
  for(int n=0;n<Rows;++n)
  {
   const int id=30+n;

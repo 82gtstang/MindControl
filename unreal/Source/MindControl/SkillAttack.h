@@ -14,10 +14,6 @@ namespace SwordSlot
   return index==int(Skill::Sword) || (index>=int(Skill::Thrust) && index<=int(Skill::Execute)) ||
          (index>=int(Skill::Cleave) && index<=int(Skill::Flurry));
  }
- inline constexpr bool isMagic(int index)
- {
-  return index>=int(Skill::Fire) && index<=int(Skill::Haste);
- }
  inline constexpr bool isSweep(Skill id)
  {
   return id==Skill::Whirlwind || id==Skill::Sweep || id==Skill::Balance;
@@ -33,7 +29,6 @@ namespace SwordSlot
  inline float range(Skill id,const CryptSkills::Training& build)
  {
   if(isBow(int(id)))return 2150.f*(1.f+build.Fraction(Skill::Range));
-  if(isMagic(int(id)))return 950.f*(1.f+build.Fraction(Skill::Reach));
   if(isSweep(id))return 300.f*(1.f+build.Fraction(Skill::Sweep));
   if(id==Skill::Spear)return 365.f;
   return id==Skill::Cleave?310.f:260.f;

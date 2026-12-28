@@ -133,8 +133,14 @@ struct FCryptHudLayout
  static float SkillTierY(int32 Tier) { return .56f+.145f*Tier; }
  FVector2D SkillTier(int32 Tier) const { return InSatchel(.50f,SkillTierY(Tier)); }
  FVector2D SkillTierSize() const { return SatchelSize*FVector2D(.88f,.126f); }
- // While in Skills the inactive Jump area explains the adjacent sword slot.
+ // The Magic shortcut occupies both the attack icon and its adjacent label.
  float SkillHintWidth() const { return float(MapOrigin.X+MapSize.X-Attack.X)-Radius-8*Scale; }
+ FVector2D SkillHintCenter() const { return Attack+FVector2D(Radius+8*Scale+.5f*SkillHintWidth(),0); }
+ bool HitSpellBookShortcut(FVector2D Point) const
+ {
+  return FMath::Abs(Point.Y-Attack.Y)<=Radius &&
+   Point.X>=Attack.X-Radius && Point.X<=MapOrigin.X+MapSize.X;
+ }
  FVector2D SkillDragBadgeSize() const { return FVector2D(FMath::Min(238.0*Scale,ScreenWidth*.32),Radius*.83f); }
  FVector2D SkillDragBadge(FVector2D Point) const
  {

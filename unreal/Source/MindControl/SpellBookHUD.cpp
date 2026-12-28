@@ -1,6 +1,7 @@
 #include "CryptMobileHUD.h"
 #include "CryptHero.h"
 #include "GrimoireLayout.h"
+#include "SkillBook.h"
 #include "Spellcraft.h"
 #include "Engine/Engine.h"
 
@@ -551,6 +552,45 @@ namespace Grimoire
    Spellcraft::targeted(Index)?TEXT("Enemy"):TEXT("Self"));
  }
 
+ // Power includes training. Final damage depends on the foe's armor and resistances.
+ static FString SpellEffect(const CryptSkills::Training& Build,int Index)
+ {
+  const float Power=SkillBook::power(Build,Index);
+  switch(Index)
+  {
+   case Spellcraft::Ember:
+    return FString::Printf(TEXT("Hurl %.1f fire power at one foe."),Power);
+   case Spellcraft::Storm:
+    return FString::Printf(TEXT("Strike with %.1f storm power. Chain to a second foe for %.1f."),Power,SkillBook::chainPower(Build));
+   case Spellcraft::Tempest:
+    return FString::Printf(TEXT("Hit visible foes nearby with %.1f storm power and root them for 5s."),Power);
+   case Spellcraft::Drain:
+    return FString::Printf(TEXT("Drain at %.1f power and heal for half the damage dealt."),Power);
+   default:return UTF8_TO_TCHAR(Spellcraft::Spells[Index].effect);
+  }
+ }
+
+ static FString MagicStats(const CryptSkills::Training& Build,int Index)
+ {
+  FString Line=FString::Printf(TEXT("Magic  /  %.1f%% MP saved  /  %.2fs cooldown"),
+   Build.Value(CryptSkills::Id::Focus),SkillBook::cooldown(Build));
+  if(Spellcraft::targeted(Index))
+   Line+=FString::Printf(TEXT("  /  %.1f m range"),SkillBook::range(Build,Index)*.01f);
+  return Line;
+ }
+
+ static FString MagicRanks(const CryptSkills::Training& Build,int Index)
+ {
+  FString Line;
+  for(int I=0;I<CryptSkills::Count;++I)
+  {
+   if(!SkillBook::applies(static_cast<CryptSkills::Id>(I),Index))continue;
+   if(!Line.IsEmpty())Line+=TEXT("  /  ");
+   Line+=FString::Printf(TEXT("%s %d"),UTF8_TO_TCHAR(CryptSkills::Book[I].Name),Build.Ranks[I]);
+  }
+  return Line;
+ }
+
  static void Movie(const Page& P,const ACryptHero& Hero,int Index,bool Expanded)
  {
   const auto& L=P.L;
@@ -595,7 +635,8 @@ namespace Grimoire
   Movie(P,Hero,Index,true);
   P.button(L.previewPrev(),TEXT("<  Prev"),Velvet,Gilt,30);
   P.button(L.previewNext(),TEXT("Next  >"),Velvet,Gilt,30);
-  P.paragraph(L.box(240,602,720,108),UTF8_TO_TCHAR(Spell.effect),31,Cream);
+  P.paragraph(L.box(226,600,748,68),SpellEffect(Hero.GetTraining(),Index),30,Cream);
+  P.type(L.box(220,671,760,40),MagicRanks(Hero.GetTraining(),Index),26,Jade);
  }
 
  static void SpellPage(const Page& P,const ACryptHero& Hero,int Index)
@@ -605,9 +646,10 @@ namespace Grimoire
   P.type(L.box(619,104,262,53),UTF8_TO_TCHAR(Spell.name),36,Script,0);
   P.type(L.box(894,104,258,53),SpellStats(Hero,Index),25,Umber,1);
   Movie(P,Hero,Index,false);
-  P.paragraph(L.box(619,402,534,59),UTF8_TO_TCHAR(Spell.effect),26,Script);
-  P.type(L.box(621,459,264,31),TEXT("ONE OF EACH"),21,Umber,0);
-  P.type(L.box(890,459,260,31),TEXT("TAP TO INSPECT"),21,Umber,1);
+  P.paragraph(L.box(619,399,534,45),SpellEffect(Hero.GetTraining(),Index),23,Script);
+  P.type(L.box(619,444,534,23),MagicStats(Hero.GetTraining(),Index),22,Leaf,0);
+  P.type(L.box(621,467,264,22),TEXT("ONE OF EACH"),21,Umber,0);
+  P.type(L.box(890,467,260,22),TEXT("TAP TO INSPECT"),21,Umber,1);
   int I=0;
   for(int Need:Spell.needs)
   {

@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Ravenshollow • Sword and bow skill test • 36 moves and 108 abilities
+run-name: Ravenshollow • Sword and Bow first • Spellbook Magic • Android test
 on:
   workflow_dispatch:
     inputs:
@@ -55,7 +55,7 @@ jobs:
           /tmp/combat-skills
           g++ -std=c++17 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/combat-skills/motion.cpp -o /tmp/skill-motion
           /tmp/skill-motion
-          for test in slot attack; do
+          for test in slot attack book; do
             g++ -std=c++17 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/combat-skills/$test.cpp -o /tmp/skill-$test
             /tmp/skill-$test
           done

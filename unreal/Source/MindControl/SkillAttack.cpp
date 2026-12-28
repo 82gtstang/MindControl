@@ -74,15 +74,13 @@ void ACryptHero::StartSkillStrike()
 
  const int32 Index=AttackSlot.skill;
  const Skill Id=static_cast<Skill>(Index);
- const bool Bow=SwordSlot::isBow(Index),Magic=SwordSlot::isMagic(Index);
- const float Cost=Magic?14.f*(1.f-Bonus(Skill::Focus)):
-   Bow?8.f*(1.f-Bonus(Skill::Breath)):14.f*(1.f-Bonus(Skill::Technique));
+ const bool Bow=SwordSlot::isBow(Index);
+ const float Cost=Bow?8.f*(1.f-Bonus(Skill::Breath)):14.f*(1.f-Bonus(Skill::Technique));
  const auto Fail=[this](const TCHAR* Reason){Dialogue=Reason;DialogueTime=1.5f;};
- if(Magic && SpellCooldown>0.f){Fail(TEXT("Spell recovering."));return;}
  if(!IsSkillTrial() && SwordSlot::isSword(Index) && !OwnsWeapon(ECryptWeapon::Sword))
  {Fail(TEXT("Earn the longsword from the Road Patrol quest."));return;}
  if(Bow && !IsSkillTrial() && Arrows[0]<=0){Fail(TEXT("No standard arrows."));return;}
- if((Magic?Mana:Stamina)<Cost){Fail(Magic?TEXT("Not enough mana."):TEXT("Not enough stamina."));return;}
+ if(Stamina<Cost){Fail(TEXT("Not enough stamina."));return;}
  auto* Clip=FindSkillClip(Index);
  if(!Clip)return;
 
@@ -100,8 +98,7 @@ void ACryptHero::StartSkillStrike()
  }
  // Empty-space swings are useful for trying moves out. Never grant a
  // target-dependent benefit, loot or a hit when no enemy was acquired.
- if(Magic){Mana-=Cost;SpellCooldown=SkillAnimation::Duration+.25f;}
- else Stamina-=Cost;
+ Stamina-=Cost;
  if(Bow && !IsSkillTrial() && FMath::FRand()>=Bonus(Skill::Quiver))--Arrows[0];
  if(Id==Skill::Riposte)HurtCooldown=FMath::Max(HurtCooldown,SkillAnimation::Contact);
  CancelSwordInput();
@@ -156,11 +153,8 @@ void ACryptHero::ResolveSkillContact()
   Target=nullptr;
 
  const bool Bow=SwordSlot::isBow(Index);
- const bool Magic=SwordSlot::isMagic(Index);
- const ECryptDamage Element=Magic?(Id==Skill::Fire?ECryptDamage::Fire:ECryptDamage::Storm):ECryptDamage::Physical;
  const float Accuracy=GetDexterity()+(Bow?GetTraining().Value(Skill::Aim):0.f);
  float Power=WeaponDamageFor(VisibleWeapon());
- if(Magic)Power=(22.f+(Level-1)*.6f)*(1.f+Bonus(Id==Skill::Fire?Skill::Fire:Skill::Storm));
  if(Id>=Skill::Cleave)Power*=1.f+Bonus(Id);
  Power*=SwordSlot::multiplier(Id);
 
@@ -191,7 +185,7 @@ void ACryptHero::ResolveSkillContact()
  for(ACryptMonster* Foe:Targets)
  {
   const float Before=Foe->GetRemainingHealth();
-  if(!Foe->TakeHit(Power,Accuracy,Element))continue;
+  if(!Foe->TakeHit(Power,Accuracy,ECryptDamage::Physical))continue;
   if(!Hit)Hit=Foe;
   Dealt+=Before-Foe->GetRemainingHealth();
   if(Foe!=Target && Bow)
