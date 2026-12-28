@@ -6,6 +6,7 @@
 #include "CryptSkills.h"
 #include "GildedCrownTable.h"
 #include "GildedCrownDice.h"
+#include "StagStay.h"
 #include "CryptHero.generated.h"
 enum class ECryptThumbAction : uint8
 {
@@ -37,7 +38,10 @@ public:
  void DefeatedRoadRaider();
  bool bPokerOpen=false;
  bool bWatchingStage=false;
- bool IsSeated() const { return bPokerOpen || bWatchingStage; }
+ bool IsSeated() const { return bPokerOpen || bWatchingStage || Inn.busy(); }
+ const StagStay::Stay& GetInnStay() const {return Inn;}
+ static const TCHAR* RoomName(int32 Number);
+ int32 InnTarget() const;
  AActor* FindAudienceSeat() const;
  void SitDown(const FVector& Location,const FRotator& Facing);
  void StandUpFromSeat();
@@ -144,6 +148,21 @@ public:
  ECryptThumbAction GetThumbAction() const { return ThumbAction; }
 protected:
  virtual void BeginPlay() override;
+ StagStay::Stay Inn;
+ bool bInnWasHidden=false;
+ FTransform StandingMesh=FTransform::Identity;
+ UPROPERTY() class UAnimSequence* OceanSleep=nullptr;
+ bool InteractAtInn();
+ void BeginInnVisit();
+ void EndInnVisit();
+ void ConfirmRoom();
+ void LeaveDesk();
+ void PreviousRoom();
+ void NextRoom();
+ void TickInn(float DeltaSeconds);
+ void SetLyingDown(bool bInBed);
+ void SetRestGearHidden(bool bHide);
+ void InnCamera(struct FMinimalViewInfo& OutResult) const;
  void SetThumbAction(ECryptThumbAction Action);
  ECryptThumbAction ThumbAction=ECryptThumbAction::Jump;
  int32 ThumbFinger=INDEX_NONE;

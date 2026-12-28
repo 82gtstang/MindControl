@@ -74,7 +74,7 @@ def material_for(doc,binary,index,material_dest):
         return material_cache[key]
     aliases={"Weathered oak":"Oak","Lime plaster":"Plaster","Limestone":"Limestone","Terracotta 0":"Terracotta0","Terracotta 1":"Terracotta1","Terracotta 2":"Terracotta2"}
     name="M_Raven_"+aliases.get(spec.get("name"),key[1])
-    if spec.get("name","").startswith("Visage_"):
+    if spec.get("name","").startswith(("Visage_","Stag_")):
         name="M_Raven_"+spec["name"]
     path=material_dest+"/"+name
     mat=ASSETS.load_asset(path) if ASSETS.does_asset_exist(path) else ASSET_TOOLS.create_asset(name,material_dest,unreal.Material,unreal.MaterialFactoryNew())

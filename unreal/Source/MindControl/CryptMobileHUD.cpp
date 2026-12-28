@@ -182,6 +182,7 @@ void ACryptMobileHUD::DrawHUD()
  };
  const ACryptHero* Hero=Cast<ACryptHero>(GetOwningPawn());
  if(!Hero) return;
+ if(Hero->GetInnStay().busy()){DrawInn(*Hero,W,H);return;}
  // North is +X. Both scales use the same live roads, footprints, quest targets and walls.
  const float CompassRadius=FMath::Min(float(Layout.MapSize.Y)*.5f,H*.125f);
  const FVector2D CompassCenter(W-CompassRadius-20*S,CompassRadius+15*S);
@@ -1493,6 +1494,7 @@ void ACryptMobileHUD::DrawHUD()
    FLinearColor::White,X+7*S,Y+3*S,nullptr,.91f*S,false);
  }
 
+ if(Hero->GetInnStay().booked()) DrawInn(*Hero,W,H);
  const FString Nearby=Hero->GetInteractionLabel();
  if(!Nearby.IsEmpty())
  {

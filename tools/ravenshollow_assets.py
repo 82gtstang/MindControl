@@ -179,24 +179,8 @@ def inn_bar():
         C.rod((149+18*j,514,24),(149+18*j,514,63),2)
     for j in range(4):
         C.rod((159+j*11,526,31+j*4),(266+j*9,537,54-j*6),8,"Walnut",7)
-    for z in (30,103):
-        C.block((-480,373,z),(596,7,9),"Walnut")
-    for i in range(7):
-        C.block((-774+i*98,374,66),(11,9,87),"Walnut")
-        if i<6:
-            x=-725+i*98
-            C.block((x,373,66),(74,8,54),"Planks",1.4)
-            if i%2: C.hanging((x,421,122),21,4)
-            else: C.tankard(x,401,122)
-    for z in (120,168,216):
-        C.block((-480,566,z),(572,42,6),"Walnut")
-        C.block((-480,544,z),(572,3,2),"Brass")
-        for i in range(12):
-            x=-735+45*i
-            if i%4==0: C.tankard(x,559,z+3)
-            else: C.bottle(x,559,z+3,C.rng.choice(("Emerald","Honey","Claret","Sapphire")))
-    for x in (-756,-480,-204):
-        C.block((x,566,175),(9,38,134),"Planks")
+    from stag_interior import reception
+    reception(C)
     # Keep the kitchen open to the hearth.
     from stag_interior import stag
     stag(C,220,496,291,0,.44)
@@ -275,15 +259,17 @@ def inn():
         else: box("Entry lintel",(0,-D/2,2.95),(2.4,.30,.9),wood)
     from stag_interior import staircase, lounge, ground_hall
     from stag_rooms import guest_rooms
-    C.mats.update(Plaster=plaster,Linen=linen)
+    from stag_textiles import Damask, upholstery, veneer
+    C.stag = Damask()
+    C.mats.update(Plaster=plaster,Linen=linen,Leather=upholstery(),Burr=veneer())
     staircase(C)
     guest_rooms(C)
     lounge(C)
     ground_hall(C,dining)
     inn_bar()
     box("Bar front",(-4.8,4.2,.55),(6,.85,1.1),wood)
-    box("Polished bar top",(-4.8,4.2,1.14),(6.2,1.05,.15),wood)
-    for x in (-7,-5.8,-4.6,-3.4): barrel(x,5.35)
+    C.block((-480,420,114),(620,105,15),"Burr",1.4)
+    for x in (-7,-5.8,-4.95): barrel(x,5.21,.16)
     box("Kitchen worktop",(5.25,5,1.13),(2.85,1.04,.18),wood)
     for x in (4.5,6):
         box("Kitchen cabinet",(x,5,.52),(1.1,.85,1.04),wood)
@@ -369,7 +355,12 @@ def inn():
     box("Entry stone lintel",(0,-6.32,2.73),(2.8,.37,.29),stone)
     box("Entry stone step",(0,-6.27,.09),(2.9,.9,.18),stone)
     # The separate runtime hanging shop sign replaces the old blank board and bracket.
+    C.stag.finish()
+    del C.stag
     export("Stag_Inn")
+    # Restore the shared joinery for the rest of the town.
+    C.mats["Leather"]=leather
+    del C.mats["Burr"]
 
 def fountain():
     reset()

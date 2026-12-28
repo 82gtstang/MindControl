@@ -12,7 +12,7 @@ from mathutils import Quaternion, Vector
 FPS = 60
 X = Vector((1, 0, 0))
 Z = Vector((0, 0, 1))
-CLIPS = ("Idle", "Walk", "Run", "WalkDiagonal", "RunDiagonal", "Jump", "Attack", "Spin", "Swim", "WalkAttack", "RunAttack", "SwordAttack", "WalkSwordAttack", "RunSwordAttack", "SwordAttack2", "SwordAttack3", "WalkSwordAttack2", "WalkSwordAttack3", "RunSwordAttack2", "RunSwordAttack3", "SwordThrust", "WalkSwordThrust", "RunSwordThrust", "PokerSit")
+CLIPS = ("Idle", "Walk", "Run", "WalkDiagonal", "RunDiagonal", "Jump", "Attack", "Spin", "Swim", "WalkAttack", "RunAttack", "SwordAttack", "WalkSwordAttack", "RunSwordAttack", "SwordAttack2", "SwordAttack3", "WalkSwordAttack2", "WalkSwordAttack3", "RunSwordAttack2", "RunSwordAttack3", "SwordThrust", "WalkSwordThrust", "RunSwordThrust", "PokerSit", "Sleep")
 
 
 def smooth(a, b, value):
@@ -457,7 +457,7 @@ def orient(bone, rotation):
     bone.rotation_quaternion = basis.inverted() @ rotation @ basis
 
 
-def two_bone_leg(thigh, shin, foot, hip, target, pelvis_rotation, pitch):
+def two_bone_leg(thigh, shin, foot, hip, target, pelvis_rotation, pitch, toe_out=0.):
     """Solve knee and ankle in armature space so pelvis motion cannot drag a boot."""
     upper = shin.bone.head_local - thigh.bone.head_local
     lower = foot.bone.head_local - shin.bone.head_local
@@ -473,7 +473,8 @@ def two_bone_leg(thigh, shin, foot, hip, target, pelvis_rotation, pitch):
     shin_rot = lower.rotation_difference(direction * distance - knee)
     orient(thigh, pelvis_rotation.inverted() @ thigh_rot)
     orient(shin, thigh_rot.inverted() @ shin_rot)
-    orient(foot, shin_rot.inverted() @ Quaternion(X, pitch))
+    ankle = shin_rot.inverted() @ Quaternion(X, pitch)
+    orient(foot, ankle @ Quaternion(Z, toe_out) if toe_out else ankle)
 
 
 def foot_path(t, running):
@@ -716,6 +717,11 @@ def swim_pose(rig, phase):
 
 
 def hair_pose(rig, name, phase):
+    if name == "Sleep":
+        # The pillow supports the hair. Counter the head turn in the lengths.
+        orient(rig.pose.bones["hair_upper"], Quaternion(X, -.16) @ Quaternion(Z, -.28))
+        rotate(rig.pose.bones["hair_lower"], X, .04)
+        return
     strength = {
         "Idle": .065, "Walk": .095, "Run": .165, "WalkDiagonal": .084,
         "RunDiagonal": .143, "Swim": .10, "Jump": .15, "Attack": .16, "Spin": .22, "PokerSit": .022,
@@ -776,11 +782,40 @@ def poker_sit_pose(rig, phase):
     rotate(rig.pose.bones["forearm_R"], X, -1.29 + .035 * breath)
 
 
+def sleep_pose(rig, phase):
+    """Supine rest in the hero's own frame. The bed places the mesh, never the root."""
+    bones = rig.pose.bones
+    # A longer expiration, with the shoulders following the ribcage.
+    wave = math.tau * phase
+    rise = .5 - .5 * math.cos(wave + .195 * (1 - math.cos(wave)))
+    bend = .024 + .022 * rise
+    rotate(bones["spine"], X, bend)
+    rotate(bones["chest"], X, -.96 * bend)
+    # Ease the neck onto the pillow. Compensate the ribcage's lift so the
+    # back of the head and trailing hair stay still as the player breathes.
+    rotate(bones["neck"], X, .255 - 1.67 * (bend - .024))
+    orient(bones["head"], Quaternion(Z, .425) @ Quaternion(Y, -.052) @
+           Quaternion(X, -.08 + 1.63 * (bend - .024)))
+    for side, sign in (("L", -1), ("R", 1)):
+        # Soft elbows open onto the duvet, palms turned in slightly.
+        spread = .17 if side == "L" else .075
+        shoulder = Quaternion(Y, -sign * spread) @ Quaternion(X, .205 + .019 * rise)
+        orient(bones["upperarm_" + side], shoulder)
+        orient(bones["forearm_" + side], Quaternion(Y, sign * (spread + .085)) @
+               Quaternion(X, -.174 - .019 * rise))
+        orient(bones["hand_" + side], Quaternion(Z, sign * .19) @ Quaternion(X, .105))
+        # Solve a higher left knee and a nearly straight right leg with
+        # both heels resting on the same plane and toes falling apart.
+        thigh, shin, foot = (bones[p + "_" + side] for p in ("thigh", "shin", "foot"))
+        target = foot.bone.head_local + Vector((sign * .027, .054, .025 if side == "L" else .009))
+        two_bone_leg(thigh, shin, foot, thigh.bone.head_local, target, Quaternion(), .17, sign * .25)
+
+
 def make_clips(scene, rig, source):
     rig.animation_data_clear()
     action_data = rig.animation_data_create()
     gait_lengths = {"Walk": 52, "WalkDiagonal": 54, "Run": 40, "RunDiagonal": 42, "WalkAttack": 52, "RunAttack": 40}
-    custom_lengths = {"SwordThrust": 43, "WalkSwordThrust": 43, "RunSwordThrust": 43, "Spin": 67, "Swim": 90, "PokerSit": 180, "SwordAttack": 47, "WalkSwordAttack": 47, "RunSwordAttack": 47, **{prefix+"SwordAttack"+str(i): (44 if i==2 else 52) for prefix in ("","Walk","Run") for i in (2,3)}}
+    custom_lengths = {"SwordThrust": 43, "WalkSwordThrust": 43, "RunSwordThrust": 43, "Spin": 67, "Swim": 90, "PokerSit": 180, "Sleep": 4 * FPS, "SwordAttack": 47, "WalkSwordAttack": 47, "RunSwordAttack": 47, **{prefix+"SwordAttack"+str(i): (44 if i==2 else 52) for prefix in ("","Walk","Run") for i in (2,3)}}
     tracks = []
     for name in CLIPS:
         original = source.get(name)
@@ -813,6 +848,8 @@ def make_clips(scene, rig, source):
                 spin_pose(rig, phase)
             if name == "PokerSit":
                 poker_sit_pose(rig, phase)
+            if name == "Sleep":
+                sleep_pose(rig, phase)
             if name == "Jump":
                 # The movement component supplies the jump arc.
                 jump_pose(rig, phase)
@@ -853,11 +890,12 @@ def check_locomotion(scene, rig):
     try:
         for track in tracks:
             track.mute = True
-        for clip in ("Idle", "Walk", "Run", "WalkDiagonal", "RunDiagonal"):
+        for clip in ("Idle", "Walk", "Run", "WalkDiagonal", "RunDiagonal", "Sleep"):
             data.action = data.nla_tracks["Ocean_" + clip].strips[0].action
             start, end = map(round, data.action.frame_range)
             first = previous = None
             slip = seam = max_step = 0.
+            chest_depth = []
             for frame in range(start, end + 1):
                 scene.frame_set(frame)
                 bones = rig.pose.bones
@@ -871,6 +909,13 @@ def check_locomotion(scene, rig):
                 previous = sample
                 if (bones["root"].head - bones["root"].bone.head_local).length > .0001:
                     raise RuntimeError(clip + ": unexpected root translation")
+                if clip == "Sleep":
+                    # Chest moves freely while the pillow and duvet carry the
+                    # head and heels. Component positions must not drift.
+                    chest_depth.append(bones["chest"].head.y)
+                    for anchor in ("foot_L", "foot_R", "head", "hand_L", "hand_R"):
+                        slip = max(slip, (bones[anchor].head - first[anchor].translation).length)
+                    continue
                 for side, offset in (("L", 0.), ("R", .5)):
                     ankle = bones["foot_" + side]
                     target = ankle.bone.head_local.copy()
@@ -886,6 +931,8 @@ def check_locomotion(scene, rig):
                     slip = max(slip, (ankle.head - target).length)
             for key, matrix in first.items():
                 seam = max(seam, max(abs(matrix[i][j] - previous[key][i][j]) for i in range(4) for j in range(4)))
+            if chest_depth and not .004 <= max(chest_depth) - min(chest_depth) <= .012:
+                raise RuntimeError("Sleep: check breathing amplitude")
             print("OCEAN_MOTION_CHECK", clip, "contact_mm", round(1000 * slip, 3),
                   "seam", round(seam, 6), "max_step_deg", round(math.degrees(max_step), 2), flush=True)
             if slip > .002 or seam > .0005 or max_step > math.radians(35):
@@ -1003,7 +1050,7 @@ def main():
     missing = sorted(required - set(rig.data.bones.keys()))
     if missing:
         raise RuntimeError("Incompatible Ocean Serenity skeleton; missing bones: " + ", ".join(missing))
-    missing_clips = sorted(({name for name in CLIPS if "SwordAttack" not in name and "SwordThrust" not in name} - {"Swim", "Spin", "WalkAttack", "RunAttack", "PokerSit"}) - set(originals))
+    missing_clips = sorted(({name for name in CLIPS if "SwordAttack" not in name and "SwordThrust" not in name} - {"Swim", "Spin", "WalkAttack", "RunAttack", "PokerSit", "Sleep"}) - set(originals))
     if missing_clips:
         raise RuntimeError("Input FBX missing required source clips: " + ", ".join(missing_clips))
     repair_arm_binding(body, rig)

@@ -15,6 +15,8 @@ public:
  UPROPERTY(SaveGame) FRotator HeroRotation=FRotator::ZeroRotator;
  UPROPERTY(SaveGame) FRotator ViewRotation=FRotator::ZeroRotator;
  UPROPERTY(SaveGame) int32 Treasure=0;
+ // Optional tagged field. Older adventures load without an outstanding key.
+ UPROPERTY(SaveGame) int32 StagRoom=INDEX_NONE;
  UPROPERTY(SaveGame) int32 BombCount=0;
  UPROPERTY(SaveGame) bool bCastlePassageOpen=false;
  UPROPERTY(SaveGame) bool bBookshelfOpen=false;

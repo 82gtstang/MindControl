@@ -10,6 +10,7 @@ public:
  virtual void DrawHUD() override;
 
 private:
+ void DrawInn(const class ACryptHero& Hero,float W,float H);
  UPROPERTY() class UTexture2D* SatchelTexture=nullptr;
  UPROPERTY() class UTexture2D* FantasyControls=nullptr;
  UPROPERTY() class UTexture2D* PokerReference=nullptr;

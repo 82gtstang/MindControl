@@ -1,4 +1,5 @@
 #include "CryptHero.h"
+#include "StagInn.h"
 #include "Engine/TargetPoint.h"
 #include "GildedCrownService.h"
 #include "CryptAbilities.h"
@@ -207,6 +208,8 @@ ACryptHero::ACryptHero()
   OceanJump=JumpAnim.Object; OceanAttack=AttackAnim.Object; OceanSpin=SpinAnim.Object;
   static ConstructorHelpers::FObjectFinder<UAnimSequence> PokerSit(TEXT("/Game/Characters/OceanSerenity/OceanSerenityOcean_PokerSit.OceanSerenityOcean_PokerSit"));
   OceanPokerSit=PokerSit.Object;
+  static ConstructorHelpers::FObjectFinder<UAnimSequence> SleepClip(TEXT("/Game/Characters/OceanSerenity/OceanSerenityOcean_Sleep.OceanSerenityOcean_Sleep"));
+  OceanSleep=SleepClip.Object;
   // Start the relaxed idle immediately; never leave the mesh in FBX reference pose.
   if (OceanIdle)
   {
@@ -365,6 +368,7 @@ void ACryptHero::Tick(float DeltaSeconds)
 {
  Super::Tick(DeltaSeconds);
  UpdateSwordInput();
+ if(Inn.busy()){TickInn(DeltaSeconds);return;}
  if(IsSeated())
  {
   if(auto* Anim=Cast<UCryptHeroAnimInstance>(GetMesh()->GetAnimInstance())) Anim->Advance(DeltaSeconds);
@@ -594,6 +598,10 @@ void ACryptHero::SetupPlayerInputComponent(UInputComponent* Input)
  Input->BindAction("Attack",IE_Released,this,&ACryptHero::AttackReleased);
  Input->BindAction("Spin",IE_Pressed,this,&ACryptHero::SpinAttack);
  Input->BindAction("Interact",IE_Pressed,this,&ACryptHero::Interact);
+ Input->BindKey(EKeys::Enter,IE_Pressed,this,&ACryptHero::ConfirmRoom);
+ Input->BindKey(EKeys::Escape,IE_Pressed,this,&ACryptHero::LeaveDesk);
+ Input->BindKey(EKeys::Left,IE_Pressed,this,&ACryptHero::PreviousRoom);
+ Input->BindKey(EKeys::Right,IE_Pressed,this,&ACryptHero::NextRoom);
  Input->BindKey(EKeys::Tab,IE_Pressed,this,&ACryptHero::ToggleInventory);
  Input->BindKey(EKeys::One,IE_Pressed,this,&ACryptHero::CastFire);
  Input->BindKey(EKeys::Two,IE_Pressed,this,&ACryptHero::CastStorm);
@@ -812,6 +820,7 @@ FVector ACryptHero::GetBowAimOrigin() const
 void ACryptHero::CalcCamera(float DeltaTime,FMinimalViewInfo& OutResult)
 {
  Super::CalcCamera(DeltaTime,OutResult);
+ if(Inn.desk() || Inn.inBed()){InnCamera(OutResult);return;}
  if(bWatchingStage)
  {
   // Keep the camera above the front lip and directly behind the row.
@@ -1218,6 +1227,15 @@ ACryptTownActor* ACryptHero::GetInteractionTarget() const
 
 FString ACryptHero::GetInteractionLabel() const
 {
+ if(Inn.busy())return {};
+ const int32 Here=InnTarget();
+ if(Here==StagStay::Desk)return Inn.booked()?TEXT("Speak to innkeeper"):TEXT("Rent a room");
+ if(StagStay::valid(Here))
+ {
+  if(!Inn.booked())return TEXT("Ask about this bed");
+  if(Here!=Inn.key)return FString::Printf(TEXT("Your key fits room %s"),RoomName(Inn.key));
+  return FString::Printf(TEXT("Sleep in room %s"),RoomName(Here));
+ }
  if(bWatchingStage) return TEXT("Stand up");
  if(FindAudienceSeat()) return TEXT("Sit and watch the stage");
  if(bPokerOpen) return bDiceGame?TEXT("Leave Crown Dice"):TEXT("Leave poker");
@@ -1339,6 +1357,8 @@ void ACryptHero::UpdateSailing(float DeltaSeconds)
 
 void ACryptHero::Interact()
 {
+ if(Inn.desk()){LeaveDesk();return;}
+ if(Inn.sleeping() || InteractAtInn()) return;
  if(bWatchingStage){StandUpFromSeat();return;}
  if(bPokerOpen){LeavePoker();return;}
  if(auto* Seat=FindAudienceSeat())
@@ -1485,6 +1505,7 @@ void ACryptHero::EquipSword(bool bEquip)
 
 void ACryptHero::CycleWeapon()
 {
+ if(Inn.busy()) return;
  for(int32 Offset=1;Offset<=5;++Offset)
  {
   const auto Weapon=static_cast<ECryptWeapon>((static_cast<int32>(EquippedWeapon)+Offset)%5);
@@ -1545,6 +1566,7 @@ void ACryptHero::SaveProgress()
  Save->HeroRotation=GetActorRotation();
  Save->ViewRotation=GetControlRotation();
  Save->Treasure=TreasureCount;
+ Save->StagRoom=Inn.key;
  Save->BombCount=BombCount;
  Save->bCastlePassageOpen=bCastlePassageOpen;
  Save->bBookshelfOpen=bBookshelfOpen;
@@ -1582,6 +1604,7 @@ void ACryptHero::SaveProgress()
 
 void ACryptHero::RestoreProgress()
 {
+ if(Inn.busy())return;
  EndBowAim(false);
  const auto* Save=Cast<UCryptSaveGame>(UGameplayStatics::LoadGameFromSlot(SaveSlot,0));
  if(!Save)
@@ -1611,6 +1634,7 @@ void ACryptHero::RestoreProgress()
  OceanActionTime=0.f;
  if(AController* PC=GetController()) { FRotator View=bRecovered?FRotator(-15.f,GetActorRotation().Yaw,0.f):Save->ViewRotation.GetNormalized(); View.Pitch=FMath::ClampAngle(View.Pitch,-65.,65.); View.Roll=0; PC->SetControlRotation(View); }
  TreasureCount=FMath::Max(0,Save->Treasure);
+ Inn.load(Save->StagRoom);
  BombCount=FMath::Clamp(Save->BombCount,0,999);
  bCastlePassageOpen=Save->bCastlePassageOpen;
  bBookshelfOpen=Save->bBookshelfOpen;
@@ -1700,6 +1724,16 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
  const float W=ViewSize.X,H=ViewSize.Y;
  const FCryptHudLayout Layout(W,H);
  const FVector2D TouchPoint(Location.X,Location.Y);
+ if(Inn.sleeping())return;
+ if(Inn.desk())
+ {
+  const StagStay::Ledger Page(W,H);
+  for(int32 I=0;I<StagStay::Rooms;++I)
+   if(Page.room(I).hit(Location.X,Location.Y)){Inn.selected=I;return;}
+  if(Page.leave().hit(Location.X,Location.Y)) LeaveDesk();
+  else if(Page.book().hit(Location.X,Location.Y)) ConfirmRoom();
+  return;
+ }
  if(bWatchingStage)
  {
   if(Layout.Hit(TouchPoint,Layout.Interact)) Interact();
@@ -2058,6 +2092,13 @@ void ACryptHero::ReceiveCombatHit(float Rating,float Dexterity,ECryptDamage Elem
  CryptSkills::Trigger(Training,Ward,Block);
  if(Low) CryptSkills::Trigger(Training,Skill::Recovery,Block);
  const float Taken=FMath::Max(0.f,CryptCombat::Damage(Rating,GetArmorRating(),Element)*(1.f-Resist)-Blocked);
+ if(Inn.busy() && Taken>0.f)
+ {
+  // Interrupt the visit without taking the key or reviving a defeated hero.
+  if(Inn.inBed())SetLyingDown(false);
+  Inn.cancel();
+  EndInnVisit();
+ }
  Health=FMath::Max(0.f,Health-Taken);
  RecoveryDelay=5.f;
  AppendEvent(FString::Printf(TEXT("You take %d damage."),FMath::CeilToInt(Taken)));
@@ -3034,10 +3075,7 @@ void ACryptHero::SitDown(const FVector& Location,const FRotator& Facing)
  if(bWatchingStage)
  {
   SetActorEnableCollision(false);
-  for(UStaticMeshComponent* Part:{SwordVisual,WeaponHead,WeaponGrip,BowVisual,QuiverVisual,ArmorVisual})
-   if(Part) Part->SetHiddenInGame(true);
-  if(SwordBlade) SwordBlade->SetHiddenInGame(true);
-  UpdateTorch();
+  SetRestGearHidden(true);
  }
  SetActorLocationAndRotation(Location,Facing,false,nullptr,ETeleportType::TeleportPhysics);
  if(OceanPokerSit && GetMesh()->GetSkeletalMeshAsset() &&
@@ -3121,10 +3159,7 @@ void ACryptHero::StandUpFromSeat()
  {
   bWatchingStage=false;
   SetActorEnableCollision(true);
-  for(UStaticMeshComponent* Part:{SwordVisual,WeaponHead,WeaponGrip,BowVisual,QuiverVisual,ArmorVisual})
-   if(Part) Part->SetHiddenInGame(false);
-  if(SwordBlade) SwordBlade->SetHiddenInGame(false);
-  UpdateTorch();
+  SetRestGearHidden(false);
  }
  SetActorHiddenInGame(bSeatWasHidden);
  if(OceanIdle)

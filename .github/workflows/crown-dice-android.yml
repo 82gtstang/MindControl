@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Ravenshollow • Gilded Crown • Stag Inn renovation and merchant arm poses
+run-name: Ravenshollow • Gilded Crown • Stag Inn keeper, room keys and a night of rest
 on:
   workflow_dispatch:
     inputs:
@@ -29,6 +29,10 @@ jobs:
           /tmp/market-life
           g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/market/gestures.cpp -o /tmp/fair-gestures
           /tmp/fair-gestures
+      - name: Verify innkeeper payments, room keys, sleep and recovery
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/inn/stay.cpp -o /tmp/stag-stay
+          /tmp/stag-stay
       - name: Check beer orders, prop collection, synchronized dance and all nine seats
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/pub-service/test.cpp -o /tmp/pub-service
@@ -342,7 +346,7 @@ jobs:
           if ((Get-Item $mesh).Length -lt 4096) { throw "Imported skeletal mesh is suspiciously small: $mesh" }
           $animationDir = Join-Path $env:GITHUB_WORKSPACE 'unreal\Content\Characters\OceanSerenity'
           $missingAnimations = @()
-          foreach ($clip in @('Idle','Walk','Run','WalkDiagonal','RunDiagonal','Jump','Attack','Spin','SwordAttack','WalkSwordAttack','RunSwordAttack','PokerSit')) {
+          foreach ($clip in @('Idle','Walk','Run','WalkDiagonal','RunDiagonal','Jump','Attack','Spin','SwordAttack','WalkSwordAttack','RunSwordAttack','PokerSit','Sleep')) {
             $asset = Join-Path $animationDir "OceanSerenityOcean_$clip.uasset"
             if (!(Test-Path $asset)) { $missingAnimations += $clip }
           }
@@ -693,6 +697,15 @@ jobs:
         run: |
           $apks = @(Get-ChildItem -LiteralPath $env:MC_ANDROID_ARCHIVE -Filter '*.apk' -Recurse -ErrorAction SilentlyContinue)
           if ($apks.Count -eq 0) { throw 'No APK was produced.' }
+          if (!(Test-Path 'unreal\Saved\Cooked\Android*\MindControl\Content\Characters\OceanSerenity\OceanSerenityOcean_Sleep.uasset')) {
+            throw 'Missing cooked Ocean Serenity sleep animation'
+          }
+          foreach ($cover in @('Damask','Cordovan','WalnutBurr')) {
+            if (!(Test-Path "unreal\Saved\Cooked\Android*\MindControl\Content\Environment\MindControl\Medieval\MobileMaterials\M_Raven_Stag_$cover.uasset")) {
+              throw "Missing cooked Stag Inn material $cover"
+            }
+          }
+          Write-Host 'Verified cooked Stag Inn sleep animation, damask, tufted leather and walnut.'
           $cups = @(Get-ChildItem 'unreal\Saved\Cooked\Android*\MindControl\Content\Environment\GildedCrown\Runtime\Tankard\Tankard.uasset' -ErrorAction SilentlyContinue)
           if (!$cups.Count) { throw 'Missing cooked Android tankard' }
           foreach ($performer in @('BarmaidDark','BarmaidBlonde')) {

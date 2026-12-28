@@ -31,6 +31,9 @@ def carpet(C, x, y, w, d, z, shade="Emerald"):
         for side in (-1,1):
             C.block((x+side*(w/2-off),y,z+1.),(weight,d-2*off,.22),"Vellum")
             C.block((x,y+side*(d/2-off),z+1.12),(w-2*off,weight,.14),"Vellum")
+    if shade=="Claret":
+        C.stag.flat(shade,x,y,z+1.4,w-26,d-26)
+        return
     count = max(1, int((w-32)/53))
     for k in range(count):
         u=x+(k-(count-1)/2)*(w-32)/count
@@ -202,4 +205,100 @@ def ground_hall(C,dining):
     for x,y in ((-684,-348),(-325,-348),(-684,44),(-325,44),(588,181),(4,-382),(4,150)):
         C.rod((x,y,324),(x,y,292),2.3)
         C.lantern((x,y,263))
-    stag(C,-79,565,202,0,1.09)
+    # A hanging on the plaster between the hearth and the key cabinet.
+    C.stag.panel("Emerald",[(-137,565,124),(-21,565,124),(-21,565,264),(-137,565,264)])
+    for z in (124,264):
+        C.rod((-145,565,z),(-13,565,z),2.25,"Brass")
+    for x in (-132,-26):
+        C.turn((x,565,109),[(0,3.6),(8,1.3),(10,2.4),(15,.9)],"Brass",6)
+
+
+def reception(C):
+    """Countertop and service bay. Leave the keeper clear at (-340,514)."""
+    for z in (30,103):
+        C.block((-480,373,z),(596,7,9),"Walnut")
+        C.block((-480,369,z),(591,2,1.4),"Brass")
+    for i in range(7):
+        C.block((-774+i*98,374,66),(11,9,87),"Walnut")
+        if i<6:
+            x = -725+i*98
+            C.block((x,373,66),(79,8,56),"Burr",1.4)
+            for s in (-1,1):
+                C.block((x,368,66+24*s),(72,2,3),"Oak")
+                C.block((x+34*s,368,66),(3,2,50),"Oak")
+                for sign in (-1,1):
+                    C.beam((x,368,66+s*20),(x+sign*29,368,66),1.7,1.7,"Brass")
+            C.block((x,367,66),(11,3,11),"Walnut",rot=C.Matrix.Rotation(.7854,3,'Y'))
+            C.rod((x,367,66),(x,364,66),3.4,"Brass",8)
+            if i<3:
+                if i==1: C.hanging((x,421,122),21,4)
+                else: C.tankard(x,401,122)
+    # Drinks at the far end. Keep the innkeeper's head and shoulders clear.
+    for z in (120,168,216):
+        C.block((-599,566,z),(334,42,6),"Walnut")
+        C.block((-599,544,z),(334,3,2),"Brass")
+        for i in range(7):
+            x = -735+45*i
+            if i%4==0: C.tankard(x,559,z+3)
+            else: C.bottle(x,559,z+3,C.rng.choice(("Emerald","Honey","Claret","Sapphire")))
+    for x in (-756,-441):
+        C.block((x,566,175),(9,38,134),"Planks")
+    for x in (-443,-208):
+        C.rod((x,317,319),(x,317,264),2)
+        C.lantern((x,317,235))
+        C.hanging((x,426,121.5),29,5)
+    stag(C,-340,568,252,scale=.88)
+    _keys(C)
+    _register(C)
+
+
+def _keys(C):
+    # Five keys on turned pegs, large enough to read from the guest side.
+    C.block((-233,572,182),(112,10,82),"Walnut",2.)
+    C.block((-233,566,182),(97,5,68),"Burr")
+    for z in (150,214):
+        C.block((-233,562,z),(95,5,1.4),"Brass")
+    for i in range(5):
+        u = -269+18*i
+        label = ("I","II","III","IV","V")[i]
+        x = u-sum(8 if c=="V" else 4 for c in label)/2
+        for c in label:
+            if c=="V":
+                for s in (-1,1):
+                    C.beam((x+4,562,199),(x+4+s*3.5,562,209),1.3,1.3,"Gold")
+                x += 8
+            else:
+                C.block((x+2,562,204),(1.3,1,10),"Gold")
+                x += 4
+        C.rod((u,565,193),(u,554,193),1.6,"Brass")
+        C.rod((u,554,193),(u,552,193),2.65,"Walnut")
+        C.path([(u+5*math.cos(j*math.pi/4),556,187+5*math.sin(j*math.pi/4))
+                for j in range(9)],1.12,"Gold")
+        C.rod((u,556,182),(u,556,164),1.1,"Gold")
+        for h in (166,170):
+            C.block((u+2,556,h),(6,2,2),"Gold")
+
+
+def _register(C):
+    # Two opened signatures with individually ruled pages and a silk marker.
+    C.block((-340,414,122.1),(103,68,1.3),"Emerald")
+    for s in (-1,1):
+        C.block((-340,414+s*31,122.92),(96,1.1,.5),"Brass")
+        C.block((-340+48*s,414,122.92),(1.1,62,.5),"Brass")
+        u = -340+14*s
+        C.block((u,414,123.7),(28,37,1.7),"Leather")
+        C.block((u,414,126),(26,35,3),"Vellum",.7)
+        C.block((u,426,127.64),(16,.87,.32),"Claret")
+        for j in range(6):
+            C.block((u,421-3.6*j,127.64),(19-j%3*2,.33,.32),"Walnut")
+    C.block((-340,404,127.9),(1.6,34,.38),"Claret")
+    # A feather in a squat inkwell beside the book.
+    C.turn((-301,428,122.8),[(0,4),(2,5),(7,4),(8,2),(10,2)],"Sapphire",10)
+    C.disc((-301,428,131),2.6,1.1,"Brass",10)
+    C.rod((-301,428,132),(-288,428,161),.63,"Brass")
+    C.panel([(-296,428,142),(-296,428,151),(-288,428,162),
+             (-287,428,152),(-291,428,146)],"Vellum")
+    # A polished brass service bell with a darker wooden plinth.
+    C.turn((-408,397,121.5),[(0,10),(2,10),(4,8)],"Walnut",16)
+    C.turn((-408,397,125.5),[(0,8),(1,9),(3,7),(7,6),(9,3),(9.5,1.)],"Brass",16)
+    C.turn((-408,397,135),[(0,1),(2,1),(3,3),(4,3)],"Gold",10)

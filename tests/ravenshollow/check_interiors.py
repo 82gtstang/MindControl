@@ -71,6 +71,24 @@ def check_inn_routes(mesh):
             route = list(path_to_room(lane, center))
             traverse(route, f"to room {room+1}")
             traverse(route[::-1], f"from room {room+1}")
+    # Reception and five usable beds. A change to the furniture should
+    # never strand the keeper, move the mattress, or obstruct the sleep camera.
+    for x, y, z, label in [(-3.4, 5.14, .16, "keeper"), (-3.4, 2.96, .16, "guest")]:
+        floor = mesh.ray_cast((x,y,z+.15),(0,0,-1),.25)[0]
+        if floor is None or abs(floor.z-z)>.04 or mesh.ray_cast((x,y,z+.10),(0,0,1),1.84)[0]:
+            raise ValueError("Stag Inn desk blocked for " + label)
+    for i in range(5):
+        side = 1 if i%2 else -1
+        x = -7.29 + 3.02*i - side*.18
+        hit = mesh.ray_cast((x+side*.22,3.75,4.50),(0,0,-1),.49)[0]
+        if hit is None or abs(hit.z-4.12)>.035:
+            raise ValueError(f"Stag Inn mattress {i+1} missing or moved")
+        eye = (x+side*.62,2.24,5.47)
+        for target in ((x,3.6,4.31),(x+side*.22,4.97,4.36)):
+            ray = [a-b for a,b in zip(target,eye)]
+            if mesh.ray_cast(eye,ray,math.dist(eye,target))[0] is not None:
+                raise ValueError(f"Stag Inn sleep camera {i+1} is obstructed")
+    print("Stag_Inn passed reception, five mattresses and five bedside views")
     print("Stag_Inn passed 30 walks, 3 lanes, 18 risers, both landings and 5 rooms")
 
 

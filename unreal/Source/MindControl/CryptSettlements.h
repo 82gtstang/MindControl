@@ -3,6 +3,7 @@
 #include "CryptWorldLayout.h"
 #include "RavenGardens.h"
 #include "RavenMarket.h"
+#include "StagKeeper.h"
 #include "RavenWalkers.h"
 #include "CryptHero.h"
 #include "CryptDungeons.h"
@@ -104,6 +105,7 @@ namespace CryptSettlements
  inline void Build(UWorld* World, UMaterialInterface* Grass, UMaterialInterface* Stone,
                    UMaterialInterface* Cobble, UMaterialInterface* Dirt, float Ground)
  {
+  StagInn::ActiveWorld.Reset();
   auto* District = World->SpawnActor<AActor>();
   if (!District) return;
   auto* Root = NewObject<USceneComponent>(District);
@@ -799,6 +801,19 @@ namespace CryptSettlements
     // long axis in both the common room and the upstairs gallery.
     const FVector Front=(Doors.Last().Outside-Doors.Last().Threshold).GetSafeNormal2D();
     const FVector Along(-Front.Y,Front.X,0);
+    const auto* InnMesh=MedievalBatches.FindChecked(FString(L.Asset))->GetStaticMesh();
+    StagInn::Locate(World,FVector(L.X,L.Y,Ground),Front,InnMesh->GetBounds().Origin);
+    StagInn::OpenDesk(World,&ServiceMeshOffset);
+    auto* DeskLight=NewObject<UPointLightComponent>(District);
+    District->AddInstanceComponent(DeskLight);
+    DeskLight->SetupAttachment(Root);
+    DeskLight->SetMobility(EComponentMobility::Movable);
+    DeskLight->SetRelativeLocation(StagInn::At(-316.,362.,235.));
+    DeskLight->SetLightColor(FLinearColor(1.f,.68f,.40f));
+    DeskLight->SetIntensity(3150.f);
+    DeskLight->SetAttenuationRadius(350.f);
+    DeskLight->SetCastShadows(false);
+    DeskLight->RegisterComponent();
     for(float Z:{242.f,570.f})
      for(float X:{-533.f,0.f,533.f})
      {
