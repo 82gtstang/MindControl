@@ -29,7 +29,7 @@ int main()
       ++contacts;
      }
     }
-    assert(contacts==(id==Skill::Flurry?3:1));
+    assert(contacts==(MeleeMovement::isMove(i)?0:id==Skill::Flurry?3:1));
     seq.reset();
     assert(!seq.active() && !seq.takeContact(1.f,SkillAnimation::Contact));
    }

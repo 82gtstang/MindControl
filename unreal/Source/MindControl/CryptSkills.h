@@ -10,7 +10,8 @@ namespace CryptSkills
   Bow, Aim, Range, Draw, Quiver, Breath,
   Fire, Storm, Chain, Reach, Focus, Haste,
   Armor, Dodge, FlameWard, StormWard, Recovery, Siphon,
-  Cleave, Riposte, Flurry, SplitShot, PiercingShot, ArrowRain, Count
+  Cleave, Riposte, Flurry, SplitShot, PiercingShot, ArrowRain,
+  Slide, Roll, Count
  };
  inline constexpr int MaxLevel=99, MaxRank=50, PerLevel=3, Rows=6;
  inline constexpr int Count=static_cast<int>(Id::Count);
@@ -36,9 +37,10 @@ namespace CryptSkills
   {"Mending","Health regeneration",2.f},{"Life Harvest","HP restored per kill",.3f},
   {"Cleave","Cleave damage",.6f},{"Riposte","Riposte damage",.6f},
   {"Flurry","Flurry damage",.6f},{"Split Shot","Split Shot damage",.6f},
-  {"Piercing Shot","Piercing Shot damage",.6f},{"Arrow Rain","Arrow Rain damage",.6f}
+  {"Piercing Shot","Piercing Shot damage",.6f},{"Arrow Rain","Arrow Rain damage",.6f},
+  {"Slide","Slide stamina saved",.5f},{"Roll","Roll stamina saved",.5f}
  };
- static_assert(Count==36 && sizeof(Book)/sizeof(Book[0])==Count && sizeof(Schools)/sizeof(Schools[0])*Rows==Count);
+ static_assert(Count==38 && sizeof(Book)/sizeof(Book[0])==Count && sizeof(Schools)/sizeof(Schools[0])==6);
  constexpr int Need(int level) { return 30+(level-1)*3/8; }
  inline void Award(int& level,int& xp,int gain)
  {

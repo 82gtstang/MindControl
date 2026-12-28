@@ -19,7 +19,7 @@ namespace SpellCastVisual
  struct FPlayback
  {
   int32 Spell=0,Capacity=0;
-  float Started=0.f;
+  float Started=0.f,Rate=1.f;
   double HalfHeight=0.;
   FVector Start;
   FRotator Bearing;
@@ -66,7 +66,7 @@ namespace SpellCastVisual
    if(!World)return;
    const float Age=World->GetTimeSeconds()-Started;
    const bool bSkill=Spell==INDEX_NONE;
-   if(Age>=(bSkill?SkillAnimation::Duration:SpellAnimation::Duration))
+   if(Age*Rate>=(bSkill?SkillAnimation::Duration:SpellAnimation::Duration))
    {
     World->GetTimerManager().ClearTimer(Timer);
     Mesh->DestroyComponent();
@@ -87,7 +87,7 @@ namespace SpellCastVisual
     for(const auto& Layer:Layers)
     {
      const V Hand=SwordSlot::isBow(Layer.Skill)?LeftPalm:RightPalm;
-     SkillAnimation::sample(LayerStrokes,Layer.Skill,Layer.Tier,World->GetTimeSeconds()-Layer.StartTime,Layer.Target,Feet,Hand);
+     SkillAnimation::sample(LayerStrokes,Layer.Skill,Layer.Tier,(World->GetTimeSeconds()-Layer.StartTime)*Rate,Layer.Target,Feet,Hand);
      if(Strokes.size()+LayerStrokes.size()<=SpellAnimation::Limit)
       Strokes.insert(Strokes.end(),LayerStrokes.begin(),LayerStrokes.end());
     }
@@ -183,7 +183,7 @@ namespace SpellCastVisual
    for(const FVector& P:ImpactPoints) Playhead->Impacts.Add(Playhead->Local(P));
  }
 
- void PlaySkill(ACryptHero* Caster,TWeakPtr<FPlayback>& Active,int32 Skill,int32 Tier,const FVector& Target,bool bFromStart)
+ void PlaySkill(ACryptHero* Caster,TWeakPtr<FPlayback>& Active,int32 Skill,int32 Tier,const FVector& Target,bool bFromStart,float Rate)
  {
   auto Playhead=Active.Pin();
   if(!Playhead)
@@ -192,6 +192,7 @@ namespace SpellCastVisual
    if(!Playhead)return;
    Active=Playhead;
   }
+  Playhead->Rate=Rate;
   auto& Layers=Playhead->Layers;
   if(bFromStart)
   {

@@ -10,6 +10,8 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/RootMotionSource.h"
+#include "Curves/CurveFloat.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Sound/SoundBase.h"
@@ -65,6 +67,52 @@ void ACryptHero::ShowSkillWeapon(int32 SkillIndex)
  if(Previous!=VisibleWeapon())RefreshHandWeapon(VisibleWeapon());
 }
 
+// Keep the capsule under CharacterMovement so blocking surfaces, slopes
+// and steps use the same collision rules as ordinary ground movement.
+void ACryptHero::BeginSkillTravel(CryptSkills::Id Id)
+{
+ const FVector Camera=FRotator(0,GetControlRotation().Yaw,0).Vector();
+ const FVector Facing=GetActorForwardVector();
+ const FVector Velocity=GetVelocity();
+ const auto XY=MeleeMovement::direction(MoveAxes.X,MoveAxes.Y,{Camera.X,Camera.Y},
+   {Velocity.X,Velocity.Y},{Facing.X,Facing.Y});
+ const FVector Direction(XY.x,XY.y,0.);
+ SetActorRotation(Direction.Rotation());
+ const auto Travel=MeleeMovement::motion(Id);
+ if(!SkillTravelCurve)SkillTravelCurve=NewObject<UCurveFloat>(this);
+ auto& Curve=SkillTravelCurve->FloatCurve;
+ Curve.Reset();
+ const auto Key=[&Curve](float Time,float Value)
+ {
+  const auto Handle=Curve.AddKey(Time,Value);
+  Curve.SetKeyInterpMode(Handle,RCIM_Linear);
+ };
+ Key(0.f,0.f);Key(Travel.start,0.f);Key(Travel.peak,1.f);
+ Key(Travel.brake,1.f);Key(Travel.end,0.f);Key(1.f,0.f);
+ auto Source=MakeShared<FRootMotionSource_ConstantForce>();
+ Source->InstanceName=TEXT("MeleeTravel");
+ Source->Priority=500;
+ Source->AccumulateMode=ERootMotionAccumulateMode::Override;
+ Source->bInLocalSpace=false;
+ Source->Duration=Travel.duration;
+ Source->StrengthOverTime=SkillTravelCurve;
+ Source->Force=Direction*Travel.speed();
+ GetCharacterMovement()->StopMovementImmediately();
+ GetCharacterMovement()->ApplyRootMotionSource(Source);
+}
+
+void ACryptHero::ResetSkillStrike()
+{
+ if(MeleeMovement::isMove(SkillStrike.action.skill))
+ {
+  GetCharacterMovement()->RemoveRootMotionSource(TEXT("MeleeTravel"));
+  OceanActionTime=0.f;
+ }
+ SkillStrike.reset();
+ SkillVictim.Reset();
+ if(!IsPreviewingSkill())ShowSkillWeapon(INDEX_NONE);
+}
+
 void ACryptHero::StartSkillStrike()
 {
  using Skill=CryptSkills::Id;
@@ -75,7 +123,9 @@ void ACryptHero::StartSkillStrike()
  const int32 Index=AttackSlot.skill;
  const Skill Id=static_cast<Skill>(Index);
  const bool Bow=SwordSlot::isBow(Index);
- const float Cost=Bow?8.f*(1.f-Bonus(Skill::Breath)):14.f*(1.f-Bonus(Skill::Technique));
+ const bool Travel=MeleeMovement::isMove(Index);
+ const float Cost=Travel?MeleeMovement::motion(Id).cost*(1.f-Bonus(Id)):
+   Bow?8.f*(1.f-Bonus(Skill::Breath)):14.f*(1.f-Bonus(Skill::Technique));
  const auto Fail=[this](const TCHAR* Reason){Dialogue=Reason;DialogueTime=1.5f;};
  if(!IsSkillTrial() && SwordSlot::isSword(Index) && !OwnsWeapon(ECryptWeapon::Sword))
  {Fail(TEXT("Earn the longsword from the Road Patrol quest."));return;}
@@ -88,7 +138,7 @@ void ACryptHero::StartSkillStrike()
  const FVector Forward=GetActorForwardVector();
  ACryptMonster* Target=nullptr;
  double Best=FMath::Square(double(SwordSlot::range(Id,GetTraining())));
- for(TActorIterator<ACryptMonster> It(GetWorld());It;++It)
+ if(!Travel)for(TActorIterator<ACryptMonster> It(GetWorld());It;++It)
  {
   const FVector Delta=It->GetActorLocation()-Origin;
   if(Delta.SizeSquared()>Best || FVector::DotProduct(Forward,Delta.GetSafeNormal())<SwordSlot::aimCosine(Id))continue;
@@ -107,35 +157,40 @@ void ACryptHero::StartSkillStrike()
  StrikeTrail.Reset();
  bSpinStrike=bSwordThrust=false;
  StrikeAge=0.f;
- StrikeDuration=SkillAnimation::Duration;
+ StrikeDuration=Travel?MeleeMovement::motion(Id).duration:SkillAnimation::Duration;
  AttackCooldown=StrikeDuration+.10f;
  VeilTime=0.f;
  SkillStrike.reset();
  SkillStrike.action=AttackSlot;
  SkillVictim=Target;
- GetCharacterMovement()->StopMovementImmediately();
+ if(Travel)
+ {
+  BeginSkillTravel(Id);
+  ApplyAbility(CryptSkills::Tracks[Index].Tiers[AttackSlot.tier],nullptr,0.f,nullptr);
+  SkillStrike.effectUsed=true;
+ }
+ else GetCharacterMovement()->StopMovementImmediately();
  ConsumeMovementInputVector();
  ShowSkillWeapon(Index);
  PlayOceanAction(Clip,StrikeDuration);
  const FVector Impact=Target?Target->GetActorLocation()+FVector(0,0,22):
    Origin+Forward*(Bow?650.:165.)+FVector(0,0,105.-GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
- SpellCastVisual::PlaySkill(this,AttackVisuals,Index,AttackSlot.tier,Impact,true);
+ SpellCastVisual::PlaySkill(this,AttackVisuals,Index,AttackSlot.tier,Impact,true,SkillAnimation::Duration/StrikeDuration);
  if(SwordSlot::isSword(Index) && SwordSound)
   UGameplayStatics::PlaySoundAtLocation(this,SwordSound,Origin,MasterVolume*EffectsVolume);
 }
 
 void ACryptHero::UpdateSkillStrike()
 {
+ const bool Travel=MeleeMovement::isMove(SkillStrike.action.skill);
  if(!IsSeated() && !bSwimmingPool && !SailingShip.IsValid() && Health>0.f &&
-    SkillStrike.action.available(GetTraining()))
+    (!Travel || GetCharacterMovement()->IsMovingOnGround()) && SkillStrike.action.available(GetTraining()))
  {
   while(SkillStrike.takeContact(StrikeAge,SkillAnimation::Contact))ResolveSkillContact();
   if(StrikeAge<StrikeDuration)return;
  }
  StrikeDuration=0.f;
- SkillStrike.reset();
- SkillVictim.Reset();
- ShowSkillWeapon(INDEX_NONE);
+ ResetSkillStrike();
 }
 
 void ACryptHero::ResolveSkillContact()

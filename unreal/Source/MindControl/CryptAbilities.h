@@ -188,6 +188,16 @@ namespace CryptSkills
    {"Cinder Shower", "Ignite for 4 ticks", Effect::Burn, 4.0f},
    {"Firestorm", "Blast nearby foes for 18 fire power", Effect::Blast, 18.0f},
   }},
+  {Id::Slide, "Slide in the direction of movement", {
+   {"Easy Glide", "Restore 3 stamina", Effect::Stamina, 3.f},
+   {"Low Profile", "Gain 0.25s of hit protection", Effect::Guard, .25f},
+   {"Slip Away", "Gain 0.4s of hit protection", Effect::Guard, .40f},
+  }},
+  {Id::Roll, "Roll in the direction of movement", {
+   {"Soft Landing", "Restore 3 stamina", Effect::Stamina, 3.f},
+   {"Tuck and Turn", "Gain 0.25s of hit protection", Effect::Guard, .25f},
+   {"Clean Escape", "Gain 0.45s of hit protection", Effect::Guard, .45f},
+  }},
  };
  constexpr bool Ordered()
  {

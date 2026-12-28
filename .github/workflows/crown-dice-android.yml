@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Ravenshollow • Sword and Bow first • Spellbook Magic • Android test
+run-name: Ravenshollow • Melee Slide and Roll • Sword, Bow and spellbook • Android test
 on:
   workflow_dispatch:
     inputs:
@@ -49,13 +49,13 @@ jobs:
           g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/pub-service/test.cpp -o /tmp/pub-service
           /tmp/pub-service
           python3 tests/pub-service/test_duet.py
-      - name: Verify all 108 abilities, refunds and save migration
+      - name: Verify all 114 abilities, refunds and save migration
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic -Iunreal/Source/MindControl tests/combat-skills/test.cpp -o /tmp/combat-skills
           /tmp/combat-skills
           g++ -std=c++17 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/combat-skills/motion.cpp -o /tmp/skill-motion
           /tmp/skill-motion
-          for test in slot attack book; do
+          for test in slot attack book movement; do
             g++ -std=c++17 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/combat-skills/$test.cpp -o /tmp/skill-$test
             /tmp/skill-$test
           done
@@ -363,7 +363,7 @@ jobs:
           if ((Get-Item $mesh).Length -lt 4096) { throw "Imported skeletal mesh is suspiciously small: $mesh" }
           $animationDir = Join-Path $env:GITHUB_WORKSPACE 'unreal\Content\Characters\OceanSerenity'
           $missingAnimations = @()
-          $skills = @(0..35 | ForEach-Object { 'Skill{0:D2}' -f $_ })
+          $skills = @(0..37 | ForEach-Object { 'Skill{0:D2}' -f $_ })
           foreach ($clip in (@('Idle','Walk','Run','WalkDiagonal','RunDiagonal','Jump','Attack','Spin','SwordAttack','WalkSwordAttack','RunSwordAttack','PokerSit','Sleep','Cast','CastAura','CastLeap','WalkCast','RunCast') + $skills)) {
             $asset = Join-Path $animationDir "OceanSerenityOcean_$clip.uasset"
             if (!(Test-Path $asset)) { $missingAnimations += $clip }
@@ -371,7 +371,7 @@ jobs:
           if ($missingAnimations.Count -gt 0) {
             throw "Ocean Serenity animation import incomplete. Missing clips: $($missingAnimations -join ', '). UE 5.7 Interchange post-import crash may be interrupting animation import."
           }
-          Write-Host 'Verified all 36 skill clips and existing casting and movement clips.'
+          Write-Host 'Verified all 38 skill clips and existing casting and movement clips.'
           if ($process.ExitCode -ne 0) {
             # UE 5.7 Interchange can assert in Slate/ContentBrowser AFTER saving
             # the mesh. Permit only this specific post-save crash, and let the
@@ -783,13 +783,13 @@ jobs:
           if (!(Test-Path "unreal\Saved\Cooked\Android*\MindControl\Content\Environment\MindControl\Medieval\M_SpellLight.uasset")) {
             throw 'Spell light material missing from Android'
           }
-          $skills = @(0..35 | ForEach-Object { 'Skill{0:D2}' -f $_ })
+          $skills = @(0..37 | ForEach-Object { 'Skill{0:D2}' -f $_ })
           foreach ($motion in (@('Cast','CastAura','CastLeap','WalkCast','RunCast') + $skills)) {
             if (!(Test-Path "unreal\Saved\Cooked\Android*\MindControl\Content\Characters\OceanSerenity\OceanSerenityOcean_$motion.uasset")) {
               throw "Missing cooked Ocean movement $motion"
             }
           }
-          Write-Host 'Verified 36 cooked skills and five spell movements.'
+          Write-Host 'Verified 38 cooked skills and five spell movements.'
           $pakTool = Join-Path $env:UE_ROOT 'Engine\Binaries\Win64\UnrealPak.exe'
           $foundBook = $false
           $casts = @{}

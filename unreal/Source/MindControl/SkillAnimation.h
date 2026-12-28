@@ -28,6 +28,48 @@ namespace SkillAnimation
   return Pearl;
  }
 
+ // Movement is oriented along local +X, even when the hero faces another
+ // direction. Keep the wake at the moving feet, independent of combat aim.
+ inline void wake(SpellAnimation::Painter& draw,SpellAnimation::V feet,bool rolling,int tier,float age)
+ {
+  using namespace SpellAnimation;
+  const float strength=pulse(age,0.f,Contact,SkillAnimation::Duration);
+  const float progress=ramp(age,0.f,SkillAnimation::Duration);
+  const V wind=between(Pearl,Ice,.33f*tier)*(.34f*strength);
+  for(float sign:{-1.f,1.f})
+  {
+   if(rolling)
+   {
+    // A short ribbon curls over each shoulder and folds beneath the roll.
+    draw.trail(15,[&](float u)
+    {
+     const float a=Tau*(progress-.29f*(1.f-u));
+     const float radius=.49f+.025f*tier;
+     return feet+V{radius*std::sin(a),sign*(.25f+.055f*u),.55f+radius*std::cos(a)};
+    },.019f,wind,true);
+   }
+   else
+   {
+    draw.trail(10,[&](float u)
+    {
+     const float tail=1.f-u;
+     return feet+V{.10f-tail*(.38f+strength+.13f*tier),sign*(.18f+.17f*tail*tail),
+                   .055f+tail*(.12f+.04f*std::sin(Tau*(progress+u)))};
+    },.014f,wind,true);
+   }
+  }
+  // The dust lifts, falls and fades behind the player without a hit flash.
+  for(int i=0;i<10+4*tier;++i)
+  {
+   const float t=(age-.85f*rand01(i+53))/.64f;
+   if(t<=0.f || t>=1.f)continue;
+   const float spread=(.06f+.22f*rand01(i+28))*(1.f+t);
+   const V at=feet+V{-.08f-t*(.54f+.7f*rand01(i)),(i%2?spread:-spread),
+                    .025f+(.31f+.52f*rand01(i+19))*t*(1.f-t)};
+   draw.glow(at,.04f+.095f*t,V{.45f,.33f,.19f}*(strength*pulse(t,0,.24f,1.f)));
+  }
+ }
+
  inline void sample(SpellAnimation::Frame& out,int skill,int tier,float age,
                     SpellAnimation::V target,SpellAnimation::V caster,SpellAnimation::V hand)
  {
@@ -40,6 +82,11 @@ namespace SkillAnimation
   const auto& track=CryptSkills::Tracks[skill];
   const E kind=track.Tiers[tier].Kind;
   Painter draw{out};
+  if(track.Skill==Id::Slide || track.Skill==Id::Roll)
+  {
+   wake(draw,caster,track.Skill==Id::Roll,tier,age);
+   return;
+  }
   const V chest=caster+up(1.05f),feet=caster+up(.09f);
   const V delta=target-chest;
   const float distance=std::sqrt(delta.x*delta.x+delta.y*delta.y);
@@ -347,7 +394,7 @@ namespace SkillAnimation
      draw.line(head-axis*1.01f,head-axis*.6f,.034f,hue*light);
     }
     break;
-   case Id::Count:return;
+   case Id::Slide:case Id::Roll:case Id::Count:return;
   }
 
   // The payoff persists after contact. Buffs follow the caster, debuffs and

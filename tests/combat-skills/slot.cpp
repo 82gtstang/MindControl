@@ -63,6 +63,12 @@ int main()
  assert(slot.skill==static_cast<int>(Id::Siphon) && slot.tier==2);
  slot.restore(trial,91);
  assert(slot.skill==static_cast<int>(Id::Cleave) && slot.tier==0);
+ slot.restore(trial,108);
+ assert(slot.skill==static_cast<int>(Id::ArrowRain) && slot.tier==2);
+ slot.restore(trial,109);
+ assert(slot.skill==static_cast<int>(Id::Slide) && slot.tier==0);
+ slot.restore(trial,114);
+ assert(slot.skill==static_cast<int>(Id::Roll) && slot.tier==2);
  for(int code:{INT_MIN,-1,0,Count*3+1,INT_MAX})
  {
   assert(slot.assign(trial,0,1));

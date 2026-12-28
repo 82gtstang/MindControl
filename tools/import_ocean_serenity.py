@@ -43,7 +43,7 @@ if mesh.get_path_name()!=expected:
         raise RuntimeError("Unable to rename imported skeletal mesh to "+expected)
 # Keep the imported animation names used by the runtime constructor and cook.
 clips=("Idle","Walk","Run","WalkDiagonal","RunDiagonal","Jump","Attack","Spin","Swim","WalkAttack","RunAttack","SwordAttack","WalkSwordAttack","RunSwordAttack","SwordAttack2","SwordAttack3","WalkSwordAttack2","WalkSwordAttack3","RunSwordAttack2","RunSwordAttack3", "SwordThrust", "WalkSwordThrust", "RunSwordThrust", "PokerSit", "Sleep", "Cast", "CastAura", "CastLeap", "WalkCast", "RunCast")
-clips+=tuple(f"Skill{i:02d}" for i in range(36))
+clips+=tuple(f"Skill{i:02d}" for i in range(38))
 unreal.EditorAssetLibrary.save_directory(destination,only_if_is_dirty=False,recursive=True)
 for clip in clips:
     path=destination+"/OceanSerenityOcean_"+clip

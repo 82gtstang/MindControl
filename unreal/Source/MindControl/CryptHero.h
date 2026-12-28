@@ -278,6 +278,9 @@ protected:
  UAnimSequence* FindSkillClip(int32 SkillIndex);
  void ShowSkillWeapon(int32 SkillIndex);
  ECryptWeapon VisibleWeapon() const;
+ UPROPERTY(Transient) class UCurveFloat* SkillTravelCurve=nullptr;
+ void BeginSkillTravel(CryptSkills::Id Id);
+ void ResetSkillStrike();
  void StartSkillStrike();
  void UpdateSkillStrike();
  void ResolveSkillContact();

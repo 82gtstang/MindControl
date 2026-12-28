@@ -156,7 +156,7 @@ struct FCryptHudLayout
   const FVector2D D=P-Center;
   return FMath::Abs(D.X)<=.5*Size.X && FMath::Abs(D.Y)<=.5*Size.Y;
  }
- static constexpr int32 SchoolCount=CryptSkills::Count/CryptSkills::Rows;
+ static constexpr int32 SchoolCount=sizeof(CryptSkills::Schools)/sizeof(*CryptSkills::Schools);
  static constexpr float SchoolStep=.90f/SchoolCount;
  static constexpr float SchoolWidth=SchoolStep-.010f;
  FVector2D SchoolTab(int32 I) const { return InSatchel(.05f+(I+.5f)*SchoolStep,.22f); }
@@ -165,16 +165,27 @@ struct FCryptHudLayout
  {
   return I>=0 && I<SchoolCount && HitSkillControl(Point,SchoolTab(I),SchoolTabSize());
  }
- FVector2D RankButton(int32 Row,int32 Delta) const { return InSatchel(Delta>0?.89f:.65f,.34f+.108f*Row); }
- bool HitSkillName(FVector2D P,int32 Row,bool bTrial=false) const
+ // Keep the list between the school tabs and the footer. Details always
+ // use the original first-row position, including on the longer Melee page.
+ static float SkillRowScale(int32 RowCount) { return RowCount>6?6.f/RowCount:1.f; }
+ static float SkillRowY(int32 Row,int32 RowCount)
  {
-  return HitSkillControl(P,InSatchel(bTrial?.50f:.317f,.34f+.108f*Row),
-   SatchelSize*FVector2D(bTrial?.89f:.524f,.098f));
+  return .286f+(.5f+Row)*.108f*SkillRowScale(RowCount);
  }
- bool HitRank(FVector2D P,int32 Row,int32 Delta) const
+ FVector2D RankButton(int32 Row,int32 Delta,int32 RowCount=6) const
  {
-  const FVector2D D=P-RankButton(Row,Delta);
-  return FMath::Abs(D.X)<=.055*SatchelSize.X && FMath::Abs(D.Y)<=.049*SatchelSize.Y;
+  return InSatchel(Delta>0?.89f:.65f,SkillRowY(Row,RowCount));
+ }
+ bool HitSkillName(FVector2D P,int32 Row,bool bTrial=false,int32 RowCount=6) const
+ {
+  return Row>=0 && Row<RowCount &&
+   HitSkillControl(P,InSatchel(bTrial?.50f:.317f,SkillRowY(Row,RowCount)),
+    SatchelSize*FVector2D(bTrial?.89f:.524f,.098f*SkillRowScale(RowCount)));
+ }
+ bool HitRank(FVector2D P,int32 Row,int32 Delta,int32 RowCount=6) const
+ {
+  return Row>=0 && Row<RowCount &&
+   HitSkillControl(P,RankButton(Row,Delta,RowCount),SatchelSize*FVector2D(.11f,.098f*SkillRowScale(RowCount)));
  }
  FVector2D SettingsTab() const { return InSatchel(.28f,.27f); }
  FVector2D AudioRow(int32 I) const { return InSatchel(.50f,.38f+.077f*I); }

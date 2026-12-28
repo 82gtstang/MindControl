@@ -8,7 +8,8 @@
 int main()
 {
  using namespace CryptSkills;
- static_assert(static_cast<int>(Id::Siphon)==29 && static_cast<int>(Id::Cleave)==30 && Count==36);
+ static_assert(static_cast<int>(Id::Siphon)==29 && static_cast<int>(Id::Cleave)==30);
+ static_assert(static_cast<int>(Id::Slide)==36 && static_cast<int>(Id::Roll)==37 && Count==38);
  constexpr Id moves[]={Id::Cleave,Id::Riposte,Id::Flurry,Id::SplitShot,Id::PiercingShot,Id::ArrowRain};
  assert(std::string(Schools[0])=="Sword" && std::string(Schools[1])=="Bow");
  for(int n=0;n<Rows;++n)
@@ -17,13 +18,24 @@ int main()
   assert(Tracks[id].Skill==moves[n] && Book[id].Step==.6f);
   assert(std::string(Tracks[id].Trigger).find(n<3?"Sword / ":"Bow / ")==0);
  }
- // A pre-Weapons save keeps every earned rank, even when loaded into
- // a build which previously had all of the new moves unlocked.
- int previous[30]={};
- for(int i=0;i<30;++i)previous[i]=i%10;
- Training migrated=Effective(Training{},true);
- migrated.Restore(99,previous,30);
- for(int i=0;i<Count;++i)assert(migrated.Ranks[i]==(i<30?previous[i]:0));
+ // Original and weapon-era saves both keep their earned ranks. Newly
+ // appended moves start untrained after a restore, even after a trial.
+ int previous[36]={};
+ for(int i=0;i<36;++i)previous[i]=i%10;
+ for(int size:{30,36})
+ {
+  Training migrated=Effective(Training{},true);
+  migrated.Restore(99,previous,size);
+  for(int i=0;i<Count;++i)assert(migrated.Ranks[i]==(i<size?previous[i]:0));
+ }
+ for(Id move:{Id::Slide,Id::Roll})
+ {
+  const auto& tiers=Tracks[static_cast<int>(move)].Tiers;
+  assert(tiers[0].Kind==Effect::Stamina && tiers[0].Amount==3.f);
+  assert(tiers[1].Kind==Effect::Guard && tiers[1].Amount==.25f);
+  assert(tiers[2].Kind==Effect::Guard && tiers[2].Amount==(move==Id::Slide?.40f:.45f));
+  assert(Effective(Training{},true).Fraction(move)==.25f);
+ }
  std::set<std::string> abilities;
  for(int i=0;i<Count;++i)
  {

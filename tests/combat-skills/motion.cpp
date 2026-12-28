@@ -46,6 +46,7 @@ int main()
  for(int i=0;i<CryptSkills::Count;++i)
   for(int tier=0;tier<3;++tier)
   {
+   const bool move=i==int(CryptSkills::Id::Slide) || i==int(CryptSkills::Id::Roll);
    Trace preview,combat;
    std::set<Trace> motion;
    for(int tick=1;tick<90;++tick)
@@ -55,7 +56,24 @@ int main()
     inspect(frame);
     peak=std::max(peak,frame.size());
     if(tick>=6 && tick<=75)assert(!frame.empty());
-    if(tick==27)
+    if(move)
+    {
+     // Travel effects are local to the feet, with no combat hit flash or
+     // dependence on another character's position or a held weapon.
+     sample(again,i,tier,age,{-20,8,2},{},{-.6f,0,.9f});
+     assert(geometry(again)==geometry(frame));
+     const V origin{3,-4,1};
+     sample(again,i,tier,age,Torso,origin,Palm);
+     assert(again.size()==frame.size() && frame.size()<=48);
+     for(std::size_t k=0;k<frame.size();++k)
+     {
+      const auto& s=frame[k];
+      assert(same(again[k].a,origin+s.a) && same(again[k].b,origin+s.b));
+      for(V p:{s.a,s.b})assert(p.z>0.f && p.z<(i==int(CryptSkills::Id::Slide)?.25f:1.1f));
+      assert(s.tint.x<.5f && s.tint.y<.5f && s.tint.z<.5f);
+     }
+    }
+    else if(tick==27)
     {
      bool lit=false;
      for(const auto& s:frame)

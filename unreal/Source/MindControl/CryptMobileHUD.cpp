@@ -1318,11 +1318,12 @@ void ACryptMobileHUD::DrawHUD()
    {
     const float SW=Layout.SatchelSize.X,SH=Layout.SatchelSize.Y;
     const auto At=[&](float U,float V){ return Layout.InSatchel(U,V); };
-    const auto Caption=[&](const FString& Label,FVector2D P,float MaxWidth,float Size,FLinearColor Tint)
+    const auto Caption=[&](const FString& Label,FVector2D P,float MaxWidth,float Size,FLinearColor Tint,float MaxHeight=0.f)
     {
      float TW=0,TH=0;
      GetTextSize(Label,TW,TH,nullptr,1.f);
-     const float FontScale=FMath::Min(Size*S,MaxWidth*SW/FMath::Max(1.f,TW));
+     float FontScale=FMath::Min(Size*S,MaxWidth*SW/FMath::Max(1.f,TW));
+     if(MaxHeight>0.f)FontScale=FMath::Min(FontScale,MaxHeight/FMath::Max(1.f,TH));
      DrawText(Label,Tint,P.X-TW*FontScale*.5f,P.Y-TH*FontScale*.5f,nullptr,FontScale,false);
     };
     Frame(At(.02f,0).X,At(0,.033f).Y,.96f*SW,.96f*SH,Ink,Gold);
@@ -1350,51 +1351,55 @@ void ACryptMobileHUD::DrawHUD()
     const bool InDetail=Hero->SkillDetail!=INDEX_NONE;
     const bool MagicPage=SkillBook::isMagic(SkillBook::index(Hero->SkillPage,0));
     const bool WeaponSkill=Hero->SkillPage==0 || Hero->SkillPage==1;
-    for(int32 Row=0;Row<(InDetail?1:CryptSkills::Rows);++Row)
+    const int32 RowCount=InDetail?1:SkillBook::rows(Hero->SkillPage);
+    const float RowScale=Layout.SkillRowScale(RowCount),RowUnit=SH*RowScale;
+    const float LineLimit=RowScale<1.f?.037f*RowUnit:0.f;
+    for(int32 Row=0;Row<RowCount;++Row)
     {
      const int32 I=InDetail?Hero->SkillDetail:SkillBook::index(Hero->SkillPage,Row);
      const auto& Entry=CryptSkills::Book[I];
      const auto Key=static_cast<CryptSkills::Id>(I);
      const int32 Rank=Hero->GetTraining().Ranks[I];
      const bool Flat=Key==CryptSkills::Id::Aim || Key==CryptSkills::Id::Armor || Key==CryptSkills::Id::Siphon;
-     const float Y=.34f+.108f*Row;
+     const float Y=Layout.SkillRowY(Row,RowCount);
      const auto P=At(.317f,Y);
      const bool OnSword=bAssignedSkill && I==Assigned.skill;
-     DrawRect(OnSword?FLinearColor(.08f,.29f,.21f):FLinearColor(.11f,.15f,.17f,.85f),At(.055f,Y).X,P.Y-.049f*SH,.524f*SW,.098f*SH);
-     DrawRect(Gold,At(.055f,Y).X,P.Y+.045f*SH,.524f*SW*Rank/CryptSkills::MaxRank,.004f*SH);
+     DrawRect(OnSword?FLinearColor(.08f,.29f,.21f):FLinearColor(.11f,.15f,.17f,.85f),At(.055f,Y).X,P.Y-.049f*RowUnit,.524f*SW,.098f*RowUnit);
+     DrawRect(Gold,At(.055f,Y).X,P.Y+.045f*RowUnit,.524f*SW*Rank/CryptSkills::MaxRank,.004f*RowUnit);
      if(WeaponSkill)
       Icon(Hero->SkillPage==0?EIcon::Sword:EIcon::Bow,At(.096f,Y),FMath::Min(.033f*SW,.039f*SH),Gold);
-     Caption(UTF8_TO_TCHAR(Entry.Name),At(WeaponSkill?.303f:.263f,Y-.020f),WeaponSkill?.319f:.395f,1.02f,Gold);
+     Caption(UTF8_TO_TCHAR(Entry.Name),At(WeaponSkill?.303f:.263f,Y-.020f*RowScale),WeaponSkill?.319f:.395f,1.02f,Gold,LineLimit);
      for(int32 Tier=0;Tier<3;++Tier)
-      DrawRect(OnSword && Tier==Assigned.tier?FLinearColor::White:Rank>=CryptSkills::Gates[Tier]?Gold:Bronze,At(.482f+.029f*Tier,Y-.030f).X,
-       P.Y-.030f*SH,.020f*SW,.019f*SH);
+      DrawRect(OnSword && Tier==Assigned.tier?FLinearColor::White:Rank>=CryptSkills::Gates[Tier]?Gold:Bronze,At(.482f+.029f*Tier,Y).X,
+       P.Y-.030f*RowUnit,.020f*SW,.019f*RowUnit);
      const FString Detail=FString::Printf(TEXT("%s  +%.1f%s%s"),UTF8_TO_TCHAR(Entry.Effect),
       Rank?Hero->GetTraining().Value(Key):Entry.Step,Flat?TEXT(""):TEXT("%"),Rank?TEXT(""):TEXT(" per rank"));
-     Caption(Detail,At(WeaponSkill?.355f:.317f,Y+.018f),WeaponSkill?.423f:.50f,.95f,FLinearColor::White);
+     Caption(Detail,At(WeaponSkill?.355f:.317f,Y+.018f*RowScale),WeaponSkill?.423f:.50f,.95f,FLinearColor::White,LineLimit);
      if(Trial)
      {
       if(!InDetail)
-       Frame(At(.595f,Y).X,P.Y-.049f*SH,.35f*SW,.098f*SH,FLinearColor(.08f,.24f,.21f),Bronze);
-      Caption(FString::Printf(TEXT("Rank %d/%d"),Rank,CryptSkills::MaxRank),At(.77f,Y-.020f),.31f,1.02f,Gold);
-      Caption(InDetail?TEXT("Temporary"):TEXT("View abilities"),At(.77f,Y+.018f),.31f,.96f,FLinearColor::White);
+       Frame(At(.595f,Y).X,P.Y-.049f*RowUnit,.35f*SW,.098f*RowUnit,FLinearColor(.08f,.24f,.21f),Bronze);
+      Caption(FString::Printf(TEXT("Rank %d/%d"),Rank,CryptSkills::MaxRank),At(.77f,Y-.020f*RowScale),.31f,1.02f,Gold,LineLimit);
+      Caption(InDetail?TEXT("Temporary"):TEXT("View abilities"),At(.77f,Y+.018f*RowScale),.31f,.96f,FLinearColor::White,LineLimit);
       continue;
      }
-     Caption(FString::Printf(TEXT("%d/50"),Rank),At(.77f,Y),.117f,1.f,Gold);
+     Caption(FString::Printf(TEXT("%d/50"),Rank),At(.77f,Y),.117f,1.f,Gold,2*LineLimit);
      for(int32 Delta=-1;Delta<=1;Delta+=2)
      {
-      const FVector2D ButtonPos=Layout.RankButton(Row,Delta);
+      const FVector2D ButtonPos=Layout.RankButton(Row,Delta,RowCount);
       const bool Enabled=Delta<0?Rank>0:(Rank<CryptSkills::MaxRank && Hero->SkillPoints()>0);
-      Frame(ButtonPos.X-.055f*SW,ButtonPos.Y-.049f*SH,.11f*SW,.098f*SH,
+      Frame(ButtonPos.X-.055f*SW,ButtonPos.Y-.049f*RowUnit,.11f*SW,.098f*RowUnit,
        Enabled?FLinearColor(.07f,.22f,.18f):Panel,Enabled?Gold:Bronze);
-      Caption(Delta<0?TEXT("-"):TEXT("+"),ButtonPos,.09f,1.6f,Enabled?FLinearColor::White:Bronze);
+      Caption(Delta<0?TEXT("-"):TEXT("+"),ButtonPos,.09f,1.6f,Enabled?FLinearColor::White:Bronze,2*LineLimit);
      }
     }
+    const bool MovementDetail=Hero->SkillDetail==int32(CryptSkills::Id::Slide) || Hero->SkillDetail==int32(CryptSkills::Id::Roll);
     if(InDetail)
     {
      const int32 I=Hero->SkillDetail;
      const auto& Track=CryptSkills::Tracks[I];
      const int32 Rank=Hero->GetTraining().Ranks[I];
-     const FString Trigger=WeaponSkill?FString(UTF8_TO_TCHAR(Track.Trigger)):
+     const FString Trigger=WeaponSkill || MovementDetail?FString(UTF8_TO_TCHAR(Track.Trigger)):
       FString(MagicPage?TEXT("Spellbook  /  "):TEXT("Activates on  /  "))+UTF8_TO_TCHAR(Track.Trigger);
      Caption(Trigger,At(.50f,.440f),.87f,1.06f,Gold);
      for(int32 Tier=0;Tier<3;++Tier)
@@ -1428,7 +1433,10 @@ void ACryptMobileHUD::DrawHUD()
       TEXT("Magic skills apply automatically when you cast matching spells."),At(.5f,.959f),.89f,.93f,Gold);
      return;
     }
-    const TCHAR* SkillHint=InDetail
+    const TCHAR* SkillHint=MovementDetail
+     ? (Trial?TEXT("Tap to preview. Drag to the sword. Aim with the left stick."):
+        TEXT("Drag an unlocked ability to the sword. Aim with the left stick."))
+     : InDetail
      ? (Trial?TEXT("Tap for a 3D demo   /   Drag an ability to the sword"):TEXT("Drag an unlocked ability to the sword"))
      : TEXT("Tap for abilities   /   Drag a skill to use its highest unlock");
     Caption(SkillHint,At(.5f,.959f),.89f,.93f,Gold);

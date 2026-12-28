@@ -889,7 +889,121 @@ _WEAPON_BEATS = {
         (49, "loose", "bowup", 31, -8, -2, 4),
         (64, "low", "bow", 14, 2, 0, 3)),
 }
-_SKILL_ORDER = (*_SKILL_BEATS, *_WEAPON_BEATS)
+
+# Pelvis turn, shoulder dip, spine curl, chin tuck, left/right hip, knee
+# and ankle rotations in degrees. Blender local forward is -Y.
+_MOBILITY = {
+    "Slide": (
+        (0,   0,  0,   1,   0,    0,   0,   0,    0,   0,   0),
+        (9,   7,  3,  11,  -9,  -32,  40, -15,  -28,  47, -26),
+        (17, -8,  7,   2,  11,  -68,  44,   0,  -83, 107, -15),
+        (27,-25,  9,  -7,  29,  -60,  20,  10, -118, 152, -10),
+        (45,-27, 11, -12,  34,  -57,  18,   8, -118, 153, -12),
+        (58,-24,  8,   6,  25,  -61,  20,   9, -118, 152, -10),
+        (67,-15,  5,  34,   8,  -87,  50,  10, -115, 143, -14),
+        (75,  8,  3,  32, -19,  -98, 101, -11, -106, 130, -28),
+        (84, 10,  1,  10, -13,  -38,  43, -15,  -39,  54, -25),
+        (90,  0,  0,   1,   0,    0,   0,   0,    0,   0,   0),
+    ),
+    "Roll": (
+        (0,    0,   0,  1,  0,    0,   0,   0,    0,   0,   0),
+        (9,   12,   3, 13,-14,  -43,  46, -15,  -36,  54, -30),
+        (17,  23,   8, 29,-15,  -93, 103, -32,  -84, 114, -47),
+        (25,  43,  15, 44, 27, -117, 121, -31,  -95,  99, -23),
+        (32,  74,  21, 66, 68, -116, 135, -16,  -92,  93,  -8),
+        (42, 144,  14, 72, 74, -115, 138, -17, -110, 123, -11),
+        (52, 228,   3, 58, 59, -109, 135, -18, -115, 124, -10),
+        (61, 300,  -6, 43, 22,  -90, 120, -17,  -80, 137, -27),
+        (69, 345,  -5, 49,  5,  -91, 114,  -8, -101, 139, -24),
+        (77, 370,  -3, 33,-15,  -85,  92, -17,  -99, 114, -25),
+        (84, 368,  -1, 13,-14,  -38,  44, -14,  -46,  60, -22),
+        (90, 360,   0,  1,  0,    0,   0,   0,    0,   0,   0),
+    ),
+}
+
+_MOBILITY_ARMS = {
+    "Slide": (
+        (0, *_SKILL_ARMS["rest"]),
+        (10, 45, 35, 95, 10, 0, 14),
+        (24, 47, 157, 21, 140, 0, 23),
+        (46, 50, 153, 24, 138, 0, 20),
+        (63, 44, 142, 27, 78, 0, 15),
+        (75, 74, 18, 105, 8, 0, 10),
+        (90, *_SKILL_ARMS["rest"]),
+    ),
+    "Roll": (
+        (0, *_SKILL_ARMS["rest"]),
+        (10, 46, 33, 83, 9, 0, 18),
+        (23, 86, 14, 98, 8, -24, 8),
+        (30, 83, 13, 129, -15, -9, 18),
+        (39, 47, 29, 132, -28, 0, 13),
+        (58, 35, 14, 103, -17, 0, 13),
+        (70, 62, 15, 97, 2, 0, 10),
+        (78, 72, 24, 95, 6, 0, 11),
+        (90, *_SKILL_ARMS["rest"]),
+    ),
+}
+
+
+def mobility_pose(rig, skill, phase):
+    bones = rig.pose.bones
+    t = phase * SKILL_FRAMES
+    pitch, dip, bend, chin, *legs = arm_curve(_MOBILITY[skill], t)
+    turn = Quaternion(X, pitch) @ Quaternion(Y, dip)
+    # Quaternion(axis, angle) wraps past pi. Keep the full-turn keys continuous.
+    if pitch > math.pi:
+        turn.negate()
+    orient(bones["pelvis"], turn)
+    orient(bones["spine"], Quaternion(X, .51 * bend))
+    orient(bones["chest"], Quaternion(X, .49 * bend))
+    scoop = smooth(24, 34, t) * (1 - smooth(45, 57, t)) if skill == "Roll" else 0.
+    orient(bones["neck"], Quaternion(Y, .54 * scoop) @ Quaternion(X, .55 * chin))
+    orient(bones["head"], Quaternion(X, .45 * chin))
+    for i, side in enumerate(("L", "R")):
+        hip, knee, ankle = legs[3*i:3*i + 3]
+        sign = 2*i - 1
+        orient(bones["thigh_"+side], Quaternion(Y, -sign * .18 * abs(hip)) @ Quaternion(X, hip))
+        rotate(bones["shin_"+side], X, knee)
+        rotate(bones["foot_"+side], X, ankle)
+        arm_pose(bones, side, arm_curve(_MOBILITY_ARMS[skill], t), 1.)
+
+
+def reset_pose(rig):
+    for bone in rig.pose.bones:
+        bone.rotation_mode = "QUATERNION"
+        bone.rotation_quaternion = (1, 0, 0, 0)
+        bone.location = (0, 0, 0)
+        bone.scale = (1, 1, 1)
+
+
+def mobility_offsets(body, rig, skill):
+    """Keep the posed mesh over the capsule as support transfers from boots to hands and back."""
+    # Measure actual skin and boot contacts before creating any action curves.
+    offsets = []
+    for frame in range(SKILL_FRAMES + 1):
+        reset_pose(rig)
+        phase = frame / SKILL_FRAMES
+        mobility_pose(rig, skill, phase)
+        hair_pose(rig, "Attack", phase)
+        bpy.context.view_layer.update()
+        box = body.evaluated_get(bpy.context.evaluated_depsgraph_get()).bound_box
+        center = (min(v[1] for v in box) + max(v[1] for v in box)) * .5
+        offsets.append(Vector((0, -center, -min(v[2] for v in box))))
+
+    # Ease support changes without letting the mesh dip through the floor.
+    local = rig.pose.bones["pelvis"].bone.matrix_local.to_3x3().inverted()
+    for frame, offset in enumerate(offsets):
+        filtered = Vector()
+        for i, weight in enumerate((1, 4, 6, 4, 1)):
+            filtered += offsets[min(SKILL_FRAMES, max(0, frame+i-2))] * (weight / 16.)
+        filtered.z = max(offset.z, filtered.z)
+        if skill == "Roll":
+            # Push off the hands and clear the crown before meeting the upper back.
+            filtered.z += .06 * smooth(32, 37, frame) * (1 - smooth(40, 46, frame))
+        yield local @ filtered * smooth(0, 4, min(frame, SKILL_FRAMES - frame))
+
+
+_SKILL_ORDER = (*_SKILL_BEATS, *_WEAPON_BEATS, *_MOBILITY)
 SKILL_CLIPS = tuple(f"Skill{i:02d}" for i in range(len(_SKILL_ORDER)))
 SKILL_FRAMES = 3 * FPS // 2
 
@@ -905,7 +1019,10 @@ def skill_stance(rig, turn, pitch, flank, sink, recoil=0.):
 
 
 def skill_pose(rig, skill, phase):
-    """Preview or execute each skill on a planted base, ending at rest."""
+    """Preview or execute each skill, ending at rest."""
+    if skill in _MOBILITY:
+        mobility_pose(rig, skill, phase)
+        return
     t = phase * SKILL_FRAMES
     bones = rig.pose.bones
     if skill in _WEAPON_BEATS:
@@ -938,7 +1055,7 @@ def skill_pose(rig, skill, phase):
 def check_skills(scene, rig, data):
     """Measure the baked poses, including the return seam and both boot anchors."""
     signatures = set()
-    for name in SKILL_CLIPS:
+    for name, skill in zip(SKILL_CLIPS, _SKILL_ORDER):
         action = data.nla_tracks["Ocean_" + name].strips[0].action
         data.action = action
         start, end = map(round, action.frame_range)
@@ -952,7 +1069,8 @@ def check_skills(scene, rig, data):
             sample = {b.name: b.matrix.copy() for b in bones}
             if first is None:
                 first = sample
-            for key in ("root", "foot_L", "foot_R"):
+            moving = skill in _MOBILITY and start < frame < end
+            for key in (("root",) if moving else ("root", "foot_L", "foot_R")):
                 if (sample[key].translation - bones[key].bone.head_local).length > .002:
                     raise RuntimeError("Demonstration moved " + key + " in " + name)
             if previous:
@@ -960,6 +1078,13 @@ def check_skills(scene, rig, data):
                     dot = sample[key].to_quaternion().dot(previous[key].to_quaternion())
                     if abs(dot) < math.cos(math.radians(35) / 2):
                         raise RuntimeError(f"Joint snap in {name} {key} at {frame}")
+            if frame - start == 42:
+                hip = sample["pelvis"].translation
+                boot = sample["foot_L"].translation
+                if skill == "Slide" and (hip.z > .32 or boot.z > .16 or boot.y > hip.y - .65):
+                    raise RuntimeError("Slide lost its low, extended boot")
+                if skill == "Roll" and sample["head"].translation.z > hip.z - .30:
+                    raise RuntimeError("Roll lost its inverted tuck")
             if frame - start in (14, 26, 27, 38, 39, 51, 55):
                 for key in ("hand_R", "hand_L", "pelvis"):
                     signature.extend(round(v, 3) for v in sample[key].translation)
@@ -969,8 +1094,8 @@ def check_skills(scene, rig, data):
             raise RuntimeError("Skill has a non-looping seam: " + name)
         signatures.add(tuple(signature))
         data.action = None
-    if len(signatures) != 36:
-        raise RuntimeError("Expected 36 unique skill demonstrations")
+    if len(signatures) != 38:
+        raise RuntimeError("Expected 38 unique skill demonstrations")
     print("OCEAN_SKILL_CHECK", len(signatures), "unique demonstrations", flush=True)
 
 
@@ -1178,8 +1303,9 @@ def sleep_pose(rig, phase):
         two_bone_leg(thigh, shin, foot, thigh.bone.head_local, target, Quaternion(), .17, sign * .25)
 
 
-def make_clips(scene, rig, source):
+def make_clips(scene, rig, source, body):
     rig.animation_data_clear()
+    offsets = {skill: list(mobility_offsets(body, rig, skill)) for skill in _MOBILITY}
     action_data = rig.animation_data_create()
     gait_lengths = {"Walk": 52, "WalkDiagonal": 54, "Run": 40, "RunDiagonal": 42, "WalkAttack": 52, "RunAttack": 40}
     custom_lengths = {"SwordThrust": 43, "WalkSwordThrust": 43, "RunSwordThrust": 43, "Spin": 67, "Swim": 90, "PokerSit": 180, "Sleep": 4 * FPS, "SwordAttack": 47, "WalkSwordAttack": 47, "RunSwordAttack": 47, **{prefix+"SwordAttack"+str(i): (44 if i==2 else 52) for prefix in ("","Walk","Run") for i in (2,3)}}
@@ -1199,11 +1325,7 @@ def make_clips(scene, rig, source):
         action = action_data.action
         for sample in range(length + 1):
             phase = sample / length
-            for bone in rig.pose.bones:
-                bone.rotation_mode = "QUATERNION"
-                bone.rotation_quaternion = (1, 0, 0, 0)
-                bone.location = (0, 0, 0)
-                bone.scale = (1, 1, 1)
+            reset_pose(rig)
             if walking:
                 # Cover the same ground during the timed cast without speeding up the boots.
                 stride = (phase * length / FPS * 4.7 / STRIDE[True][0]) % 1. if name == "RunCast" else phase
@@ -1235,7 +1357,10 @@ def make_clips(scene, rig, source):
             if name == "Idle":
                 idle_pose(rig, phase)
             if name in skills:
-                skill_pose(rig, skills[name], phase)
+                skill = skills[name]
+                skill_pose(rig, skill, phase)
+                if skill in offsets:
+                    rig.pose.bones["pelvis"].location = offsets[skill][sample]
                 hair_pose(rig, "Attack", phase)
             elif name in CAST_CLIPS:
                 hair_pose(rig, "Jump" if name=="CastLeap" else "Attack", phase)
@@ -1495,7 +1620,7 @@ def main():
     refine_character_finish(body, target_path)
     add_hair_rig(body, rig)
     scene.render.fps = FPS
-    make_clips(scene, rig, originals)
+    make_clips(scene, rig, originals, body)
     check_locomotion(scene, rig)
     audit_arm_deformation(scene, body, rig, target_path)
     export_arm_review(scene, body, rig, target_path)

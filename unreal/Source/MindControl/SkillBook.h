@@ -8,28 +8,34 @@ namespace SkillBook
  using Training=CryptSkills::Training;
 
  // UI order is independent of the rank array, FBX names and saved slot codes.
- inline constexpr Id Pages[][CryptSkills::Rows]={
+ inline constexpr Id Pages[][CryptSkills::Rows+2]={
   {Id::Cleave,Id::Riposte,Id::Flurry,Id::Sword,Id::Thrust,Id::Combo},
   {Id::SplitShot,Id::PiercingShot,Id::ArrowRain,Id::Bow,Id::Aim,Id::Draw},
-  {Id::Fists,Id::Axe,Id::Spear,Id::Whirlwind,Id::Sweep,Id::Balance},
+  {Id::Slide,Id::Roll,Id::Fists,Id::Axe,Id::Spear,Id::Whirlwind,Id::Sweep,Id::Balance},
   {Id::Technique,Id::Critical,Id::Execute,Id::Range,Id::Quiver,Id::Breath},
   {Id::Fire,Id::Storm,Id::Chain,Id::Reach,Id::Focus,Id::Haste},
   {Id::Armor,Id::Dodge,Id::FlameWard,Id::StormWard,Id::Recovery,Id::Siphon}
  };
  inline constexpr int PageCount=sizeof(Pages)/sizeof(*Pages);
+ inline constexpr int rows(int page)
+ {
+  return page<0 || page>=PageCount?0:CryptSkills::Rows+(page==2?2:0);
+ }
  inline constexpr int index(int page,int row)
  {
-  return page>=0 && page<PageCount && row>=0 && row<CryptSkills::Rows?int(Pages[page][row]):-1;
+  return page>=0 && page<PageCount && row>=0 && row<rows(page)?int(Pages[page][row]):-1;
  }
  inline constexpr bool complete()
  {
   bool seen[CryptSkills::Count]={};
-  for(const auto& page:Pages)for(Id id:page)
+  for(int page=0;page<PageCount;++page)for(int row=0;row<rows(page);++row)
   {
+   const Id id=Pages[page][row];
    if(id==Id::Count || seen[int(id)])return false;
    seen[int(id)]=true;
   }
-  return PageCount*CryptSkills::Rows==CryptSkills::Count;
+  for(bool found:seen)if(!found)return false;
+  return true;
  }
  static_assert(complete());
  inline constexpr bool isMagic(int skill){return skill>=int(Id::Fire) && skill<=int(Id::Haste);}

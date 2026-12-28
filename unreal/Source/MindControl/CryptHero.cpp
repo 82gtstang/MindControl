@@ -440,7 +440,7 @@ void ACryptHero::Tick(float DeltaSeconds)
   const bool bSwimming=bSwimmingPool;
   const float AudioSpeed=GetVelocity().Size();
   // Driven gaits trigger their sounds from the animated footfall below.
-  const bool bUseStepTimer=!OceanIdle || OceanActionTime>0.f;
+  const bool bUseStepTimer=(!OceanIdle || OceanActionTime>0.f) && !MeleeMovement::isMove(MotionSkill);
   if(StepAudioTime<=0.f && AudioSpeed>20.f && (bSwimming || (bUseStepTimer && GetCharacterMovement()->IsMovingOnGround())))
   {
    if(USoundBase* StepSound=bSwimming?SwimSound:FootstepSound)
@@ -752,7 +752,7 @@ void ACryptHero::UpdateSwimming(float DeltaSeconds)
 
 void ACryptHero::JumpOrSwim()
 {
- if(IsSeated())return;
+ if(IsSeated() || MeleeMovement::isMove(SkillStrike.action.skill))return;
  if(SailingShip.IsValid()) return;
  if(!bSwimmingPool)
  {
@@ -1769,11 +1769,9 @@ void ACryptHero::RestoreProgress()
  }
  GetCharacterMovement()->StopMovementImmediately();
  StrikeDuration=0.f;
- SkillStrike.reset();
- SkillVictim.Reset();
+ ResetSkillStrike();
  PendingBlock=0.f;
  SkillDrag.cancel();
- if(!IsPreviewingSkill())ShowSkillWeapon(INDEX_NONE);
  SwordComboStep=0; QueuedSwordModes.Reset();
  StrikeTrail.Reset();
  AttackCooldown=0.f;
@@ -2001,7 +1999,7 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
     ToggleSkillTrial();
    else
    {
-    for(int32 I=0;I<CryptSkills::Count/CryptSkills::Rows;++I)
+    for(int32 I=0;I<SkillBook::PageCount;++I)
      if(Layout.HitSchool(TouchPoint,I)) { SkillPage=I; SkillDetail=INDEX_NONE; return; }
     const bool InDetail=SkillDetail!=INDEX_NONE;
     const bool Trial=IsSkillTrial();
@@ -2016,10 +2014,11 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
        return;
       }
     }
-    for(int32 Row=0;Row<(InDetail?1:CryptSkills::Rows);++Row)
+    const int32 RowCount=InDetail?1:SkillBook::rows(SkillPage);
+    for(int32 Row=0;Row<RowCount;++Row)
     {
      const int32 Index=InDetail?SkillDetail:SkillBook::index(SkillPage,Row);
-     if(Layout.HitSkillName(TouchPoint,Row,Trial))
+     if(Layout.HitSkillName(TouchPoint,Row,Trial,RowCount))
      {
       if(MagicPage)SkillDetail=Index;
       else SkillDrag.begin(int32(FingerIndex),Index,INDEX_NONE,TouchPoint.X,TouchPoint.Y);
@@ -2027,7 +2026,7 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
      }
      if(Trial) continue;
      for(int32 Delta=-1;Delta<=1;Delta+=2)
-      if(Layout.HitRank(TouchPoint,Row,Delta))
+      if(Layout.HitRank(TouchPoint,Row,Delta,RowCount))
       {
        if(Training.Change(Level,Index,Delta))
        {
@@ -2368,11 +2367,9 @@ void ACryptHero::ReceiveCombatHit(float Rating,float Dexterity,ECryptDamage Elem
  Stamina=100.f;
  Mana=75.f;
  StrikeDuration=0.f;
- SkillStrike.reset();
- SkillVictim.Reset();
+ ResetSkillStrike();
  PendingBlock=0.f;
  SkillDrag.cancel();
- if(!IsPreviewingSkill())ShowSkillWeapon(INDEX_NONE);
  SwordComboStep=0; QueuedSwordModes.Reset();
  AttackCooldown=0.f;
  SpellCooldown=0.f;

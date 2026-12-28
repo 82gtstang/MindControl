@@ -1,5 +1,6 @@
 #pragma once
 #include "SwordSlot.h"
+#include "MeleeMovement.h"
 
 namespace SwordSlot
 {
@@ -33,7 +34,7 @@ namespace SwordSlot
   if(id==Skill::Spear)return 365.f;
   return id==Skill::Cleave?310.f:260.f;
  }
- inline constexpr int beats(Skill id){return id==Skill::Flurry?3:1;}
+ inline constexpr int beats(Skill id){return MeleeMovement::isMove(int(id))?0:id==Skill::Flurry?3:1;}
  inline constexpr float multiplier(Skill id)
  {
   return id==Skill::Flurry?.55f:id==Skill::Riposte?1.35f:id==Skill::ArrowRain?.8f:1.f;
