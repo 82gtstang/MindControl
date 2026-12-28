@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
+#include "HerbPortrait.h"
 #include "CryptMobileHUD.generated.h"
 UCLASS()
 class MINDCONTROL_API ACryptMobileHUD : public AHUD
@@ -8,8 +9,15 @@ class MINDCONTROL_API ACryptMobileHUD : public AHUD
  GENERATED_BODY()
 public:
  virtual void DrawHUD() override;
+ bool DrawPlantModel(int32 Kind,float CenterX,float CenterY,float Size,bool bLive);
 
 private:
+ UPROPERTY() TArray<TObjectPtr<class UTexture2D>> HerbViews;
+ TSharedPtr<HerbPortrait::Album> HerbAlbum;
+ bool bTriedHerbs=false;
+ int32 PortraitKind=INDEX_NONE;
+ float PortraitYaw=0.f,PortraitPitch=0.f;
+ double NextPortrait=0.;
  void DrawInn(const class ACryptHero& Hero,float W,float H);
  void DrawGrimoire(const ACryptHero& Hero,float W,float H);
  void DrawBookShortcut(const ACryptHero& Hero,float W,float H);

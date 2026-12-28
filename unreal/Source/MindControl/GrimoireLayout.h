@@ -47,6 +47,13 @@ namespace Grimoire
   Rect row(int i) const {return box(43,202+i*70.f,492,67);}
   Rect prev() const {return box(43,634,144,71);}
   Rect next() const {return box(391,634,144,71);}
+  // The recipe gutters, portrait and large inspection controls share these
+  // bounds with touch handling, including on tall foldable displays.
+  Rect ingredient(int i) const {return box(641,367+i*54.f,502,53);}
+  Rect specimen() const {return box(622,120,240,278);}
+  Rect orbit() const {return box(246,106,708,538);}
+  Rect inspectPrev() const {return box(52,326,180,96);}
+  Rect inspectNext() const {return box(968,326,180,96);}
   Rect cast() const {return box(641,615,502,82);}
   Rect track() const {return box(641,530,502,75);}
   Rect camp() const {return box(641,621,502,76);}

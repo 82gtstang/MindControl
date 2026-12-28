@@ -22,6 +22,8 @@ void ACryptHero::TickSpellcraft(float DeltaSeconds)
 {
  if(!IsLocallyControlled())return;
  Ingredients.minutes+=DeltaSeconds;
+ if(bSpellBookOpen && bPlantPage && !bInspectPlant)
+  PlantYaw=FMath::Fmod(PlantYaw+.25f*DeltaSeconds,2.f*PI);
  FieldUpdate-=DeltaSeconds;
  if(FieldUpdate<=0.f)UpdateField();
  if(ChopTime>0.f)
@@ -185,7 +187,9 @@ void ACryptHero::OpenReagents()
 void ACryptHero::CloseBook()
 {
  const bool Trade=bReagentShop;
- bSpellBookOpen=bReagentShop=false;
+ bSpellBookOpen=bReagentShop=bInspectPlant=false;
+ PlantYaw=PlantPitch=0.f;
+ OrbitFinger=INDEX_NONE;
  SpellFeedback.Reset();
  if(!Trade)bInventoryOpen=false;
  if(auto* PC=Cast<APlayerController>(GetController()))PC->SetVirtualJoystickVisibility(true);
@@ -201,6 +205,17 @@ bool ACryptHero::HandleBookTouch(float W,float H,const FVector2D& Point)
   if(bInventoryOpen && bGearPage && HasHerbShop() && SkillPage==INDEX_NONE &&
      !bAudioSettings && !bSatchelJournal && Hit(Page.shop())){OpenReagents();return true;}
   return false;
+ }
+ // Consume the whole inspection screen. Its arrow buttons browse species,
+ // while the centre is reserved for the finger rotating the mesh.
+ if(bSpellBookOpen && bInspectPlant)
+ {
+  if(Hit(Page.close()))bInspectPlant=false;
+  else if(Hit(Page.inspectPrev()))SelectedPlant=(SelectedPlant+Spellcraft::Wood-1)%Spellcraft::Wood;
+  else if(Hit(Page.inspectNext()))SelectedPlant=(SelectedPlant+1)%Spellcraft::Wood;
+  else return true;
+  PlantYaw=PlantPitch=0.f;
+  return true;
  }
  if(Hit(Page.close())){CloseBook();return true;}
  SpellFeedback.Reset();
@@ -224,6 +239,25 @@ bool ACryptHero::HandleBookTouch(float W,float H,const FVector2D& Point)
  }
  if(Hit(Page.spells())){bPlantPage=false;return true;}
  if(Hit(Page.plants())){bPlantPage=true;return true;}
+ if(bPlantPage && SelectedPlant>=0 && SelectedPlant<Spellcraft::Wood && Hit(Page.specimen()))
+ {
+  PlantYaw=PlantPitch=0.f;
+  bInspectPlant=true;
+  return true;
+ }
+ if(!bPlantPage && Spellcraft::known(SelectedSpell))
+ {
+  int32 IngredientRow=0;
+  for(int Kind:Spellcraft::Spells[SelectedSpell].needs)
+  {
+   if(Kind<0 || Kind>=Spellcraft::Wood)continue;
+   if(!Hit(Page.ingredient(IngredientRow++)))continue;
+   // Leave the highlighted recipe intact so Spells returns to it.
+   SelectedPlant=Kind;
+   bPlantPage=true;
+   return true;
+  }
+ }
  int32& Choice=bPlantPage?SelectedPlant:SelectedSpell;
  const int32 Total=bPlantPage?int32(Spellcraft::PlantCount):int32(Spellcraft::SpellCount);
  const int32 Start=Choice/Grimoire::Rows*Grimoire::Rows;

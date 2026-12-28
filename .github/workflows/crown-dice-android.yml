@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Ravenshollow • Gilded Crown • Spell book, 15 textured herbs and woodcutting
+run-name: Ravenshollow • Gilded Crown • Interactive 3D herb book and twelve casting effects
 on:
   workflow_dispatch:
     inputs:
@@ -31,7 +31,7 @@ jobs:
           /tmp/fair-gestures
       - name: Verify spell unlocks, plant costs, camp clock and mobile touch layout
         run: |
-          for test in test layout; do
+          for test in test layout effects portrait; do
             g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/spellcraft/$test.cpp -o /tmp/spellcraft-$test
             /tmp/spellcraft-$test
           done
@@ -461,6 +461,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Medieval mesh generation failed' }
           & $blender.FullName -b -t 2 --python-exit-code 1 --python tools/spell_botany.py -- "$env:MEDIEVAL_ASSET_DIR"
           if ($LASTEXITCODE -ne 0) { throw 'Spell herb geometry or textures failed' }
+          $book = Join-Path $env:GITHUB_WORKSPACE 'unreal/Content/SpellBook'
+          New-Item -ItemType Directory -Force -Path $book | Out-Null
+          Copy-Item -LiteralPath (Join-Path $env:MEDIEVAL_ASSET_DIR 'Book.bin') -Destination $book -Force
+          if ((Get-Item (Join-Path $book 'Book.bin')).Length -le 3145736) { throw 'Incomplete spell book meshes' }
           & $blender.FullName -b -t 2 --python-exit-code 1 --python tests/ravenshollow/check_interiors.py -- "$env:MEDIEVAL_ASSET_DIR"
           if ($LASTEXITCODE -ne 0) { throw 'Ravenshollow entrance or stair blocked' }
           & $blender.FullName -b -t 2 --python-exit-code 1 --python tools/raven_grove.py -- "$env:MEDIEVAL_ASSET_DIR"
@@ -748,7 +752,18 @@ jobs:
             $cooked = @(Get-ChildItem "unreal\Saved\Cooked\Android*\MindControl\Content\Environment\MindControl\Medieval\$asset\$asset.uasset" -ErrorAction SilentlyContinue)
             if (!$cooked.Count) { throw "Missing cooked Ravenshollow mesh $asset" }
           }
-          Write-Host 'Verified cooked meshes for all 15 spell plants.'
+          if (!(Test-Path "unreal\Saved\Cooked\Android*\MindControl\Content\Environment\MindControl\Medieval\M_SpellLight.uasset")) {
+            throw 'Spell light material missing from Android'
+          }
+          $pakTool = Join-Path $env:UE_ROOT 'Engine\Binaries\Win64\UnrealPak.exe'
+          $foundBook = $false
+          foreach ($pak in Get-ChildItem 'unreal\Saved\StagedBuilds' -Filter '*.pak' -Recurse) {
+            $contents = & $pakTool $pak.FullName -List
+            if ($contents | Select-String -SimpleMatch 'Book.bin' -Quiet) { $foundBook=$true; break }
+          }
+          if (!$foundBook) { throw 'The 3D book geometry and atlas were not found in staged Android paks.' }
+          Write-Host 'Verified SpellBook/Book.bin in the Android pak.'
+          Write-Host 'Verified cooked meshes for all 15 spell plants and the spell light material.'
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $obbHash = (Get-FileHash 'unreal\Saved\StagedBuilds\Android.obb').Hash
           foreach ($apk in $apks) {

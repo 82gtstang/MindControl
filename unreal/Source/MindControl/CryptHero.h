@@ -30,6 +30,8 @@ class MINDCONTROL_API ACryptHero : public ACharacter
 public:
  ACryptHero();
  bool bSpellBookOpen=false,bReagentShop=false,bPlantPage=false;
+ bool bInspectPlant=false;
+ float PlantYaw=0.f,PlantPitch=0.f;
  int32 SelectedSpell=0,SelectedPlant=0,TrackedPlant=INDEX_NONE;
  FString SpellFeedback;
  FString BookClock() const;
@@ -180,6 +182,9 @@ protected:
  void SetThumbAction(ECryptThumbAction Action);
  ECryptThumbAction ThumbAction=ECryptThumbAction::Jump;
  int32 ThumbFinger=INDEX_NONE;
+ int32 OrbitFinger=INDEX_NONE;
+ float OrbitRate=0.f;
+ FVector2D OrbitStart=FVector2D::ZeroVector;
  FVector2D ThumbStart=FVector2D::ZeroVector;
  float ThumbStartTime=0.f;
  bool InteractWithShip();

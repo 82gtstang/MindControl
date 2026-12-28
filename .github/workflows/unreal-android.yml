@@ -410,6 +410,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Medieval mesh generation failed' }
           & $blender.FullName -b -t 2 --python-exit-code 1 --python tools/spell_botany.py -- "$env:MEDIEVAL_ASSET_DIR"
           if ($LASTEXITCODE -ne 0) { throw 'Spell herb geometry or textures failed' }
+          $book = Join-Path $env:GITHUB_WORKSPACE 'unreal/Content/SpellBook'
+          New-Item -ItemType Directory -Force -Path $book | Out-Null
+          Copy-Item -LiteralPath (Join-Path $env:MEDIEVAL_ASSET_DIR 'Book.bin') -Destination $book -Force
+          if ((Get-Item (Join-Path $book 'Book.bin')).Length -le 3145736) { throw 'Incomplete spell book meshes' }
           & $blender.FullName -b -t 2 --python-exit-code 1 --python tests/ravenshollow/check_interiors.py -- "$env:MEDIEVAL_ASSET_DIR"
           if ($LASTEXITCODE -ne 0) { throw 'Ravenshollow entrance or stair blocked' }
           & $blender.FullName -b -t 2 --python-exit-code 1 --python tools/raven_grove.py -- "$env:MEDIEVAL_ASSET_DIR"

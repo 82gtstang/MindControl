@@ -89,6 +89,8 @@ for name in names:
                 raise RuntimeError("Cannot save "+dest_path)
         unreal.EditorAssetLibrary.save_directory(target,only_if_is_dirty=False,recursive=True)
     unreal.log("MEDIEVAL_IMPORTED "+name)
+import spell_light
+spell_light.build(dest)
 unreal.log("MEDIEVAL_IMPORT_COMPLETE "+str(len(names)))
 
 

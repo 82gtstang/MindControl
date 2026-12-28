@@ -1,5 +1,7 @@
 #include "CryptHero.h"
 #include "GatheringWorld.h"
+#include "SpellCastVisual.h"
+#include "GrimoireLayout.h"
 #include "StagInn.h"
 #include "Engine/TargetPoint.h"
 #include "GildedCrownService.h"
@@ -589,6 +591,7 @@ void ACryptHero::SetupPlayerInputComponent(UInputComponent* Input)
  Super::SetupPlayerInputComponent(Input);
  Input->BindTouch(IE_Pressed,this,&ACryptHero::TouchPressed);
  Input->BindTouch(IE_Released,this,&ACryptHero::TouchReleased);
+ Input->BindTouch(IE_Repeat,this,&ACryptHero::TouchMoved);
  Input->BindAxis("MoveForward",this,&ACryptHero::MoveForward);
  Input->BindAxis("MoveRight",this,&ACryptHero::MoveRight);
  Input->BindAxis("Turn",this,&ACryptHero::Turn);
@@ -1803,6 +1806,18 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
   if(Choice!=INDEX_NONE) PokerAction(Choice);
   return;
  }
+ if(bSpellBookOpen && bInspectPlant)
+ {
+  if(OrbitFinger!=INDEX_NONE)return;
+  const auto Area=Grimoire::Layout(W,H).orbit();
+  if(Area.hit(TouchPoint.X,TouchPoint.Y))
+  {
+   OrbitFinger=int32(FingerIndex);
+   OrbitStart=TouchPoint;
+   OrbitRate=PI/FMath::Max(1.f,FMath::Min(Area.w,Area.h));
+   return;
+  }
+ }
  if(HandleBookTouch(W,H,TouchPoint))return;
  if(!bInventoryOpen && !bBowAiming)
  {
@@ -2027,6 +2042,15 @@ void ACryptHero::SetThumbAction(ECryptThumbAction Action)
 
 void ACryptHero::TouchMoved(ETouchIndex::Type FingerIndex,FVector Location)
 {
+ if(bInspectPlant && OrbitFinger==int32(FingerIndex))
+ {
+  const FVector2D At(Location.X,Location.Y);
+  const FVector2D Motion=At-OrbitStart;
+  PlantYaw=FMath::Fmod(PlantYaw+float(Motion.X)*OrbitRate,2.f*PI);
+  PlantPitch=FMath::Clamp(PlantPitch+float(Motion.Y)*OrbitRate,-1.78f,1.28f);
+  OrbitStart=At;
+  return;
+ }
  if(ThumbFinger!=int32(FingerIndex) || !GEngine || !GEngine->GameViewport) return;
  FVector2D Size;
  GEngine->GameViewport->GetViewportSize(Size);
@@ -2040,6 +2064,7 @@ void ACryptHero::TouchMoved(ETouchIndex::Type FingerIndex,FVector Location)
 
 void ACryptHero::TouchReleased(ETouchIndex::Type FingerIndex,FVector Location)
 {
+ if(OrbitFinger==int32(FingerIndex)){OrbitFinger=INDEX_NONE;return;}
  if(bSwordInputHeld && SwordInputFinger==int32(FingerIndex))
  {
   if(ThumbFinger==int32(FingerIndex)) ThumbFinger=INDEX_NONE;
@@ -2318,10 +2343,7 @@ void ACryptHero::CastFormula(int32 Index)
    case Spellcraft::Restore: Health=Stamina=100.f;CleanTime=90.f;break;
    default: break;
   }
-  const FVector Side=GetActorRightVector()*42.;
-  const FLinearColor Aura=Index==Spellcraft::Veil?FLinearColor(.55f,.12f,1.f):FLinearColor(.16f,1.f,.57f);
-  ShowSpell(Start+Side-FVector(0,0,95),Start+Side+FVector(0,0,33),ECryptDamage::Storm,Aura);
-  ShowSpell(Start-Side-FVector(0,0,95),Start-Side+FVector(0,0,33),ECryptDamage::Storm,Aura);
+  SpellCastVisual::Play(this,Index,{});
   TriggerSkill(Skill::Focus,nullptr);
   TriggerSkill(Skill::Haste,nullptr);
   return;
@@ -2329,9 +2351,8 @@ void ACryptHero::CastFormula(int32 Index)
  VeilTime=0.f;
  const bool bDark=Index==Spellcraft::Venom || Index==Spellcraft::Drain;
  const ECryptDamage Element=bFire?ECryptDamage::Fire:bDark?ECryptDamage::Poison:ECryptDamage::Storm;
- const FLinearColor Color=bFire?FLinearColor(1.f,.25f,.045f):bDark?FLinearColor(.58f,.15f,.86f):FLinearColor(.35f,.72f,1.f);
  const FVector Hit=Target->GetActorLocation()+FVector(0,0,22);
- ShowSpell(Start,Hit,Element,Color);
+ TArray<FVector> Impacts{Hit};
  const float SpellBefore=Target->GetRemainingHealth();
  if(Index==Spellcraft::Venom)
  {
@@ -2353,7 +2374,8 @@ void ACryptHero::CastFormula(int32 Index)
    for(auto* Other:Others)
    {
     const auto End=Other->GetActorLocation();
-    ShowSpell(End+FVector(0,0,285),End,Element,Color);
+    if(Impacts.Num()<8)Impacts.Add(End+FVector(0,0,22));
+    else ShowSpell(End+FVector(0,0,285),End,Element,FLinearColor(.35f,.72f,1.f));
     Other->Pin(5.f);
     Other->TakeHit(Power,GetDexterity(),Element);
    }
@@ -2364,7 +2386,7 @@ void ACryptHero::CastFormula(int32 Index)
  if(FVector::DistSquared(Start,Hit)>600.*600.) TriggerSkill(Skill::Reach,Target,SpellBefore-Target->GetRemainingHealth());
  TriggerSkill(Skill::Focus,Target);
  TriggerSkill(Skill::Haste,Target);
- if(Index!=Spellcraft::Storm)return;
+ if(Index!=Spellcraft::Storm){SpellCastVisual::Play(this,Index,Impacts);return;}
  ACryptMonster* Chain=nullptr;
  Nearest=FMath::Square(430.);
  for(TActorIterator<ACryptMonster> It(GetWorld());It;++It)
@@ -2379,10 +2401,11 @@ void ACryptHero::CastFormula(int32 Index)
  }
  if(Chain)
  {
-  ShowSpell(Hit,Chain->GetActorLocation(),Element,Color);
+  Impacts.Add(Chain->GetActorLocation()+FVector(0,0,22));
   Chain->TakeHit(17.f*(1.f+Bonus(CryptSkills::Id::Chain)),GetDexterity(),Element);
   TriggerSkill(Skill::Chain,Chain,0.f,Target);
  }
+ SpellCastVisual::Play(this,Index,Impacts);
 }
 
 namespace

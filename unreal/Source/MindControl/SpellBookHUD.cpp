@@ -9,6 +9,7 @@ namespace Grimoire
  // The register and codex share the game's existing medium face. Size each
  // line against the actual glyph bounds instead of assuming a screen DPI.
  static const FLinearColor Indigo(.014f,.024f,.060f);
+ static const FLinearColor Showcase(.0038f,.034f,.041f);
  static const FLinearColor Velvet(.034f,.053f,.10f);
  static const FLinearColor Maroon(.185f,.026f,.039f);
  static const FLinearColor Gilt(.98f,.70f,.30f);
@@ -23,7 +24,7 @@ namespace Grimoire
 
  struct Page
  {
-  AHUD& Hud;
+  ACryptMobileHUD& Hud;
   Layout L;
   UFont* Font=GEngine?GEngine->GetMediumFont():nullptr;
   void fill(Rect B,FLinearColor Dye) const { Hud.DrawRect(Dye,B.x,B.y,B.w,B.h); }
@@ -229,6 +230,63 @@ namespace Grimoire
   }
  };
 
+ // Use the same plant geometry at every scale. The live view and static
+ // thumbnails occupy separate slots so the selected plant can turn freely.
+ static void Model(const Page& P,int Kind,Rect B,bool Live=false)
+ {
+  const float Size=FMath::Min(B.w,B.h);
+  if(Kind!=Spellcraft::Wood && P.Hud.DrawPlantModel(Kind,B.cx(),B.cy(),Size,Live))return;
+  Pen{P.Hud,B.cx(),B.cy(),Size/48.f,Gilt}.botanical(Kind);
+ }
+
+ static void SpecimenCase(const Page& P,int Kind,Rect B,bool Large)
+ {
+  const float Unit=FMath::Min(P.L.sx,P.L.sy);
+  const float Size=FMath::Min(B.w,B.h);
+  const float X=B.cx(),Y=B.cy();
+  const FLinearColor Brass(.52f,.35f,.14f);
+  const FLinearColor Patina(.027f,.16f,.147f);
+  const Pen Edge{P.Hud,X,Y,Unit,Brass};
+  // Thin brass instrument marks stay circular on both narrow phones and
+  // unfolded screens. Keep them behind the model to protect its silhouette.
+  const int Marks=Large?48:24;
+  const float R=Size*.465f;
+  for(int I=0;I<Marks;++I)
+  {
+   const float T=2.f*PI*I/Marks,T2=2.f*PI*(I+1)/Marks;
+   const float DX=FMath::Cos(T),DY=FMath::Sin(T);
+   const float EndX=X+R*DX,EndY=Y+R*DY;
+   P.Hud.DrawLine(EndX,EndY,X+R*FMath::Cos(T2),Y+R*FMath::Sin(T2),Patina,Unit);
+   const float Tick=I%(Marks/8)==0?.038f:.013f;
+   P.Hud.DrawLine(EndX,EndY,EndX+Size*Tick*DX,EndY+Size*Tick*DY,Brass,Unit);
+  }
+  for(int S:{-1,1})
+   for(int T:{-1,1})
+   {
+    const float U=(B.w*.5f/Unit-9.f)*S,V=(B.h*.5f/Unit-9.f)*T;
+    Edge.line(U,V,U-14*S,V,1.2f);
+    Edge.line(U,V,U,V-14*T,1.2f);
+    Edge.line(U-7*S,V,U,V-7*T,1.2f);
+   }
+  Model(P,Kind,B,true);
+ }
+
+ static void Inspect(const Page& P,int Kind)
+ {
+  const auto& L=P.L;
+  P.fill({0,0,L.width,L.height},FLinearColor(.001f,.002f,.007f,.84f));
+  P.frame(L.box(0,0,1200,740),Maroon,Bronze,3.f);
+  P.frame(L.box(8,8,1184,724),Indigo,Gilt,1.4f);
+  P.frame(L.box(19,98,1162,622),Showcase,Bronze);
+  P.type(L.box(45,21,401,64),UTF8_TO_TCHAR(Spellcraft::Plants[Kind].name),42,Cream,0);
+  P.type(L.box(461,21,278,64),FString::Printf(TEXT("%02d    /    %d"),Kind+1,int(Spellcraft::Wood)),29,Gilt);
+  P.button(L.close(),TEXT("Back"),Maroon,Cream);
+  SpecimenCase(P,Kind,L.orbit(),true);
+  P.button(L.inspectPrev(),TEXT("<  Prev"),Indigo,Gilt,30);
+  P.button(L.inspectNext(),TEXT("Next  >"),Indigo,Gilt,30);
+  P.type(L.box(308,652,584,54),TEXT("Drag to rotate and tilt"),28,Jade);
+ }
+
  static void Border(const Page& P,bool Shopping)
  {
   const auto& L=P.L;
@@ -247,7 +305,7 @@ namespace Grimoire
    P.frame(L.box(544,Y,31,10),Gilt,Bronze,1);
   const auto Emblem=L.box(38,30,46,49);
   const Pen Detail{P.Hud,Emblem.cx(),Emblem.cy(),FMath::Min(L.sx,L.sy)*1.18f,Gilt};
-  if(Shopping)Detail.botanical(Spellcraft::Garlic);
+  if(Shopping)Model(P,Spellcraft::Garlic,Emblem);
   else Detail.book();
   P.type(L.box(96,18,240,73),Shopping?TEXT("Herb shop"):TEXT("Spell book"),40,Gilt,0);
   P.button(L.close(),Shopping?TEXT("Back"):TEXT("Close"),Maroon,Cream);
@@ -271,10 +329,10 @@ namespace Grimoire
    if(Chosen)P.frame(B,Leaf,Gilt);
    else P.fill(B,Indigo);
    const Pen Icon{P.Hud,B.x+.068f*B.w,B.cy(),FMath::Min(L.sx,L.sy),Tracked?Jade:Dye};
-   if(Herbs)Icon.botanical(I);
+   if(Herbs)Model(P,I,L.box(46,205+(I-First)*70,61,61));
    else Icon.rune(I);
    const char* Name=Herbs?Spellcraft::Plants[I].name:Spellcraft::Spells[I].name;
-   P.type({B.x+.13f*B.w,B.y,.55f*B.w,B.h},UTF8_TO_TCHAR(Name),29,Locked && !Chosen?Dim:Cream,0);
+   P.type({B.x+.145f*B.w,B.y,.54f*B.w,B.h},UTF8_TO_TCHAR(Name),29,Locked && !Chosen?Dim:Cream,0);
    const FString Note=Herbs?FString::Printf(TEXT("%s%d"),Tracked?TEXT("Track  "):TEXT("x "),Hero.StockCount(I))
     :FString::Printf(TEXT("%s %d"),Locked?TEXT("Unlock Lv"):TEXT("Lv"),Spellcraft::Spells[I].level);
    P.type({B.x+.69f*B.w,B.y,.27f*B.w,B.h},Note,25,Tracked?Jade:Dye,1);
@@ -304,17 +362,32 @@ namespace Grimoire
  {
   const auto& L=P.L;
   const auto& Herb=Spellcraft::Plants[Kind];
-  const auto Mark=L.box(636,116,71,78);
-  Pen{P.Hud,Mark.cx(),Mark.cy(),1.9f*FMath::Min(L.sx,L.sy),Leaf}.botanical(Kind);
-  P.type(L.box(722,111,421,52),UTF8_TO_TCHAR(Herb.name),40,Script,0);
-  P.type(L.box(722,165,421,35),FString::Printf(TEXT("Owned  %d    /    +%d XP per %s"),Hero.StockCount(Kind),
-   Spellcraft::xp(Kind),Kind==Spellcraft::Wood?TEXT("chop"):TEXT("harvest")),25,Umber,0);
-  P.fill(L.box(640,214,503,2),Bronze);
-  P.paragraph(L.box(642,228,498,103),UTF8_TO_TCHAR(Herb.where),30,Script);
-  P.type(L.box(642,346,498,32),Kind==Spellcraft::Wood?TEXT("WOODCUTTING"):TEXT("USED IN"),23,Umber,0);
   if(Kind==Spellcraft::Wood)
+  {
+   const auto Mark=L.box(636,116,71,78);
+   Pen{P.Hud,Mark.cx(),Mark.cy(),1.9f*FMath::Min(L.sx,L.sy),Leaf}.botanical(Kind);
+   P.type(L.box(722,111,421,52),UTF8_TO_TCHAR(Herb.name),40,Script,0);
+   P.type(L.box(722,165,421,35),FString::Printf(TEXT("Owned  %d    /    +%d XP per chop"),
+    Hero.StockCount(Kind),Spellcraft::xp(Kind)),25,Umber,0);
+   P.fill(L.box(640,214,503,2),Bronze);
+   P.paragraph(L.box(642,228,498,103),UTF8_TO_TCHAR(Herb.where),30,Script);
+   P.type(L.box(642,346,498,32),TEXT("WOODCUTTING"),23,Umber,0);
    P.paragraph(L.box(642,379,498,79),TEXT("Chopping costs 8 stamina. Equip an axe to gather two logs instead of one."),27,Script);
-  else P.paragraph(L.box(642,379,498,79),Uses(Kind),28,Script);
+  }
+  else
+  {
+   const auto Case=L.specimen();
+   P.frame(Case,Showcase,Bronze);
+   SpecimenCase(P,Kind,L.box(626,124,232,227),false);
+   P.button(L.box(622,353,240,45),TEXT("Inspect in 3D"),Leaf,Cream,25);
+   P.type(L.box(882,113,266,59),UTF8_TO_TCHAR(Herb.name),40,Script,0);
+   P.type(L.box(882,170,266,41),FString::Printf(TEXT("Owned  %d"),Hero.StockCount(Kind)),29,Leaf,0);
+   P.type(L.box(882,209,266,35),FString::Printf(TEXT("+%d XP per harvest"),Spellcraft::xp(Kind)),25,Umber,0);
+   P.fill(L.box(882,253,266,2),Bronze);
+   P.paragraph(L.box(882,264,266,136),UTF8_TO_TCHAR(Herb.where),26,Script);
+   P.type(L.box(622,407,113,55),TEXT("USED IN"),22,Umber,0);
+   P.paragraph(L.box(739,404,412,62),Uses(Kind),25,Script);
+  }
   const FString Hint=Hero.TrackedPlant==Kind?Hero.TrackHint():
    (Spellcraft::nocturnal(Kind) && !Hero.IsMidnight()?TEXT("Harvest from 00:00 to 00:59."):
     TEXT("Track to see distance and direction."));
@@ -340,17 +413,21 @@ namespace Grimoire
    *Mana,Spellcraft::targeted(Index)?TEXT("Enemy"):TEXT("Self")),26,Umber,0);
   P.fill(L.box(640,214,503,2),Bronze);
   P.paragraph(L.box(642,225,498,105),UTF8_TO_TCHAR(Spell.effect),30,Script);
-  P.type(L.box(642,338,338,35),TEXT("ONE OF EACH"),23,Umber,0);
-  P.type(L.box(994,338,146,35),TEXT("OWNED"),23,Umber,1);
+  P.type(L.box(642,328,376,35),TEXT("ONE EACH    /    TAP TO VIEW"),22,Umber,0);
+  P.type(L.box(1018,328,116,35),TEXT("OWNED"),22,Umber,1);
   int I=0;
   for(int Need:Spell.needs)
   {
    if(Need<0)continue;
    const int Have=Hero.StockCount(Need);
-   const int Y=381+I++*47;
-   P.fill(L.box(642,Y,498,1),Bronze);
-   P.type(L.box(646,Y,367,47),UTF8_TO_TCHAR(Spellcraft::Plants[Need].name),28,Have?Script:Maroon,0);
-   P.type(L.box(1018,Y,118,47),FString::Printf(TEXT("%d"),Have),30,Have?Leaf:Maroon,1);
+   const auto Line=L.ingredient(I++);
+   P.fill({Line.x,Line.y,Line.w,L.sy},Bronze);
+   const float Side=FMath::Min(Line.h-3.f*L.sy,55.f*L.sx);
+   const Rect Icon{Line.x,Line.cy()-Side*.5f,Side,Side};
+   P.fill(Icon,Showcase);
+   Model(P,Need,Icon);
+   P.type({Line.x+65*L.sx,Line.y,329*L.sx,Line.h},UTF8_TO_TCHAR(Spellcraft::Plants[Need].name),28,Have?Script:Maroon,0);
+   P.type({Line.x+399*L.sx,Line.y,90*L.sx,Line.h},FString::Printf(TEXT("%d"),Have),28,Have?Leaf:Maroon,1);
   }
   const FString Issue=Hero.CastIssue(Index);
   const bool Ready=Issue.IsEmpty();
@@ -375,8 +452,7 @@ namespace Grimoire
    const int Have=Hero.StockCount(Kind);
    const bool Full=Have>=Spellcraft::Capacity;
    const auto Mark=L.box(56,Y,81,89);
-   const Pen Icon{P.Hud,Mark.cx(),Mark.cy(),1.86f*FMath::Min(L.sx,L.sy),Jade};
-   Icon.botanical(Kind);
+   Model(P,Kind,Mark);
    P.paragraph(L.box(158,Y,364,89),Uses(Kind),27,Cream);
    P.type(L.box(646,Y,214,47),UTF8_TO_TCHAR(Spellcraft::Plants[Kind].name),34,Script,0);
    P.type(L.box(646,Y+47,214,38),FString::Printf(TEXT("Owned  %d"),Have),26,Umber,0);
@@ -394,6 +470,12 @@ namespace Grimoire
  static void Draw(const Page& P,const ACryptHero& Hero)
  {
   const auto& L=P.L;
+  if(Hero.bInspectPlant && Hero.bPlantPage && !Hero.bReagentShop &&
+     Hero.SelectedPlant>=0 && Hero.SelectedPlant<Spellcraft::Wood)
+  {
+   Inspect(P,Hero.SelectedPlant);
+   return;
+  }
   Border(P,Hero.bReagentShop);
   P.type(L.box(360,16,272,62),FString::Printf(TEXT("Lv %d     %d / %d XP"),Hero.GetLevel(),Hero.GetExperience(),Hero.ExperienceNeeded()),26,Cream);
   const float Progress=FMath::Min(1.f,float(Hero.GetExperience())/FMath::Max(1,Hero.ExperienceNeeded()));

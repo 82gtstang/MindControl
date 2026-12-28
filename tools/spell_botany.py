@@ -521,3 +521,53 @@ if __name__=="__main__":
                        ("BloodMoss",(blood_moss,.31)),("Garlic",(garlic,.50)),
                        ("Ginseng",(ginseng,.56)),("Mandrake",(mandrake,.59)),("Nightshade",(nightshade,.49))):
         save_plant(base,atlas,plant,*args)
+
+
+def write_book(directory):
+    # Use the exported GLB index buffers, normals and UV seams without
+    # re-tessellating. A single uncompressed atlas pair lets the HUD draw
+    # into a small transparent texture without reading Android GPU textures.
+    def attribute(selector):
+        entry = doc["accessors"][selector]
+        view = doc["bufferViews"][entry["bufferView"]]
+        dims = {"SCALAR": 1, "VEC2": 2, "VEC3": 3}[entry["type"]]
+        dtype = np.dtype({5126: "<f4", 5125: "<u4", 5123: "<u2", 5121: "u1"}[entry["componentType"]])
+        start = data_start + view.get("byteOffset", 0) + entry.get("byteOffset", 0)
+        return np.ndarray((entry["count"], dims), dtype, data, start,
+                          (view.get("byteStride", dims*dtype.itemsize), dtype.itemsize))
+
+    def rgb(image_name, gamma):
+        image = bpy.data.images[image_name]
+        if tuple(image.size) != (512, 1024):
+            raise ValueError("Spell book atlas dimensions changed")
+        channels = np.empty(512*1024*4, np.float32)
+        image.pixels.foreach_get(channels)
+        linear = channels.reshape(1024, 512, 4)[::-1, :, :3].clip(0, 1)
+        return np.rint(255*linear**gamma).astype(np.uint8)
+
+    kinds = ("Lavender", "Chamomile", "Bloodleaf", "Mint", "Silverleaf",
+             "BlueSage", "Firebloom", "Moonflower", "LemonBalm", "Yarrow",
+             "BloodMoss", "Garlic", "Ginseng", "Mandrake", "Nightshade")
+    with (directory / "Book.bin").open('wb') as book:
+        book.write(b'MCBK0001')
+        book.write(np.concatenate([rgb("FieldBotany", 1/2.2), rgb("BotanyVeins", 1.)], 2).tobytes())
+        for plant in kinds:
+            data = (directory / ("Herb_"+plant+".glb")).read_bytes()
+            end = 20+struct.unpack_from("<I", data, 12)[0]
+            doc = json.loads(data[20:end])
+            data_start = end+8
+            prim = doc["meshes"][0]["primitives"][0]
+            v = np.concatenate([attribute(prim["attributes"][key])
+                                for key in ("POSITION", "NORMAL", "TEXCOORD_0")], axis=1)
+            idx = attribute(prim["indices"])
+            if (len(v) > 4096 or len(idx) > 6000 or not len(idx) or idx.max() >= len(v)
+                    or not np.isfinite(v).all() or (v[:, 6:] > 1).any() or (v[:, 6:] < 0).any()):
+                raise ValueError("Invalid spell book geometry for "+plant)
+            book.write(struct.pack("<II", len(v), len(idx)))
+            book.write(v.astype("<f4").tobytes())
+            book.write(idx.astype("<u2").tobytes())
+    print("SPELL_BOOK_MESHES", len(kinds), (directory / "Book.bin").stat().st_size)
+
+
+if __name__ == "__main__":
+    write_book(base)

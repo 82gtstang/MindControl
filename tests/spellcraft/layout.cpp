@@ -34,14 +34,23 @@ static void checkViewport(float width,float height)
   for(int first=0;first<count;first+=Grimoire::Rows)
   {
    std::vector<Rect> page={l.spells(),l.plants(),l.close(),l.prev(),l.next()};
-   if(plants){page.push_back(l.track());page.push_back(l.camp());}
-   else page.push_back(l.cast());
+   if(plants){page.push_back(l.specimen());page.push_back(l.track());page.push_back(l.camp());}
+   else
+   {
+    page.push_back(l.cast());
+    for(int i=0;i<3;++i)page.push_back(l.ingredient(i));
+   }
    for(int row=0;row<Grimoire::Rows && first+row<count;++row)
     page.push_back(l.row(row));
    checkButtons(l,page);
   }
  }
  checkButtons(l,{l.close(),l.buy(0),l.buy(1)});
+ checkButtons(l,{l.close(),l.orbit(),l.inspectPrev(),l.inspectNext()});
+ const float smallModel=std::min(l.specimen().w,227.f*l.sy);
+ const float largeModel=std::min(l.orbit().w,l.orbit().h);
+ assert(largeModel>2*smallModel);
+ assert(l.orbit().hit(width*.5f,height*.5f));
  checkButtons(l,{l.quick(),l.shop()});
  // Mirror FCryptHudLayout's quick strip and gear tab bounds.
  const float side=std::min(width*.058f,height*.09f);
@@ -60,5 +69,5 @@ int main()
  checkViewport(1280,720);
  checkViewport(2400,1080);
  checkViewport(2520,1080);
- std::cout<<"Spell book and apothecary touch targets passed on six screen sizes.\n";
+ std::cout<<"Spell book, 3D inspector, recipe and apothecary touch targets passed on six screen sizes.\n";
 }
