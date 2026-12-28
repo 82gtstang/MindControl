@@ -168,7 +168,7 @@ namespace GatheringWorld
    const double Priority=D+(bTree?40000.:0.);
    if(D>FMath::Square(185.) || Priority>=Score) return false;
    FCollisionQueryParams Query(SCENE_QUERY_STAT(HarvestReach),false);
-   if(auto* PC=World->GetFirstPlayerController()) if(auto* Pawn=PC->GetPawn()) Query.AddIgnoredActor(Pawn);
+   if(auto* PC=World->GetFirstPlayerController()) if(const APawn* Pawn=PC->GetPawn()) Query.AddIgnoredActor(Pawn);
    FVector End=N.Position+FVector(0,0,bTree?96.:30.);
    if(bTree) End+=(ActorLocation-End).GetSafeNormal2D()*47.;
    if(World->LineTraceTestByChannel(ActorLocation,End,ECC_Visibility,Query)) return false;

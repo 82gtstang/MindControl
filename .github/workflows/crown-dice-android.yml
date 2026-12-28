@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Ravenshollow • Gilded Crown • Spell book, textured herbs and woodcutting
+run-name: Ravenshollow • Gilded Crown • Spell book, 15 textured herbs and woodcutting
 on:
   workflow_dispatch:
     inputs:
