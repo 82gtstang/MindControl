@@ -1,6 +1,7 @@
 #include "SpellCastVisual.h"
 #include "CryptHero.h"
 #include "SpellAnimation.h"
+#include "SkillAnimation.h"
 #include "ProceduralMeshComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -22,7 +23,21 @@ namespace SpellCastVisual
   FVector Start;
   FRotator Bearing;
   TArray<V> Impacts;
-  SpellAnimation::Frame Strokes;
+  struct FLayer
+  {
+   int32 Skill,Tier;
+   float StartTime;
+   V Target;
+  };
+  // Several passives can trigger on a single hit. Batch at most four
+  // concurrent effects into one component, one timer and one draw call.
+  TArray<FLayer,TInlineAllocator<4>> Layers;
+  SpellAnimation::Frame Strokes,LayerStrokes;
+  V Local(const FVector& Point) const
+  {
+   const FVector Offset=Bearing.UnrotateVector(Point-Start)*.01;
+   return {float(Offset.X),float(Offset.Y),float(Offset.Z)};
+  }
   SpellAnimation::Palms Hands;
   TArray<FVector> Points;
   TArray<FVector2D> UV;
@@ -49,7 +64,8 @@ namespace SpellCastVisual
    UWorld* World=Mesh->GetWorld();
    if(!World)return;
    const float Age=World->GetTimeSeconds()-Started;
-   if(Age>=SpellAnimation::Duration)
+   const bool bSkill=Spell==INDEX_NONE;
+   if(Age>=(bSkill?SkillAnimation::Duration:SpellAnimation::Duration))
    {
     World->GetTimerManager().ClearTimer(Timer);
     Mesh->DestroyComponent();
@@ -57,9 +73,22 @@ namespace SpellCastVisual
    }
    auto* Hero=Cast<ACryptHero>(Mesh->GetOwner());
    if(!IsValid(Hero)){Mesh->DestroyComponent();return;}
-   if(!Spellcraft::targeted(Spell))Start=Hero->GetActorLocation()-FVector(0,0,HalfHeight);
+   if(!bSkill && !Spellcraft::targeted(Spell))Start=Hero->GetActorLocation()-FVector(0,0,HalfHeight);
    auto* Body=Hero->GetMesh();
-   if(Body && Age<1.26f && Body->DoesSocketExist(TEXT("hand_R")) && Body->DoesSocketExist(TEXT("hand_L")))
+   if(bSkill)
+   {
+    const V Feet=Local(Hero->GetActorLocation()-FVector(0,0,HalfHeight));
+    const V Hand=Body && Body->DoesSocketExist(TEXT("hand_R"))?
+      Local(Body->GetSocketLocation(TEXT("hand_R"))):Feet+V{.34f,.24f,1.15f};
+    Strokes.clear();
+    for(const auto& Layer:Layers)
+    {
+     SkillAnimation::sample(LayerStrokes,Layer.Skill,Layer.Tier,World->GetTimeSeconds()-Layer.StartTime,Layer.Target,Feet,Hand);
+     if(Strokes.size()+LayerStrokes.size()<=SpellAnimation::Limit)
+      Strokes.insert(Strokes.end(),LayerStrokes.begin(),LayerStrokes.end());
+    }
+   }
+   else if(Body && Age<1.26f && Body->DoesSocketExist(TEXT("hand_R")) && Body->DoesSocketExist(TEXT("hand_L")))
    {
     const auto Palm=[&](FName Wrist,FName Elbow)
     {
@@ -70,7 +99,7 @@ namespace SpellCastVisual
     };
     Hands.record(Age,Palm(TEXT("hand_R"),TEXT("forearm_R")),Palm(TEXT("hand_L"),TEXT("forearm_L")));
    }
-   SpellAnimation::sample(Strokes,Spell,Age,Impacts.GetData(),Impacts.Num(),&Hands);
+   if(!bSkill) SpellAnimation::sample(Strokes,Spell,Age,Impacts.GetData(),Impacts.Num(),&Hands);
    const int32 Count=int32(Strokes.size());
    if(!Count){Mesh->SetVisibility(false);return;}
    Mesh->SetVisibility(true);
@@ -121,22 +150,17 @@ namespace SpellCastVisual
   }
  };
 
- void Play(ACryptHero* Caster,int32 Spell,const TArray<FVector>& ImpactPoints)
+ static TSharedPtr<FPlayback> Create(ACryptHero* Caster,int32 Spell)
  {
   auto* Material=LoadObject<UMaterialInterface>(nullptr,
    TEXT("/Game/Environment/MindControl/Medieval/M_SpellLight.M_SpellLight"));
-  if(!Material)return;
+  if(!Material)return nullptr;
   auto Playhead=MakeShared<FPlayback>();
   Playhead->Spell=Spell;
   Playhead->Started=Caster->GetWorld()->GetTimeSeconds();
   Playhead->HalfHeight=Caster->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
   Playhead->Start=Caster->GetActorLocation()-FVector(0,0,Playhead->HalfHeight);
   Playhead->Bearing=FRotator(0,Caster->GetActorRotation().Yaw,0);
-  for(FVector P:ImpactPoints)
-  {
-   const FVector Offset=Playhead->Bearing.UnrotateVector(P-Playhead->Start)*.01;
-   Playhead->Impacts.Add({float(Offset.X),float(Offset.Y),float(Offset.Z)});
-  }
   auto* Mesh=NewObject<UProceduralMeshComponent>(Caster);
   Mesh->SetMobility(EComponentMobility::Movable);
   Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -146,5 +170,38 @@ namespace SpellCastVisual
   Mesh->RegisterComponent();
   Caster->GetWorldTimerManager().SetTimer(Playhead->Timer,
    FTimerDelegate::CreateWeakLambda(Mesh,[Playhead,Mesh](){Playhead->Update(Mesh);}),1.f/30.f,true);
+  return Playhead;
+ }
+
+ void Play(ACryptHero* Caster,int32 Spell,const TArray<FVector>& ImpactPoints)
+ {
+  if(auto Playhead=Create(Caster,Spell))
+   for(const FVector& P:ImpactPoints) Playhead->Impacts.Add(Playhead->Local(P));
+ }
+
+ void PlaySkill(ACryptHero* Caster,TWeakPtr<FPlayback>& Active,int32 Skill,int32 Tier,const FVector& Target,bool bPreview)
+ {
+  auto Playhead=Active.Pin();
+  if(!Playhead)
+  {
+   Playhead=Create(Caster,INDEX_NONE);
+   if(!Playhead)return;
+   Active=Playhead;
+  }
+  auto& Layers=Playhead->Layers;
+  if(bPreview)
+  {
+   Layers.Reset();
+   Playhead->Bearing=FRotator(0,Caster->GetActorRotation().Yaw,0);
+   Playhead->Start=Caster->GetActorLocation()-FVector(0,0,Playhead->HalfHeight);
+  }
+  const float Now=Caster->GetWorld()->GetTimeSeconds();
+  const float StartTime=bPreview?Now:Now-SkillAnimation::Contact+.1f;
+  Layers.RemoveAll([&](const FPlayback::FLayer& Layer){
+   return Layer.Skill==Skill || Now-Layer.StartTime>=SkillAnimation::Duration;
+  });
+  if(Layers.Num()==4) Layers.RemoveAt(0);
+  Layers.Add(FPlayback::FLayer{Skill,Tier,StartTime,Playhead->Local(Target)});
+  Playhead->Started=StartTime;
  }
 }

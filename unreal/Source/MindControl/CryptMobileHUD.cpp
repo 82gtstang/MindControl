@@ -181,7 +181,8 @@ void ACryptMobileHUD::DrawHUD()
   }
  };
  const ACryptHero* Hero=Cast<ACryptHero>(GetOwningPawn());
- if(!Hero) return;
+ // Leave the satchel at its current position so the same detail page resumes instantly.
+ if(!Hero || Hero->IsPreviewingSkill()) return;
  if(Hero->GetInnStay().busy()){DrawInn(*Hero,W,H);return;}
  if(Hero->bSpellBookOpen || Hero->bReagentShop)
  {
@@ -1276,8 +1277,18 @@ void ACryptMobileHUD::DrawHUD()
      DrawText(Label,Tint,P.X-TW*FontScale*.5f,P.Y-TH*FontScale*.5f,nullptr,FontScale,false);
     };
     Frame(At(.02f,0).X,At(0,.033f).Y,.96f*SW,.96f*SH,Ink,Gold);
-    Caption(FString::Printf(TEXT("Combat skills   /   Lv %d"),Hero->GetLevel()),At(.234f,.105f),.36f,1.33f,Gold);
-    Caption(FString::Printf(TEXT("%d points left"),Hero->SkillPoints()),At(.60f,.105f),.29f,1.22f,FLinearColor::White);
+    const bool Trial=Hero->IsSkillTrial();
+    const bool CanTest=Hero->IsSkillTrialAvailable();
+    const FString SkillTitle=Trial?FString(TEXT("Skill test")):FString::Printf(TEXT("Combat skills   /   Lv %d"),Hero->GetLevel());
+    const FString SkillStatus=Trial?FString(TEXT("All skills temporarily maxed")):FString::Printf(TEXT("%d points left"),Hero->SkillPoints());
+    Caption(SkillTitle,At(.234f,CanTest?.082f:.105f),.36f,1.33f,Gold);
+    Caption(SkillStatus,CanTest?At(.234f,.130f):At(.60f,.105f),CanTest?.36f:.29f,CanTest?.98f:1.22f,FLinearColor::White);
+    if(CanTest)
+    {
+     const auto P=Layout.SkillTrialButton(),TrialSize=Layout.SkillTrialSize();
+     Frame(P.X-.5f*TrialSize.X,P.Y-.5f*TrialSize.Y,TrialSize.X,TrialSize.Y,Trial?FLinearColor(.08f,.24f,.21f):Panel,Gold);
+     Caption(Trial?TEXT("Restore ranks"):TEXT("Test all skills"),P,.27f,1.13f,Gold);
+    }
     GearControl(Layout.SkillBack(),TEXT("Back"));
     for(int32 I=0;I<CryptSkills::Count/CryptSkills::Rows;++I)
     {
@@ -1305,6 +1316,14 @@ void ACryptMobileHUD::DrawHUD()
      const FString Detail=FString::Printf(TEXT("%s  +%.1f%s%s"),UTF8_TO_TCHAR(Entry.Effect),
       Rank?Hero->GetTraining().Value(Key):Entry.Step,Flat?TEXT(""):TEXT("%"),Rank?TEXT(""):TEXT(" per rank"));
      Caption(Detail,At(.317f,Y+.018f),.50f,.95f,FLinearColor::White);
+     if(Trial)
+     {
+      if(!InDetail)
+       Frame(At(.595f,Y).X,P.Y-.049f*SH,.35f*SW,.098f*SH,FLinearColor(.08f,.24f,.21f),Bronze);
+      Caption(FString::Printf(TEXT("Rank %d/%d"),Rank,CryptSkills::MaxRank),At(.77f,Y-.020f),.31f,1.02f,Gold);
+      Caption(InDetail?TEXT("Temporary"):TEXT("View abilities"),At(.77f,Y+.018f),.31f,.96f,FLinearColor::White);
+      continue;
+     }
      Caption(FString::Printf(TEXT("%d/50"),Rank),At(.77f,Y),.117f,1.f,Gold);
      for(int32 Delta=-1;Delta<=1;Delta+=2)
      {
@@ -1326,21 +1345,26 @@ void ACryptMobileHUD::DrawHUD()
       const auto& Power=Track.Tiers[Tier];
       const int32 Gate=CryptSkills::Gates[Tier];
       const bool Learned=Rank>=Gate;
-      const float Y=.56f+.145f*Tier;
-      const FVector2D Corner=At(.06f,Y-.063f);
-      Frame(Corner.X,Corner.Y,.88f*SW,.126f*SH,Learned?FLinearColor(.055f,.19f,.17f):Panel,Learned?Gold:Bronze);
+      const FVector2D TierCenter=Layout.SkillTier(Tier),TierSize=Layout.SkillTierSize();
+      const FVector2D Corner=TierCenter-TierSize*.5f;
+      const float Y=Layout.SkillTierY(Tier);
+      Frame(Corner.X,Corner.Y,TierSize.X,TierSize.Y,Learned?FLinearColor(.055f,.19f,.17f):Panel,Learned?Gold:Bronze);
       Caption(FString::Printf(TEXT("Rank %d"),Gate),At(.17f,Y-.021f),.17f,1.05f,Gold);
-      const FString State=Learned?FString(TEXT("Active")):FString::Printf(TEXT("%d to go"),Gate-Rank);
+      const FString State=Trial?FString(TEXT("3D demo")):Learned?FString(TEXT("Active")):FString::Printf(TEXT("%d to go"),Gate-Rank);
       Caption(State,At(.17f,Y+.022f),.17f,.94f,Learned?FLinearColor(.43f,1.f,.71f):FLinearColor::White);
       Caption(UTF8_TO_TCHAR(Power.Name),At(.59f,Y-.022f),.63f,1.17f,Gold);
       Caption(UTF8_TO_TCHAR(Power.Description),At(.59f,Y+.022f),.63f,1.01f,FLinearColor::White);
      }
     }
-    Caption(InDetail?TEXT("Abilities stack   /   Refunds remove unlocks below their rank"):
-     TEXT("Tap a skill name for abilities   /   + Train    - Refund"),At(.5f,.959f),.89f,.93f,Gold);
+    const TCHAR* SkillHint=Trial
+     ? (InDetail?TEXT("Tap any ability to play its 3D demo"):TEXT("Tap a skill to see its three abilities"))
+     : (InDetail?TEXT("Abilities stack   /   Refunds remove unlocks below their rank"):
+        TEXT("Tap a skill name for abilities   /   + Train    - Refund"));
+    Caption(SkillHint,At(.5f,.959f),.89f,.93f,Gold);
     return;
    }
-   GearControl(Layout.SkillsTab(),Hero->SkillPoints()>0?FString::Printf(TEXT("Skills +%d"),Hero->SkillPoints()):FString(TEXT("Skills")),Hero->SkillPoints()>0);
+   GearControl(Layout.SkillsTab(),Hero->IsSkillTrial()?FString(TEXT("Skill test")):
+    Hero->SkillPoints()>0?FString::Printf(TEXT("Skills +%d"),Hero->SkillPoints()):FString(TEXT("Skills")),Hero->IsSkillTrial() || Hero->SkillPoints()>0);
    if(Hero->bAudioSettings)
    {
     const TCHAR* Labels[]={TEXT("Master"),TEXT("Music"),TEXT("Battle music"),TEXT("Footsteps"),TEXT("Combat effects"),TEXT("Swimming")};

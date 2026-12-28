@@ -97,4 +97,16 @@ namespace CryptSkills
   }
   float Fraction(Id id) const { return Value(id)*.01f; }
  };
+
+ // The trial is a read-only view. Saves, refunds and point budgets always
+ // belong to the earned build, even during a level-up or an autosave.
+ inline const Training& Effective(const Training& earned,bool trial)
+ {
+  static constexpr Training all=[](){
+   Training result;
+   for(int& rank:result.Ranks) rank=MaxRank;
+   return result;
+  }();
+  return trial?all:earned;
+ }
 }

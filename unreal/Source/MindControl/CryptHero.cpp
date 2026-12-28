@@ -1,6 +1,7 @@
 #include "CryptHero.h"
 #include "GatheringWorld.h"
 #include "SpellCastVisual.h"
+#include "SkillAnimation.h"
 #include "GrimoireLayout.h"
 #include "StagInn.h"
 #include "Engine/TargetPoint.h"
@@ -288,6 +289,10 @@ ACryptHero::ACryptHero()
 void ACryptHero::BeginPlay()
 {
  Super::BeginPlay();
+#if PLATFORM_ANDROID && UE_BUILD_DEVELOPMENT
+ if(GConfig) GConfig->GetBool(TEXT("MindControl.SkillTrial"),TEXT("Enabled"),bSkillTrialAvailable,GGameIni);
+ bSkillTrial=bSkillTrialAvailable;
+#endif
  if(GConfig)
  {
   GConfig->GetFloat(TEXT("MindControl.Audio"),TEXT("MusicVolume"),MusicVolume,GGameUserSettingsIni);
@@ -385,6 +390,16 @@ void ACryptHero::BeginPlay()
 void ACryptHero::Tick(float DeltaSeconds)
 {
  Super::Tick(DeltaSeconds);
+ if(IsPreviewingSkill())
+ {
+  SkillPreviewTime=FMath::Max(0.f,SkillPreviewTime-DeltaSeconds);
+  if(!IsPreviewingSkill())
+  {
+   CameraBoom->SetRelativeRotation(FRotator::ZeroRotator);
+   CameraBoom->SocketOffset=FVector::ZeroVector;
+   CameraBoom->bUsePawnControlRotation=true;
+  }
+ }
  TickSpellcraft(DeltaSeconds);
  UpdateSwordInput();
  if(Inn.busy()){TickInn(DeltaSeconds);return;}
@@ -562,6 +577,34 @@ void ACryptHero::Tick(float DeltaSeconds)
  }
  else OceanFootPhase=-1.f;
 }
+void ACryptHero::PreviewAbility(int32 SkillIndex,int32 Tier)
+{
+ if(!IsSkillTrial() || !bInventoryOpen || IsPreviewingSkill() || SkillIndex<0 ||
+    SkillIndex>=CryptSkills::Count || Tier<0 || Tier>=3 || !GetMesh()) return;
+ if(bSwimmingPool || SailingShip.IsValid() || IsSeated() || StrikeDuration>0.f ||
+    !GetCharacterMovement()->IsMovingOnGround())
+ {
+  AppendEvent(TEXT("Try the movement while standing on solid ground."));
+  return;
+ }
+ const FString Path=FString::Printf(TEXT("/Game/Characters/OceanSerenity/OceanSerenityOcean_Skill%02d.OceanSerenityOcean_Skill%02d"),SkillIndex,SkillIndex);
+ auto* Clip=LoadObject<UAnimSequence>(nullptr,*Path);
+ if(!Clip || !OceanIdle || Clip->GetSkeleton()!=OceanIdle->GetSkeleton())
+ {
+  AppendEvent(TEXT("This movement is unavailable on the current rig."));
+  return;
+ }
+ // Frame the hero and the projected impact from the side. The inventory stays
+ // open to block combat input, and the controller's saved view never changes.
+ CameraBoom->bUsePawnControlRotation=false;
+ CameraBoom->SetRelativeRotation(FRotator(-12.,-58.,0.));
+ CameraBoom->SocketOffset=FVector(0,60,0);
+ SkillPreviewTime=SkillAnimation::Duration;
+ PlayOceanAction(Clip,SkillPreviewTime);
+ const FVector Target=GetActorLocation()+GetActorForwardVector()*165.+FVector(0,0,105.-GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+ SpellCastVisual::PlaySkill(this,SkillVisuals,SkillIndex,Tier,Target,true);
+}
+
 void ACryptHero::PlayOceanAction(UAnimSequence* Sequence,float Duration)
 {
  if (!Sequence || !GetMesh()) return;
@@ -1027,8 +1070,10 @@ void ACryptHero::StartStrike(bool bSpin,bool bContinueSwordCombo,bool bFullSwing
 void ACryptHero::TriggerSkill(CryptSkills::Id Skill,ACryptMonster* Enemy,float DamageDealt,ACryptMonster* Exclude)
 {
  using Kind=CryptSkills::Effect;
- CryptSkills::Trigger(Training,Skill,[&](const CryptSkills::Ability& Ability)
+ int32 Tiers=0;
+ CryptSkills::Trigger(GetTraining(),Skill,[&](const CryptSkills::Ability& Ability)
  {
+  ++Tiers;
   const float N=Ability.Amount;
   switch(Ability.Kind)
   {
@@ -1082,6 +1127,16 @@ void ACryptHero::TriggerSkill(CryptSkills::Id Skill,ACryptMonster* Enemy,float D
   }
   if(Next) Strike(Next,Origin);
  });
+ if(Tiers && !IsPreviewingSkill())
+ {
+  // All bonuses apply. Rotate through unlocked visuals on repeated hits so
+  // several passives can fire together without obscuring the enemy.
+  const int32 Index=static_cast<int32>(Skill);
+  const int32 Tier=Tiers-1-(SkillVisualCycle[Index]++%Tiers);
+  const FVector Point=Enemy?Enemy->GetActorLocation()+FVector(0,0,22):
+    GetActorLocation()+GetActorForwardVector()*100.+FVector(0,0,15);
+  SpellCastVisual::PlaySkill(this,SkillVisuals,Index,Tier,Point,false);
+ }
 }
 
 void ACryptHero::ResolveStrike()
@@ -1780,6 +1835,7 @@ int32 ACryptHero::GetPackedObjectiveCount(int32 Index) const
 
 void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
 {
+ if(IsPreviewingSkill())return;
  if(!GEngine || !GEngine->GameViewport) return;
  FVector2D ViewSize;
  GEngine->GameViewport->GetViewportSize(ViewSize);
@@ -1881,15 +1937,29 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
     if(SkillDetail!=INDEX_NONE) SkillDetail=INDEX_NONE;
     else SkillPage=INDEX_NONE;
    }
+   else if(IsSkillTrialAvailable() && Layout.HitSkillControl(TouchPoint,Layout.SkillTrialButton(),Layout.SkillTrialSize()))
+    ToggleSkillTrial();
    else
    {
     for(int32 I=0;I<CryptSkills::Count/CryptSkills::Rows;++I)
      if(Layout.HitGear(TouchPoint,Layout.SchoolTab(I))) { SkillPage=I; SkillDetail=INDEX_NONE; return; }
     const bool InDetail=SkillDetail!=INDEX_NONE;
+    const bool Trial=IsSkillTrial();
+    if(Trial && InDetail)
+    {
+     for(int32 Tier=0;Tier<3;++Tier)
+      if(Layout.HitSkillControl(TouchPoint,Layout.SkillTier(Tier),Layout.SkillTierSize()))
+      {
+       PreviewAbility(SkillDetail,Tier);
+       return;
+      }
+     return;
+    }
     for(int32 Row=0;Row<(InDetail?1:CryptSkills::Rows);++Row)
     {
      const int32 Index=InDetail?SkillDetail:SkillPage*CryptSkills::Rows+Row;
-     if(!InDetail && Layout.HitSkillName(TouchPoint,Row)) { SkillDetail=Index; return; }
+     if(!InDetail && Layout.HitSkillName(TouchPoint,Row,Trial)) { SkillDetail=Index; return; }
+     if(Trial) continue;
      for(int32 Delta=-1;Delta<=1;Delta+=2)
       if(Layout.HitRank(TouchPoint,Row,Delta))
       {
@@ -2133,7 +2203,7 @@ void ACryptHero::TouchReleased(ETouchIndex::Type FingerIndex,FVector Location)
 
 float ACryptHero::GetArmorRating() const
 {
- return 4.f+CompletedDungeonCount(ClearedDungeons)*1.5f+(Level-1)*.55f+GearGrade(LootArmor)*1.25f+Training.Value(CryptSkills::Id::Armor);
+ return 4.f+CompletedDungeonCount(ClearedDungeons)*1.5f+(Level-1)*.55f+GearGrade(LootArmor)*1.25f+GetTraining().Value(CryptSkills::Id::Armor);
 }
 
 float ACryptHero::GetDexterity() const
@@ -2190,8 +2260,8 @@ void ACryptHero::ReceiveCombatHit(float Rating,float Dexterity,ECryptDamage Elem
  const Skill Ward=Element==ECryptDamage::Fire?Skill::FlameWard:Element==ECryptDamage::Storm?Skill::StormWard:Skill::Armor;
  float Blocked=0.f;
  const auto Block=[&](const CryptSkills::Ability& A){ if(A.Kind==CryptSkills::Effect::Block) Blocked+=A.Amount; };
- CryptSkills::Trigger(Training,Ward,Block);
- if(Low) CryptSkills::Trigger(Training,Skill::Recovery,Block);
+ CryptSkills::Trigger(GetTraining(),Ward,Block);
+ if(Low) CryptSkills::Trigger(GetTraining(),Skill::Recovery,Block);
  const float Taken=FMath::Max(0.f,CryptCombat::Damage(Rating,GetArmorRating(),Element)*(1.f-Resist)-Blocked)*(WardTime>0.f?.6f:1.f);
  if(Taken>0.f && (bSpellBookOpen || bReagentShop))CloseBook();
  if(Inn.busy() && Taken>0.f)
@@ -2422,7 +2492,7 @@ void ACryptHero::CastFormula(int32 Index)
    }
   }
   Target->TakeHit(Power,GetDexterity(),Element);
-  TriggerSkill(bFire?Skill::Fire:Skill::Storm,Target);
+  TriggerSkill(bFire?Skill::Fire:Skill::Storm,Target,SpellBefore-Target->GetRemainingHealth());
  }
  if(FVector::DistSquared(Start,Hit)>600.*600.) TriggerSkill(Skill::Reach,Target,SpellBefore-Target->GetRemainingHealth());
  TriggerSkill(Skill::Focus,Target);
@@ -2546,7 +2616,7 @@ void ACryptHero::ReportEnemyHit(ACryptMonster* Enemy,float Damage)
   return;
  }
  TriggerSkill(CryptSkills::Id::Siphon,Enemy);
- Health=FMath::Min(100.f,Health+Training.Value(CryptSkills::Id::Siphon));
+ Health=FMath::Min(100.f,Health+GetTraining().Value(CryptSkills::Id::Siphon));
  AddExperience(Enemy->IsBoss()?150:35);
  const int32 Item=FMath::RandRange(0,RelicCount-1);
  Relics.Add(Item);
@@ -3005,7 +3075,7 @@ void ACryptHero::FireBow(bool bPrecise,FVector ShotStart,FVector ShotDirection)
   Streak->SetLifeSpan(.095f);
  }
  ACryptMonster* Victim=bHit?Cast<ACryptMonster>(Hit.GetActor()):Target;
- if(Victim && Victim->TakeHit(WeaponDamage(),GetDexterity()+Training.Value(CryptSkills::Id::Aim),ECryptDamage::Physical))
+ if(Victim && Victim->TakeHit(WeaponDamage(),GetDexterity()+GetTraining().Value(CryptSkills::Id::Aim),ECryptDamage::Physical))
  {
   using Skill=CryptSkills::Id;
   TriggerSkill(Skill::Bow,Victim);

@@ -658,9 +658,8 @@ _CAST_SHAPES = {
 }
 
 
-def cast_curve(name, seconds):
+def arm_curve(keys, seconds):
     """Cubic Hermite interpolation preserves velocity at the flourish keys."""
-    keys = _CAST_SHAPES[name]
     i = next(i for i in range(1, len(keys)) if keys[i][0] >= seconds)
     a, b = keys[i-1], keys[i]
     prev, after = keys[max(0, i-2)], keys[min(i+1, len(keys)-1)]
@@ -674,10 +673,10 @@ def cast_curve(name, seconds):
     return (angle(k) for k in range(1, 7))
 
 
-def cast_arm(bones, side, name, seconds, weight):
+def arm_pose(bones, side, angles, weight):
     upper, fore, hand = (bones[part+"_"+side] for part in ("upperarm", "forearm", "hand"))
     sign = math.copysign(1., upper.bone.head_local.x)
-    pitch, spread, rise, fan, lift, twist = cast_curve(name, seconds)
+    pitch, spread, rise, fan, lift, twist = angles
     # Orient both links in chest space, carrying the elbow's bend plane
     # through the overhead arc. Split the palm turn between elbow and wrist.
     swing = Quaternion(Z, sign*spread)
@@ -745,7 +744,154 @@ def cast_pose(rig, name, phase, walking):
             rotate(bones["head"], Z, -.30*draw+.31*fire)
     for side in ("L", "R"):
         shape = "Offhand" if name == "Cast" and side == "L" else name
-        cast_arm(bones, side, shape, t, weight)
+        arm_pose(bones, side, arm_curve(_CAST_SHAPES[shape], t), weight)
+
+
+# Preview-only clips in CryptSkills::Id order. Both arms use the same signed
+# chest-space convention as the playable spells (degrees, mirrored by side).
+# Upper-arm elevation/fan, forearm elevation/fan, wrist lift and palm roll.
+_SKILL_ARMS = {
+    "rest": (11, 88, 16, 53, 2, 0),
+    "low": (22, 45, 62, 8, -4, 12),
+    "brace": (30, 24, 105, -30, 0, 22),
+    "guard": (44, 9, 151, -17, 0, 12),
+    "chamber": (25, 115, 86, 10, 0, 20),
+    "punch": (92, 7, 100, 12, 0, 22),
+    "cut": (83, 5, 79, -19, -9, 32),
+    "backhand": (76, 49, 94, 31, 6, 30),
+    "cock": (80, 53, 146, 15, 6, 10),
+    "chop": (122, 25, 156, -15, -8, 9),
+    "haft": (106, 9, 142, -32, 8, 12),
+    "hammer": (63, 6, 71, -10, -13, 14),
+    "lowcut": (41, 0, 62, -22, -10, 26),
+    "jab": (87, 14, 94, 13, 0, 18),
+    "thrust": (85, 23, 90, 17, 1, 22),
+    "highcut": (107, 17, 115, -12, 6, 30),
+    "wheel": (89, 96, 97, 88, 0, 54),
+    "fan": (72, 75, 79, 70, -8, 39),
+    "counter": (47, 119, 49, 94, 0, 16),
+    "parry": (57, 18, 132, -45, 14, 31),
+    "bow": (90, 33, 91, 34, 0, 11),
+    "bowup": (108, 35, 110, 36, 1, 11),
+    "nock": (54, 20, 100, -46, 0, 5),
+    "anchor": (79, 110, 111, -30, 1, 10),
+    "loose": (87, 124, 112, -8, -8, 25),
+    "quiver": (112, 76, 160, -33, 8, 11),
+    "check": (38, 9, 96, -18, 9, 45),
+    "cup": (44, 16, 112, -27, 22, 71),
+    "heart": (26, 32, 123, -54, 6, 35),
+    "fire": (91, 6, 104, 4, 44, 72),
+    "cloud": (141, 38, 162, 23, 13, 44),
+    "split": (101, 44, 116, 39, 26, 52),
+    "beam": (102, 21, 107, 17, 35, 70),
+    "ward": (68, 21, 114, -6, 43, 60),
+    "shelter": (104, 14, 151, -31, 22, 47),
+    "draw": (66, 55, 88, 12, 14, 57),
+    "absorb": (37, 24, 127, -26, 9, 70),
+}
+
+# Gather, release, follow-through and recovery (right / left hand).
+# Last four columns drive torso turn and lean in degrees, then lateral
+# weight shift and knee compression in cm. The root never turns or moves.
+_SKILL_BEATS = {
+    "Fists":     ("chamber guard", "punch guard", "guard punch", "guard guard", -16, 9, -4, 5),
+    "Sword":     ("cock brace", "cut counter", "lowcut fan", "low brace", -28, 7, -5, 6),
+    "Axe":       ("chop haft", "hammer lowcut", "lowcut low", "brace low", -8, 18, -3, 12),
+    "Spear":     ("chamber nock", "jab thrust", "jab brace", "chamber low", -10, 6, -2, 5),
+    "Thrust":    ("chamber brace", "thrust counter", "jab fan", "guard low", -23, 16, -8, 10),
+    "Combo":     ("lowcut brace", "backhand guard", "cock brace", "cut fan", 24, 9, 6, 5),
+    "Whirlwind": ("parry low", "wheel wheel", "fan wheel", "lowcut brace", -44, 3, -4, 7),
+    "Sweep":     ("cock guard", "fan counter", "cut fan", "lowcut low", -35, 12, -7, 11),
+    "Balance":   ("brace brace", "counter fan", "wheel fan", "fan low", 12, 2, 11, 8),
+    "Technique": ("low guard", "parry brace", "guard backhand", "brace guard", 14, 5, 5, 4),
+    "Critical":  ("lowcut guard", "highcut counter", "cock low", "guard low", -19, -3, -1, 3),
+    "Execute":   ("chop fan", "lowcut counter", "hammer low", "low brace", -25, 23, -5, 15),
+    "Bow":       ("nock low", "anchor bow", "loose bow", "low low", 31, 1, -3, 3),
+    "Aim":       ("guard check", "anchor bow", "anchor bow", "loose bow", 37, 5, -5, 6),
+    "Range":     ("nock bow", "anchor bowup", "loose bowup", "brace bow", 33, -7, -2, 4),
+    "Draw":      ("quiver low", "loose bow", "nock check", "anchor bow", 29, 4, -4, 7),
+    "Quiver":    ("quiver brace", "check low", "nock check", "quiver low", 9, 8, 3, 3),
+    "Breath":    ("cup low", "anchor bow", "anchor bow", "brace low", 24, -3, 0, 1),
+    "Fire":      ("cup brace", "fire fan", "beam draw", "low fan", -11, 9, -4, 6),
+    "Storm":     ("draw draw", "cloud cloud", "split split", "fan fan", 0, -8, 0, 2),
+    "Chain":     ("cup ward", "split split", "fire wheel", "fan fire", 5, 4, 3, 5),
+    "Reach":     ("heart draw", "beam counter", "beam fan", "ward low", -21, 10, -6, 8),
+    "Focus":     ("fan fan", "cup cup", "absorb absorb", "check check", 0, 6, 0, 3),
+    "Haste":     ("draw cup", "cloud fire", "fire cloud", "cup draw", 12, 1, 4, 4),
+    "Armor":     ("low low", "parry guard", "guard parry", "brace brace", 8, 10, 2, 10),
+    "Dodge":     ("guard low", "guard counter", "brace fan", "guard brace", 25, 13, 16, 14),
+    "FlameWard": ("absorb absorb", "ward ward", "draw draw", "cup cup", 0, 8, 0, 9),
+    "StormWard": ("brace guard", "shelter ward", "cloud shelter", "fan guard", -9, -6, -4, 7),
+    "Recovery":  ("low low", "heart cup", "absorb heart", "draw draw", -4, -2, 0, 2),
+    "Siphon":    ("fan brace", "fire draw", "absorb cup", "heart low", -14, 13, -5, 8),
+}
+SKILL_CLIPS = tuple(f"Skill{i:02d}" for i in range(len(_SKILL_BEATS)))
+SKILL_FRAMES = 3 * FPS // 2
+
+
+def skill_pose(rig, skill, phase):
+    """Preview each rank on a common, planted base with an impact at 0.43 s."""
+    t = phase * SKILL_FRAMES
+    gather, impact, follow, recover, yaw, lean, shift, dip = _SKILL_BEATS[skill]
+    load = smooth(0, 14, t) * (1 - smooth(14, 26, t))
+    drive = smooth(14, 26, t) * (1 - smooth(30, 63, t))
+    settle = smooth(36, 53, t) * (1 - smooth(53, 82, t))
+    turn = math.radians(yaw) * (drive - .55 * load - .20 * settle)
+    pitch = math.radians(lean) * drive + .05 * load
+    flank = .01 * shift * (drive - .30 * load)
+    sink = .01 * dip * drive + .045 * load + .018 * settle
+    support_pose(rig, Vector((flank, .032 * load - .36 * pitch, -.015 - sink)),
+                 .27 * turn, -.23 * flank)
+    bones = rig.pose.bones
+    orient(bones["spine"], Quaternion(Z, .37 * turn) @ Quaternion(X, .60 * pitch + .02))
+    orient(bones["chest"], Quaternion(Z, .36 * turn) @ Quaternion(X, .40 * pitch) @
+           Quaternion(Y, .68 * flank))
+    orient(bones["head"], Quaternion(Z, -.83 * turn) @ Quaternion(X, -.68 * pitch))
+    # A bow draw holds the anchor, then opens at release. The other schools
+    # carry through the blow or spell and settle back onto both feet.
+    for side, i in (("R", 0), ("L", 1)):
+        poses = ("rest", *(key.split()[i] for key in (gather, impact, follow, recover)), "rest")
+        keys = [(frame, *_SKILL_ARMS[pose]) for frame, pose in zip((0, 14, 26, 38, 55, 85), poses)]
+        arm_pose(bones, side, arm_curve(keys, min(85, t)), 1.)
+
+
+def check_skills(scene, rig, data):
+    """Measure the baked poses, including the return seam and both boot anchors."""
+    signatures = set()
+    for name in SKILL_CLIPS:
+        action = data.nla_tracks["Ocean_" + name].strips[0].action
+        data.action = action
+        start, end = map(round, action.frame_range)
+        if end - start != SKILL_FRAMES:
+            raise RuntimeError("Wrong demonstration length: " + name)
+        first = previous = None
+        signature = []
+        for frame in range(start, end + 1):
+            scene.frame_set(frame)
+            bones = rig.pose.bones
+            sample = {b.name: b.matrix.copy() for b in bones}
+            if first is None:
+                first = sample
+            for key in ("root", "foot_L", "foot_R"):
+                if (sample[key].translation - bones[key].bone.head_local).length > .002:
+                    raise RuntimeError("Demonstration moved " + key + " in " + name)
+            if previous:
+                for key in sample:
+                    dot = sample[key].to_quaternion().dot(previous[key].to_quaternion())
+                    if abs(dot) < math.cos(math.radians(35) / 2):
+                        raise RuntimeError(f"Joint snap in {name} {key} at {frame}")
+            if frame - start in (14, 26, 38, 55):
+                for key in ("hand_R", "hand_L", "pelvis"):
+                    signature.extend(round(v, 3) for v in sample[key].translation)
+            previous = sample
+        if any(abs(sample[k][i][j] - first[k][i][j]) > .0005
+               for k in sample for i in range(4) for j in range(4)):
+            raise RuntimeError("Skill has a non-looping seam: " + name)
+        signatures.add(tuple(signature))
+        data.action = None
+    if len(signatures) != 30:
+        raise RuntimeError("Expected 30 unique skill demonstrations")
+    print("OCEAN_SKILL_CHECK", len(signatures), "unique demonstrations", flush=True)
 
 
 def side_punch(rig, phase):
@@ -958,8 +1104,10 @@ def make_clips(scene, rig, source):
     gait_lengths = {"Walk": 52, "WalkDiagonal": 54, "Run": 40, "RunDiagonal": 42, "WalkAttack": 52, "RunAttack": 40}
     custom_lengths = {"SwordThrust": 43, "WalkSwordThrust": 43, "RunSwordThrust": 43, "Spin": 67, "Swim": 90, "PokerSit": 180, "Sleep": 4 * FPS, "SwordAttack": 47, "WalkSwordAttack": 47, "RunSwordAttack": 47, **{prefix+"SwordAttack"+str(i): (44 if i==2 else 52) for prefix in ("","Walk","Run") for i in (2,3)}}
     custom_lengths.update({name: 54 for name in CAST_CLIPS})
+    custom_lengths.update({name: SKILL_FRAMES for name in SKILL_CLIPS})
+    skills = dict(zip(SKILL_CLIPS, _SKILL_BEATS))
     tracks = []
-    for name in CLIPS:
+    for name in CLIPS + SKILL_CLIPS:
         original = source.get(name)
         walking = name.startswith(("Walk", "Run"))
         length = custom_lengths.get(name) or gait_lengths.get(name)
@@ -1006,7 +1154,10 @@ def make_clips(scene, rig, source):
                 chest.rotation_quaternion = chest.rotation_quaternion @ Quaternion(local @ X, bounce)
             if name == "Idle":
                 idle_pose(rig, phase)
-            if name in CAST_CLIPS:
+            if name in skills:
+                skill_pose(rig, skills[name], phase)
+                hair_pose(rig, "Attack", phase)
+            elif name in CAST_CLIPS:
                 hair_pose(rig, "Jump" if name=="CastLeap" else "Attack", phase)
             else:
                 hair_pose(rig, ("Run" if name.startswith("Run") else "Walk") if walking and ("SwordAttack" in name or "SwordThrust" in name) else "Attack" if ("SwordAttack" in name or "SwordThrust" in name) else name.removesuffix("Attack") if walking else name, phase)
@@ -1081,6 +1232,7 @@ def check_locomotion(scene, rig):
         for track in tracks:
             track.mute = True
         check_casts(scene, rig, data)
+        check_skills(scene, rig, data)
         for clip in ("Idle", "Walk", "Run", "WalkDiagonal", "RunDiagonal", "Sleep"):
             data.action = data.nla_tracks["Ocean_" + clip].strips[0].action
             start, end = map(round, data.action.frame_range)

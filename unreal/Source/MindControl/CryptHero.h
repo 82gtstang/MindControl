@@ -10,6 +10,8 @@
 #include "Spellcraft.h"
 #include "QuickSpells.h"
 #include "CryptHero.generated.h"
+namespace SpellCastVisual { struct FPlayback; }
+
 enum class ECryptThumbAction : uint8
 {
  Jump, Attack, Spin, Fire, Storm, Bomb, Count
@@ -109,7 +111,12 @@ public:
  void ShowSpell(FVector From,FVector To,ECryptDamage Element,FLinearColor Color);
  int32 SkillPage=INDEX_NONE, SkillDetail=INDEX_NONE;
  int32 SkillPoints() const { return Training.Available(Level); }
- const CryptSkills::Training& GetTraining() const { return Training; }
+ bool IsSkillTrialAvailable() const { return bSkillTrialAvailable; }
+ bool IsSkillTrial() const { return bSkillTrial; }
+ bool IsPreviewingSkill() const { return SkillPreviewTime>0.f; }
+ void ToggleSkillTrial() { if(IsSkillTrialAvailable() && !IsPreviewingSkill()) bSkillTrial=!bSkillTrial; }
+ void PreviewAbility(int32 SkillIndex,int32 Tier);
+ const CryptSkills::Training& GetTraining() const { return CryptSkills::Effective(Training,IsSkillTrial()); }
  int32 GetLevel() const { return Level; }
  int32 GetExperience() const { return Experience; }
  int32 ExperienceNeeded() const { return CryptSkills::Need(Level); }
@@ -158,7 +165,7 @@ public:
  UPROPERTY(BlueprintReadOnly) bool bSwordEquipped = false;
  UPROPERTY(BlueprintReadOnly) int32 TreasureCount = 0;
  UPROPERTY(BlueprintReadOnly) bool bInventoryOpen = false;
- UFUNCTION(BlueprintCallable) void ToggleInventory() { if(IsSeated()) return; if(bSpellBookOpen || bReagentShop){CloseBook();return;} EndBowAim(false); bInventoryOpen = !bInventoryOpen; SkillPage=SkillDetail=INDEX_NONE; bAudioSettings=false; bSatchelJournal=false; bGearPage=false; MerchantId=INDEX_NONE; InspectedItem.Reset(); }
+ UFUNCTION(BlueprintCallable) void ToggleInventory() { if(IsSeated() || IsPreviewingSkill()) return; if(bSpellBookOpen || bReagentShop){CloseBook();return;} EndBowAim(false); bInventoryOpen = !bInventoryOpen; SkillPage=SkillDetail=INDEX_NONE; bAudioSettings=false; bSatchelJournal=false; bGearPage=false; MerchantId=INDEX_NONE; InspectedItem.Reset(); }
  UFUNCTION(BlueprintCallable) void AddTreasure(int32 Amount = 1) { TreasureCount += Amount; }
  void TouchPressed(ETouchIndex::Type FingerIndex, FVector Location);
  void TouchReleased(ETouchIndex::Type FingerIndex,FVector Location);
@@ -248,8 +255,12 @@ protected:
  TArray<int32> Relics;
  int32 GearIndex=0, StockIndex=0;
  CryptSkills::Training Training;
+ bool bSkillTrialAvailable=false,bSkillTrial=false;
+ float SkillPreviewTime=0.f;
+ TWeakPtr<SpellCastVisual::FPlayback> SkillVisuals;
+ uint8 SkillVisualCycle[CryptSkills::Count]={};
  void TriggerSkill(CryptSkills::Id Skill,ACryptMonster* Enemy,float DamageDealt=0.f,ACryptMonster* Exclude=nullptr);
- float Bonus(CryptSkills::Id Skill) const { return Training.Fraction(Skill); }
+ float Bonus(CryptSkills::Id Skill) const { return GetTraining().Fraction(Skill); }
  int32 Level=1, Experience=0;
  int32 ArrowType=0;
  int32 Arrows[3]={30,10,10};

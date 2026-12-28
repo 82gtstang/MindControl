@@ -35,6 +35,26 @@ int main()
  }
  assert(abilities.size()==90);
  std::cout<<"90 unlocks, refunds and rank restores passed\n";
+ Training earned;
+ for(int i=0;i<10;++i) assert(earned.Change(5,0,1));
+ int fired=0;
+ for(int i=0;i<Count;++i)
+ {
+  const auto& trial=Effective(earned,true);
+  assert(trial.Ranks[i]==MaxRank);
+  Trigger(trial,static_cast<Id>(i),[&](const Ability& power){
+   assert(&power==&Tracks[i].Tiers[fired%3]);
+   ++fired;
+  });
+ }
+ assert(fired==90 && earned.Available(5)==2);
+ Training saved;
+ saved.Restore(5,earned.Ranks,Count);
+ assert(saved.Change(5,1,1));
+ assert(Effective(saved,true).Ranks[1]==MaxRank);
+ assert(Effective(saved,false).Ranks[0]==10 && Effective(saved,false).Ranks[1]==1);
+ assert(Effective(saved,false).Available(5)==1 && earned.Ranks[1]==0);
+ std::cout<<"Temporary ranks activate all 90 powers without spending saved points\n";
  int level=1,xp=0,total=0;
  Training t;
  assert(!t.Change(1,0,1) && !t.Change(1,0,-1));

@@ -125,12 +125,22 @@ struct FCryptHudLayout
 
  FVector2D SkillsTab() const { return InSatchel(.50f,.27f); }
  FVector2D SkillBack() const { return InSatchel(.86f,.105f); }
+ FVector2D SkillTrialButton() const { return InSatchel(.595f,.105f); }
+ FVector2D SkillTrialSize() const { return SatchelSize*FVector2D(.30f,.098f); }
+ static float SkillTierY(int32 Tier) { return .56f+.145f*Tier; }
+ FVector2D SkillTier(int32 Tier) const { return InSatchel(.50f,SkillTierY(Tier)); }
+ FVector2D SkillTierSize() const { return SatchelSize*FVector2D(.88f,.126f); }
+ bool HitSkillControl(FVector2D P,FVector2D Center,FVector2D Size) const
+ {
+  const FVector2D D=P-Center;
+  return FMath::Abs(D.X)<=.5*Size.X && FMath::Abs(D.Y)<=.5*Size.Y;
+ }
  FVector2D SchoolTab(int32 I) const { return InSatchel(.14f+.18f*I,.22f); }
  FVector2D RankButton(int32 Row,int32 Delta) const { return InSatchel(Delta>0?.89f:.65f,.34f+.108f*Row); }
- bool HitSkillName(FVector2D P,int32 Row) const
+ bool HitSkillName(FVector2D P,int32 Row,bool bTrial=false) const
  {
-  const FVector2D D=P-InSatchel(.317f,.34f+.108f*Row);
-  return FMath::Abs(D.X)<=.262*SatchelSize.X && FMath::Abs(D.Y)<=.049*SatchelSize.Y;
+  return HitSkillControl(P,InSatchel(bTrial?.50f:.317f,.34f+.108f*Row),
+   SatchelSize*FVector2D(bTrial?.89f:.524f,.098f));
  }
  bool HitRank(FVector2D P,int32 Row,int32 Delta) const
  {
