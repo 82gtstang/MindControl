@@ -173,6 +173,8 @@ with TemporaryDirectory() as directory:
     ford = runpy.run_path(str(Path(__file__).with_name("ford_ground.py")))
     ford["build"](unreal, DESTINATION, directory, node, connect, output,
                   grass, grass_normal, dirt, cobble)
+    frontier = runpy.run_path(str(Path(__file__).with_name("frontier_ground.py")))
+    frontier["build"](unreal, DESTINATION, node, connect, output, grass, grass_normal, dirt)
     satchel_task = unreal.AssetImportTask()
     satchel_task.filename = str(Path(__file__).resolve().parents[1] / "Art" / "T_Satchel.png")
     satchel_task.destination_path = DESTINATION

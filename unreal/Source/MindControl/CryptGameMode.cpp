@@ -14,6 +14,8 @@
 #include "RavenshollowBanks.h"
 #include "RavenshollowSurface.h"
 #include "FordAssets.h"
+#include "FrontierRuntime.h"
+#include "FrontierBeacons.h"
 #include "CryptSettlements.h"
 #include "GatheringWorld.h"
 #include "CryptDungeons.h"
@@ -52,6 +54,8 @@ namespace
 
  float TerrainHeight(float X,float Y)
  {
+  const double Reach=Frontier::Extent({X,Y});
+  if(Reach>=Frontier::Core) return float(Frontier::Elevation({X,Y}));
   const float South=FMath::SmoothStep(1100.f,2300.f,-Y);
   const float WestHill=660.f*FMath::Exp(-FMath::Square((X+3250.f)/1700.f)-FMath::Square((Y+2800.f)/1100.f));
   const float EastHill=550.f*FMath::Exp(-FMath::Square((X-3400.f)/1500.f)-FMath::Square((Y+2950.f)/1200.f));
@@ -71,26 +75,6 @@ namespace
   const float Ridges=610.f*FMath::Sin((X+.32f*Y)/5900.f)+420.f*FMath::Cos((Y-.24f*X)/4600.f);
   const float Rolling=175.f*FMath::Sin(X/1960.f)*FMath::Cos(Y/2420.f);
   Height+=Wilder*(Ridges+Rolling+750.f);
-  const float MapEdge=FMath::Max(FMath::Abs(X)/CryptWorld::HalfWorldX,FMath::Abs(Y)/CryptWorld::HalfWorldY);
-  if(MapEdge>.86f)
-  {
-   Height=FMath::Lerp(Height,CryptWorld::SeaLevel-1350.f,FMath::SmoothStep(.86f,1.01f,MapEdge));
-   // Keep the coastal approach shallow, then fall to a 20-hero-height ocean floor.
-   constexpr float DeepOceanDepth=20.f*192.f;
-   Height-= (DeepOceanDepth-1350.f)*FMath::SmoothStep(1.01f,1.15f,MapEdge);
-   for(const auto& Island : CryptWorld::Islands)
-   {
-    const double Distance=FVector2D::Distance(FVector2D(X,Y),Island.Center)/Island.Radius;
-    const float Profile=static_cast<float>(1.-FMath::SmoothStep(.32,1.03,Distance));
-    if(Profile>0.f)
-    {
-     const float Hills=210.f*FMath::Sin(X/1170.f)*FMath::Cos(Y/1600.f);
-     const float IslandHeight=CryptWorld::SeaLevel-450.f+Profile*(1260.f+Hills);
-     const float Shelf=static_cast<float>(1.-FMath::SmoothStep(.79,1.03,Distance));
-     Height=FMath::Max(Height,FMath::Lerp(Height,IslandHeight,Shelf));
-    }
-   }
-  }
   // Blend the entire expanded Ravenshollow footprint into the surrounding hills.
   const float TownOutsideX=FMath::Max3(0.f,-39000.f-X,X+4500.f);
   const float TownOutsideY=FMath::Max(0.f,FMath::Abs(Y-CryptSettlements::DistrictNorth)-12000.f);
@@ -159,7 +143,9 @@ namespace
     const double Basin=Pool.surface-28.+64.*FMath::SmoothStep(.58,1.04,R);
     Height=static_cast<float>(FMath::Lerp(Basin,double(Height),FMath::SmoothStep(1.06,1.60,R)));
    }
-  return FMath::Lerp(Height,-420.f,static_cast<float>(1.-FMath::SmoothStep(.72,1.12,CryptWorld::PoolRadius(X,Y))));
+  Height=FMath::Lerp(Height,-420.f,static_cast<float>(1.-FMath::SmoothStep(.72,1.12,CryptWorld::PoolRadius(X,Y))));
+  // Every edge vertex must agree with the adjoining streamed tiles.
+  return float(Frontier::Mix(Height,Frontier::TownZ,Frontier::Smooth(62500.,Frontier::Core,Reach)));
  }
 
  UProceduralMeshComponent* CreateSurface(UWorld* World,const TCHAR* Name,bool bCollision)
@@ -230,8 +216,12 @@ namespace
   auto* FordGround=LoadObject<UMaterialInterface>(nullptr,
    TEXT("/Game/Environment/MindControl/M_FordGround.M_FordGround"));
   TArray<float> Eastings,Northings;
-  for(float X=-CryptWorld::OceanLimit;X<=CryptWorld::OceanLimit;X+=1500.f) Eastings.Add(X);
-  for(float Y=-CryptWorld::OceanLimit;Y<=CryptWorld::OceanLimit;Y+=1500.f) Northings.Add(Y);
+  // Only the original campaign region needs its detailed fixed grid.
+  for(float D=-Frontier::Core;D<=Frontier::Core;D+=600.f)
+  {
+   Eastings.Add(D);
+   Northings.Add(D);
+  }
   for(float X=-6600;X<=CryptWorld::East;X+=100) Eastings.AddUnique(X);
   for(float Y=-6000;Y<=CryptWorld::TownNorth+3600.f;Y+=100) Northings.AddUnique(Y);
   for(float X=-43200.f;X<=-2400.f;X+=600.f) Eastings.AddUnique(X);
@@ -254,16 +244,6 @@ namespace
   {
    Northings.AddUnique(Side*MainRoadHalfWidth);
    Northings.AddUnique(Side*CastleApronHalfWidth);
-  }
-  // Sample the island crests and shorelines independently of the ocean grid.
-  for(const auto& Island : CryptWorld::Islands)
-  {
-   for(int32 Sample=-6;Sample<=6;++Sample)
-   {
-    const float Offset=Island.Radius*Sample/5.f;
-    Eastings.AddUnique(static_cast<float>(Island.Center.X)+Offset);
-    Northings.AddUnique(static_cast<float>(Island.Center.Y)+Offset);
-   }
   }
   // Include precise moat banks and the keep basement cutout in the terrain grid.
   for(float Offset=-2100;Offset<=2100;Offset+=100)
@@ -305,7 +285,7 @@ namespace
    auto* Surface=CreateSurface(World,TEXT("GroundSurface"),true);
    if(!Surface) continue;
    TArray<FVector> Vertices,Normals;
-   TArray<FVector2D> UVs;
+   TArray<FVector2D> UVs,GroundUV;
    TArray<FLinearColor> TerrainMasks,FordMasks;
    TArray<FVector2D> FordUV;
    TArray<FProcMeshTangent> Tangents;
@@ -313,6 +293,7 @@ namespace
    Vertices.Reserve(Stride*(LastRow-FirstRow+1));
    Normals.Reserve(Stride*(LastRow-FirstRow+1));
    UVs.Reserve(Stride*(LastRow-FirstRow+1));
+   GroundUV.Reserve(Stride*(LastRow-FirstRow+1));
    TerrainMasks.Reserve(Stride*(LastRow-FirstRow+1));
    const bool bFordStrip=Northings[LastRow]>=-15600.f && Northings[FirstRow]<=12000.f;
    if(bFordStrip)
@@ -342,6 +323,7 @@ namespace
      Normals.Add(FVector(-Dx,-Dy,1).GetSafeNormal());
      Tangents.Emplace(FVector(1,0,Dx).GetSafeNormal(),false);
      UVs.Emplace(float(Column)/Columns,float(Row)/Rows);
+     GroundUV.Emplace(X*.01,Y*.01);
      const float WoodlandPattern=FMath::Sin(X/2850.f+Y/5200.f)*FMath::Cos(Y/3400.f-X/6900.f);
      const float Woodland=FMath::SmoothStep(-.42f,.55f,WoodlandPattern);
      const float Slope=FMath::Sqrt(Dx*Dx+Dy*Dy);
@@ -358,7 +340,7 @@ namespace
      if(X<-40000.f && Y<-2400.f)
       for(const auto& Pool:GatheringSites::Marsh)
        Bank=FMath::Max(Bank,float(1.-FMath::SmoothStep(1.,2.50,Pool.radius2({X,Y}))));
-     TerrainMasks.Emplace(Woodland,Rocky,Bank,IsTrail(X,Y)?1.f:0.f);
+     TerrainMasks.Emplace(IsTrail(X,Y)?1.f:float(Frontier::TrailCoverage({X,Y})),Bank,Woodland,Rocky);
      if(Row<LastRow && Column<Columns)
      {
       const float TileX=(X+Eastings[Column+1])*.5f;
@@ -380,7 +362,7 @@ namespace
      }
     }
    }
-   Surface->CreateMeshSection_LinearColor(0,Vertices,Triangles,Normals,UVs,TerrainMasks,Tangents,true);
+   Surface->CreateMeshSection_LinearColor(0,Vertices,Triangles,Normals,GroundUV,TerrainMasks,Tangents,true);
    if(Overworld || Grass) Surface->SetMaterial(0,Overworld?Overworld:Grass);
    if(!DirtTriangles.IsEmpty())
    {
@@ -442,7 +424,8 @@ namespace
   FRandomStream Random(142887);
   const auto Reserved=[](float X,float Y)
   {
-   if((X>-6800.f && X<CryptWorld::MainRoadEnd+400.f && FMath::Abs(Y)<590.f) ||
+   if((Frontier::Extent({X,Y})>11000. && Frontier::TrailDistance({X,Y})<830.) ||
+      (X>-6800.f && X<CryptWorld::MainRoadEnd+400.f && FMath::Abs(Y)<590.f) ||
       (X>-40800.f && X<-3100.f && FMath::Abs(Y)<12700.f) ||
       (X>510.f && X<4280.f && Y>CryptWorld::TownNorth-1770.f && Y<CryptWorld::TownNorth+1700.f) ||
       (FMath::Abs(X-CryptWorld::TownRoadX)<550.f && Y>0 && Y<CryptWorld::TownNorth) ||
@@ -493,15 +476,6 @@ namespace
    for(float Y=-57000.f;Y<=57000.f;Y+=3100.f)
     if(Random.FRand()<.78f)
      Plant(X+Random.FRandRange(-990,990),Y+Random.FRandRange(-990,990));
-  for(const auto& Island : CryptWorld::Islands)
-   for(int32 Tree=0;Tree<19;++Tree)
-   {
-    const double Angle=Tree*2.39996;
-    const double Radius=Island.Radius*(.14+.45*FMath::Sqrt(Tree/19.));
-    const float X=Island.Center.X+Radius*FMath::Cos(Angle);
-    const float Y=Island.Center.Y+Radius*FMath::Sin(Angle);
-    if(TerrainHeight(X,Y)>CryptWorld::SeaLevel+100.f) Plant(X,Y);
-   }
   for(float X=-5900.f;X<=12600.f;X+=930.f)
    for(float Y=-6000.f;Y<=6200.f;Y+=950.f)
     if(Random.FRand()<.78f)
@@ -622,10 +596,11 @@ namespace
    if(auto* Surface=CreateSurface(World,TEXT("OceanSurface"),false))
    {
     const double L=OceanLimit;
+    const double Repeats=L*85./108000.;
     Surface->CreateMeshSection_LinearColor(0,
      {FVector(-L,-L,SeaLevel),FVector(L,-L,SeaLevel),FVector(-L,L,SeaLevel),FVector(L,L,SeaLevel)},
      {0,2,1,1,2,3},{FVector::UpVector,FVector::UpVector,FVector::UpVector,FVector::UpVector},
-     {FVector2D(0,0),FVector2D(85,0),FVector2D(0,85),FVector2D(85,85)},{},{},false);
+     {FVector2D(0,0),FVector2D(Repeats,0),FVector2D(0,Repeats),FVector2D(Repeats,Repeats)},{},{},false);
     Surface->SetMaterial(0,Water);
     Surface->SetCastShadow(false);
    }
@@ -653,10 +628,10 @@ namespace
    Component->RegisterComponent();
   };
   const FLinearColor Wood(.21f,.10f,.045f), Planks(.42f,.24f,.12f), Canvas(.83f,.76f,.57f);
-  for(int32 Index=0;Index<=UE_ARRAY_COUNT(Islands);++Index)
+  for(int32 Index=0;Index<DockCount;++Index)
   {
    const FVector Out=DockDirection(Index);
-   const double Length=Index==0?9000.:2800.;
+   const double Length=Index==0?9000.:Index>=FirstPort?4500.:2800.;
    const FVector End=DockEnd(Index);
    const FVector Center=End-Out*Length*.5;
    auto* Dock=World->SpawnActor<AStaticMeshActor>(Center,Out.Rotation());
@@ -667,12 +642,14 @@ namespace
      Part(Dock,Cylinder,FVector(X,Y,-130),FVector(42,42,480),Wood);
   }
   TArray<TWeakObjectPtr<AStaticMeshActor>> Patrols;
-  for(int32 Index=0;Index<4;++Index)
+  // Keep the two original moorings and both patrols, and put a ship at
+  // each of the three new ports so a coastal journey can start locally.
+  for(int32 Index=0;Index<4+int32(UE_ARRAY_COUNT(Frontier::Ports));++Index)
   {
-   // Two ships start moored; the other two sail offshore until boarded.
-   const bool bPatrol=Index>=2;
-   const FVector Start=bPatrol?FVector(78000.-(Index-2)*155000.,-32000,SeaLevel):ShipBerth(Index);
-   auto* Ship=World->SpawnActor<AStaticMeshActor>(Start,bPatrol?FRotator::ZeroRotator:DockDirection(Index).Rotation());
+   const bool bPatrol=Index==2 || Index==3;
+   const int32 Pier=Index<4?Index:FirstPort+Index-4;
+   const FVector Start=bPatrol?FVector(Index==2?Frontier::PatrolX:-Frontier::PatrolX,-32000,SeaLevel):ShipBerth(Pier);
+   auto* Ship=World->SpawnActor<AStaticMeshActor>(Start,bPatrol?FRotator::ZeroRotator:DockDirection(Pier).Rotation());
    if(!Ship) continue;
    Ship->GetStaticMeshComponent()->SetMobility(EComponentMobility::Movable);
    Ship->Tags.Add(TEXT("OceanShip"));
@@ -699,7 +676,7 @@ namespace
      auto* Ship=Patrols[Index].Get();
      if(!Ship || Ship->ActorHasTag(TEXT("ClaimedShip"))) continue;
      const double Angle=Time*.052+Index*PI;
-     const FVector Position((Index==0?81000.:-81000.)+FMath::Cos(Angle)*5200.,
+     const FVector Position((Index==0?Frontier::PatrolX:-Frontier::PatrolX)+FMath::Cos(Angle)*5200.,
       -36000.+FMath::Sin(Angle)*13000.,SeaLevel+FMath::Sin(Time*1.6)*12.);
      const FVector Heading(-FMath::Sin(Angle)*5200.,FMath::Cos(Angle)*13000.,0.);
      Ship->SetActorLocationAndRotation(Position,Heading.Rotation());
@@ -951,7 +928,7 @@ void ACryptGameMode::BeginPlay()
    FairSky=Mesh->CreateDynamicMaterialInstance(0);
    Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
    Mesh->SetCastShadow(false);
-   Dome->SetActorScale3D(FVector(20000.f));
+   Dome->SetActorScale3D(FVector(60000.f));
   }
  }
  else UE_LOG(LogTemp,Error,TEXT("Mobile atmosphere sky material or sphere missing"));
@@ -1015,7 +992,7 @@ void ACryptGameMode::BeginPlay()
     }
    }),.125f,true);
  }
- auto* Overworld=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Environment/MindControl/M_Overworld.M_Overworld"));
+ auto* Overworld=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Environment/MindControl/M_FrontierGround.M_FrontierGround"));
  CreateTerrain(GetWorld(),Grass,Dirt,Overworld,Cobble);
  CreateWater(GetWorld(),River,Falls);
  CreateRavenshollowWater(GetWorld(),River,Canal.Get());
@@ -1973,4 +1950,20 @@ void ACryptGameMode::BeginPlay()
  SpawnTerrainObjective(3,-3300.f,-2780.f,30);
  SpawnTerrainObjective(4,2450.f,-2330.f,40);
  PlantOverworld(GetWorld());
+ const auto IslandLight=Frontier::Isles[Frontier::BeaconIsle].center;
+ const auto Cape=Frontier::CapeLight();
+ Frontier::SpawnBeacon(GetWorld(),FVector(IslandLight.x,IslandLight.y,Frontier::Elevation(IslandLight)),Stone,true);
+ Frontier::SpawnBeacon(GetWorld(),FVector(Cape.x,Cape.y,Frontier::Elevation(Cape)),Stone,false);
+ Country=MakeShared<FFrontierStream>(GetWorld(),Overworld?Overworld:Grass,Stone,Cobble);
+ FTimerHandle CountryTimer;
+ GetWorldTimerManager().SetTimer(CountryTimer,FTimerDelegate::CreateWeakLambda(this,[this]()
+ {
+  if(const auto* Player=UGameplayStatics::GetPlayerPawn(this,0))
+   Country->Update(Player->GetActorLocation(),false);
+ }),.12f,true);
+}
+
+bool ACryptGameMode::PrepareFrontier(const FVector& Destination)
+{
+ return Country.IsValid() && Country->Update(Destination,true);
 }

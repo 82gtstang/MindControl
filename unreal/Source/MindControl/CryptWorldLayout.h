@@ -2,11 +2,12 @@
 
 #include "CoreMinimal.h"
 #include "RavenshollowPlan.h"
+#include "FrontierPlan.h"
 
 namespace CryptWorld
 {
- inline constexpr float HalfWorldX=66000.f;
- inline constexpr float HalfWorldY=60000.f;
+ inline constexpr float HalfWorldX=Frontier::MainlandHalf;
+ inline constexpr float HalfWorldY=Frontier::MainlandHalf;
  inline constexpr float West=-6000.f;
  inline constexpr float CastleOffsetX=-13040.f;
  inline constexpr float MainRoadEnd=12300.f;
@@ -54,36 +55,50 @@ namespace CryptWorld
   return FMath::Sqrt(FMath::Square((X-PoolX)/PoolRadiusX)+FMath::Square((Y-PoolY)/PoolRadiusY));
  }
 
- inline constexpr float OceanLimit=108000.f;
- inline constexpr float SeaLevel=-550.f;
+ inline constexpr float OceanLimit=Frontier::SeaLimit;
+ inline constexpr float SeaLevel=Frontier::Sea;
  struct FIsland
  {
   const TCHAR* Name;
   FVector2D Center;
   float Radius;
  };
- inline const FIsland Islands[]={
-  {TEXT("Gull Cay"),{85000,21000},5600},
-  {TEXT("Lantern Isle"),{42000,82000},6500},
-  {TEXT("Saltwind Key"),{-14000,86500},5500},
-  {TEXT("Black Sail Isle"),{-82000,47000},6900},
-  {TEXT("Driftwood Cay"),{-87500,-21500},4800},
-  {TEXT("Pearl Shoal"),{-38000,-83500},5800},
-  {TEXT("Stormhook Isle"),{50000,-81500},6900}
- };
- inline double MainlandEdge(double X,double Y)
+ inline FIsland MakeIsland(const TCHAR* Name,const Frontier::Isle& Data)
  {
-  return FMath::Max(FMath::Abs(X)/HalfWorldX,FMath::Abs(Y)/HalfWorldY);
+  return {Name,{Data.center.x,Data.center.y},float(Data.radius)};
+ }
+ inline const FIsland Islands[]={
+  MakeIsland(TEXT("Gull Cay"),Frontier::Isles[0]),
+  MakeIsland(TEXT("Lantern Isle"),Frontier::Isles[1]),
+  MakeIsland(TEXT("Saltwind Key"),Frontier::Isles[2]),
+  MakeIsland(TEXT("Black Sail Isle"),Frontier::Isles[3]),
+  MakeIsland(TEXT("Driftwood Cay"),Frontier::Isles[4]),
+  MakeIsland(TEXT("Pearl Shoal"),Frontier::Isles[5]),
+  MakeIsland(TEXT("Stormhook Isle"),Frontier::Isles[6])
+ };
+ static_assert(UE_ARRAY_COUNT(Islands)==UE_ARRAY_COUNT(Frontier::Isles));
+ inline constexpr int32 FirstPort=1+UE_ARRAY_COUNT(Islands);
+ inline constexpr int32 DockCount=FirstPort+UE_ARRAY_COUNT(Frontier::Ports);
+ inline FString DockName(int32 Index)
+ {
+  if(Index==0) return TEXT("the mainland");
+  if(Index<FirstPort) return Islands[Index-1].Name;
+  return UTF8_TO_TCHAR(Frontier::Towns[Frontier::Ports[Index-FirstPort].town].name);
  }
  inline FVector DockDirection(int32 Index)
  {
   if(Index==0) return FVector::ForwardVector;
-  const auto& P=Islands[Index-1].Center;
-  return FVector(P.X,P.Y,0).GetSafeNormal();
+  if(Index>=FirstPort) return FVector(0,Frontier::Ports[Index-FirstPort].side,0);
+  return FVector(0,Frontier::Offshore(Frontier::Isles[Index-1]),0);
  }
  inline FVector DockEnd(int32 Index)
  {
   if(Index==0) return FVector(HalfWorldX,0,SeaLevel+90.f);
+  if(Index>=FirstPort)
+  {
+   const auto P=Frontier::PortEnd(Frontier::Ports[Index-FirstPort]);
+   return FVector(P.x,P.y,SeaLevel+90.f);
+  }
   const auto& Island=Islands[Index-1];
   return FVector(Island.Center.X,Island.Center.Y,SeaLevel+90.f)+DockDirection(Index)*Island.Radius;
  }

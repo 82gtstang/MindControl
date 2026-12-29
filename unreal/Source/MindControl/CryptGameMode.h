@@ -5,6 +5,7 @@
 #include "CryptGameMode.generated.h"
 class UMaterialInterface;
 class UStaticMesh;
+struct FFrontierStream;
 
 UCLASS()
 class MINDCONTROL_API ACryptPlayerController : public APlayerController
@@ -21,6 +22,9 @@ class MINDCONTROL_API ACryptGameMode : public AGameModeBase
  GENERATED_BODY()
 public:
  ACryptGameMode();
+ bool PrepareFrontier(const FVector& Destination);
+private:
+ TSharedPtr<FFrontierStream> Country;
 protected:
  virtual void BeginPlay() override;
  void PlaceBlock(const FVector& Location,const FVector& Scale,const FRotator& Rotation=FRotator::ZeroRotator,

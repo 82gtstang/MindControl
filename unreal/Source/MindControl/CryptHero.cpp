@@ -1,4 +1,5 @@
 #include "CryptHero.h"
+#include "CryptGameMode.h"
 #include "GatheringWorld.h"
 #include "SpellCastVisual.h"
 #include "SkillAnimation.h"
@@ -1415,7 +1416,7 @@ FString ACryptHero::GetQuestJournal() const
 AActor* ACryptHero::FindBoardableShip() const
 {
  const FVector Position=GetActorLocation();
- if(CryptWorld::MainlandEdge(Position.X,Position.Y)<.85 ||
+ if(Frontier::CoastDistance({Position.X,Position.Y})<-12000. ||
     FMath::Abs(Position.Z-CryptWorld::SeaLevel)>400.) return nullptr;
  AActor* Nearest=nullptr;
  double Closest=FMath::Square(1375.);
@@ -1438,7 +1439,7 @@ bool ACryptHero::InteractWithShip()
  {
   int32 DockIndex=INDEX_NONE;
   double Closest=FMath::Square(2400.);
-  for(int32 Index=0;Index<=UE_ARRAY_COUNT(Islands);++Index)
+  for(int32 Index=0;Index<DockCount;++Index)
   {
    const double Distance=FVector::DistSquared2D(Ship->GetActorLocation(),ShipBerth(Index));
    if(Distance>=Closest) continue;
@@ -1455,8 +1456,7 @@ bool ACryptHero::InteractWithShip()
   const FVector Landing=DockEnd(DockIndex)-DockDirection(DockIndex)*210.+FVector(0,0,130);
   SetActorLocation(Landing,false,nullptr,ETeleportType::TeleportPhysics);
   GetCharacterMovement()->SetMovementMode(MOVE_Falling);
-  AppendEvent(DockIndex==0?FString(TEXT("Docked at the mainland."))
-   : FString::Printf(TEXT("Docked at %s."),Islands[DockIndex-1].Name));
+  AppendEvent(FString::Printf(TEXT("Docked at %s."),*DockName(DockIndex)));
   return true;
  }
  AActor* Ship=FindBoardableShip();
@@ -1741,7 +1741,7 @@ void ACryptHero::SaveProgress()
  Save->bCastlePassageOpen=bCastlePassageOpen;
  Save->bBookshelfOpen=bBookshelfOpen;
  Save->bBookshelfGoldClaimed=bBookshelfGoldClaimed;
- Save->Version=8;
+ Save->Version=9;
  Save->ChartTiles=ChartTiles;
  Save->OpenSecrets=OpenSecrets;
  Save->EventLog=EventLog;
@@ -1782,15 +1782,30 @@ void ACryptHero::RestoreProgress()
   SaveStatus=TEXT("No readable save was found.");
   return;
  }
- if((Save->Version<1 || Save->Version>8) || Save->QuestStates.Num()!=CryptQuests::Count ||
+ if((Save->Version<1 || Save->Version>9) || Save->QuestStates.Num()!=CryptQuests::Count ||
     Save->QuestCounts.Num()!=CryptQuests::Count || Save->HeroLocation.ContainsNaN() ||
     Save->HeroRotation.ContainsNaN() || Save->ViewRotation.ContainsNaN())
  {
   SaveStatus=TEXT("This save cannot be restored.");
   return;
  }
- const FVector Requested=Save->Version<7?SafeInnSpawn(this):Save->HeroLocation;
- const bool bRecovered=!ClearHeroCapsule(this,Requested) || !TeleportTo(Requested,Save->HeroRotation,false,false);
+ FVector Requested=Save->Version<7?SafeInnSpawn(this):Save->HeroLocation;
+ if(Save->Version<9 && Frontier::Extent({Requested.X,Requested.Y})>50500.)
+ {
+  // Carry the hero with a moved island or pier, keeping their local offset.
+  Frontier::Point P=Frontier::LegacyPosition({Requested.X,Requested.Y});
+  const auto Beacon=Frontier::Isles[Frontier::BeaconIsle].center;
+  if(Frontier::Span(P,Beacon)<800.) P={Beacon.x,Beacon.y-910.};
+  Requested.X=P.x;
+  Requested.Y=P.y;
+  // On the last metres of a pier the seabed is below the deck.
+  const double Surface=FMath::Max(Frontier::Sea+108.,CryptDungeons::GetGroundHeight(P.x,P.y));
+  Requested.Z=Surface+GetCapsuleComponent()->GetScaledCapsuleHalfHeight()+20.;
+ }
+ // A restored traveller can be kilometres beyond the current streaming ring.
+ auto* Mode=GetWorld()->GetAuthGameMode<ACryptGameMode>();
+ const bool bReady=Mode && Mode->PrepareFrontier(Requested);
+ const bool bRecovered=!bReady || !ClearHeroCapsule(this,Requested) || !TeleportTo(Requested,Save->HeroRotation,false,false);
  if(bRecovered)
  {
   SetActorLocationAndRotation(SafeInnSpawn(this),FRotator::ZeroRotator,false,nullptr,ETeleportType::TeleportPhysics);
@@ -2751,7 +2766,8 @@ int32 ACryptHero::FindMerchant(bool* Reagents) const
    if(Reagents) *Reagents=Seller->ActorHasTag(TEXT("ReagentSeller"));
   }
  };
- if(FVector::DistSquared2D(GetActorLocation(),FVector(CryptWorld::RavenMarketX,0,0))<FMath::Square(1900.) ||
+ if(Frontier::InMarket(GetActorLocation().X,GetActorLocation().Y) ||
+    FVector::DistSquared2D(GetActorLocation(),FVector(CryptWorld::RavenMarketX,0,0))<FMath::Square(1900.) ||
     FVector::DistSquared2D(GetActorLocation(),FVector(RavenPlan::Shops[2].x,RavenPlan::Shops[2].y,0))<FMath::Square(1600.))
  {
   for(TActorIterator<ASkeletalMeshActor> It(GetWorld());It;++It) Consider(*It);

@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Ravenshollow • New trees and shrubs throughout the world • Android test
+run-name: Eldenreach • Eight towns, coastal ports and island routes • Android test
 on:
   workflow_dispatch:
     inputs:
@@ -21,6 +21,12 @@ jobs:
         run: |
           python3 tests/market/test_walk.py
           python3 tests/market/test_roster.py
+      - name: Verify eight towns, road times, old saves, island piers and sailing
+        run: |
+          for test in towns routes; do
+            g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/frontier/$test.cpp -o /tmp/frontier-$test
+            /tmp/frontier-$test
+          done
       - name: Verify Ravenshollow doors, bridges, merchant routes and planting clearances
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/ravenshollow/test.cpp -o /tmp/raven-town
@@ -466,7 +472,7 @@ jobs:
           $process = Start-Process -FilePath $editor -ArgumentList $arguments -PassThru
           # Wait for Unreal itself; Android tooling can leave a child process running.
           $process.WaitForExit()
-          $missing = @('M_Grass','M_CastleStone','M_Cobblestone','M_Dirt','M_River','M_Waterfall','M_FordGround','T_FordGrit','T_FordRelief','M_RavenCanal','T_RavenRippleField','T_RavenWind','T_Satchel','T_FantasyControls','T_MovementRing','T_MovementKnob','T_ActionRing','T_ActionKnob','M_MobileAtmosphereSky') | Where-Object {
+          $missing = @('M_Grass','M_CastleStone','M_Cobblestone','M_Dirt','M_River','M_Waterfall','M_FordGround','M_FrontierGround','T_FordGrit','T_FordRelief','M_RavenCanal','T_RavenRippleField','T_RavenWind','T_Satchel','T_FantasyControls','T_MovementRing','T_MovementKnob','T_ActionRing','T_ActionKnob','M_MobileAtmosphereSky') | Where-Object {
             !(Test-Path (Join-Path $materials "$_.uasset"))
           }
           if ($process.ExitCode -ne 0 -or $missing -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'MOBILE_SKY_MATERIAL_SUCCESS' -Quiet) -or !(Select-String -Path $log -Pattern 'FANTASY_CONTROLS_IMPORT_SUCCESS' -Quiet)) {
@@ -786,7 +792,7 @@ jobs:
             }
           }
           Write-Host 'Verified mobile meshes, walk clips and costume textures for all 50 residents and Crown fire.'
-          foreach ($asset in @('M_FordGround','T_FordGrit','T_FordRelief','M_RavenCanal','T_RavenRippleField','T_RavenWind')) {
+          foreach ($asset in @('M_FordGround','M_FrontierGround','T_FordGrit','T_FordRelief','M_RavenCanal','T_RavenRippleField','T_RavenWind')) {
             if (!(Test-Path "unreal\Saved\Cooked\Android*\MindControl\Content\Environment\MindControl\$asset.uasset")) {
               throw "Missing cooked water or ground asset $asset"
             }
