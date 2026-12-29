@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Ravenshollow • Smooth oaks, riverside daisies and flowing day-night water • Android test
+run-name: Ravenshollow • Continuous harbor waves and calm shores • Android test
 on:
   workflow_dispatch:
     inputs:
@@ -29,10 +29,12 @@ jobs:
           /tmp/market-life
           g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/market/gestures.cpp -o /tmp/fair-gestures
           /tmp/fair-gestures
-      - name: Check canal slopes and swim exits on both banks
+      - name: Check harbor continuity, offshore wave height and swim exits
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/ravenshollow/banks.cpp -o /tmp/raven-banks
           /tmp/raven-banks
+          g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/ravenshollow/surface.cpp -o /tmp/raven-surface
+          /tmp/raven-surface
           python3 tests/ravenshollow/canal.py
       - name: Test Red Maggie's roadside encounter
         run: |

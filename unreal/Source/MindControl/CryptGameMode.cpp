@@ -12,6 +12,7 @@
 #include "CryptTownActor.h"
 #include "CryptWorldLayout.h"
 #include "RavenshollowBanks.h"
+#include "RavenshollowSurface.h"
 #include "CryptSettlements.h"
 #include "GatheringWorld.h"
 #include "CryptDungeons.h"
@@ -689,50 +690,20 @@ namespace
   auto* Surface=CreateSurface(World,TEXT("RavenshollowCanal"),false);
   if(!Surface) return;
   TArray<FVector> V,N; TArray<FVector2D> UV; TArray<int32> T;
-  // Static grid, displaced on the GPU only. Swimming and collision keep the
-  // same surface level. Vertex colors carry harbor fade, depth and bridge shade.
-  constexpr int32 Rows=568, Columns=24, Stride=Columns+1;
+  // One non-colliding surface. Both sides of the inlet now use the same
+  // vertices, wave phase and day/night material. Swim height stays fixed.
   TArray<FLinearColor> Masks;
-  for(int32 I=0;I<=Rows;++I)
+  RavenSurface::Build([&](double X,double Y,double U,double Along,double Offshore,double Shade)
   {
-   const double Along=(RavenPlan::RiverEast-RavenPlan::RiverWest)*I/Rows;
-   const double Y=RavenPlan::RiverWest+Along;
-   const double Center=CryptWorld::RavenCanalX(Y);
-   double Shade=1.;
-   for(const double Crossing:RavenPlan::Bridges)
-   {
-    const double Edge=Crossing==0.?325.:235.;
-    Shade=FMath::Min(Shade,FMath::SmoothStep(Edge-40.,Edge+100.,FMath::Abs(Y-Crossing)));
-   }
-   for(int32 J=0;J<=Columns;++J)
-   {
-    const double U=double(J)/Columns;
-    const double X=Center+(U-.5)*1240.;
-    const double Join=FMath::SmoothStep(.97,1.04,CryptWorld::RavenHarborRadius(X,Y));
-    const double Depth=FMath::Clamp((CryptWorld::RavenWaterZ-TerrainHeight(float(X),float(Y)))/310.,0.,1.);
-    V.Emplace(X,Y,CryptWorld::RavenWaterZ);
-    N.Add(FVector::UpVector);
-    UV.Emplace(U,Along/1000.);
-    Masks.Emplace(float(Join),float(Depth),float(Shade),1.f);
-    if(I<Rows && J<Columns)
-    {
-     const int32 A=I*Stride+J;
-     T.Append({A,A+Stride,A+1,A+1,A+Stride,A+Stride+1});
-    }
-   }
-  }
+   const double Depth=FMath::Clamp((CryptWorld::RavenWaterZ-TerrainHeight(float(X),float(Y)))/310.,0.,1.);
+   const int32 Index=V.Emplace(X,Y,CryptWorld::RavenWaterZ);
+   N.Add(FVector::UpVector);
+   UV.Emplace(U,Along);
+   Masks.Emplace(float(Offshore),float(Depth),float(Shade),1.f);
+   return Index;
+  },[&](int32 A,int32 B,int32 C){ T.Append({A,B,C}); });
   Surface->CreateMeshSection_LinearColor(0,V,T,N,UV,Masks,{},false);
   Surface->SetMaterial(0,Canal?Canal:Water);
-  V.Reset();N.Reset();UV.Reset();T.Reset();
-  V.Emplace(-37200,-10400,CryptWorld::RavenWaterZ);N.Add(FVector::UpVector);UV.Emplace(.5,.5);
-  for(int32 I=0;I<=96;++I)
-  {
-   const double A=I*2.*PI/96.;
-   V.Emplace(-37200+3990*FMath::Cos(A),-10400+3570*FMath::Sin(A),CryptWorld::RavenWaterZ);
-   N.Add(FVector::UpVector);UV.Emplace(.5+.5*FMath::Cos(A),.5+.5*FMath::Sin(A));
-   if(I<96) T.Append({0,I+2,I+1});
-  }
-  Surface->CreateMeshSection_LinearColor(1,V,T,N,UV,{}, {},false);Surface->SetMaterial(1,Water);
   V.Reset();N.Reset();UV.Reset();T.Reset();
   for(const auto& Pool:GatheringSites::Marsh)
   {
@@ -747,7 +718,7 @@ namespace
     if(I<36) T.Append({Base,Base+I+2,Base+I+1});
    }
   }
-  Surface->CreateMeshSection_LinearColor(2,V,T,N,UV,{}, {},false);Surface->SetMaterial(2,Water);
+  Surface->CreateMeshSection_LinearColor(1,V,T,N,UV,{}, {},false);Surface->SetMaterial(1,Water);
  }
  void CreateWater(UWorld* World,UMaterialInterface* RiverMaterial,UMaterialInterface* FallsMaterial)
  {

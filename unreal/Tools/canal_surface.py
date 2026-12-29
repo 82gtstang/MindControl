@@ -1,4 +1,4 @@
-"""Build Ravenshollow's moving canal. No scene capture, depth lookup or per-frame CPU mesh update."""
+"""Build Ravenshollow's moving canal and harbor. No scene capture, depth lookup or per-frame CPU mesh update."""
 import math
 from pathlib import Path
 import random
@@ -112,6 +112,9 @@ def vector(values):
 COORD = """
 float2 p = float2((UV.x-.5)*12.4, UV.y*10.-9.);
 float t = Clock*1.0471975512;
+// R is the smoothly eased offshore weight. G is depth relative to the
+// 3.1 m bed. Keep a common height and normal envelope and one clock.
+float waveGain = (1. + Bank.r)*smoothstep(0.,.38,Bank.g);
 """ + f"""float3 wavePhase = p.x*{vector([v[1] for v in MAIN])}
     + p.y*{vector([v[2] for v in MAIN])} - t*float3(4.,5.,7.);
 """
@@ -121,25 +124,30 @@ for offset in range(0, len(WIND), 4):
     DISPLACEMENT += f"""h += dot(sin(p.x*{vector(kx)}+p.y*{vector(ky)}
     +{vector(angle)}-11.*t),{vector([a*100. for a in amp])});
 """
-DISPLACEMENT += "return float3(0.,0.,h*Bank.r*smoothstep(0.,.38,Bank.g));"
+DISPLACEMENT += "return float3(0.,0.,h*waveGain);"
 
-# Red fades into the harbour, green is actual depth, blue is bridge shade.
+# The channel and harbor share one layer. No opacity crossfade at the inlet.
 OPACITY = """
 float glancing = 1.-saturate(abs(Eye.z));
-return Bank.r*saturate(.34 + .54*Bank.g + .22*glancing*glancing + .11*Moon);
+return saturate(.34 + .54*Bank.g + .22*glancing*glancing + .11*Moon);
 """
 LIGHT = COORD + """
 float3 wave = cos(wavePhase);
 float2 slope = float2(.025625,.044075)*wave.x + float2(-.03364,.01508)*wave.y
              + float2(.01768,.01924)*wave.z;
+// The wind field was baked over the canal. Mirror its edges into the
+// wider basin to avoid stretching a single texel over the open water.
+float2 windUV = 1. - abs(2.*frac(.5*float2(UV.x,UV.y/21.3))-1.);
 float4 windPair = (Texture2DSample(WindMap, WindMapSampler,
-     clamp(float2(UV.x,UV.y/21.3),float2(.004,.00025),float2(.996,.99975)))-.5)*.2;
+     clamp(windUV,float2(.004,.00025),float2(.996,.99975)))-.5)*.2;
 slope += windPair.rg*cos(11.*t) + windPair.ba*sin(11.*t);
+slope *= waveGain;
 float2 q = p*.215;
 float4 a = Texture2DSample(Ripples, RipplesSampler, q).rgba;
 float4 b = Texture2DSample(Ripples, RipplesSampler,
              float2(q.x*.92+q.y*.52,q.y*.92-q.x*.52)*1.81 + .048*a.rg + slope*.26);
-slope += (a.rg-.5)*float2(.129,.202)+(b.rg-.5)*float2(.046,.083);
+// Keep short capillary highlights on the calm margin.
+slope += (.60+.40*waveGain)*((a.rg-.5)*float2(.129,.202)+(b.rg-.5)*float2(.046,.083));
 float3 normalWS = normalize(float3(-slope,1.));
 float3 ray = reflect(-Eye.xyz,normalWS);
 float fresnel = .04 + .96*pow(1.-saturate(abs(dot(Eye.xyz,normalWS))),5.);
