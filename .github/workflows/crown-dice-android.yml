@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Eldenreach • Medieval fleet and firing broadsides • Android test
+run-name: Eldenreach • Inn teleports, pinned maps and Ravenshollow Castle • Android test
 on:
   workflow_dispatch:
     inputs:
@@ -31,6 +31,8 @@ jobs:
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/ravenshollow/test.cpp -o /tmp/raven-town
           /tmp/raven-town
+          g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/ravenshollow/citadel.cpp -o /tmp/raven-citadel
+          /tmp/raven-citadel
           g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/market/test.cpp -o /tmp/market-life
           /tmp/market-life
           g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/market/gestures.cpp -o /tmp/fair-gestures
@@ -70,6 +72,8 @@ jobs:
           /tmp/mobile-controls
           g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Itests/mobile -Iunreal/Source/MindControl tests/mobile/travel.cpp -o /tmp/travel
           /tmp/travel
+          g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Itests/mobile -Iunreal/Source/MindControl tests/mobile/inns.cpp -o /tmp/inns
+          /tmp/inns
           g++ -std=c++17 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/mobile/follow.cpp -o /tmp/mobile-follow
           /tmp/mobile-follow
           g++ -std=c++17 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/combat-skills/compass.cpp -o /tmp/compass-motion

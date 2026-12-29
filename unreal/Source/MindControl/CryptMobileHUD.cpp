@@ -9,9 +9,11 @@
 #include "CryptDungeons.h"
 #include "CryptHudLayout.h"
 #include "TravelMapLayout.h"
+#include "HAL/PlatformTime.h"
 #include "CryptWorldLayout.h"
 #include "FrontierTownPlan.h"
 #include "RavenshollowPlan.h"
+#include "RavenCitadelPlan.h"
 #include "InputCoreTypes.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -382,8 +384,13 @@ void ACryptMobileHUD::DrawHUD()
  const auto HeroPosition=Hero->GetActorLocation();
  const int32 Chart=Hero->GetChartIndex();
  const TravelMap::Layout PaperMap(Layout,HeroPosition.X,HeroPosition.Y,Chart!=INDEX_NONE);
- const bool bPinned=Hero->MapGesture.pinned(GetWorld()->GetRealTimeSeconds());
- const TCHAR* PinHint=bPinned?TEXT("Pinned   /   Tap map to close"):TEXT("Hold for 4 seconds to pin");
+ const double MapTime=FPlatformTime::Seconds();
+ const bool bPinned=Hero->MapGesture.pinned(MapTime);
+ const double PinTimeLeft=TravelMap::PinSeconds-(MapTime-Hero->MapGesture.started);
+ const int32 RemainingSeconds=FMath::CeilToInt(float(FMath::Clamp(PinTimeLeft,1.,4.)));
+ const FString PinStatus=bPinned?FString(TEXT("PINNED   /   Tap map to close")):
+  FString::Printf(TEXT("Keep holding   /   %d s to pin"),RemainingSeconds);
+ const TCHAR* PinHint=*PinStatus;
  const auto RavenCompass=[&](bool bAtPoker,bool bAtlas=false)
  {
   const float R=PaperMap.radius,Inner=R-7*S;
@@ -571,6 +578,24 @@ void ACryptMobileHUD::DrawHUD()
    }
    Segment({A.X,(A.Y+B.Y)*.5},{B.X,(A.Y+B.Y)*.5},Paper,1.f);
   }
+  // Trace the upper curtain and both walkways from the same points used
+  // by the walkable geometry. The ground-level gate and moat stay visible.
+  const auto CitadelLine=[&](RavenPlan::Point A,RavenPlan::Point B,bool bBridge)
+  {
+   const auto U=At(A.x,A.y),V=At(B.x,B.y);
+   Segment(U,V,Sepia,bAtlas?8.f:4.f);
+   Segment(U,V,bBridge?Gold:FLinearColor(.28f,.51f,.75f),bAtlas?5.f:2.f);
+  };
+  for(int32 I=1;I<int32(UE_ARRAY_COUNT(RavenCitadel::Ward));++I)
+   CitadelLine(RavenCitadel::Ward[I-1],RavenCitadel::Ward[I],false);
+  for(const auto& Span:RavenCitadel::Links) CitadelLine(Span.a,Span.b,true);
+  const auto& Hall=RavenCitadel::Halls[0];
+  for(double Sign:{-1.,1.})
+  {
+   const auto X=CryptWorld::Castle.X;
+   CitadelLine({X+Sign*Hall.x,-Hall.y},{X+Sign*Hall.x,Hall.y},false);
+   CitadelLine({X-Hall.x,Sign*Hall.y},{X+Hall.x,Sign*Hall.y},false);
+  }
   const auto Pub=At(CryptWorld::GildedCrownX,CryptWorld::GildedCrownY);
   if(bAtlas)
   {
@@ -602,7 +627,7 @@ void ACryptMobileHUD::DrawHUD()
    };
    const auto Planned=[&](RavenPlan::Point V){ return At(V.x,V.y); };
    Frame(Page.X+24*K,Page.Y+24*K,304*K,56*K,Paper,Sepia);
-   Label(TEXT("Town of Ravenshollow"),Page+FVector2D(176,52)*K,256,30,Sepia);
+   Label(TEXT("Ravenshollow"),Page+FVector2D(176,52)*K,256,30,Sepia);
    Plate(Page+FVector2D(580,30)*K,422,PinHint,Sepia,Gold);
 
    const FVector2D North=Page+FVector2D(934,68)*K;
@@ -623,8 +648,8 @@ void ACryptMobileHUD::DrawHUD()
     DrawRect(I%2?Roof:Service,V.X-6*K,V.Y-4*K,12*K,8*K);
     DrawRect(Paper,V.X-K,V.Y-4*K,2*K,8*K);
    }
-   Icon(EIcon::Castle,At(CryptWorld::Castle.X,CryptWorld::Castle.Y),23*K,Gold);
-   Pin(At(CryptWorld::Castle.X,CryptWorld::Castle.Y),TEXT("Castle"),112,0,40,Key);
+   Icon(EIcon::Castle,At(CryptWorld::Castle.X,CryptWorld::Castle.Y),32*K,Gold);
+   Pin(At(CryptWorld::Castle.X,CryptWorld::Castle.Y),TEXT("Ravenshollow Castle"),242,0,53,Key);
    Pin(Planned(RavenPlan::Shops[0]),TEXT("Armory"),116,-86,-8,Shop);
    Pin(Planned(RavenPlan::Shops[1]),TEXT("Blacksmith"),150,-106,0,Shop);
    Pin(Planned(RavenPlan::Shops[2]),TEXT("Sorcerer"),134,-98,0,Shop);
@@ -1287,13 +1312,15 @@ void ACryptMobileHUD::DrawHUD()
 
  constexpr double ValleyLimit=Frontier::Core;
  const bool bRaven=PaperMap.town,bFrontier=PaperMap.frontier;
- const auto OpenMap=Hero->MapGesture.page;
+ // A pinned page resumes after a visit to the bag or bow sight.
+ const auto OpenMap=Hero->bInventoryOpen || Hero->IsBowAiming()?
+  TravelMap::Page::Closed:Hero->MapGesture.page;
  const bool bShowWorld=OpenMap==TravelMap::Page::Realm;
  const bool bShowAtlas=OpenMap==TravelMap::Page::Town;
  const bool bShowDepths=OpenMap==TravelMap::Page::Dungeon;
  const FVector2D Size=bShowDepths?PaperMap.depthSize:Layout.MapSize;
  const FVector2D Origin=bShowDepths?PaperMap.center-Size*.5:Layout.MapOrigin;
- if(Chart==INDEX_NONE && !Hero->bInventoryOpen && SatchelOpen<=0.f && Hero->Dialogue.IsEmpty())
+ if(Chart==INDEX_NONE && !Hero->bInventoryOpen && SatchelOpen<=0.f && !Hero->IsBowAiming())
  {
   if(!bFrontier && !bShowWorld && !bShowAtlas)
   {
@@ -1309,12 +1336,22 @@ void ACryptMobileHUD::DrawHUD()
   }
  }
  const bool bExpandedMap=bShowWorld || bShowAtlas || bShowDepths;
+ const auto PinProgress=[&](FVector2D Start,double Width)
+ {
+  const float BarHeight=FMath::Max(2.f,3.f*S);
+  const double Fraction=bPinned?1.:FMath::Clamp((MapTime-Hero->MapGesture.started)/TravelMap::PinSeconds,0.,1.);
+  DrawRect(Ink,Start.X,Start.Y,Width,BarHeight);
+  DrawRect(bPinned?FLinearColor(.20f,.92f,.55f):Gold,Start.X,Start.Y,Width*Fraction,BarHeight);
+ };
  if(Chart!=INDEX_NONE)
  {
   Frame(Origin.X,Origin.Y,Size.X,Size.Y,FLinearColor(.029f,.027f,.024f,.98f),Bronze);
   DrawText(CryptDungeons::Chambers[Chart].Name,Gold,Origin.X+9*S,Origin.Y+5*S,nullptr,.82f*S,false);
   if(bShowDepths)
+  {
    ActionLabel(PinHint,Origin+FVector2D(Size.X*.75,13*S),Size.X*.46,16*S,Gold);
+   PinProgress(Origin+FVector2D(Size.X*.53,21*S),Size.X*.44);
+  }
   const FVector2D Cell((Size.X-16*S)/CryptDungeons::ChartColumns,
                         (Size.Y-30*S)/CryptDungeons::ChartRows);
   const FVector2D Grid=Origin+FVector2D(8*S,23*S);
@@ -1502,7 +1539,8 @@ void ACryptMobileHUD::DrawHUD()
   bool bNearKeep=false;
   const auto TownPin=[&](Frontier::Point Spot,const FString& Name,int32 Index)
   {
-   const bool bKeep=Index==7 || Index==9;
+   const bool bCapital=Index==8;
+   const bool bKeep=bCapital || Index==7 || Index==9;
    const FVector2D Pin=OnAtlas(Spot);
    const double Cm=Distance(Spot.x,Spot.y);
    const bool bClosest=Cm<Closest;
@@ -1512,11 +1550,11 @@ void ACryptMobileHUD::DrawHUD()
     !bInTown && bArrived?FString(TEXT("Arrived")):Range(Spot.x,Spot.y,Cm);
    if(bClosest) {Closest=Cm;Nearest=Name;Route=Info;bNearKeep=bKeep;}
    if(bInTown) return;
-   const float K=bShowWorld?D*(bKeep?.017f:.011f):D*.022f;
+   const float K=bShowWorld?D*(bCapital?.023f:bKeep?.017f:.011f):D*.022f;
    if(Inside(Pin,1.3*K))
    {
     Dot(Pin,K*1.26f,Deep);
-    Dot(Pin,K,bKeep?(Index==7?FLinearColor(.034f,.14f,.46f):FLinearColor(.50f,.054f,.036f)):Gold);
+    Dot(Pin,K,bCapital?FLinearColor(.055f,.087f,.225f):bKeep?(Index==7?FLinearColor(.034f,.14f,.46f):FLinearColor(.50f,.054f,.036f)):Gold);
     if(bKeep && bShowWorld)
     {
      for(int32 Tower=-1;Tower<=1;++Tower)
@@ -1531,11 +1569,11 @@ void ACryptMobileHUD::DrawHUD()
    constexpr double Offsets[][2]={{0,-84},{-40,-87},{-28,-84},{35,-84},{-50,-84},
                                    {35,-84},{36,-84},{44,87},{-18,-84},{-48,88}};
    const double Unit=D/1550.;
-   const double TagWidth=(bKeep?268.:212.)*Unit,TagHeight=83.*Unit;
+   const double TagWidth=(bCapital?292.:bKeep?268.:212.)*Unit,TagHeight=83.*Unit;
    FVector2D Tag=Pin+FVector2D(Offsets[Index][0],Offsets[Index][1])*Unit;
    if(std::abs(Tag.X-Player.X)<TagWidth*.5+R*1.3 && std::abs(Tag.Y-Player.Y)<TagHeight*.5+R*1.3)
     Tag.Y=Pin.Y-Offsets[Index][1]*Unit;
-   const FLinearColor Banner=bKeep?(Index==7?FLinearColor(.035f,.074f,.195f):FLinearColor(.24f,.033f,.018f)):
+   const FLinearColor Banner=bCapital?FLinearColor(.035f,.051f,.137f):bKeep?(Index==7?FLinearColor(.035f,.074f,.195f):FLinearColor(.24f,.033f,.018f)):
                                     FLinearColor(.090f,.037f,.028f,.96f);
    DrawRect(Bronze,Tag.X-TagWidth*.5-Unit,Tag.Y-TagHeight*.5-Unit,TagWidth+2.*Unit,TagHeight+2.*Unit);
    DrawRect(Banner,Tag.X-TagWidth*.5,Tag.Y-TagHeight*.5,TagWidth,TagHeight);
@@ -1545,7 +1583,7 @@ void ACryptMobileHUD::DrawHUD()
   if(bInTown) TownPin(Focus,UTF8_TO_TCHAR(Frontier::Towns[Ward].name),Ward);
   else
   {
-   TownPin({CryptWorld::RavenMarketX,0.},TEXT("Ravenshollow"),8);
+   TownPin({CryptWorld::Castle.X,CryptWorld::Castle.Y},TEXT("Ravenshollow Castle"),8);
    for(int32 I=0;I<Frontier::Count-1;++I)
     TownPin(Frontier::Towns[I].center,UTF8_TO_TCHAR(Frontier::Towns[I].name),I);
    TownPin(Frontier::Castles[0],TEXT("Northwind Castle"),7);
@@ -1583,6 +1621,7 @@ void ACryptMobileHUD::DrawHUD()
     FString::Printf(TEXT("%s    /    %s"),*Nearest,*Route);
    AtlasText(Footer,C+FVector2D(-D*.19,ChartH*.5+D*.024),D*.59f,D*.031f,Gold);
    AtlasText(PinHint,C+FVector2D(D*.303,ChartH*.5+D*.024),D*.36f,D*.031f,Foam);
+   PinProgress(C+FVector2D(D*.123,ChartH*.5+D*.042),D*.36);
    return;
   }
   else
@@ -1604,6 +1643,11 @@ void ACryptMobileHUD::DrawHUD()
  else if(bRaven || bShowAtlas)
  {
   RavenCompass(false,bShowAtlas);
+  if(bShowAtlas)
+  {
+   PinProgress(PaperMap.atlasCenter+FVector2D(-130.,-291.)*PaperMap.atlasScale,420.*PaperMap.atlasScale);
+   return;
+  }
  }
  else
  {
@@ -1725,7 +1769,7 @@ void ACryptMobileHUD::DrawHUD()
  }
  Landmark(CryptWorld::Town,TEXT("Town"),7.f,EIcon::Town);
  Landmark(FVector2D(1120.f,CryptWorld::TownNorth-1080.f),TEXT("Chimney treasure"),23.f,EIcon::Bag);
- Landmark(CryptWorld::Castle,TEXT("Castle"),-23.f,EIcon::Castle);
+ Landmark(CryptWorld::Castle,TEXT("Ravenshollow Castle"),-23.f,EIcon::Castle);
  if(bOverview) Landmark(FVector2D(CryptWorld::RavenMarketX,0),TEXT("Ravenshollow"),7.f,EIcon::Town);
  DrawText(TEXT("N"),FLinearColor::White,Origin.X+9*S,Origin.Y+4*S,nullptr,.9f*S,false);
 
@@ -1755,6 +1799,7 @@ void ACryptMobileHUD::DrawHUD()
 
  }
 
+ if(bShowDepths) return;
  Frame(20*S,12*S,210*S,44*S,Ink,Bronze);
  Icon(WeaponIcon(Hero->EquippedWeapon),FVector2D(38*S,33*S),10*S,Gold);
  DrawText(WeaponName(Hero->EquippedWeapon),FLinearColor::White,55*S,17*S,nullptr,1.12f*S,false);
@@ -1820,30 +1865,6 @@ void ACryptMobileHUD::DrawHUD()
     GetTextSize(Label,LabelWidth,LabelHeight,nullptr,TextScale);
     DrawText(Label,FLinearColor::White,Position.X-LabelWidth*.5f,Position.Y-LabelHeight*.5f,nullptr,TextScale,false);
    };
-   if(Hero->bInnTravel)
-   {
-    const float SW=Layout.SatchelSize.X,SH=Layout.SatchelSize.Y;
-    const auto Upper=Layout.InSatchel(.02f,.033f);
-    Frame(Upper.X,Upper.Y,.96f*SW,.96f*SH,Ink,Gold);
-    ActionLabel(TEXT("Teleport to an inn"),Layout.InSatchel(.35f,.102f),.56f*SW,.068f*SH,Gold);
-    GearControl(Layout.SkillBack(),TEXT("Back"));
-    for(int32 I=0;I<=Frontier::Count;++I)
-    {
-     const auto P=Layout.InnRow(I),Extent=Layout.InnRowSize(I);
-     const auto Stop=I?Frontier::Borough::InnApproach(I-1):Frontier::Point{CryptWorld::InnX,CryptWorld::InnY};
-     const FString Title=I?FString(UTF8_TO_TCHAR(Frontier::Towns[I-1].name)):FString(TEXT("Ravenshollow   /   The Stag Inn"));
-     const double Meters=Frontier::Span({HeroPosition.X,HeroPosition.Y},Stop)*.01;
-     const FString Distance=Meters<1000.?FString::Printf(TEXT("%.0f m"),Meters):FString::Printf(TEXT("%.1f km"),Meters*.001);
-     Frame(P.X-.5*Extent.X,P.Y-.5*Extent.Y,Extent.X,Extent.Y,Panel,Bronze);
-     Icon(EIcon::Town,P-FVector2D(Extent.X*.5-.05*SW,0),FMath::Min(.032f*SW,.038f*SH),Gold);
-     const auto Caption=P+FVector2D(.035*SW,0);
-     ActionLabel(Title,Caption-FVector2D(0,.021*SH),Extent.X-.122*SW,.055*SH,FLinearColor::White);
-     ActionLabel(Distance,Caption+FVector2D(0,.026*SH),Extent.X-.122*SW,.036*SH,Gold);
-    }
-    ActionLabel(Hero->InspectedItem.IsEmpty()?FString(TEXT("Tap a destination to travel")):Hero->InspectedItem,
-                Layout.InSatchel(.5f,.924f),.82f*SW,.048f*SH,Gold);
-    return;
-   }
    if(Hero->SkillPage!=INDEX_NONE)
    {
     const float SW=Layout.SatchelSize.X,SH=Layout.SatchelSize.Y;
@@ -2082,10 +2103,6 @@ void ACryptMobileHUD::DrawHUD()
 
    if(!Hero->bAudioSettings && !Hero->bSatchelJournal && !Hero->bGearPage)
    {
-    const auto InnButton=Layout.InnTab(),InnSize=Layout.InnTabSize();
-    Frame(InnButton.X-.5*InnSize.X,InnButton.Y-.5*InnSize.Y,InnSize.X,InnSize.Y,Ink,Gold);
-    Icon(EIcon::Town,InnButton-FVector2D(.33*InnSize.X,0),.29*InnSize.Y,Gold);
-    ActionLabel(TEXT("Inns"),InnButton+FVector2D(.10*InnSize.X,0),.59*InnSize.X,.62*InnSize.Y,Gold);
     const FVector2D BombPoint=Layout.BombCenter(),BombBounds=Layout.BombSize();
     Frame(BombPoint.X-.5*BombBounds.X,BombPoint.Y-.5*BombBounds.Y,BombBounds.X,BombBounds.Y,Ink,Bronze);
     Icon(EIcon::Bomb,BombPoint-FVector2D(BombBounds.X*.37,0),BombBounds.Y*.34,Gold);
@@ -2109,10 +2126,49 @@ void ACryptMobileHUD::DrawHUD()
    const FString& Message=Hero->InspectedItem.IsEmpty()?Hero->SaveStatus:Hero->InspectedItem;
    if(!Message.IsEmpty())
    {
-    float Width=0,Height=0;
-    GetTextSize(Message,Width,Height,nullptr,.98f*S);
-    const FVector2D Point=Layout.InSatchel(.5f,.95f);
-    DrawText(Message,Gold,Point.X-.5f*Width,Point.Y-.5f*Height,nullptr,.98f*S,false);
+    ActionLabel(Message,Layout.InSatchel(.5f,.95f),.50f*Layout.SatchelSize.X,.064f*Layout.SatchelSize.Y,Gold);
+   }
+  }
+  if(Hero->ShowsInnList())
+  {
+   // Paint on top of the opening animation. Every named destination is
+   // available directly from the bag, gear, journal and audio pages.
+   static_assert(FCryptHudLayout::InnCount==Frontier::Count+1);
+   const auto PanelAt=Layout.InnPanelOrigin(),PanelSize=Layout.InnPanelSize();
+   const float PW=PanelSize.X,PH=PanelSize.Y;
+   const FLinearColor DeepBlue(.015f,.041f,.064f,.995f),Trim(.81f,.57f,.24f);
+   Frame(PanelAt.X,PanelAt.Y,PW,PH,DeepBlue,Trim);
+   UFont* InnFont=GEngine?GEngine->GetMediumFont():nullptr;
+   const auto InnLabel=[&](const FString& Text,FVector2D At,float MaxW,float MaxH,FLinearColor Tint)
+   {
+    float TW=0,TH=0;
+    GetTextSize(Text,TW,TH,InnFont,1.f);
+    const float Fit=FMath::Min(MaxW/FMath::Max(TW,1.f),MaxH/FMath::Max(TH,1.f));
+    DrawText(Text,Tint,At.X-TW*Fit*.5,At.Y-TH*Fit*.5,InnFont,Fit,false);
+   };
+   InnLabel(TEXT("INN TELEPORTS"),PanelAt+FVector2D(.5*PW,.055*PH),.86f*PW,.056f*PH,Gold);
+   InnLabel(TEXT("Tap an inn to travel"),PanelAt+FVector2D(.5*PW,.108*PH),.87f*PW,.033f*PH,FLinearColor::White);
+   for(int32 I=0;I<FCryptHudLayout::InnCount;++I)
+   {
+    const auto P=Layout.InnRow(I),Extent=Layout.InnRowSize(I);
+    const float RowW=Extent.X,RowH=Extent.Y;
+    const FVector2D TL=P-Extent*.5;
+    const FLinearColor Fill=I?FLinearColor(.039f,.091f,.118f):FLinearColor(.145f,.073f,.032f);
+    Frame(TL.X,TL.Y,RowW,RowH,Fill,I?Bronze:Gold);
+    const auto Caption=P-FVector2D(.039*RowW,0);
+    if(I==0)
+    {
+     InnLabel(TEXT("The Stag Inn"),Caption-FVector2D(0,.157*RowH),.79f*RowW,.43f*RowH,Gold);
+     InnLabel(TEXT("Ravenshollow"),Caption+FVector2D(0,.245*RowH),.79f*RowW,.31f*RowH,FLinearColor::White);
+    }
+    else
+    {
+     const FString Destination=FString(UTF8_TO_TCHAR(Frontier::Towns[I-1].name))+TEXT(" Inn");
+     InnLabel(Destination,Caption,.815f*RowW,.48f*RowH,FLinearColor::White);
+    }
+    const float Tip=FMath::Min(.032f*RowW,.158f*RowH);
+    for(int32 Sign:{-1,1})
+     Stroke(P+FVector2D(RowW*.433-Tip,Sign*Tip),P+FVector2D(RowW*.433,0.),Gold,2.f);
    }
   }
   if(Hero->bInventoryOpen) return;

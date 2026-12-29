@@ -193,7 +193,7 @@ void ACryptHero::CloseBook()
  OrbitFinger=INDEX_NONE;
  SpellFeedback.Reset();
  if(!Trade)bInventoryOpen=false;
- if(auto* PC=Cast<APlayerController>(GetController()))PC->SetVirtualJoystickVisibility(true);
+ if(auto* PC=Cast<APlayerController>(GetController()))PC->SetVirtualJoystickVisibility(!bInventoryOpen);
 }
 
 // A press on a row still selects and previews it immediately. Defer opening
@@ -252,7 +252,7 @@ bool ACryptHero::HandleBookTouch(float W,float H,const FVector2D& Point)
  const auto Hit=[&](Grimoire::Rect Area){return Area.hit(Point.X,Point.Y);};
  if(!bSpellBookOpen && !bReagentShop)
  {
-  if(!bInventoryOpen && !bBowAiming && Hit(Page.quick())){ToggleBook();return true;}
+  if(!bInventoryOpen && !bBowAiming && MapGesture.page==TravelMap::Page::Closed && Hit(Page.quick())){ToggleBook();return true;}
   if(bInventoryOpen && bGearPage && HasHerbShop() && SkillPage==INDEX_NONE &&
      !bAudioSettings && !bSatchelJournal && Hit(Page.shop())){OpenReagents();return true;}
   return false;

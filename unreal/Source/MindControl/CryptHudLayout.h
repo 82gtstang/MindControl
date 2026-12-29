@@ -25,8 +25,9 @@ struct FCryptHudLayout
   Interact=FVector2D(110*Scale,FMath::Min(210*Scale,H*.47f));
   SatchelSize=FVector2D(FMath::Min(W*.58f,H*1.03f),H*.88f);
   SatchelOrigin=FVector2D(W*.433f-SatchelSize.X*.5f,H*.025f);
-  // Keep Skill and Bag clear of the satchel on compact landscape screens.
-  SatchelOrigin.X=FMath::Min(SatchelOrigin.X,Skill.X-Radius-SatchelSize.X-12*Scale);
+  // Leave a full-height column for the nine destinations. The bag
+  // button sits outside that column, even on the unfolded display.
+  SatchelOrigin.X=FMath::Min(SatchelOrigin.X,.61*W-SatchelSize.X);
   ItemRadius=FMath::Min(SatchelSize.X*.101f,SatchelSize.Y*.077f);
   UtilityRadius=FMath::Min(ItemRadius*.76f,32.f*Scale);
   Save=InSatchel(.18f,.95f);
@@ -115,19 +116,28 @@ struct FCryptHudLayout
   return InSatchel(.215f+.1425f*Index,.61f);
  }
 
- FVector2D BombCenter() const {return InSatchel(.33f,.79f);}
- FVector2D InnTab() const {return InSatchel(.75f,.79f);}
- FVector2D InnTabSize() const {return SatchelSize*FVector2D(.30f,.093f);}
+ FVector2D BombCenter() const {return InSatchel(.50f,.79f);}
+ FVector2D BombSize() const {return SatchelSize*FVector2D(.58f,.093f);}
+ static constexpr int32 InnCount=9;
+ FVector2D InnPanelOrigin() const
+ {
+  return FVector2D(SatchelOrigin.X+SatchelSize.X+.014*ScreenWidth,.035*ScreenHeight);
+ }
+ FVector2D InnPanelSize() const
+ {
+  return FVector2D(Bag.X-Radius-.014*ScreenWidth-InnPanelOrigin().X,.88*ScreenHeight);
+ }
  FVector2D InnRow(int32 Index) const
  {
-  if(Index==0) return InSatchel(.50f,.235f);
-  return InSatchel((Index%2)?.286f:.714f,.38f+.145f*((Index-1)/2));
+  return InnPanelOrigin()+InnPanelSize()*FVector2D(.5,.141+(Index+.5)*.094);
  }
- FVector2D InnRowSize(int32 Index) const
+ FVector2D InnRowSize(int32) const {return InnPanelSize()*FVector2D(.934,.085);}
+ int32 InnChoice(FVector2D Point) const
  {
-  return SatchelSize*FVector2D(Index?.40f:.828f,.122f);
+  for(int32 I=0;I<InnCount;++I)
+   if(HitSkillControl(Point,InnRow(I),InnRowSize(I))) return I;
+  return INDEX_NONE;
  }
- FVector2D BombSize() const {return SatchelSize*FVector2D(.48f,.093f);}
  bool HitBomb(FVector2D P) const {return HitSkillControl(P,BombCenter(),BombSize());}
 
  FVector2D SkillsTab() const { return InSatchel(.50f,.27f); }

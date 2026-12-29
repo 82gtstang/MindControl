@@ -5,31 +5,78 @@ using namespace TravelMap;
 
 void timing(Page page)
 {
- Gesture g;
  for(int finger:{0,1,9,Mouse})
  {
+  Gesture g;
+  // A brief preview belongs only to the finger that opened it.
+  assert(!g.press(finger,Page::Closed,false,10.));
   assert(g.press(finger,page,false,11.));
-  assert(!g.pinned(15.));
-  assert(g.release(finger,15.));
+  assert(!g.release(3,13.));
+  g.advance(14.999);
+  assert(g.page==page && g.owner==finger && !g.pinned(14.999));
+  assert(g.release(finger,14.999));
+  assert(g.page==Page::Closed && g.owner==-1);
+
+  // Release may be the first event after the deadline on a slow frame.
+  for(double end:{24.,24.001,25.5})
+  {
+   assert(g.press(finger,page,false,20.));
+   g.advance(23.98);
+   assert(g.release(finger,end));
+   assert(g.owner==-1 && g.pinned(end) && g.page==page);
+   assert(!g.press(2,Page::Closed,false,26.));
+   assert(g.pinned(3600.) && g.page==page);
+   assert(g.press(4,Page::Closed,true,3601.));
+   assert(g.page==Page::Closed && !g.pinned(3601.));
+   assert(!g.release(4,3601.1));
+  }
+
+  // Latch while still held, even if Android never sends the original up.
+  assert(g.press(finger,page,false,40.));
+  g.advance(44.);
+  assert(g.pinned(44.) && g.owner==-1 && g.page==page);
+  g.advance(60.);
+  assert(g.press(4,Page::Closed,true,61.));
   assert(g.page==Page::Closed);
-  assert(g.press(finger,page,false,100.));
-  assert(!g.release(3,103.8));
-  assert(!g.pinned(103.999));
-  assert(g.pinned(104.001));
-  assert(g.release(finger,104.1));
-  assert(g.pinned(3600.));
-  assert(!g.press(2,Page::Closed,false,3601.));
-  assert(g.page==page);
-  assert(g.press(4,Page::Closed,true,3602.));
-  assert(!g.release(4,3602.2));
+  // A delayed release cannot close the next finger's map.
+  assert(g.press(2,page,false,62.));
+  assert(!g.release(finger,62.5));
+  assert(g.owner==2 && g.page==page);
+  g.advance(66.);
+  g.release(2,66.2);
+  assert(g.pinned(66.2));
+  assert(g.press(2,page,false,67.));
   assert(g.page==Page::Closed);
-  assert(g.press(finger,page,false,5.));
-  assert(g.release(finger,9.001));
-  assert(g.press(2,page,false,10.));
-  assert(g.page==Page::Closed);
-  assert(g.press(finger,page,false,12.));
+
+  // An interruption cancels a short hold but retains a completed pin.
+  assert(g.press(finger,page,false,70.));
+  g.interrupt(73.999);
+  assert(g.page==Page::Closed && !g.release(finger,77.));
+  assert(g.press(finger,page,false,80.));
+  g.interrupt(84.);
+  g.interrupt(90.);
+  assert(g.page==page && g.owner==-1 && g.pinned(90.));
+  g.changeLevel(true,91.);
+  assert(g.page==Page::Dungeon && g.pinned(91.));
+  g.changeLevel(false,92.);
+  assert(g.page==Page::Realm && g.pinned(92.));
   g.reset();
-  assert(!g.release(finger,25.) && g.page==Page::Closed);
+  assert(g.page==Page::Closed && !g.pinned(100.));
+  g.changeLevel(true,101.);
+  assert(g.page==Page::Closed);
+  assert(g.press(finger,page,false,102.));
+  g.changeLevel(true,104.);
+  assert(g.page==Page::Closed);
+  assert(g.press(finger,page,false,110.));
+  g.changeLevel(true,114.1);
+  assert(g.page==Page::Dungeon && g.pinned(114.1));
+  g.reset();
+
+  // A tap can be the first input after both a missed up and a stalled frame.
+  assert(g.press(finger,page,false,120.));
+  assert(g.pinned(124.) && g.owner==finger);
+  assert(g.press(3,Page::Closed,true,124.01));
+  assert(g.page==Page::Closed && !g.release(finger,124.2));
  }
 }
 
@@ -44,30 +91,33 @@ void targets(float w,float h)
  assert(far.target(mini)==Page::Realm && dungeon.target(mini)==Page::Dungeon);
  assert(far.onSheet(Page::Realm,far.center) && town.onSheet(Page::Town,town.atlasCenter));
  assert(dungeon.onSheet(Page::Dungeon,dungeon.center));
- for(auto p:{ui.Attack,ui.Bag,ui.Jump,ui.Skill,ui.CastSpell,ui.LeftThumbCenter,ui.RightThumbCenter})
+ for(auto p:{ui.Attack,ui.Bag,ui.Jump,ui.Skill,ui.CastSpell})
   for(const auto* view:{&near,&far,&town,&dungeon}) assert(view->target(p)==Page::Closed);
- assert(!ui.HitBomb(ui.InnTab()));
- assert(ui.BombCenter().X+ui.BombSize().X*.5<ui.InnTab().X-ui.InnTabSize().X*.5);
- for(int i=0;i<=Frontier::Count;++i)
- {
-  const auto size=ui.InnRowSize(i),p=ui.InnRow(i);
-  for(int dx:{-1,1}) for(int dy:{-1,1})
+
+ // On nearly square phones the sheet can cover both stick centres.
+ // Starting a drag anywhere in either circle must leave the map pinned.
+ for(auto stick:{ui.LeftThumbCenter,ui.RightThumbCenter})
+  for(int dx:{-1,0,1}) for(int dy:{-1,0,1})
   {
-   const auto at=p+size*FVector2D(dx*.499,dy*.499);
-   assert(at.X>=0 && at.X<w && at.Y>=0 && at.Y<h);
-   assert(!ui.HitGear(at,ui.SkillBack()) && !ui.Hit(at,ui.Bag));
-   for(int j=0;j<=Frontier::Count;++j)
-    assert(ui.HitSkillControl(at,ui.InnRow(j),ui.InnRowSize(j))==(j==i));
+   const auto p=stick+FVector2D(dx,dy)*(ui.StickRadius*((dx && dy) ? .70 : .99));
+   assert(ui.InStick(p));
+   for(const auto* view:{&near,&far,&town,&dungeon})
+   {
+    assert(view->target(p)==Page::Closed);
+    for(auto page:{Page::Realm,Page::Town,Page::Dungeon}) assert(!view->onSheet(page,p));
+   }
   }
- }
 }
+
 int main()
 {
  for(auto page:{Page::Realm,Page::Town,Page::Dungeon}) timing(page);
  for(int height:{360,480,540,720,900,1080,1440,1812})
   for(int ratio=100;ratio<=250;++ratio) targets(height*ratio/100.f,height);
  targets(1200,1080);
- const FCryptHudLayout unfolded(1600,1400);
- assert(Layout(unfolded,0,0,false).onSheet(Page::Realm,unfolded.RightThumbCenter));
- std::cout<<"Map hold/release, multi-touch and nine inn targets passed 1209 layouts.\n";
+ targets(1600,1400);
+ targets(2184,1968);
+ targets(2160,1856);
+ targets(2520,1080);
+ std::cout<<"Map timing, interrupted holds, chart changes and stick clearance passed 1213 layouts.\n";
 }

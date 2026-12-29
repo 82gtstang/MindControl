@@ -10,8 +10,6 @@ inline bool InRaven(double x,double y)
  return x>=-42500. && x<=-4000. && y>=-14600. && y<=12800.;
 }
 
-// Track the finger that began the gesture, independently of the two sticks.
-// Time can cross the threshold between the last rendered frame and release.
 struct Gesture
 {
  Page page=Page::Closed;
@@ -19,11 +17,28 @@ struct Gesture
  double started=0.;
  bool pinned(double now) const
  {
-  return page!=Page::Closed && (owner<0 || now-started>PinSeconds);
+  return page!=Page::Closed && (owner<0 || now-started>=PinSeconds);
  }
  void reset(){*this=Gesture{};}
+ // Latch on the first frame at four seconds. Mobile may never deliver
+ // the final touch-up after a viewport change or an interrupted hold.
+ void advance(double now)
+ {
+  if(pinned(now)) owner=-1;
+ }
+ void interrupt(double now)
+ {
+  advance(now);
+  if(owner>=0) reset();
+ }
+ void changeLevel(bool below,double now)
+ {
+  interrupt(now);
+  if(page!=Page::Closed) page=below?Page::Dungeon:Page::Realm;
+ }
  bool press(int finger,Page target,bool onSheet,double now)
  {
+  advance(now);
   if(page!=Page::Closed)
   {
    if(!onSheet && target==Page::Closed) return false;
@@ -39,8 +54,7 @@ struct Gesture
  bool release(int finger,double now)
  {
   if(finger<0 || owner!=finger) return false;
-  if(pinned(now)) owner=-1;
-  else reset();
+  interrupt(now);
   return true;
  }
 };

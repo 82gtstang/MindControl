@@ -44,6 +44,8 @@ struct Layout
  }
  bool onSheet(Page page,FVector2D p) const
  {
+  // Both sticks remain live when the map is pinned on a foldable.
+  if(ui.InStick(p)) return false;
   if(page==Page::Realm) return ui.HitSkillControl(p,center,FVector2D(worldWidth*1.01,worldHeight+worldWidth*.096));
   if(page==Page::Town) return ui.HitSkillControl(p,atlasCenter,FVector2D(1000,680)*atlasScale);
   if(page==Page::Dungeon) return ui.HitSkillControl(p,center,depthSize);

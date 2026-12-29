@@ -60,7 +60,7 @@ namespace Grimoire
   Rect shop() const
   {
    const float W=std::min(width*.58f,height*1.03f);
-   return {width*.433f-W*.236f,.103f*height,W*.472f,.092f*height};
+   return {std::min(width*.433f,width*.61f-W*.5f)-W*.236f,.103f*height,W*.472f,.092f*height};
   }
   Rect spells() const {return box(43,113,239,74);}
   Rect plants() const {return box(293,113,242,74);}

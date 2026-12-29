@@ -31,6 +31,7 @@
 #include "CryptSaveGame.h"
 #include "CryptHudLayout.h"
 #include "TravelMapLayout.h"
+#include "HAL/PlatformTime.h"
 #include "FrontierTownPlan.h"
 #include "Materials/MaterialInterface.h"
 #include "EngineUtils.h"
@@ -383,7 +384,7 @@ void ACryptHero::BeginPlay()
    SpellDrag.reset();
    SkillDrag.cancel();
    OrbitFinger=INDEX_NONE;
-   MapGesture.reset();
+   MapGesture.interrupt(FPlatformTime::Seconds());
    if(IsLocallyControlled() && Health>0.f) SaveProgress();
   });
   FCoreDelegates::ApplicationWillDeactivateDelegate.AddWeakLambda(this,[this]()
@@ -397,7 +398,7 @@ void ACryptHero::BeginPlay()
    SpellDrag.reset();
    SkillDrag.cancel();
    OrbitFinger=INDEX_NONE;
-   MapGesture.reset();
+   MapGesture.interrupt(FPlatformTime::Seconds());
    if(IsLocallyControlled() && Health>0.f) SaveProgress();
   });
   FTimerHandle AutosaveTimer;
@@ -411,8 +412,10 @@ void ACryptHero::Tick(float DeltaSeconds)
 {
  Super::Tick(DeltaSeconds);
  UpdateCannonballs(DeltaSeconds);
+ const double MapNow=FPlatformTime::Seconds();
  if(IsSeated() || bInventoryOpen || bSpellBookOpen || bReagentShop || bBowAiming || IsPreviewingSkill())
-  MapGesture.reset();
+  MapGesture.interrupt(MapNow);
+ else MapGesture.advance(MapNow);
  if(IsPreviewingSkill())
  {
   SkillPreviewTime=FMath::Max(0.f,SkillPreviewTime-DeltaSeconds);
@@ -904,10 +907,9 @@ void ACryptHero::LookUpRate(float V)
 bool ACryptHero::PressMap(int32 Finger,FVector2D Point,const FCryptHudLayout& Layout)
 {
  if(IsSeated() || bInventoryOpen || bSpellBookOpen || bReagentShop || bBowAiming || IsPreviewingSkill()) return false;
- if(!Dialogue.IsEmpty() && MapGesture.page==TravelMap::Page::Closed) return false;
  const auto P=GetActorLocation();
  const TravelMap::Layout Area(Layout,P.X,P.Y,ChartIndex!=INDEX_NONE);
- return MapGesture.press(Finger,Area.target(Point),Area.onSheet(MapGesture.page,Point),GetWorld()->GetRealTimeSeconds());
+ return MapGesture.press(Finger,Area.target(Point),Area.onSheet(MapGesture.page,Point),FPlatformTime::Seconds());
 }
 
 void ACryptHero::AttackPressed()
@@ -927,7 +929,7 @@ void ACryptHero::AttackPressed()
 
 void ACryptHero::AttackReleased()
 {
- if(MapGesture.release(TravelMap::Mouse,GetWorld()->GetRealTimeSeconds())) return;
+ if(MapGesture.release(TravelMap::Mouse,FPlatformTime::Seconds())) return;
  if(bBowAiming && BowAimFinger==INDEX_NONE) EndBowAim(true);
  EndSwordInput(INDEX_NONE);
 }
@@ -2051,9 +2053,26 @@ int32 ACryptHero::GetPackedObjectiveCount(int32 Index) const
  return Index>=0 && Index<CryptQuests::Count && QuestState[Index]==1?QuestProgress[Index]:0;
 }
 
+void ACryptHero::ToggleInventory()
+{
+ if(IsSeated() || IsPreviewingSkill()) return;
+ if(bSpellBookOpen || bReagentShop){CloseBook();return;}
+ SkillDrag.cancel();
+ CancelSwordInput();
+ EndBowAim(false);
+ bInventoryOpen=!bInventoryOpen;
+ SkillPage=SkillDetail=INDEX_NONE;
+ bAudioSettings=bSatchelJournal=bGearPage=false;
+ MapGesture.interrupt(FPlatformTime::Seconds());
+ MerchantId=INDEX_NONE;
+ InspectedItem.Reset();
+ // The inn list occupies the former look stick area.
+ if(auto* PC=Cast<APlayerController>(GetController())) PC->SetVirtualJoystickVisibility(!bInventoryOpen);
+}
+
 void ACryptHero::TravelToInn(int32 Destination)
 {
- if(!bInventoryOpen || !bInnTravel || Destination<0 || Destination>Frontier::Count ||
+ if(!ShowsInnList() || Destination<0 || Destination>Frontier::Count ||
     IsSeated() || Health<=0.f || IsPreviewingSkill()) return;
  auto* World=GetWorld();
  auto* Mode=World->GetAuthGameMode<ACryptGameMode>();
@@ -2122,6 +2141,9 @@ void ACryptHero::TravelToInn(int32 Destination)
  Dialogue.Reset();
  DialogueTime=0.f;
  ToggleInventory();
+ // Carry a pinned chart to the destination without showing the old town.
+ if(Destination!=0 && MapGesture.page==TravelMap::Page::Town)
+  MapGesture.changeLevel(false,FPlatformTime::Seconds());
  UpdateChart();
  AppendEvent(FString(TEXT("Arrived at "))+InnName);
 }
@@ -2242,21 +2264,14 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
  }
  if(bInventoryOpen)
  {
-  if(bInnTravel)
+  if(ShowsInnList())
   {
-   if(Layout.HitGear(TouchPoint,Layout.SkillBack()))
+   const int32 Destination=Layout.InnChoice(TouchPoint);
+   if(Destination!=INDEX_NONE)
    {
-    bInnTravel=false;
-    InspectedItem.Reset();
+    TravelToInn(Destination);
     return;
    }
-   for(int32 I=0;I<=Frontier::Count;++I)
-    if(Layout.HitSkillControl(TouchPoint,Layout.InnRow(I),Layout.InnRowSize(I)))
-    {
-     TravelToInn(I);
-     return;
-    }
-   return;
   }
   if(SkillPage!=INDEX_NONE)
   {
@@ -2371,13 +2386,6 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
     if(Layout.HitGear(TouchPoint,Layout.InSatchel(.59f,.51f))) StockIndex=(StockIndex+1)%8;
     if(Layout.HitGear(TouchPoint,Layout.InSatchel(.79f,.51f))) BuyGear();
    }
-   return;
-  }
-  if(!bAudioSettings && !bSatchelJournal && !bGearPage &&
-     Layout.HitSkillControl(TouchPoint,Layout.InnTab(),Layout.InnTabSize()))
-  {
-   InspectedItem.Reset();
-   bInnTravel=true;
    return;
   }
   if(!bAudioSettings && !bSatchelJournal && !bGearPage && Layout.HitBomb(TouchPoint))
@@ -2504,7 +2512,7 @@ void ACryptHero::TouchMoved(ETouchIndex::Type FingerIndex,FVector Location)
 
 void ACryptHero::TouchReleased(ETouchIndex::Type FingerIndex,FVector Location)
 {
- if(MapGesture.release(int32(FingerIndex),GetWorld()->GetRealTimeSeconds())) return;
+ if(MapGesture.release(int32(FingerIndex),FPlatformTime::Seconds())) return;
  if(SkillDrag.finger==int32(FingerIndex))
  {
   EndSkillDrag(int32(FingerIndex),FVector2D(Location.X,Location.Y));
@@ -2898,7 +2906,7 @@ void ACryptHero::UpdateChart()
  const int32 Here=CryptDungeons::ChartDungeon(GetActorLocation());
  if(Here!=ChartIndex)
  {
-  MapGesture.reset();
+  MapGesture.changeLevel(Here!=INDEX_NONE,FPlatformTime::Seconds());
   if(Here!=INDEX_NONE) AppendEvent(FString::Printf(TEXT("Entered %s."),CryptDungeons::Chambers[Here].Name));
   else if(ChartIndex!=INDEX_NONE) AppendEvent(TEXT("Returned to the surface."));
   ChartIndex=Here;

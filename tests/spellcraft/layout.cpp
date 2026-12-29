@@ -109,7 +109,8 @@ static void checkViewport(float width,float height)
  const float satchel=std::min(width*.58f,height*1.03f);
  assert(l.quick().y+l.quick().h<height-1.04f*side);
  assert(l.quick().x>width*.25f && l.quick().x+l.quick().w<width*.75f);
- assert(l.shop().x>width*.433f-satchel*.5f && l.shop().x+l.shop().w<width*.433f+satchel*.5f);
+ const float left=std::min(width*.433f-satchel*.5f,width*.61f-satchel);
+ assert(l.shop().x>left && l.shop().x+l.shop().w<left+satchel);
  assert(l.shop().y+l.shop().h<height*(.025f+.88f*(.27f-.045f)));
 }
 

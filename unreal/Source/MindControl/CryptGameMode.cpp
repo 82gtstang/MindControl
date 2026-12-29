@@ -2,7 +2,6 @@
 #include "FleetShip.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "CryptHudLayout.h"
-#include "TravelMapLayout.h"
 #include "Engine/GameViewportClient.h"
 #include "Widgets/Input/SVirtualJoystick.h"
 #include "GameFramework/TouchInterface.h"
@@ -19,6 +18,7 @@
 #include "FrontierRuntime.h"
 #include "FrontierBeacons.h"
 #include "CryptSettlements.h"
+#include "RavenCitadel.h"
 #include "GatheringWorld.h"
 #include "CryptDungeons.h"
 #include "PassagePlan.h"
@@ -839,13 +839,7 @@ namespace
    if(!ViewportPoint(Geometry,Event,Point,Size)) return FReply::Unhandled();
    const FCryptHudLayout MapTouchLayout(Size.X,Size.Y);
    if(!MapTouchLayout.InStick(Point)) return FReply::Unhandled();
-   // A pinned map can overlap the right stick on an unfolded phone.
-   if(Hero->MapGesture.owner<0 && Hero->MapGesture.page!=TravelMap::Page::Closed)
-   {
-    const auto At=Hero->GetActorLocation();
-    const TravelMap::Layout Sheet(MapTouchLayout,At.X,At.Y,Hero->GetChartIndex()!=INDEX_NONE);
-    if(Sheet.onSheet(Hero->MapGesture.page,Point)) return FReply::Unhandled();
-   }
+   // Both stick circles have priority over the expanded map on foldables.
    // Slate owns only stick fingers. Let the viewport handle whole button and drag gestures.
    return SVirtualJoystick::OnTouchStarted(Geometry,Event);
   }
@@ -1538,7 +1532,7 @@ void ACryptGameMode::BeginPlay()
   }
  }
 
- // Five-storey castle keep, four-sided curtain wall, square moat and working west drawbridge.
+ // The original keep now forms the five lower floors of Ravenshollow citadel.
  const FVector CastleCenter(CryptWorld::Castle.X,0,0);
  const auto Masonry=[this,Stone,CastleCenter](FVector At,FVector Size,FRotator Rot=FRotator::ZeroRotator)
  {
@@ -1562,26 +1556,13 @@ void ACryptGameMode::BeginPlay()
   Masonry(FVector(-1200,Side*340,330),FVector(230,130,700));
  }
  Masonry(FVector(-1200,0,590),FVector(200,690,220));
- // Four substantial corner towers with banded masonry and crenellations.
+ // Keep the old island foundations. The higher palace springs from these towers.
+ const bool bUpperKeep=RavenCitadel::Spawn(GetWorld(),CastleCenter,Stone,Cobble);
  for(float X:{-1200.f,1200.f}) for(float Y:{-1200.f,1200.f})
  {
   Masonry(FVector(X,Y,450),FVector(410,410,940));
   Masonry(FVector(X,Y,925),FVector(475,475,55));
   for(float Z:{100.f,430.f,750.f}) Masonry(FVector(X,Y,Z),FVector(435,435,25));
-  for(float DX:{-180.f,0.f,180.f}) for(float DY:{-180.f,0.f,180.f})
-   if(DX!=0 || DY!=0) Masonry(FVector(X+DX,Y+DY,1000),FVector(100,100,110));
- }
- // Blue roofed towers and heraldic banners match Ravenshollow's reference silhouette.
- if(auto* Cone=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cone.Cone")))
- {
-  auto* Base=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
-  auto* Blue=Base?UMaterialInstanceDynamic::Create(Base,this):nullptr;
-  if(Blue) Blue->SetVectorParameterValue(TEXT("Color"),FLinearColor(.025f,.07f,.30f));
-  for(float X:{-1200.f,1200.f}) for(float Y:{-1200.f,1200.f})
-  {
-   PlaceBlock(CastleCenter+FVector(X,Y,1170),FVector(4.3,4.3,4.2),FRotator::ZeroRotator,Blue,Cone);
-   PlaceBlock(CastleCenter+FVector(X-215,Y,610),FVector(.04,.95,2.6),FRotator::ZeroRotator,Blue);
-  }
  }
  // Open courtyard with access from gate to keep.
  Masonry(FVector(-980,0,-3),FVector(400,540,34));
@@ -1661,7 +1642,7 @@ void ACryptGameMode::BeginPlay()
    for(float Side:{-1.f,1.f}) Masonry(FVector(560,Side*600,Z-10),FVector(380,200,20));
    Masonry(FVector(365,0,Z+50),FVector(12,890,100));
   }
-  if(Level<4)
+  if(Level<4 || bUpperKeep)
   {
    const bool bAscendingNorth=Level%2==0;
    const float Direction=bAscendingNorth?1.f:-1.f;
@@ -1683,18 +1664,9 @@ void ACryptGameMode::BeginPlay()
    L->SetAttenuationRadius(920);L->SetCastShadows(false);
   }
  }
- // Roof parapets and accessible fifth-floor chamber beneath the roof.
- Masonry(FVector(0,0,1800),FVector(1540,1440,45));
- for(float Side:{-1.f,1.f})
- {
-  Masonry(FVector(Side*750,0,1850),FVector(100,1440,90));
-  Masonry(FVector(0,Side*700,1850),FVector(1540,100,90));
-  for(int32 I=-6;I<=6;++I)
-  {
-   Masonry(FVector(Side*750,I*105,1930),FVector(110,60,105));
-   Masonry(FVector(I*110,Side*700,1930),FVector(65,110,105));
-  }
- }
+ // If a required mesh failed to load, seal the roof and stop the stairs
+ // at the secret chamber. Otherwise the sixth floor has a real stair opening.
+ if(!bUpperKeep) Masonry(FVector(0,0,1800),FVector(1540,1440,45));
  // The hidden stair ends before the back wall so a full capsule can turn on the landing.
  Masonry(FVector(0,0,-380),FVector(1500,1400,40));
  for(float Side:{-1.f,1.f})
