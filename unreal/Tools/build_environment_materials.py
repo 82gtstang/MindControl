@@ -1,7 +1,7 @@
 """Create the mobile environment materials before the Android cook.
 
-Source photographs: Poly Haven, CC0 (polyhaven.com/a/sparse_grass and
-polyhaven.com/a/stone_wall). Keep the downloads out of the shipped game.
+The CC0 Poly Haven sources are sparse_grass, stone_wall, dirt and
+cobblestone_floor_001. Keep the downloads out of the shipped game.
 """
 import hashlib
 import base64
@@ -170,6 +170,9 @@ with TemporaryDirectory() as directory:
     import runpy
     canal = runpy.run_path(str(Path(__file__).with_name("canal_surface.py")))
     canal["build"](unreal, DESTINATION, directory, node, connect, output)
+    ford = runpy.run_path(str(Path(__file__).with_name("ford_ground.py")))
+    ford["build"](unreal, DESTINATION, directory, node, connect, output,
+                  grass, grass_normal, dirt, cobble)
     satchel_task = unreal.AssetImportTask()
     satchel_task.filename = str(Path(__file__).resolve().parents[1] / "Art" / "T_Satchel.png")
     satchel_task.destination_path = DESTINATION

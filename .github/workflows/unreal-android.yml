@@ -387,7 +387,7 @@ jobs:
           $process = Start-Process -FilePath $editor -ArgumentList $arguments -PassThru
           # Wait for Unreal itself; Android tooling can leave a child process running.
           $process.WaitForExit()
-          $missing = @('M_Grass','M_CastleStone','M_Cobblestone','M_Dirt','M_River','M_Waterfall','M_RavenCanal','T_RavenRippleField','T_Satchel','T_FantasyControls','T_MovementRing','T_MovementKnob','T_ActionRing','T_ActionKnob','M_MobileAtmosphereSky') | Where-Object {
+          $missing = @('M_Grass','M_CastleStone','M_Cobblestone','M_Dirt','M_River','M_Waterfall','M_FordGround','T_FordGrit','T_FordRelief','M_RavenCanal','T_RavenRippleField','T_Satchel','T_FantasyControls','T_MovementRing','T_MovementKnob','T_ActionRing','T_ActionKnob','M_MobileAtmosphereSky') | Where-Object {
             !(Test-Path (Join-Path $materials "$_.uasset"))
           }
           if ($process.ExitCode -ne 0 -or $missing -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'MOBILE_SKY_MATERIAL_SUCCESS' -Quiet) -or !(Select-String -Path $log -Pattern 'FANTASY_CONTROLS_IMPORT_SUCCESS' -Quiet)) {
@@ -418,9 +418,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Ravenshollow entrance or stair blocked' }
           & $blender.FullName -b -t 2 --python-exit-code 1 --python tools/raven_grove.py -- "$env:MEDIEVAL_ASSET_DIR"
           if ($LASTEXITCODE -ne 0) { throw 'Ravenshollow grove generation failed' }
-          foreach ($scriptName in @('raven_plaza','raven_stalls','market_people')) {
+          foreach ($scriptName in @('ford_trees','riverside_details','raven_plaza','raven_stalls','market_people')) {
             & $blender.FullName -b -t 2 --python-exit-code 1 --python "tools/$scriptName.py" -- "$env:MEDIEVAL_ASSET_DIR"
-            if ($LASTEXITCODE -ne 0) { throw "Market export failed in $scriptName" }
+            if ($LASTEXITCODE -ne 0) { throw "Scenery export failed in $scriptName" }
           }
           & $blender.FullName -b -t 2 --python-exit-code 1 --python tests/market/validate.py -- "$env:MEDIEVAL_ASSET_DIR"
           if ($LASTEXITCODE -ne 0) { throw 'Invalid marketplace rig, material or interaction geometry' }
@@ -442,7 +442,7 @@ jobs:
           $process = Start-Process -FilePath $editor -ArgumentList $arguments -PassThru
           # Wait for Unreal itself; Android tooling can leave a child process running.
           $process.WaitForExit()
-          if ($process.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'MEDIEVAL_IMPORT_COMPLETE 64' -Quiet) -or !(Select-String -Path $log -Pattern 'SHOP_SIGN_IMPORT_COMPLETE 7' -Quiet)) {
+          if ($process.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'MEDIEVAL_IMPORT_COMPLETE 78' -Quiet) -or !(Select-String -Path $log -Pattern 'SHOP_SIGN_IMPORT_COMPLETE 7' -Quiet)) {
             if (Test-Path $log) { Get-Content $log -Tail 120 }
             throw "Medieval import failed: $($process.ExitCode)"
           }

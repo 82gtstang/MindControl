@@ -17,6 +17,9 @@ names += ["Grove_RiverOak","Grove_Sedge","Grove_Meadow"]
 market_props = ['Market_'+kind for kind in ['Apothecary', 'Bakery', 'Produce', 'Textiles', 'Sapphire', 'Loaf', 'Cobbles', 'RoyalFountain', 'Pennant', 'Cascade', 'Flowers']]
 market_cast = ['Fair_'+kind for kind in ['Apothecary', 'Weaver', 'Guard', 'Wayfarer', 'Magus', 'Ranger']]
 names += market_props + market_cast
+ford_trees = ["Grove_Ford"+kind for kind in ("Willow","Oak","Birch","Spruce","Apple","Maple")]
+ford_bank = ["Bank_"+kind for kind in ("Fern","Heather","MossRock","Limestone","Pebbles","Rush","Cobbles","Wall")]
+names += ford_trees + ford_bank
 for name in names:
     is_actor = name in market_cast
 
@@ -51,6 +54,18 @@ for name in names:
         if not slots:
             raise RuntimeError("No material slots on "+name)
         doc,binary=read_glb(source)
+        if name in ford_trees or name in ford_bank:
+            spec=doc["materials"][0]
+            foliage=name in ford_trees or name in ("Bank_Fern","Bank_Heather","Bank_Rush")
+            label="RavenRiver_Leaves" if foliage else "RavenRiver_Stone"
+            if (len(slots)!=1 or spec["name"]!=label or "normalTexture" not in spec or
+                    "baseColorTexture" not in spec["pbrMetallicRoughness"]):
+                raise RuntimeError("Missing landscape material or surface relief on "+name)
+            triangles=sum(doc["accessors"][p["indices"]]["count"]//3
+                          for p in doc["meshes"][0]["primitives"])
+            if not (10000 if name in ford_trees else 1200)<=triangles<=16000:
+                raise RuntimeError("Unexpected Android landscape mesh density on "+name)
+            unreal.log(f"FORD_MESH {name} {triangles} triangles")
         if name in ("Grove_RiverOak","Grove_Sedge","Grove_Meadow"):
             spec=doc["materials"][0]
             label="RavenRiver_Leaves" if name=="Grove_RiverOak" else "RavenRiver_Grass"

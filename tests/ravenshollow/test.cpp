@@ -1,4 +1,5 @@
 #include "RavenGardens.h"
+#include "FordLandscape.h"
 #include "GatheringSites.h"
 #include <set>
 #include "RavenFootTraffic.h"
@@ -137,8 +138,54 @@ int main(int argc,char** argv)
  });
  assert(oaks>0 && nearExit);
  for(auto count:tufts) assert(count>0 && count<350);
- std::cout<<oaks<<" canal oaks, "<<tufts[0]+tufts[2]<<" meadow clumps and "
+ std::cout<<oaks<<" canal tree sites, "<<tufts[0]+tufts[2]<<" meadow clumps and "
           <<tufts[1]+tufts[3]<<" sedges clear the spans and central landing\n";
+ // Exercise the Android placement plan independently of Unreal's runtime
+ // traces. All bank accents are visual, trunks still have collision.
+ {
+  std::array<int,Ford::Trees> kinds{};
+  std::array<int,Ford::Details> details{};
+  for(const auto& tree:plants)
+   if(tree.species<TreeKinds) ++kinds[Ford::GardenTree(tree)];
+  for(auto count:kinds) assert(count>0);
+  int harborTrees=0;
+  Ford::HarborTrees(plots,streets.lanes,[&](int kind,Point p,double scale,double yaw)
+  {
+   assert(kind>=0 && kind<Ford::Trees && scale>0 && std::isfinite(yaw));
+   assert(Harbor2(p)>1.55 && !Ford::Landing(p) && !InChannel(p,1710.));
+   ++harborTrees;
+  });
+  assert(harborTrees>=6);
+  Ford::Banks(plots,streets.lanes,[&](const Ford::Accent& a)
+  {
+   const auto p=a.foot;
+   assert(a.kind>=0 && a.kind<Ford::Details && a.size>0 && std::isfinite(a.yaw));
+   assert(!Ford::Landing(p) && std::isfinite(p.x) && std::isfinite(p.y));
+   assert(Harbor2(p)<1.45 || Ford::Crossing(p.y)>390.);
+   if(a.kind==Ford::Wall || a.kind==Ford::Cobbles)
+    assert(Harbor2(p)>1.24 && !InChannel(p,650.) && Ford::ClearSite(p,64.,plots,streets.lanes));
+   ++details[a.kind];
+  });
+  int total=0;
+  for(auto count:details) {assert(count>0);total+=count;}
+  double clearance=1.e6;
+  for(double side:{-1.,1.})
+   for(double y=-7100.;y<=10400.;y+=10.)
+   {
+    const Point p{Ford::TrailX(y,side),y};
+    assert(!InChannel(p,700.) && !Ford::Landing(p) && Harbor2(p)>1.11);
+    assert(Ford::Crossing(y)>225. || !InChannel(p,1040.));
+    assert(Ford::Profile(p)>=0. && Ford::Profile(p)<=1.00001);
+    assert(Ford::Wet(p,-20.)==0.);
+    for(const auto& tree:plants) if(tree.species<TreeKinds)
+     clearance=std::min(clearance,std::sqrt(Dist2(p,tree.foot))-25.*tree.scale);
+   }
+  std::cout<<"Six tree species, "<<harborTrees<<" harbor sites and "<<total
+           <<" river details ("<<details[Ford::Cobbles]<<" paved, "<<details[Ford::Wall]
+           <<" wall). Minimum trail to trunk clearance "<<clearance<<" cm"<<std::endl;
+  assert(clearance>50.);
+  assert(Ford::TrailX(Ford::SpringY,1.)-Ford::SpringLip().x>130.);
+ }
  // Exercise the same candidate paths that precede Unreal's final surface
  // ray cast. Include real building, road, garden and harbor footprints.
  {

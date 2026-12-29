@@ -13,6 +13,7 @@
 #include "CryptWorldLayout.h"
 #include "RavenshollowBanks.h"
 #include "RavenshollowSurface.h"
+#include "FordAssets.h"
 #include "CryptSettlements.h"
 #include "GatheringWorld.h"
 #include "CryptDungeons.h"
@@ -141,7 +142,12 @@ namespace
   const double Canal=RavenBanks::Cut(X-CryptWorld::RavenCanalX(Y))
    *FMath::SmoothStep(RavenPlan::RiverWest-280.,RavenPlan::RiverWest+320.,double(Y))
    *(1.-FMath::SmoothStep(RavenPlan::RiverEast-320.,RavenPlan::RiverEast+280.,double(Y)));
-  const double Harbor=1.-FMath::SmoothStep(.90,1.10,CryptWorld::RavenHarborRadius(X,Y));
+  const double HarborR=CryptWorld::RavenHarborRadius(X,Y);
+  const double Harbor=1.-FMath::SmoothStep(.90,1.10,HarborR);
+  // Continue the graded bank around the far side of the harbor too. Keep
+  // the old level across the trail, then ease it back into the outer hills.
+  if(HarborR<1.42)
+   Height=FMath::Lerp(-20.f,Height,float(FMath::SmoothStep(1.16,1.42,HarborR)));
   Height=FMath::Lerp(Height,-420.f,static_cast<float>(FMath::Max(Canal,Harbor)));
   // Low, walkable marshes. Both water meshes and herb sites use these banks.
   if(X<-40000.f && Y<-2400.f)
@@ -221,6 +227,8 @@ namespace
  void CreateTerrain(UWorld* World,UMaterialInterface* Grass,UMaterialInterface* Dirt,UMaterialInterface* Overworld,
                     UMaterialInterface* Paving)
  {
+  auto* FordGround=LoadObject<UMaterialInterface>(nullptr,
+   TEXT("/Game/Environment/MindControl/M_FordGround.M_FordGround"));
   TArray<float> Eastings,Northings;
   for(float X=-CryptWorld::OceanLimit;X<=CryptWorld::OceanLimit;X+=1500.f) Eastings.Add(X);
   for(float Y=-CryptWorld::OceanLimit;Y<=CryptWorld::OceanLimit;Y+=1500.f) Northings.Add(Y);
@@ -273,8 +281,11 @@ namespace
    const float X=static_cast<float>(CryptWorld::RavenCanalX(Y));
    for(float Offset:{-690.f,-440.f,0.f,440.f,690.f}) Eastings.AddUnique(X+Offset);
   }
-  for(float X=-41500;X<=-33000;X+=400) Eastings.AddUnique(X);
-  for(float Y=-14000;Y<=-7000;Y+=400) Northings.AddUnique(Y);
+  // Round the shore profile instead of interpolating across four-metre
+  // triangles at the waterline. Limit the added grid lines to the basin.
+  for(float X=-42100;X<=-33000;X+=100) Eastings.AddUnique(X);
+  for(float Y=-14700;Y<=-6300;Y+=100) Northings.AddUnique(Y);
+  for(float Y=-6300;Y<=11100;Y+=150) Northings.AddUnique(Y);
   for(const auto& Pool:GatheringSites::Marsh)
    for(int32 I=-7;I<=7;++I)
    {
@@ -287,7 +298,7 @@ namespace
   const int32 Rows=Northings.Num()-1;
   const int32 Stride=Columns+1;
   // Use local indices for each strip so mobile rendering never needs a large index range.
-  constexpr int32 RowsPerStrip=32;
+  const int32 RowsPerStrip=FMath::Clamp(64000/Stride-1,1,32);
   for(int32 FirstRow=0;FirstRow<Rows;FirstRow+=RowsPerStrip)
   {
    const int32 LastRow=FMath::Min(FirstRow+RowsPerStrip,Rows);
@@ -295,13 +306,20 @@ namespace
    if(!Surface) continue;
    TArray<FVector> Vertices,Normals;
    TArray<FVector2D> UVs;
-   TArray<FLinearColor> TerrainMasks;
+   TArray<FLinearColor> TerrainMasks,FordMasks;
+   TArray<FVector2D> FordUV;
    TArray<FProcMeshTangent> Tangents;
    TArray<int32> Triangles,DirtTriangles,PavingTriangles,TownTriangles;
    Vertices.Reserve(Stride*(LastRow-FirstRow+1));
    Normals.Reserve(Stride*(LastRow-FirstRow+1));
    UVs.Reserve(Stride*(LastRow-FirstRow+1));
    TerrainMasks.Reserve(Stride*(LastRow-FirstRow+1));
+   const bool bFordStrip=Northings[LastRow]>=-15600.f && Northings[FirstRow]<=12000.f;
+   if(bFordStrip)
+   {
+    FordMasks.Reserve(Stride*(LastRow-FirstRow+1));
+    FordUV.Reserve(Stride*(LastRow-FirstRow+1));
+   }
    Tangents.Reserve(Stride*(LastRow-FirstRow+1));
    Triangles.Reserve(Columns*(LastRow-FirstRow)*6);
    DirtTriangles.Reserve(Columns*(LastRow-FirstRow));
@@ -313,7 +331,14 @@ namespace
      const float X=Eastings[Column];
      const float Dx=(TerrainHeight(X+5,Y)-TerrainHeight(X-5,Y))*.1f;
      const float Dy=(TerrainHeight(X,Y+5)-TerrainHeight(X,Y-5))*.1f;
-     Vertices.Emplace(X,Y,TerrainHeight(X,Y));
+     const float Elevation=TerrainHeight(X,Y);
+     Vertices.Emplace(X,Y,Elevation);
+     if(bFordStrip)
+     {
+      FordUV.Emplace((X+30000.)*.01,Y*.01);
+      const RavenPlan::Point P{X,Y};
+      FordMasks.Emplace(0.f,float(Ford::Wet(P,Elevation)),float(Ford::Profile(P)),1.f);
+     }
      Normals.Add(FVector(-Dx,-Dy,1).GetSafeNormal());
      Tangents.Emplace(FVector(1,0,Dx).GetSafeNormal(),false);
      UVs.Emplace(float(Column)/Columns,float(Row)/Rows);
@@ -346,7 +371,9 @@ namespace
       const int32 D=C+1;
       const bool bRoad=TileX>=MainRoadStart && TileX<CryptWorld::MainRoadEnd && FMath::Abs(TileY)<MainRoadHalfWidth;
       const bool bApron=TileX>=CastleApronStart && TileX<CastleApronEnd && FMath::Abs(TileY)<CastleApronHalfWidth;
-      const bool bTown=Grass && TileX>-39000 && TileX<-4500 && FMath::Abs(TileY)<12000;
+      const bool bTown=bFordStrip && (FordGround || Grass) &&
+       ((TileX>-39000 && TileX<-4500 && FMath::Abs(TileY)<12000) ||
+        (TileX>-42600 && TileX<-31500 && TileY>-15600 && TileY<-5600));
       auto& Section=Paving && (bRoad || bApron)?PavingTriangles:
         bTown?TownTriangles:(!Overworld && Dirt && IsDirt(TileX,TileY))?DirtTriangles:Triangles;
       Section.Append({A,C,B,B,C,D});
@@ -367,8 +394,8 @@ namespace
    }
    if(!TownTriangles.IsEmpty())
    {
-    Surface->CreateMeshSection_LinearColor(3,Vertices,TownTriangles,Normals,UVs,{},Tangents,true);
-    Surface->SetMaterial(3,Grass);
+    Surface->CreateMeshSection_LinearColor(3,Vertices,TownTriangles,Normals,FordUV,FordMasks,Tangents,true);
+    Surface->SetMaterial(3,FordGround?FordGround:Grass);
    }
   }
  }
@@ -377,49 +404,32 @@ namespace
  void PlantOverworld(UWorld* World)
  {
   auto* Cylinder=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-  auto* Cone=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cone.Cone"));
-  auto* Crown=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Sphere.Sphere"));
-  auto* Basic=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
-  if(!Cylinder || !Cone || !Crown || !Basic) return;
+  if(!Cylinder) return;
   auto* Grove=World->SpawnActor<AActor>();
   if(!Grove) return;
   auto* Root=NewObject<USceneComponent>(Grove);
   Grove->SetRootComponent(Root);
   Grove->AddInstanceComponent(Root);
   Root->RegisterComponent();
-  const auto Batch=[&](UStaticMesh* Model,FLinearColor Shade,bool bSolid)
+  const auto Batch=[&](UStaticMesh* Model,bool bSolid)
   {
    auto* Parts=NewObject<UHierarchicalInstancedStaticMeshComponent>(Grove);
-   auto* Tint=UMaterialInstanceDynamic::Create(Basic,Grove);
-   Tint->SetVectorParameterValue(TEXT("Color"),Shade);
    Grove->AddInstanceComponent(Parts);
    Parts->SetupAttachment(Root);
    Parts->SetMobility(EComponentMobility::Static);
    Parts->SetStaticMesh(Model);
-   Parts->SetMaterial(0,Tint);
+   if(bSolid) Parts->SetVisibility(false);
    Parts->SetCollisionProfileName(bSolid?TEXT("BlockAll"):TEXT("NoCollision"));
    Parts->SetCanEverAffectNavigation(false);
    Parts->SetCullDistances(9600,12000);
-   Parts->SetCastShadow(bSolid);
+   Parts->SetCastShadow(!bSolid);
    Parts->RegisterComponent();
    return Parts;
   };
-  auto* Trunks=Batch(Cylinder,FLinearColor(.18f,.086f,.042f),true);
-  auto* Boughs=Batch(Cylinder,FLinearColor(.25f,.126f,.057f),false);
-  auto* PineDark=Batch(Cone,FLinearColor(.052f,.15f,.086f),false);
-  auto* PineLight=Batch(Cone,FLinearColor(.087f,.224f,.105f),false);
-  auto* OakDark=Batch(Crown,FLinearColor(.10f,.235f,.069f),false);
-  auto* OakLight=Batch(Crown,FLinearColor(.21f,.343f,.096f),false);
-  auto* Autumn=Batch(Crown,FLinearColor(.40f,.271f,.067f),false);
-  const auto Add=[](auto* Parts,FVector Position,FVector Size,FRotator Rotation=FRotator::ZeroRotator)
-  {
-   Parts->AddInstance(FTransform(Rotation,Position,Size/100.));
-  };
-  const auto Branch=[&](auto* Parts,FVector Bottom,FVector Top,double Width)
-  {
-   const FVector Span=Top-Bottom;
-   Add(Parts,(Bottom+Top)*.5,FVector(Width,Width,Span.Size()),FRotationMatrix::MakeFromZ(Span).Rotator());
-  };
+  auto* Trunks=Batch(Cylinder,true);
+  UHierarchicalInstancedStaticMeshComponent* Trees[Ford::Trees]{};
+  for(int32 Kind=0;Kind<Ford::Trees;++Kind)
+   if(auto* Model=Ford::Canopy(Kind)) Trees[Kind]=Batch(Model,false);
   FRandomStream Random(142887);
   const auto Plant=[&](float X,float Y)
   {
@@ -439,40 +449,23 @@ namespace
       Ground.ImpactNormal.Z<.73 || Ground.ImpactPoint.Z<-490. || FMath::Abs(Ground.ImpactPoint.Z-TerrainHeight(X,Y))>35.) return;
    if(!Ground.GetComponent() || Ground.GetComponent()->GetFName()!=GroundSurface ||
       GatheringSites::InRegion({X,Y}) || !GatheringWorld::Clear(World,{X,Y},145.)) return;
-   const FVector Foot=Ground.ImpactPoint-FVector(0,0,24);
    const float Height=Random.FRandRange(385,850);
    const float Stem=Height*Random.FRandRange(.046f,.070f);
-   const FVector Lean(Random.FRandRange(-35,35),Random.FRandRange(-35,35),0);
+   // Advance the old lean and branch draws so existing world and harvest
+   // positions do not move when the silhouette changes.
+   const double Yaw=Random.FRand()*360.;
+   (void)Random.FRand();
    const bool bPine=Random.FRand()<.53f;
+   for(int32 I=0;I<(bPine?5:11);++I) (void)Random.FRand();
+   const int32 Family=FMath::Abs(FMath::RoundToInt(X*.027f+Y*.011f))%7;
+   const int32 Broadleaf[]={Ford::Oak,Ford::Birch,Ford::Maple,Ford::Apple,Ford::Oak,Ford::Birch,Ford::Willow};
+   const int32 Choice=bPine?int32(Ford::Spruce):Broadleaf[Family];
+   if(!Trees[Choice]) return;
+   const double Scale=Height/Ford::Height[Choice];
+   Trees[Choice]->AddInstance(FTransform(FRotator(0,Yaw,0),Ground.ImpactPoint-FVector(0,0,6.),FVector(Scale)));
    GatheringWorld::Tree(World,Ground.ImpactPoint,Stem);
-   Branch(Trunks,Foot,Foot+FVector(0,0,Height*.44),Stem);
-   Branch(Boughs,Foot+FVector(0,0,Height*.37),Foot+Lean+FVector(0,0,Height*.86),Stem*.67);
-   for(int32 Limb=0;Limb<5;++Limb)
-   {
-    const double Angle=Limb*2.399963+Random.FRandRange(-.20f,.20f);
-    const FVector Direction(FMath::Cos(Angle),FMath::Sin(Angle),0);
-    const float Level=Height*(.43f+Limb*.071f);
-    const float Spread=Height*(bPine?.24f-Limb*.031f:.18f);
-    const FVector Fork=Foot+Lean*.6+FVector(0,0,Level);
-    const FVector Tip=Fork+Direction*Spread+FVector(0,0,Height*.15);
-    Branch(Boughs,Fork,Tip,Stem*.30);
-    if(bPine)
-    {
-     const FVector Needles=Fork+Direction*Spread*.44+FVector(0,0,Height*.099);
-     const float Width=Height*(.53f-Limb*.073f);
-     Add(Limb%2?PineLight:PineDark,Needles,FVector(Width,Width*.87,Height*.31),FRotator(0,Limb*37,0));
-    }
-    else
-    {
-     const float Width=Height*Random.FRandRange(.24f,.36f);
-     Add(Limb%2?OakLight:OakDark,Tip,FVector(Width,Width*.91,Width*.73),FRotator(0,Limb*44,0));
-    }
-   }
-   if(bPine)
-    Add(PineLight,Foot+Lean+FVector(0,0,Height*.88),FVector(Height*.22,Height*.19,Height*.30));
-   else
-    Add(Random.FRand()<.16f?Autumn:OakLight,Foot+Lean+FVector(0,0,Height*.87),
-       FVector(Height*.40,Height*.35,Height*.29));
+   Trunks->AddInstance(FTransform(FRotator::ZeroRotator,Ground.ImpactPoint+FVector(0,0,Height*.22-24.),
+    FVector(Stem*.01,Stem*.01,Height*.0044)));
   };
   for(float X=-63000.f;X<=63000.f;X+=3100.f)
    for(float Y=-57000.f;Y<=57000.f;Y+=3100.f)
@@ -720,6 +713,38 @@ namespace
   }
   Surface->CreateMeshSection_LinearColor(1,V,T,N,UV,{}, {},false);Surface->SetMaterial(1,Water);
  }
+ // A curved, non-blocking sheet springs out of the stone shelf and
+ // continues just beneath the canal. UV travel follows the drop.
+ void CreateFordSpring(UWorld* World,UMaterialInterface* FallsMaterial)
+ {
+  if(!FallsMaterial) return;
+  auto* Surface=CreateSurface(World,TEXT("FordSpring"),false);
+  if(!Surface) return;
+  const auto Lip=Ford::SpringLip();
+  constexpr int32 Across=14,Down=24;
+  TArray<FVector> V,N; TArray<FVector2D> UV; TArray<int32> T;
+  for(int32 I=0;I<=Down;++I)
+  {
+   const double U=double(I)/Down;
+   for(int32 J=0;J<=Across;++J)
+   {
+    const double W=double(J)/Across;
+    const double Fold=std::sin(27.*W+3.*U)+.55*std::sin(39.*W-2.*U);
+    V.Emplace(Lip.x+18.-159.*U+3.*Fold*U,Lip.y+(W-.5)*(77.+20.*U),
+              54.-191.*U*U+2.7*Fold);
+    N.Add(FVector(-382.*U,-16.*Fold,159.).GetSafeNormal());
+    UV.Emplace(W,.91*U+.8*U*U);
+    if(I<Down && J<Across)
+    {
+     const int32 A=I*(Across+1)+J,B=A+Across+1;
+     T.Append({A,B,A+1,A+1,B,B+1});
+    }
+   }
+  }
+  Surface->CreateMeshSection_LinearColor(0,V,T,N,UV,{}, {},false);
+  Surface->SetMaterial(0,FallsMaterial);
+ }
+
  void CreateWater(UWorld* World,UMaterialInterface* RiverMaterial,UMaterialInterface* FallsMaterial)
  {
   if(!RiverMaterial || !FallsMaterial) return;
@@ -964,6 +989,7 @@ void ACryptGameMode::BeginPlay()
  CreateTerrain(GetWorld(),Grass,Dirt,Overworld,Cobble);
  CreateWater(GetWorld(),River,Falls);
  CreateRavenshollowWater(GetWorld(),River,Canal.Get());
+ CreateFordSpring(GetWorld(),Falls);
  CreateGravehollowPool(GetWorld(),LoadObject<UMaterialInterface>(nullptr,
   TEXT("/Game/Environment/MindControl/M_GravehollowPool.M_GravehollowPool")));
  auto* SeaMaterial=LoadObject<UMaterialInterface>(nullptr,
@@ -1039,7 +1065,7 @@ void ACryptGameMode::BeginPlay()
   auto* Boulder=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Sphere.Sphere"));
   auto* Trunk=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
   auto* Bark=Accent(FLinearColor(.099,.064,.038));
-  auto* Pine=Accent(FLinearColor(.055,.115,.077));
+  auto* ForestSpruce=Ford::Canopy(Ford::Spruce);
   auto* Torch=Accent(FLinearColor(1,.32,.047));
   auto* Rune=Accent(FLinearColor(.39,.78,1));
   const auto SurfaceEntrance=[&](int32 Index,UMaterialInterface* Mark)
@@ -1078,13 +1104,30 @@ void ACryptGameMode::BeginPlay()
     const double Ground=TerrainHeight(X,Y);
     const float H=Random.FRandRange(580,900);
     GatheringWorld::Tree(GetWorld(),FVector(X,Y,Ground),45.);
-    PlaceBlock(FVector(X,Y,Ground+H*.5),FVector(.45,.45,H/100.),FRotator(3,0,0),Bark,Trunk);
-    for(int32 Tier=0;Tier<3;++Tier)
+    // Keep a narrow harvesting collider at the entrance. Sculpted
+    // boughs can overhang the approach without blocking a player.
+    if(auto* StemActor=GetWorld()->SpawnActor<AStaticMeshActor>(FVector(X,Y,Ground+H*.5),FRotator(3,0,0)))
     {
-     const float Width=300.f-Tier*63.f;
-     PlaceBlock(FVector(X,Y,Ground+H*(.67+Tier*.139)),FVector(Width,Width*.86,225)/100.,
-       FRotator(0,Tier*41,0),Pine,Boulder);
+     auto* StemMesh=StemActor->GetStaticMeshComponent();
+     StemMesh->SetMobility(EComponentMobility::Movable);
+     StemMesh->SetStaticMesh(Trunk);
+     StemMesh->SetCollisionProfileName(TEXT("BlockAll"));
+     StemMesh->SetVisibility(false);
+     StemMesh->SetCastShadow(false);
+     StemActor->SetActorScale3D(FVector(.45,.45,H/100.));
+     StemMesh->SetMobility(EComponentMobility::Static);
     }
+    if(ForestSpruce)
+     if(auto* SpruceActor=GetWorld()->SpawnActor<AStaticMeshActor>(FVector(X,Y,Ground-6.),FRotator(0,H*3.,0)))
+     {
+      auto* SpruceMesh=SpruceActor->GetStaticMeshComponent();
+      SpruceMesh->SetMobility(EComponentMobility::Movable);
+      SpruceMesh->SetStaticMesh(ForestSpruce);
+      SpruceMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+      SpruceActor->SetActorScale3D(FVector(H/Ford::Height[Ford::Spruce]));
+      SpruceMesh->SetCullDistance(11500.f);
+      SpruceMesh->SetMobility(EComponentMobility::Static);
+     }
    };
 
    if(bForest)

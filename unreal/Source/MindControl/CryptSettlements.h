@@ -2,6 +2,7 @@
 
 #include "CryptWorldLayout.h"
 #include "RavenGardens.h"
+#include "FordAssets.h"
 #include "RedMaggie.h"
 #include "GatheringWorld.h"
 #include "RavenMarket.h"
@@ -1480,11 +1481,39 @@ namespace CryptSettlements
     Hero->GetCharacterMovement()->StopMovementImmediately();
    }
   }),.05f,true);
+  // Reuse each mesh across all visible stretches of bank. Decorative
+  // stones follow the actual slope without becoming extra swim obstacles.
+  UInstancedStaticMeshComponent* BankParts[Ford::Details]{};
+  for(int32 Part=0;Part<Ford::Details;++Part)
+  {
+   auto* Asset=Ford::Understory(Part);
+   if(!Asset) continue;
+   auto* Detail=Batch(Asset,nullptr,false);
+   const bool bRock=Part==Ford::Limestone || Part==Ford::MossRock || Part==Ford::Wall;
+   Detail->SetCastShadow(bRock);
+   Detail->SetCullDistances(bRock?3500:1650,bRock?4700:2350);
+   BankParts[Part]=Detail;
+  }
   // Curved stone lanes connect the residential clusters to the market.
   const auto StoneLane=[&](FVector A,FVector B,float Width)
   {
    const FVector Delta=B-A;
    CryptWorld::RavenRoads.Add({A,B});
+   // Preserve the collision slab, the junctions and the connections to
+   // doors. A shallow layer of rounded stones dresses long thoroughfares.
+   if(auto* Setts=BankParts[Ford::Cobbles];Setts && Width>=245.f && Delta.Size()>215.)
+   {
+    const int32 Count=FMath::Max(1,FMath::RoundToInt(Delta.Size()/114.));
+    const double Along=Delta.Size()/Count;
+    for(int32 J=0;J<Count;++J)
+    {
+     const FVector Center=A+Delta*((J+.5)/Count);
+     if(RavenPlan::InChannel({Center.X,Center.Y},930.) ||
+        FVector::Dist2D(Center,Plaza)<1890.) continue;
+     Ford::Course(Setts,Center+FVector(0,0,17.),(J%2?-Delta:Delta).GetSafeNormal(),FVector::UpVector,false,
+                  FMath::Min(double(Width)-20.,297.),Along+.7);
+    }
+   }
    Box(Road,(A+B)*.5+FVector(0,0,9),FVector(Delta.Size()+Width*.22f,Width,18),Delta.Rotation());
   };
   const auto HouseType=[](int Floors)
@@ -1708,18 +1737,64 @@ namespace CryptSettlements
    Group->SetCastShadow(bTree);
    return Group;
   };
+  UInstancedStaticMeshComponent* Canopies[Ford::Trees]{};
+  for(int32 Variety=0;Variety<Ford::Trees;++Variety)
+   if(auto* Asset=Ford::Canopy(Variety))
+   {
+    Canopies[Variety]=Batch(Asset,nullptr,false);
+    Canopies[Variety]->SetCullDistances(8200,10900);
+   }
+  const int32 TreeMap[]={Ford::Oak,Ford::Maple,Ford::Birch,Ford::Spruce,Ford::Willow};
+  static_assert(UE_ARRAY_COUNT(TreeMap)==RavenPlan::TreeKinds);
   for(int32 K=0;K<RavenPlan::Species;++K)
   {
    const bool bTree=K<RavenPlan::TreeKinds;
+   if(bTree && Canopies[TreeMap[K]])
+   {
+    Grove[K]=Canopies[TreeMap[K]];
+    continue;
+   }
    Grove[K]=GroveBatch(GroveNames[K],bTree,bTree?8100:3450,bTree?11100:5200);
   }
   auto* RiverCrown=GroveBatch(TEXT("RiverOak"),true,8100,11100);
-  auto* Sedges=GroveBatch(TEXT("Sedge"),false,2500,3600);
-  auto* MeadowGrass=GroveBatch(TEXT("Meadow"),false,1500,2400);
+  auto* Sedges=BankParts[Ford::Sedge];
+  auto* MeadowGrass=BankParts[Ford::Meadow];
+  Ford::Banks(DistrictPlots,Streets.lanes,[&](const Ford::Accent& Accent)
+  {
+   if(auto* Detail=BankParts[Accent.kind]) Ford::Dress(Detail,Accent);
+  });
+  if(auto* Shelves=BankParts[Ford::Limestone])
+  {
+   const auto Lip=Ford::SpringLip();
+   const auto Shelf=[&](double X,double Y,double Z,double Yaw,double Scale)
+   {
+    Shelves->AddInstance(FTransform(FRotator(0,Yaw,0),FVector(Lip.x+X,Lip.y+Y,Z),FVector(Scale)));
+   };
+   for(double Side:{-1.,1.})
+   {
+    Shelf(-42.,Side*60.,-112.,Side*68.,1.45);
+    Shelf(-19.,Side*69.,-77.,Side*23.,1.39);
+    Shelf(-6.,Side*72.,-43.,Side*107.,1.31);
+    Shelf(5.,Side*68.,-12.,Side*141.,1.10);
+    Shelf(16.,Side*70.,16.,Side*34.,.99);
+   }
+   Shelf(-19.,0.,-93.,61.,1.48);
+   Shelf(-3.,0.,-53.,-15.,1.36);
+   Shelf(1.,0.,-18.,42.,1.30);
+   Shelf(2.,0.,15.,-9.,1.12);
+   Shelf(46.,0.,38.,95.,.87);
+  }
   RavenPlan::CanalGrass(DistrictPlots,Streets.lanes,[&](RavenPlan::Point Site,bool bSedge,double Size,double Yaw)
   {
    auto* Tufts=bSedge?Sedges:MeadowGrass;
    if(!Tufts) return;
+   if(!bSedge)
+   {
+    const double Side=Site.x>RavenPlan::Canal(Site.y)?1.:-1.;
+    const double Path=Ford::TrailX(Site.y,Side);
+    if(FMath::Abs(Site.x-Path)<125.)
+     Site.x=Path-Side*131.;
+   }
    const double Z=CryptDungeons::GetGroundHeight(Site.x,Site.y)-(bSedge?11.:3.)*Size;
    Tufts->AddInstance(FTransform(FRotator(0,Yaw,0),FVector(Site.x,Site.y,Z),FVector(Size)));
   });
@@ -1777,9 +1852,12 @@ namespace CryptSettlements
    const auto P=Sprout.foot;
    const double Z=CryptDungeons::GetGroundHeight(P.x,P.y);
    const double Scale=Sprout.scale;
-   const bool bRiverOak=RiverCrown && RavenPlan::RiverOak(Sprout);
-   auto* Foliage=bRiverOak?RiverCrown:Grove[K];
-   const double DisplayScale=bRiverOak?Scale*FMath::Min(1.,RavenPlan::Crown[K]/345.):Scale;
+   const bool bTree=K<RavenPlan::TreeKinds;
+   const bool bRiverOak=RiverCrown && RavenPlan::RiverOak(Sprout) && K==0;
+   const int32 Variant=bTree?Ford::GardenTree(Sprout):int32(Ford::Oak);
+   auto* Foliage=bRiverOak?RiverCrown:bTree && Canopies[Variant]?Canopies[Variant]:Grove[K];
+   const double Reach=bRiverOak?345.:Ford::Radius[Variant];
+   const double DisplayScale=bTree?Scale*FMath::Min(1.,RavenPlan::Crown[K]/Reach):Scale;
    Foliage->AddInstance(FTransform(FRotator(0,Sprout.yaw,0),FVector(P.x,P.y,Z-3.),FVector(DisplayScale)));
    if(K>=RavenPlan::TreeKinds) { ++ShrubCount; continue; }
    CryptWorld::RavenTrees.Add(FVector2D(P.x,P.y));
@@ -1864,7 +1942,8 @@ namespace CryptSettlements
     if(!GatheringWorld::Ground(World,P,At)) continue;
     const double Scale=.80+.055*(I%9);
     const double Diameter=(K==4?49.:30.)*Scale;
-    Grove[K]->AddInstance(FTransform(FRotator(0,I*137,0),At-FVector(0,0,5),FVector(Scale)));
+    const double Fit=FMath::Min(1.,RavenPlan::Crown[K]/Ford::Radius[TreeMap[K]]);
+    Grove[K]->AddInstance(FTransform(FRotator(0,I*137,0),At-FVector(0,0,5),FVector(Scale*Fit)));
     Box(Trunks,At+FVector(0,0,128.*Scale),FVector(Diameter,Diameter,260.*Scale));
     GatheringWorld::Tree(World,At,Diameter);
    }
@@ -1872,6 +1951,20 @@ namespace CryptSettlements
   Woodland(GatheringSites::Spiritwood,76,1950.,0);
   Woodland(GatheringSites::Fens,29,1850.,1);
   Woodland(GatheringSites::Plains,10,1350.,2);
+  // Add the outer harbor trees after the existing resource sites so
+  // these new sites cannot change the old harvest IDs.
+  Ford::HarborTrees(DistrictPlots,Streets.lanes,[&](int32 Kind,RavenPlan::Point P,double Scale,double Yaw)
+  {
+   auto* TreeGroup=Canopies[Kind];
+   if(!TreeGroup || !GatheringWorld::Clear(World,P,275.)) return;
+   FVector At;
+   if(!GatheringWorld::Ground(World,P,At)) return;
+   TreeGroup->AddInstance(FTransform(FRotator(0,Yaw,0),At-FVector(0,0,6),FVector(Scale)));
+   const double Diameter=Scale*(Kind==Ford::Oak?72.:48.);
+   Box(Trunks,At+FVector(0,0,116.*Scale),FVector(Diameter,Diameter,236.*Scale));
+   CryptWorld::RavenTrees.Add(FVector2D(P.x,P.y));
+   GatheringWorld::Tree(World,At,Diameter);
+  });
   // Double-sided timber waymarks face the approach from the city gate.
   const auto Waymark=[&](RavenPlan::Point Center,double Radius,const TCHAR* Name)
   {

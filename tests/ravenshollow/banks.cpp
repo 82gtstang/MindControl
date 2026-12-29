@@ -48,7 +48,7 @@ int main()
   }
   // The bends add a Y gradient. Check both A-C-B and B-C-D triangle
   // normals at representative terrain grid spacings, including sparse rows.
-  for(double dy:{100.,300.}) for(double dx:{25.,100.})
+  for(double dy:{100.,150.,300.}) for(double dx:{25.,100.})
    for(double x=center-950.;x<center+950.;x+=dx)
    {
     const double a=ground(x,y), b=ground(x+dx,y);
