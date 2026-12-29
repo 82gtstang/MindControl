@@ -56,8 +56,7 @@ inline void WatchSquare(AActor* district,int town,FVector plaza)
  UWorld* world=district->GetWorld();
  auto monitor=[world,district,town,plaza,clock=FTimerHandle(),company=TSharedPtr<FMarket>()]() mutable
  {
-  auto* pc=world->GetFirstPlayerController();
-  const auto* pawn=pc?pc->GetPawn():nullptr;
+  const APawn* pawn=UGameplayStatics::GetPlayerPawn(world,0);
   const FVector eye=pawn?pawn->GetActorLocation():FVector::ZeroVector;
   const double distance=FVector::DistSquared2D(eye,plaza);
   if(company)
@@ -75,8 +74,7 @@ inline void WatchSquare(AActor* district,int town,FVector plaza)
   company->Open(world,town);
   auto update=[world,town,plaza,company]()
   {
-   auto* controller=world->GetFirstPlayerController();
-   const auto* player=controller?controller->GetPawn():nullptr;
+   const APawn* player=UGameplayStatics::GetPlayerPawn(world,0);
    if(player) company->Perform(town,plaza,player->GetActorLocation(),world->GetTimeSeconds()+town*13.);
   };
   update();
@@ -141,7 +139,7 @@ inline void SpawnTown(UWorld* World,int32 Index,UMaterialInterface* Stone,UMater
   const double step=lane.length/tiles;
   const FRotator heading=Local(lane.axis).Rotation();
   for(int j=0;j<tiles;++j)
-   box(pavement,Local(Shift(lane.start,lane.axis,(j+.5)*step),lane.kind-1.),
+   box(pavement,Local(Shift(lane.start,lane.axis,(j+.5)*step),double(lane.kind)-1.),
        FVector(step,lane.width,8.),heading);
  }
 

@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Eldenreach • Eight towns, coastal ports and island routes • Android test
+run-name: Eldenreach • Eight towns, island ports and trading squares • Android test
 on:
   workflow_dispatch:
     inputs:

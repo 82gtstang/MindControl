@@ -1,6 +1,7 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 
 // Shared by the world generator, chart and native route tests. Coordinates
 // are centimetres, +X north, +Y east. One normal full-stick second is 5.2 m.
@@ -68,7 +69,11 @@ inline double ShoreY(double x,int side)
  const double east=MainlandHalf-148000.*cove(Spacing,292000.)-44000.*cove(122000.,311000.);
  const double rough=Smooth(5500.,27500.,std::min(std::abs(x),std::abs(std::abs(x)-Spacing)));
  const double edge=6400.*std::sin(x/18300.+side)+2780.*std::cos(x/8350.)+650.*std::sin(x/2210.);
- return side*((side<0?west:east)+rough*edge);
+ // Sweep the headlands inward beyond the ports. Leave room for the
+ // southern beacon channel and a wider crown on the mountainous north.
+ const double cape=Smooth(952000.,MainlandHalf,std::abs(x));
+ const double taper=x<0.?(side<0?323000.:206000.):(side<0?162000.:245000.);
+ return side*((side<0?west:east)+rough*edge-taper*cape);
 }
 inline Point PortEnd(Port port)
 {
@@ -174,6 +179,23 @@ inline double IslandHeight(Point p,const Isle& island)
   }
  return height;
 }
+// Smooth multiscale relief avoids repeating rows of hills on long routes.
+// Hash integer lattice points, so tile order and save/load cannot change it.
+inline double ReliefField(Point p,double period)
+{
+ const double u=(p.x+.37*p.y)/period,v=(p.y-.37*p.x)/period;
+ const int x=int(std::floor(u)),y=int(std::floor(v));
+ const auto sample=[](int i,int j)
+ {
+  std::uint32_t h=std::uint32_t(i)*0x9E3779B1u+std::uint32_t(j)*0x85EBCA77u;
+  h=(h^(h>>16))*0x7FEB352Du;
+  h=(h^(h>>15))*0x846CA68Bu;
+  return double((h^(h>>16))&65535u)/32767.5-1.;
+ };
+ const double fx=Smooth(0.,1.,u-x);
+ return Mix(Mix(sample(x,y),sample(x+1,y),fx),Mix(sample(x,y+1),sample(x+1,y+1),fx),
+            Smooth(0.,1.,v-y));
+}
 inline double Elevation(Point p)
 {
  const double edge=Extent(p);
@@ -187,14 +209,14 @@ inline double Elevation(Point p)
  if(edge<=Core) return TownZ;
  const double nearTown=TownRange(p);
  if(nearTown<=TownRadius+800.) return TownZ;
- const double a=std::sin(p.x/25700.+p.y/58000.),b=std::cos(p.y/19200.-p.x/48900.);
- const double ripple=std::cos(p.x/3400.)*std::sin(p.y/4160.);
+ const double a=ReliefField(p,83800.),b=ReliefField({p.y,-p.x},37800.);
+ const double ripple=ReliefField(p,9600.);
  const double hills=980.+570.*a+510.*b+265.*a*b+185.*ripple;
  const double ridge=Smooth(.34,1.,.5+.26*a-.24*b)*Smooth(1800.,16500.,TrailDistance(p));
- const double relief=hills+ridge*(2240.+370.*std::sin(p.x/4130.+p.y/7140.));
+ const double relief=hills+ridge*(2240.+440.*ReliefField(p,17200.));
  const double blend=Smooth(Core,Core+18000.,edge)*Smooth(TownRadius+800.,TownRadius+22200.,nearTown);
  const double land=Mix(TownZ,relief,blend);
- if(std::abs(p.y)<890000. && std::abs(p.x)<MainlandHalf-34000.) return land;
+ if(std::abs(p.y)<890000. && std::abs(p.x)<952000.) return land;
  const double d=CoastDistance(p);
  const double coast=Shore(Mix(land,Sea+225.,Smooth(-25000.,-3000.,d)),d);
  const double light=Span(p,CapeLight());
