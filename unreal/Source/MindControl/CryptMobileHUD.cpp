@@ -1,5 +1,7 @@
 #include "CryptMobileHUD.h"
 #include "CryptHero.h"
+#include "BookTexture.h"
+#include "Async/Async.h"
 #include "CryptAbilities.h"
 #include "SkillBook.h"
 #include "SwordSlot.h"
@@ -18,6 +20,173 @@
 #include <array>
 #include <initializer_list>
 
+// The relief, sea chart, bridges and roads are one static texture. Navigation,
+// labels and positions stay live. No UObject access is needed to paint it.
+namespace EldenChart
+{
+using Frontier::Point;
+constexpr int Width=930,Height=672;
+constexpr double SpanX=Frontier::MaxX-Frontier::MinX,SpanY=Frontier::MaxY-Frontier::MinY;
+constexpr double Ratio=SpanY/SpanX;
+static_assert(Width*SpanX==Height*SpanY);
+struct Dye
+{
+ double r,g,b;
+ Dye wash(Dye end,double amount)const
+ {
+  return {Frontier::Mix(r,end.r,amount),Frontier::Mix(g,end.g,amount),Frontier::Mix(b,end.b,amount)};
+ }
+ Dye light(double gain)const {return {gain*r,gain*g,gain*b};}
+};
+inline Point Pixel(Point p)
+{
+ return {(p.y-Frontier::MinY)*Width/SpanY,(Frontier::MaxX-p.x)*Height/SpanX};
+}
+
+inline TArray64<uint8> Paint()
+{
+ using Frontier::Smooth;
+ TArray64<uint8> data;
+ data.SetNumUninitialized(Width*Height*4);
+ const auto put=[&](int x,int y,Dye color,double opacity=1.)
+ {
+  auto* target=data.GetData()+4*(y*Width+x);
+  if(opacity<1.) color=Dye{double(target[2]),double(target[1]),double(target[0])}.wash(color,opacity);
+  target[0]=uint8(std::clamp(color.b,0.,255.));
+  target[1]=uint8(std::clamp(color.g,0.,255.));
+  target[2]=uint8(std::clamp(color.r,0.,255.));
+  target[3]=255;
+ };
+ constexpr double stride=SpanY/Width;
+ // Sample a halo for relief shading. Directional light comes from the
+ // northwest. Use the same highlands, continental shelf and relief fields
+ // as the 3D world, and keep these samples off the game thread.
+ constexpr int pitch=Width+2;
+ TArray<float> ridges;
+ ridges.Reserve((Height+2)*pitch);
+ for(int y=-1;y<=Height;++y)
+  for(int x=-1;x<=Width;++x)
+  {
+   const Point p{Frontier::MaxX-(y+.5)*stride,Frontier::MinY+(x+.5)*stride};
+   const double summit=Frontier::Mountains(p);
+   const double field=Frontier::ReliefField(p,83800.);
+   const double wrinkle=Frontier::ReliefField({p.y,-p.x},37800.);
+   ridges.Add(float(summit*(.86+.19*wrinkle)+.105*field+.07*wrinkle));
+  }
+ std::uint32_t seed=78131;
+ for(int y=0;y<Height;++y)
+  for(int x=0;x<Width;++x)
+  {
+   const Point p{Frontier::MaxX-(y+.5)*stride,Frontier::MinY+(x+.5)*stride};
+   const double bank=Frontier::CoastDistance(p)/stride;
+   seed=1664525u*seed+1013904223u;
+   const double grain=double(seed>>24)/255.-.5;
+   const int i=(y+1)*pitch+x+1;
+   const double z=ridges[i],light=(ridges[i+1]+ridges[i+pitch]-ridges[i-1]-ridges[i-pitch]);
+   if(bank>0.)
+   {
+    const double tint=1.-Smooth(0.,29.,bank);
+    const double surf=.5+.5*std::cos(.9*bank);
+    auto water=Dye{19,54,78}.wash({37,121,145},tint);
+    if(bank<14.) water=water.wash({110,192,188},surf*surf*(1.-bank/14.)*.59);
+    if(bank<1.2) water={194,222,207};
+    put(x,y,water.light(1.+grain*.085+z*.13));
+    continue;
+   }
+   const double crop=Frontier::ReliefField({.8*p.x,.8*p.y},42300.);
+   const double grove=Smooth(-.24,.46,crop+.36*grain);
+   auto soil=Dye{166,158,83}.wash({53,95,57},grove);
+   soil=soil.wash({209,169,83},Smooth(.50,.87,-crop));
+   soil=soil.wash({100,99,93},Smooth(.12,.5,z));
+   soil=soil.wash({220,229,225},Smooth(.49,.83,z+.16*grain));
+   soil=soil.light(1.+std::clamp(4.5*light,-.4,.4)+grain*.19);
+   soil=soil.wash({223,195,135},Smooth(-3.8,0.,bank));
+   put(x,y,soil);
+  }
+ const auto ink=[&](Point a,Point b,double radius,Dye color)
+ {
+  const double dx=b.x-a.x,dy=b.y-a.y;
+  const double length2=std::max(dx*dx+dy*dy,.0001);
+  const int x0=std::max(0,int(std::min(a.x,b.x)-radius-1.));
+  const int x1=std::min(Width-1,int(std::max(a.x,b.x)+radius+1.));
+  const int y0=std::max(0,int(std::min(a.y,b.y)-radius-1.));
+  const int y1=std::min(Height-1,int(std::max(a.y,b.y)+radius+1.));
+  for(int y=y0;y<=y1;++y) for(int x=x0;x<=x1;++x)
+  {
+   const double u=x+.5-a.x,v=y+.5-a.y;
+   const double t=std::clamp((u*dx+v*dy)/length2,0.,1.);
+   const double d=std::sqrt((u-t*dx)*(u-t*dx)+(v-t*dy)*(v-t*dy));
+   if(d<radius+.5) put(x,y,color,std::min(1.,radius+.5-d));
+  }
+ };
+ const auto trace=[&](auto sample,int steps,double radius,Dye color)
+ {
+  auto start=Pixel(sample(0.));
+  for(int i=1;i<=steps;++i)
+  {
+   const auto end=Pixel(sample(double(i)/steps));
+   ink(start,end,radius,color);
+   start=end;
+  }
+ };
+ const auto course=[](double t)
+ {
+  constexpr double start=(Frontier::LandNorth-Frontier::SpringX)/(Frontier::LandNorth-Frontier::LandSouth);
+  return Frontier::RiverAt(Frontier::Mix(start,1.,t));
+ };
+ trace(course,720,4.6,{43,76,72});
+ trace(course,720,3.5,{87,197,212});
+ trace(course,720,2.2,{34,125,177});
+ const auto spring=Pixel(course(0.));
+ ink(spring,spring,6.,{35,93,133});
+ ink(spring,spring,4.6,{114,215,231});
+ for(double x:Frontier::FallsX)
+ {
+  const auto at=Pixel({x,Frontier::RiverY(x)});
+  for(double offset:{-2.,1.})
+   ink({at.x-3,at.y+offset-1},{at.x+3,at.y+offset+1},.9,{234,255,255});
+ }
+ for(int pass=0;pass<2;++pass)
+  for(int road=0;road<Frontier::RoadCount;++road)
+   trace([road](double t){return Frontier::AlongRoad(road,t);},240,
+         pass?1.65:3.1,pass?Dye{255,218,134}:Dye{98,70,35});
+ // In plan view the short abutments and stone deck mark a safe crossing.
+ for(const auto& crossing:Frontier::RiverBridges())
+ {
+  const auto at=Pixel(crossing.center);
+  const Point tangent{crossing.axis.y,-crossing.axis.x};
+  const auto deck=[=](double u,double v)
+  {
+   return Point{at.x+tangent.x*u-tangent.y*v,at.y+tangent.y*u+tangent.x*v};
+  };
+  ink(deck(-7,0),deck(7,0),4.8,{53,39,32});
+  ink(deck(-7,0),deck(7,0),3.5,{248,226,180});
+  for(double u:{-8.,8.}) ink(deck(u,-4),deck(u,4),1.6,{77,49,25});
+ }
+ // An eight-point brass compass fits into the open northwestern sea.
+ const Point wind{39.,38.};
+ ink(wind,wind,26.,{224,178,93});
+ ink(wind,wind,24.5,{27,45,49});
+ ink(wind,wind,19.5,{154,124,69});
+ ink(wind,wind,18.5,{25,51,61});
+ for(int i=0;i<8;++i)
+ {
+  const double angle=i*.7853981633974483;
+  const double length=i%2?18.:i==0?32.:29.;
+  for(int d=0;d<length;++d)
+  {
+   const double half=(1.-d/length)*(i%2?3.:5.5);
+   const Point tip{wind.x+d*std::sin(angle),wind.y-d*std::cos(angle)};
+   ink({tip.x-half*std::cos(angle),tip.y-half*std::sin(angle)},tip,.8,{171,100,43});
+   ink(tip,{tip.x+half*std::cos(angle),tip.y+half*std::sin(angle)},.8,i==0?Dye{247,102,49}:Dye{254,232,172});
+  }
+ }
+ ink(wind,wind,5.2,{247,189,89});
+ ink(wind,wind,3.1,{38,64,71});
+ return data;
+}
+}
+
 void ACryptMobileHUD::DrawHUD()
 {
  Super::DrawHUD();
@@ -30,6 +199,20 @@ void ACryptMobileHUD::DrawHUD()
  const FLinearColor Bronze(.53f,.37f,.21f,.95f);
  const FLinearColor Ink(.061f,.083f,.099f,.97f);
  enum class EIcon { Fist, Sword, Axe, Spear, Jump, Swim, Bag, Talk, Save, Restore, Castle, Town, Fire, Storm, Bow, Bomb, Book };
+ if(!bAtlasRequested)
+ {
+  bAtlasRequested=true;
+  const TWeakObjectPtr<ACryptMobileHUD> Viewer(this);
+  AsyncTask(ENamedThreads::AnyBackgroundThreadNormalTask,[Viewer]()
+  {
+   auto Pixels=EldenChart::Paint();
+   AsyncTask(ENamedThreads::GameThread,[Viewer,Pixels=MoveTemp(Pixels)]() mutable
+   {
+    if(auto* Hud=Viewer.Get())
+     Grimoire::UpdateView(Hud->RealmChart,EldenChart::Width,EldenChart::Height,MoveTemp(Pixels));
+   });
+  });
+ }
  if(!bFantasyControlsChecked)
  {
   bFantasyControlsChecked=true;
@@ -1147,32 +1330,56 @@ void ACryptMobileHUD::DrawHUD()
  }
  else if(bShowWorld || bFrontier)
  {
-  // A square, north-up projection keeps bearings exact on foldables and wide phones.
-  const float LeftEdge=Layout.LogOrigin.X+Layout.LogSize.X+8*S;
-  const float RightEdge=Layout.Skill.X-Layout.Radius-8*S;
-  const float D=bShowWorld?FMath::Min(RightEdge-LeftEdge,H*.70f):FMath::Min(float(Size.X)*.64f,float(Size.Y));
-  const FVector2D C=bShowWorld?FVector2D((LeftEdge+RightEdge)*.5f,H*.49f):Origin+FVector2D(D*.5f,Size.Y*.5f);
+  // Keep metres square at every aspect ratio. On the road the minimap is a
+  // scrolling crop, with a closer street plan on reaching a town. Holding
+  // it reveals the whole realm, including the offset southern coastline.
+  const float D=bShowWorld?FMath::Min(W*.86f,float(H*.65*EldenChart::Ratio)):
+                           FMath::Min(float(Size.X)*.64f,float(Size.Y));
+  const float ChartH=bShowWorld?float(D/EldenChart::Ratio):D;
+  const FVector2D C=bShowWorld?FVector2D(W*.5,H*.49):Origin+FVector2D(D*.5f,Size.Y*.5f);
   int32 Ward=INDEX_NONE;
   if(!bShowWorld)
    for(int32 I=0;I<Frontier::Count;++I)
-   {
-    const auto& P=Frontier::Towns[I].center;
-    if(Frontier::Span({HeroPosition.X,HeroPosition.Y},P)<=Frontier::TownRadius)
+    if(Frontier::Span({HeroPosition.X,HeroPosition.Y},Frontier::Towns[I].center)<=Frontier::TownRadius)
     {
      Ward=I;
      break;
     }
-   }
   const bool bInTown=Ward!=INDEX_NONE;
-  const auto Focus=bInTown?Frontier::Towns[Ward].center:Frontier::Point{};
-  const double PixelScale=D*.46/(bInTown?Frontier::TownRadius:CryptWorld::OceanLimit);
-  const auto OnAtlas=[&](double X,double Y){return C+FVector2D(Y,-X)*PixelScale;};
   const FVector Forward=Hero->GetActorForwardVector();
   CompassView.sample(HeroPosition.X,HeroPosition.Y,std::atan2(Forward.Y,Forward.X),GetWorld()->GetTimeSeconds(),Hero->GetUniqueID());
-  const FVector2D Player=OnAtlas(CompassView.x-Focus.x,CompassView.y-Focus.y);
-  const auto Dot=[&](FVector2D P,float R,FLinearColor Tint){Canvas->K2_DrawPolygon(nullptr,P,FVector2D(R,R),12,Tint);};
+  const double AcrossCm=bShowWorld?EldenChart::SpanY:bInTown?Frontier::TownRadius/.46:1100000.;
+  const double AlongCm=bShowWorld?EldenChart::SpanX:AcrossCm;
+  const Frontier::Point Focus=bInTown?Frontier::Towns[Ward].center:Frontier::Point{
+   std::clamp(CompassView.x,Frontier::MinX+AlongCm*.5,Frontier::MaxX-AlongCm*.5),
+   std::clamp(CompassView.y,Frontier::MinY+AcrossCm*.5,Frontier::MaxY-AcrossCm*.5)};
+  const double PixelScale=D/AcrossCm;
+  const auto Local=[&](double X,double Y){return C+FVector2D(Y,-X)*PixelScale;};
+  const auto OnAtlas=[&](Frontier::Point P){return Local(P.x-Focus.x,P.y-Focus.y);};
+  const auto Inside=[&](FVector2D P,double R)
+  {
+   return std::abs(P.X-C.X)+R<D*.5 && std::abs(P.Y-C.Y)+R<ChartH*.5;
+  };
+  const auto Dot=[&](FVector2D P,float R,FLinearColor Tint)
+  {
+   if(Inside(P,R)) Canvas->K2_DrawPolygon(nullptr,P,FVector2D(R,R),12,Tint);
+  };
+  const auto AtlasText=[&](const FString& Text,FVector2D P,float Width,float Height,FLinearColor Tint)
+  {
+   UFont* Font=GEngine?GEngine->GetMediumFont():nullptr;
+   float TW=0,TH=0;
+   GetTextSize(Text,TW,TH,Font,1.f);
+   const float K=FMath::Min(Width/FMath::Max(TW,1.f),Height/FMath::Max(TH,1.f));
+   DrawText(Text,Tint,P.X-TW*K*.5f,P.Y-TH*K*.5f,Font,K,false);
+  };
+  auto Player=OnAtlas({CompassView.x,CompassView.y});
+  const float R=bShowWorld?D*.012f:D*.034f;
+  // At the sea barrier the arrow must stay entirely inside the frame.
+  Player.X=FMath::Clamp(Player.X,C.X-D*.5+1.3*R,C.X+D*.5-1.3*R);
+  Player.Y=FMath::Clamp(Player.Y,C.Y-ChartH*.5+1.3*R,C.Y+ChartH*.5-1.3*R);
   const FLinearColor Sea(.018f,.091f,.139f),Land(.105f,.208f,.121f),Road(.87f,.64f,.32f);
-  if(bShowWorld) Frame(C.X-D*.50f,C.Y-D*.55f,D,D*1.1f,Ink,Bronze);
+  const FLinearColor Deep(.018f,.035f,.046f,.97f),Foam(.43f,.89f,.91f);
+  if(bShowWorld) Frame(C.X-D*.504,C.Y-ChartH*.5-D*.047,D*1.008,ChartH+D*.094,Deep,Bronze);
   else Frame(Origin.X,Origin.Y,Size.X,Size.Y,Ink,Bronze);
   if(bInTown)
   {
@@ -1182,11 +1389,11 @@ void ACryptMobileHUD::DrawHUD()
    {
     if(Lane.kind==Frontier::Borough::Path) continue;
     const auto End=Frontier::Borough::Shift(Lane.start,Lane.axis,Lane.length);
-    Stroke(OnAtlas(Lane.start.x,Lane.start.y),OnAtlas(End.x,End.y),Road,Lane.width*PixelScale/S);
+    Stroke(Local(Lane.start.x,Lane.start.y),Local(End.x,End.y),Road,Lane.width*PixelScale/S);
    }
    for(const auto& Lot:Streets.lots)
    {
-    const auto Pin=OnAtlas(Lot.base.x,Lot.base.y);
+    const auto Pin=Local(Lot.base.x,Lot.base.y);
     const bool bCivic=Lot.kind>=Frontier::Borough::Temple;
     DrawRect(bCivic?Gold:FLinearColor(.45f,.15f,.046f),Pin.X-D*.014,Pin.Y-D*.014,D*.028,D*.028);
    }
@@ -1196,78 +1403,67 @@ void ACryptMobileHUD::DrawHUD()
    for(int32 I=0;I<Frontier::Borough::Sellers;++I)
    {
     const auto Stall=Frontier::Borough::Counter(Ward,I).at;
-    Dot(OnAtlas(Stall.x,Stall.y),D*.010f,Ink);
+    Dot(Local(Stall.x,Stall.y),D*.010f,Ink);
    }
   }
   else
   {
-   DrawRect(Sea,C.X-D*.49f,C.Y-D*.49f,D*.98f,D*.98f);
-   // Sample the same inlets as the terrain once. Batch horizontal strips on
-   // the canvas, with a narrow sand rim to distinguish land from the islands.
-   constexpr int32 CoastRows=84;
-   constexpr double Half=Frontier::MainlandHalf,StepX=2.*Half/CoastRows;
-   struct FCoastBand {double West,East;};
-   static const auto Coast=[]()
+   const double Side=D;
+   const double Top=Frontier::MaxX-Focus.x-AlongCm*.5;
+   const double Left=Focus.y-Frontier::MinY-AcrossCm*.5;
+   if(RealmChart)
+    DrawTexture(RealmChart,C.X-Side*.5,C.Y-ChartH*.5,Side,ChartH,
+                Left/EldenChart::SpanY,Top/EldenChart::SpanX,AcrossCm/EldenChart::SpanY,AlongCm/EldenChart::SpanX,
+                FLinearColor::White,BLEND_Opaque);
+   else DrawRect(Sea,C.X-Side*.5,C.Y-ChartH*.5,Side,ChartH);
+
+   const auto Harbor=[&](Frontier::Point End,int SideOfLand)
    {
-    std::array<FCoastBand,CoastRows> Bands{};
-    for(int32 I=0;I<CoastRows;++I)
-    {
-     const double X=Half-(I+.5)*StepX;
-     Bands[I]={Frontier::ShoreY(X,-1),Frontier::ShoreY(X,1)};
-    }
-    return Bands;
-   }();
-   const int32 Skip=bShowWorld?1:2;
-   const float Rim=D*.003f;
-   for(int32 I=0;I<CoastRows;I+=Skip)
-   {
-    const auto Start=OnAtlas(Half-I*StepX,Coast[I].West);
-    const double Width=(Coast[I].East-Coast[I].West)*PixelScale;
-    const double Height=StepX*Skip*PixelScale+.45;
-    if(bShowWorld) DrawRect(Bronze,Start.X-Rim,Start.Y,Width+2*Rim,Height);
-    DrawRect(Land,Start.X,Start.Y,Width,Height);
-   }
-   const float Line=bShowWorld?2.3f:1.15f;
-   for(const auto& Link:Frontier::Roads)
-    Stroke(OnAtlas(Link.a.x,Link.a.y),OnAtlas(Link.b.x,Link.b.y),Road,Line);
-   const FVector Dock=CryptWorld::DockEnd(0);
-   Stroke(OnAtlas(Frontier::Spacing,0.),OnAtlas(Dock.X,Dock.Y),Road,Line);
-   Icon(EIcon::Castle,OnAtlas(Dock.X,Dock.Y),D*.019f,Gold);
-   for(const auto& Port:Frontier::Ports)
-   {
-    const auto& Town=Frontier::Towns[Port.town].center;
-    const auto Pier=Frontier::PortEnd(Port);
-    const auto End=OnAtlas(Pier.x,Pier.y);
-    Stroke(OnAtlas(Town.x,Town.y),End,Road,Line);
-    Stroke(End-FVector2D(0,D*.008),End+FVector2D(0,D*.008),Gold,Line);
-   }
+    const FVector2D Pin=OnAtlas(End);
+    const float K=bShowWorld?D*.0115f:D*.020f;
+    // Keep the symbol on the water side so the town remains visible.
+    const FVector2D Anchor=Pin+(SideOfLand?FVector2D(SideOfLand*1.65*K,SideOfLand>0?-1.4*K:0.):FVector2D(0,-1.6*K));
+    if(!Inside(Anchor,1.6*K)) return;
+    Stroke(Pin,Anchor,Foam,1.f);
+    Dot(Anchor,K*1.18f,Deep);
+    if(!bShowWorld) {Dot(Anchor,K*.71f,Foam);return;}
+    const float Pen=FMath::Max(.86f,K*.18f/S);
+    for(double SideSign:{-1.,1.})
+     Stroke(Anchor+FVector2D(0,.65*K),Anchor+FVector2D(SideSign*.66*K,.18*K),Foam,Pen);
+    Stroke(Anchor+FVector2D(0,.65*K),Anchor-FVector2D(0,.54*K),Foam,Pen);
+    Stroke(Anchor+FVector2D(.45*K,-.18*K),Anchor-FVector2D(.45*K,.18*K),Foam,Pen);
+    Dot(Anchor-FVector2D(0,.55*K),.23f*K,Gold);
+   };
+   const auto Dock=CryptWorld::DockEnd(0);
+   Harbor({Dock.X,Dock.Y},0);
+   for(const auto& Port:Frontier::Ports) Harbor(Frontier::PortEnd(Port),Port.side);
+
    for(int32 I=0;I<UE_ARRAY_COUNT(CryptWorld::Islands);++I)
    {
     const auto& Island=CryptWorld::Islands[I];
-    const FVector2D Pin=OnAtlas(Island.Center.X,Island.Center.Y);
-    const FLinearColor Tint=I==Frontier::BeaconIsle?Gold:FLinearColor(.48f,.78f,.36f);
+    const FVector2D Pin=OnAtlas({Island.Center.X,Island.Center.Y});
+    const FLinearColor Tint=I==Frontier::BeaconIsle?Gold:Foam;
     if(bShowWorld)
     {
-     // Leave island markers at their exact coordinates. Fan the numbers
-     // into the sea margin so adjacent landings remain distinguishable.
-     const double Side=Island.Center.Y<0.?-1.:1.;
+     const double Sign=Pin.X<C.X?-1.:1.;
      double LabelY=Pin.Y;
      for(const auto& Other:CryptWorld::Islands)
      {
-      const double Gap=Other.Center.X-Island.Center.X;
-      if(Other.Center.Y*Side>0. && Gap!=0. && FMath::Abs(Gap)*PixelScale<D*.054)
-       LabelY+=(Gap>0.?1.:-1.)*(D*.054-FMath::Abs(Gap)*PixelScale)*.5;
+      const double Gap=(Other.Center.X-Island.Center.X)*PixelScale;
+      if((Other.Center.Y-Focus.y)*Sign>0. && Gap!=0. && std::abs(Gap)<D*.045)
+       LabelY+=(Gap>0.?1.:-1.)*(D*.045-std::abs(Gap))*.5;
      }
-     const FVector2D Label(C.X+Side*D*.448,LabelY);
-     Stroke(Pin,Label,Tint,1.2f);
-     Dot(Label,D*.023f,Tint);
-     Dot(Label,D*.020f,Ink);
-     ActionLabel(FString::FromInt(I+1),Label,D*.032f,D*.038f,FLinearColor::White);
+     const FVector2D Label(C.X+Sign*D*.472,LabelY);
+     Stroke(Pin,Label,Tint,1.1f);
+     Dot(Label,D*.018f,Tint);
+     Dot(Label,D*.016f,Deep);
+     AtlasText(FString::FromInt(I+1),Label,D*.023f,D*.028f,FLinearColor::White);
     }
-    Dot(Pin,D*.012f,Ink);
-    Dot(Pin,D*.009f,Tint);
+    const float K=bShowWorld?D*.0065f:D*.020f;
+    if(Inside(Pin,K*1.5f)) {Dot(Pin,K*1.5f,Deep);Dot(Pin,K,Tint);}
    }
   }
+
   // Use straight-line distances to town squares, including on the approach to market.
   const auto Distance=[&](double X,double Y)
   {
@@ -1284,49 +1480,59 @@ void ACryptMobileHUD::DrawHUD()
    return Cm<100000.?FString::Printf(TEXT("%d m  %s"),int32(FMath::RoundToInt(Cm/100.)),Dir):
                      FString::Printf(TEXT("%.1f km  %s"),Cm/100000.,Dir);
   };
-  double Closest=Distance(CryptWorld::RavenMarketX,0.);
-  FString Nearest=TEXT("Ravenshollow"),Route;
-  const auto AtlasText=[&](const FString& Text,FVector2D P,float Width,float Height,FLinearColor Tint)
+  double Closest=EldenChart::SpanY;
+  FString Nearest,Route;
+  bool bNearKeep=false;
+  const auto TownPin=[&](Frontier::Point Spot,const FString& Name,int32 Index)
   {
-   UFont* Font=GEngine?GEngine->GetMediumFont():nullptr;
-   float TW=0,TH=0;
-   GetTextSize(Text,TW,TH,Font,1.f);
-   const float K=FMath::Min(Width/FMath::Max(TW,1.f),Height/FMath::Max(TH,1.f));
-   DrawText(Text,Tint,P.X-TW*K*.5f,P.Y-TH*K*.5f,Font,K,false);
-  };
-  const auto TownPin=[&](double X,double Y,const FString& Name)
-  {
-   const FVector2D Pin=OnAtlas(X,Y);
-   const double Cm=Distance(X,Y);
-   const bool bClosest=Cm<=Closest;
-   const bool bArrived=Cm<=Frontier::TownRadius;
-   if(!bInTown)
-   {
-    Dot(Pin,D*.017f,Ink);
-    Dot(Pin,D*.011f,bArrived?FLinearColor::White:Gold);
-   }
-   if(!bShowWorld && !bClosest) return;
+   const bool bKeep=Index==7 || Index==9;
+   const FVector2D Pin=OnAtlas(Spot);
+   const double Cm=Distance(Spot.x,Spot.y);
+   const bool bClosest=Cm<Closest;
+   const bool bArrived=Cm<=(bKeep?12000.:Frontier::TownRadius);
+   if(!bShowWorld && !bClosest && (!Inside(Pin,D*.019) || bInTown)) return;
    const FString Info=bInTown && Cm<1950.?FString(TEXT("Market")):
-    !bInTown && bArrived?FString(TEXT("Arrived")):Range(X,Y,Cm);
-   if(bClosest) {Closest=Cm;Nearest=Name;Route=Info;}
+    !bInTown && bArrived?FString(TEXT("Arrived")):Range(Spot.x,Spot.y,Cm);
+   if(bClosest) {Closest=Cm;Nearest=Name;Route=Info;bNearKeep=bKeep;}
+   if(bInTown) return;
+   const float K=bShowWorld?D*(bKeep?.017f:.011f):D*.022f;
+   if(Inside(Pin,1.3*K))
+   {
+    Dot(Pin,K*1.26f,Deep);
+    Dot(Pin,K,bKeep?(Index==7?FLinearColor(.034f,.14f,.46f):FLinearColor(.50f,.054f,.036f)):Gold);
+    if(bKeep && bShowWorld)
+    {
+     for(int32 Tower=-1;Tower<=1;++Tower)
+      DrawRect(Gold,Pin.X+Tower*.48*K-.19*K,Pin.Y-(Tower?.38:.69)*K,.38*K,(Tower?.88:1.19)*K);
+     DrawRect(Deep,Pin.X-.12*K,Pin.Y+.08*K,.24*K,.45*K);
+    }
+    else Dot(Pin,K*.48f,bArrived?FLinearColor::White:Deep);
+   }
    if(!bShowWorld) return;
-   // Inset the outer columns to leave the numbered islands clear. Move
-   // a label to the opposite side of its pin when the arrow approaches.
-   const double TowardCenter=Pin.Y>C.Y?-1.:1.;
-   const double Gap=(Player.Y-Pin.Y)*TowardCenter;
-   const double LabelX=C.X+(Pin.X-C.X)*.68;
-   const bool bOverlaps=FMath::Abs(Player.X-LabelX)<D*.14f && Gap>0. && Gap<D*.13f;
-   const double Offset=bOverlaps?(FMath::Abs(Pin.Y-C.Y)>D*.2f?-.152:-.068):.068;
-   const FVector2D Tag(LabelX,Pin.Y+TowardCenter*D*Offset);
-   DrawRect(Ink,Tag.X-D*.096f,Tag.Y-D*.040f,D*.192f,D*.080f);
-   AtlasText(Name,Tag-FVector2D(0,D*.019),D*.184f,D*.039f,Gold);
-   AtlasText(Info,Tag+FVector2D(0,D*.019),D*.184f,D*.035f,FLinearColor::White);
+   // Keep labels above the roads where possible and flip them away from
+   // the live player arrow. Northwind town and citadel share a map pin.
+   constexpr double Offsets[][2]={{0,-84},{-40,-87},{-28,-84},{35,-84},{-50,-84},
+                                   {35,-84},{36,-84},{44,87},{-18,-84},{-48,88}};
+   const double Unit=D/1550.;
+   const double TagWidth=(bKeep?268.:212.)*Unit,TagHeight=83.*Unit;
+   FVector2D Tag=Pin+FVector2D(Offsets[Index][0],Offsets[Index][1])*Unit;
+   if(std::abs(Tag.X-Player.X)<TagWidth*.5+R*1.3 && std::abs(Tag.Y-Player.Y)<TagHeight*.5+R*1.3)
+    Tag.Y=Pin.Y-Offsets[Index][1]*Unit;
+   const FLinearColor Banner=bKeep?(Index==7?FLinearColor(.035f,.074f,.195f):FLinearColor(.24f,.033f,.018f)):
+                                    FLinearColor(.090f,.037f,.028f,.96f);
+   DrawRect(Bronze,Tag.X-TagWidth*.5-Unit,Tag.Y-TagHeight*.5-Unit,TagWidth+2.*Unit,TagHeight+2.*Unit);
+   DrawRect(Banner,Tag.X-TagWidth*.5,Tag.Y-TagHeight*.5,TagWidth,TagHeight);
+   AtlasText(Name,Tag-FVector2D(0,19.*Unit),TagWidth*.89,37.*Unit,Gold);
+   AtlasText(Info,Tag+FVector2D(0,20.*Unit),TagWidth*.94,34.*Unit,FLinearColor::White);
   };
-  if(bInTown) TownPin(Focus.x,Focus.y,UTF8_TO_TCHAR(Frontier::Towns[Ward].name));
+  if(bInTown) TownPin(Focus,UTF8_TO_TCHAR(Frontier::Towns[Ward].name),Ward);
   else
   {
-   TownPin(CryptWorld::RavenMarketX,0.,TEXT("Ravenshollow"));
-   for(const auto& T:Frontier::Towns) TownPin(T.center.x,T.center.y,UTF8_TO_TCHAR(T.name));
+   TownPin({CryptWorld::RavenMarketX,0.},TEXT("Ravenshollow"),8);
+   for(int32 I=0;I<Frontier::Count-1;++I)
+    TownPin(Frontier::Towns[I].center,UTF8_TO_TCHAR(Frontier::Towns[I].name),I);
+   TownPin(Frontier::Castles[0],TEXT("Northwind Castle"),7);
+   TownPin(Frontier::Castles[1],TEXT("Sunderfall Castle"),9);
   }
   int32 NearIsland=INDEX_NONE;
   if(!bInTown && Frontier::CoastDistance({HeroPosition.X,HeroPosition.Y})>-5000.)
@@ -1341,7 +1547,6 @@ void ACryptMobileHUD::DrawHUD()
     Route=Cm<=Island.Radius?FString(TEXT("Arrived")):Range(Island.Center.X,Island.Center.Y,Cm);
    }
   const FVector2D Dir(std::sin(CompassView.yaw),-std::cos(CompassView.yaw)),Across(-Dir.Y,Dir.X);
-  const float R=bShowWorld?D*.018f:D*.034f;
   Dot(Player,R*1.16f,Ink);
   const FVector2D Back=Player-Dir*R*.60f;
   const float LineWidth=FMath::Max(1.f,R*.25f/S);
@@ -1349,10 +1554,18 @@ void ACryptMobileHUD::DrawHUD()
   Stroke(Back-Across*(R*.61f),Back+Across*(R*.61f),FLinearColor::White,LineWidth);
   if(bShowWorld)
   {
-   AtlasText(TEXT("ELDENREACH    /    NORTH UP"),C-FVector2D(0,D*.52f),D*.94f,D*.048f,Gold);
-   const FString Footer=NearIsland==INDEX_NONE?FString(TEXT("Direct distances to town squares")):
+   const FVector2D Header=C-FVector2D(0,ChartH*.5+D*.024);
+   AtlasText(TEXT("REALM OF ELDENREACH"),Header,D*.52f,D*.036f,Gold);
+   AtlasText(TEXT("NORTH UP"),Header+FVector2D(D*.405,0),D*.17f,D*.028f,Foam);
+   const double Bar=PixelScale*500000.;
+   const auto Start=Header-FVector2D(D*.475,0);
+   for(int I=0;I<5;++I)
+    DrawRect(I%2?Bronze:Gold,Start.X+Bar*I/5.,Start.Y-D*.0028,Bar/5.+.25,D*.0056);
+   AtlasText(TEXT("5 km"),Start+FVector2D(Bar+D*.043,0),D*.072f,D*.027f,Gold);
+   const FString Footer=NearIsland==INDEX_NONE?FString(TEXT("Distances to towns and castles")):
     FString::Printf(TEXT("%s    /    %s"),*Nearest,*Route);
-   AtlasText(Footer,C+FVector2D(0,D*.52f),D*.94f,D*.045f,Gold);
+   AtlasText(Footer,C+FVector2D(0,ChartH*.5+D*.024),D*.94f,D*.031f,Gold);
+   return;
   }
   else
   {
@@ -1361,7 +1574,7 @@ void ACryptMobileHUD::DrawHUD()
    {
     ActionLabel(Label,Origin+FVector2D(D+Column*.5f,V*Size.Y),Column*.92f,Size.Y*.135f,Tint);
    };
-   Row(.16f,bInTown?TEXT("Arrived"):NearIsland==INDEX_NONE?TEXT("Nearest town"):
+   Row(.16f,bInTown?TEXT("Arrived"):NearIsland==INDEX_NONE?(bNearKeep?TEXT("Castle"):TEXT("Nearest town")):
                    NearIsland==Frontier::BeaconIsle?TEXT("Lighthouse"):TEXT("Nearest isle"),Gold);
    Row(.31f,Nearest,FLinearColor::White);
    if(bInTown && Closest>=1950.) Row(.47f,TEXT("To market"),Gold);
@@ -1393,13 +1606,47 @@ void ACryptMobileHUD::DrawHUD()
  {
   DrawLine(A.X,A.Y,B.X,B.Y,Color,Thickness*S);
  };
- // Keep the eight departures visible as the player walks out of the valley.
+ // Show the same bends and gate headings at the valley exits. Cache only
+ // the portion of each mapped trail that lies on this smaller chart.
  if(bOverview)
-  for(const auto& T:Frontier::Towns)
+ {
+  static const auto Exits=[]()
   {
-   const FVector Ray(T.center.x/Frontier::Spacing,T.center.y/Frontier::Spacing,0);
-   MapLine(ToMap(Ray*16000.),ToMap(Ray*ValleyLimit),FLinearColor(.78f,.56f,.25f),1.6f);
-  }
+   struct Leg {Frontier::Point from,to;};
+   std::vector<Leg> legs;
+   for(int32 I=0;I<Frontier::RoadCount;++I)
+   {
+    constexpr int Samples=240;
+    auto A=Frontier::AlongRoad(I,0.);
+    for(int J=1;J<=Samples;++J)
+    {
+     const auto B=Frontier::AlongRoad(I,double(J)/Samples);
+     const auto extentA=Frontier::Extent(A),extentB=Frontier::Extent(B);
+     if(std::max(extentA,extentB)>13500. && std::min(extentA,extentB)<Frontier::Core)
+     {
+      const auto End=[](Frontier::Point from,Frontier::Point to)
+      {
+       const double extent=Frontier::Extent(from);
+       if(extent>=13500. && extent<=Frontier::Core) return from;
+       const double limit=extent<13500.?13500.:Frontier::Core;
+       double lo=0.,hi=1.;
+       for(int bit=0;bit<14;++bit)
+       {
+        const double mid=(lo+hi)*.5;
+        if((Frontier::Extent(Frontier::Between(from,to,mid))<limit)==(extent<limit)) lo=mid;else hi=mid;
+       }
+       return Frontier::Between(from,to,hi);
+      };
+      legs.push_back({End(A,B),End(B,A)});
+     }
+     A=B;
+    }
+   }
+   return legs;
+  }();
+  for(const auto& Leg:Exits)
+   MapLine(ToMap(FVector(Leg.from.x,Leg.from.y,0)),ToMap(FVector(Leg.to.x,Leg.to.y,0)),FLinearColor(.78f,.56f,.25f),1.6f);
+ }
  for(const FVector2D Hill : {FVector2D(-3250,-2800),FVector2D(3400,-2950),FVector2D(-3300,3200),FVector2D(4330,3200)})
  {
   for(int32 Ring=1;Ring<=3;++Ring)

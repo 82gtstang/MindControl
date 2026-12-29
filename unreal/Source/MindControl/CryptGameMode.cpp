@@ -340,7 +340,7 @@ namespace
      if(X<-40000.f && Y<-2400.f)
       for(const auto& Pool:GatheringSites::Marsh)
        Bank=FMath::Max(Bank,float(1.-FMath::SmoothStep(1.,2.50,Pool.radius2({X,Y}))));
-     TerrainMasks.Emplace(IsTrail(X,Y)?1.f:float(Frontier::TrailCoverage({X,Y})),Bank,Woodland,Rocky);
+     TerrainMasks.Emplace(IsTrail(X,Y)?1.f:float(Frontier::TrailCoverage({X,Y})),Bank,Woodland,.46f*Rocky);
      if(Row<LastRow && Column<Columns)
      {
       const float TileX=(X+Eastings[Column+1])*.5f;
@@ -648,7 +648,7 @@ namespace
   {
    const bool bPatrol=Index==2 || Index==3;
    const int32 Pier=Index<4?Index:FirstPort+Index-4;
-   const FVector Start=bPatrol?FVector(Index==2?Frontier::PatrolX:-Frontier::PatrolX,-32000,SeaLevel):ShipBerth(Pier);
+   const FVector Start=bPatrol?FVector(Frontier::PatrolLatitude(Index-2),-32000,SeaLevel):ShipBerth(Pier);
    auto* Ship=World->SpawnActor<AStaticMeshActor>(Start,bPatrol?FRotator::ZeroRotator:DockDirection(Pier).Rotation());
    if(!Ship) continue;
    Ship->GetStaticMeshComponent()->SetMobility(EComponentMobility::Movable);
@@ -676,7 +676,7 @@ namespace
      auto* Ship=Patrols[Index].Get();
      if(!Ship || Ship->ActorHasTag(TEXT("ClaimedShip"))) continue;
      const double Angle=Time*.052+Index*PI;
-     const FVector Position((Index==0?Frontier::PatrolX:-Frontier::PatrolX)+FMath::Cos(Angle)*5200.,
+     const FVector Position(Frontier::PatrolLatitude(Index)+FMath::Cos(Angle)*5200.,
       -36000.+FMath::Sin(Angle)*13000.,SeaLevel+FMath::Sin(Time*1.6)*12.);
      const FVector Heading(-FMath::Sin(Angle)*5200.,FMath::Cos(Angle)*13000.,0.);
      Ship->SetActorLocationAndRotation(Position,Heading.Rotation());
@@ -928,7 +928,7 @@ void ACryptGameMode::BeginPlay()
    FairSky=Mesh->CreateDynamicMaterialInstance(0);
    Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
    Mesh->SetCastShadow(false);
-   Dome->SetActorScale3D(FVector(60000.f));
+   Dome->SetActorScale3D(FVector(115000.f));
   }
  }
  else UE_LOG(LogTemp,Error,TEXT("Mobile atmosphere sky material or sphere missing"));
@@ -1007,14 +1007,16 @@ void ACryptGameMode::BeginPlay()
  {
   for(const bool bAlongX : {false,true})
   {
-   auto* Boundary=GetWorld()->SpawnActor<AStaticMeshActor>(
-     FVector(bAlongX?0.f:Side*(CryptWorld::OceanLimit-80),bAlongX?Side*(CryptWorld::OceanLimit-80):0.f,3000),FRotator::ZeroRotator);
+   constexpr double WidthX=Frontier::MaxX-Frontier::MinX,WidthY=Frontier::MaxY-Frontier::MinY;
+   const double WallX=Frontier::MinX+WidthX*.5+(bAlongX?0.:Side*(WidthX*.5-80.));
+   const double WallY=Frontier::MinY+WidthY*.5+(bAlongX?Side*(WidthY*.5-80.):0.);
+   auto* Boundary=GetWorld()->SpawnActor<AStaticMeshActor>(FVector(WallX,WallY,3000),FRotator::ZeroRotator);
    if(!Boundary) continue;
    auto* Collision=Boundary->GetStaticMeshComponent();
    Collision->SetMobility(EComponentMobility::Movable);
    Collision->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube")));
    Collision->SetCollisionProfileName(TEXT("BlockAll"));
-   Boundary->SetActorScale3D(bAlongX?FVector(2*CryptWorld::OceanLimit/100,1,130):FVector(1,2*CryptWorld::OceanLimit/100,130));
+   Boundary->SetActorScale3D(bAlongX?FVector(WidthX/100.,1,180):FVector(1,WidthY/100.,180));
    Boundary->SetActorHiddenInGame(true);
    Collision->SetMobility(EComponentMobility::Static);
   }
@@ -1954,7 +1956,9 @@ void ACryptGameMode::BeginPlay()
  const auto Cape=Frontier::CapeLight();
  Frontier::SpawnBeacon(GetWorld(),FVector(IslandLight.x,IslandLight.y,Frontier::Elevation(IslandLight)),Stone,true);
  Frontier::SpawnBeacon(GetWorld(),FVector(Cape.x,Cape.y,Frontier::Elevation(Cape)),Stone,false);
- Country=MakeShared<FFrontierStream>(GetWorld(),Overworld?Overworld:Grass,Stone,Cobble);
+ Frontier::SpanRiver(GetWorld(),Stone,Cobble);
+ Country=MakeShared<FFrontierStream>(GetWorld(),Overworld?Overworld:Grass,Stone,Cobble,
+                                    Canal.IsValid()?Canal.Get():River,Falls);
  FTimerHandle CountryTimer;
  GetWorldTimerManager().SetTimer(CountryTimer,FTimerDelegate::CreateWeakLambda(this,[this]()
  {

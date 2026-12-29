@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Eldenreach • Eight towns, island ports and trading squares • Android test
+run-name: Eldenreach • Castles, mountain passes and winding river roads • Android test
 on:
   workflow_dispatch:
     inputs:
@@ -23,7 +23,7 @@ jobs:
           python3 tests/market/test_roster.py
       - name: Verify eight towns, road times, old saves, island piers and sailing
         run: |
-          for test in towns routes; do
+          for test in towns routes country; do
             g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/frontier/$test.cpp -o /tmp/frontier-$test
             /tmp/frontier-$test
           done

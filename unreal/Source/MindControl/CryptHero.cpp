@@ -710,6 +710,11 @@ void ACryptHero::UpdateSwimming(float DeltaSeconds)
  const bool bAtSea=SeaFloor<CryptWorld::SeaLevel-55.f &&
   FeetZ<CryptWorld::SeaLevel+(bSwimmingPool?55.:35.) &&
   Position.Z>=SeaFloor-220. && GetChartIndex()==INDEX_NONE;
+ const Frontier::Point At{Position.X,Position.Y};
+ const double SurfaceRiver=Frontier::SwimLevel(At);
+ const bool bAtRiver=SurfaceRiver>Frontier::Sea &&
+  SeaFloor<SurfaceRiver-55. && FeetZ<SurfaceRiver+(bSwimmingPool?55.:35.) &&
+  Position.Z>SeaFloor-220. && GetChartIndex()==INDEX_NONE;
  const bool bAtPool=Radius<(bSwimmingPool?1.02:.99) && SeaFloor<CryptWorld::PoolSurface-35.f &&
   FeetZ<CryptWorld::PoolSurface+(bSwimmingPool?55.f:35.f) && Position.Z>SeaFloor-100.f;
  const double CR=CryptWorld::CastleRadius(Position.X,Position.Y);
@@ -720,13 +725,13 @@ void ACryptHero::UpdateSwimming(float DeltaSeconds)
  const bool bAtRavenWater=(bInCanal?RavenBanks::Swim(RavenDepth,bSwimmingPool):
   (RavenDepth>50. && CryptWorld::RavenHarborWater(Position.X,Position.Y))) &&
   FeetZ<CryptWorld::RavenWaterZ+35 && Position.Z>SeaFloor-100;
- const bool bInside=!SailingShip.IsValid() && (bAtSea || bAtPool || bAtMoat || bAtRavenWater);
+ const bool bInside=!SailingShip.IsValid() && (bAtSea || bAtPool || bAtMoat || bAtRavenWater || bAtRiver);
  if(!bInside)
  {
   if(bSwimmingPool && Movement->MovementMode==MOVE_Flying)
   {
    // Keep steering into shore without launching out of a fast swim.
-   if(bInCanal)
+   if(bInCanal || SurfaceRiver>Frontier::Sea)
    {
     Movement->Velocity.Z=0.;
     Movement->Velocity=Movement->Velocity.GetClampedToMaxSize2D(Movement->MaxWalkSpeed);
@@ -761,7 +766,7 @@ void ACryptHero::UpdateSwimming(float DeltaSeconds)
  }
  else Movement->MaxFlySpeed=290.f;
  // Keep the capsule in swimming movement even when it contacts the bed.
- const double SurfaceZ=bAtRavenWater?CryptWorld::RavenWaterZ:bAtMoat?CryptWorld::MoatSurface:bAtSea?CryptWorld::SeaLevel:CryptWorld::PoolSurface;
+ const double SurfaceZ=bAtRiver?SurfaceRiver:bAtRavenWater?CryptWorld::RavenWaterZ:bAtMoat?CryptWorld::MoatSurface:bAtSea?CryptWorld::SeaLevel:CryptWorld::PoolSurface;
  const double SurfaceLimit=SurfaceZ+38.;
  const double Floor=bAtSea?SeaFloor:CryptDungeons::GetGroundHeight(Position.X,Position.Y);
  const double BottomLimit=FMath::Min(SurfaceLimit,Floor+CapsuleHalfHeight+12.);
@@ -1487,7 +1492,7 @@ void ACryptHero::UpdateSailing(float DeltaSeconds)
  const FVector Direction=Heading.Vector();
  FVector Next=Current+Direction*ShipSpeed*DeltaSeconds;
  const FVector Keel=Next+Direction*(ShipSpeed>=0.f?850.:-850.);
- if(FMath::Abs(Next.X)>OceanLimit-1450.f || FMath::Abs(Next.Y)>OceanLimit-1450.f ||
+ if(!Frontier::Inside({Next.X,Next.Y},1450.) ||
     CryptDungeons::GetGroundHeight(Keel.X,Keel.Y)>SeaLevel-125.f)
  {
   Next=Current;
@@ -1741,7 +1746,7 @@ void ACryptHero::SaveProgress()
  Save->bCastlePassageOpen=bCastlePassageOpen;
  Save->bBookshelfOpen=bBookshelfOpen;
  Save->bBookshelfGoldClaimed=bBookshelfGoldClaimed;
- Save->Version=9;
+ Save->Version=10;
  Save->ChartTiles=ChartTiles;
  Save->OpenSecrets=OpenSecrets;
  Save->EventLog=EventLog;
@@ -1782,7 +1787,7 @@ void ACryptHero::RestoreProgress()
   SaveStatus=TEXT("No readable save was found.");
   return;
  }
- if((Save->Version<1 || Save->Version>9) || Save->QuestStates.Num()!=CryptQuests::Count ||
+ if((Save->Version<1 || Save->Version>10) || Save->QuestStates.Num()!=CryptQuests::Count ||
     Save->QuestCounts.Num()!=CryptQuests::Count || Save->HeroLocation.ContainsNaN() ||
     Save->HeroRotation.ContainsNaN() || Save->ViewRotation.ContainsNaN())
  {
@@ -1790,10 +1795,11 @@ void ACryptHero::RestoreProgress()
   return;
  }
  FVector Requested=Save->Version<7?SafeInnSpawn(this):Save->HeroLocation;
- if(Save->Version<9 && Frontier::Extent({Requested.X,Requested.Y})>50500.)
+ if(Save->Version<10 && Frontier::Extent({Requested.X,Requested.Y})>(Save->Version==9?Frontier::Core:50500.))
  {
   // Carry the hero with a moved island or pier, keeping their local offset.
-  Frontier::Point P=Frontier::LegacyPosition({Requested.X,Requested.Y});
+  const Frontier::Point Prior{Requested.X,Requested.Y};
+  Frontier::Point P=Save->Version==9?Frontier::FromBuild51(Prior):Frontier::LegacyPosition(Prior);
   const auto Beacon=Frontier::Isles[Frontier::BeaconIsle].center;
   if(Frontier::Span(P,Beacon)<800.) P={Beacon.x,Beacon.y-910.};
   Requested.X=P.x;

@@ -1,5 +1,8 @@
 #pragma once
 #include "FrontierTowns.h"
+#include "FrontierRiver.h"
+#include "FrontierScenery.h"
+#include "FrontierCastles.h"
 #include "ProceduralMeshComponent.h"
 
 // Owned by the game mode. The campaign terrain stays in memory; the large
@@ -13,13 +16,15 @@ struct FFrontierStream
  };
  static constexpr int32 Radius=3;
  UWorld* World;
- TWeakObjectPtr<UMaterialInterface> Soil,Stone,Paving;
+ TWeakObjectPtr<UMaterialInterface> Soil,Stone,Paving,Water,Falls;
  TMap<FIntPoint,FPatch> Patches;
  bool Built[Frontier::Count]{};
+ bool Forts[2]{};
  TArray<int32> Indices;
 
- FFrontierStream(UWorld* InWorld,UMaterialInterface* InSoil,UMaterialInterface* InStone,UMaterialInterface* InPaving)
-  : World(InWorld),Soil(InSoil),Stone(InStone),Paving(InPaving)
+ FFrontierStream(UWorld* InWorld,UMaterialInterface* InSoil,UMaterialInterface* InStone,UMaterialInterface* InPaving,
+                 UMaterialInterface* InWater,UMaterialInterface* InFalls)
+  : World(InWorld),Soil(InSoil),Stone(InStone),Paving(InPaving),Water(InWater),Falls(InFalls)
  {
   constexpr int32 N=Frontier::Cells;
   Indices.Reserve(6*N*N);
@@ -78,11 +83,15 @@ struct FFrontierStream
     Normals.Add(FVector(-Dx,-Dy,1.).GetSafeNormal());
     Tangents.Emplace(FVector(1.,0.,Dx).GetSafeNormal(),false);
     UV.Emplace((X*Step-Tile/2)*.01,(Y*Step-Tile/2)*.01);
-    Colors.Emplace(float(TrailCoverage(P)),float(1.-Smooth(Sea+45.,Sea+410.,Z)),
-                   float(Woodland(P)),float(Smooth(.20,.50,std::sqrt(Dx*Dx+Dy*Dy))));
+    const double Bank=P.y>0.?1.-Smooth(0.,590.,std::abs(ChannelDistance(P)-WaterWidth(P))):0.;
+    const double Rock=Smooth(.20,.50,std::sqrt(Dx*Dx+Dy*Dy));
+    const double Frost=Z>9150.?Snow(P,Z):0.;
+    Colors.Emplace(float(TrailCoverage(P)),float(std::max(Bank,1.-Smooth(Sea+45.,Sea+410.,Z))),
+                   float(Woodland(P)),float(Mix(.46*Rock,1.,Frost)));
    }
   Surface->CreateMeshSection_LinearColor(0,Vertices,Indices,Normals,UV,Colors,Tangents,true);
   if(Soil.IsValid()) Surface->SetMaterial(0,Soil.Get());
+  AddRiverReach(Owner,Origin,Water.Get(),Falls.Get());
   return Owner;
  }
 
@@ -126,6 +135,8 @@ struct FFrontierStream
    return S+T<1. ? Mesh[A].Position.Z*(1.-S-T)+B*S+C*T
                  : Mesh[A+Cells+2].Position.Z*(S+T-1.)+B*(1.-T)+C*(1.-S);
   };
+  const Country::Plan Scenery(Cell.X,Cell.Y);
+  DressCountry(Owner,Cell,Stone.Get(),Scenery);
   constexpr int Grid=15;
   for(int32 Row=0;Row<Grid;++Row)
    for(int32 Column=0;Column<Grid;++Column)
@@ -134,7 +145,8 @@ struct FFrontierStream
     const double Y=(Row+Seed.FRandRange(.16f,.84f))*Tile/Grid;
     const Point P{Origin.X+X,Origin.Y+Y};
     const double Z=Floor(X,Y);
-    if(Z<Sea+175. || TrailDistance(P)<1020. || TownRange(P)<TownRadius+400.) continue;
+    if(Z<Sea+175. || Z>11500. || TrailDistance(P)<1020. || TownRange(P)<TownRadius+400. ||
+       CastleRange(P)<12500. || (P.y>0. && ChannelDistance(P)<WaterWidth(P)+840.) || Scenery.Reserve(P)) continue;
     if(Span(P,Isles[BeaconIsle].center)<1450. || Span(P,CapeLight())<1450.) continue;
     const bool bIsland=CoastDistance(P)>7000.;
     if(bIsland)
@@ -175,7 +187,7 @@ struct FFrontierStream
  {
   using namespace Frontier;
   const Point Here{At.X,At.Y};
-  if(At.ContainsNaN() || Extent(Here)>SeaLimit) return false;
+  if(At.ContainsNaN() || !Inside(Here)) return false;
   const FIntPoint Focus(FMath::FloorToInt(At.X/Tile),FMath::FloorToInt(At.Y/Tile));
   for(auto It=Patches.CreateIterator();It;++It)
   {
@@ -184,6 +196,12 @@ struct FFrontierStream
    if(auto* Old=It.Value().Owner.Get()) Old->Destroy();
    It.RemoveCurrent();
   }
+  for(int32 I=0;I<2;++I)
+   if(!Forts[I] && Span(Here,Castles[I])<78000.)
+   {
+    SpawnCastle(World,I,FVector(Castles[I].x,Castles[I].y,CastleZ[I]),Stone.Get(),Paving.Get(),Water.Get(),Falls.Get());
+    Forts[I]=true;
+   }
   for(int32 I=0;I<Count;++I)
    if(!Built[I] && Span(Here,Towns[I].center)<80000.)
    {

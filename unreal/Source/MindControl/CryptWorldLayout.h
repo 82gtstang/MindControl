@@ -6,8 +6,8 @@
 
 namespace CryptWorld
 {
- inline constexpr float HalfWorldX=Frontier::MainlandHalf;
- inline constexpr float HalfWorldY=Frontier::MainlandHalf;
+ inline constexpr float HalfWorldX=Frontier::LandNorth;
+ inline constexpr float HalfWorldY=Frontier::MaxY;
  inline constexpr float West=-6000.f;
  inline constexpr float CastleOffsetX=-13040.f;
  inline constexpr float MainRoadEnd=12300.f;
@@ -55,7 +55,7 @@ namespace CryptWorld
   return FMath::Sqrt(FMath::Square((X-PoolX)/PoolRadiusX)+FMath::Square((Y-PoolY)/PoolRadiusY));
  }
 
- inline constexpr float OceanLimit=Frontier::SeaLimit;
+ inline constexpr float OceanLimit=-Frontier::MinY;
  inline constexpr float SeaLevel=Frontier::Sea;
  struct FIsland
  {

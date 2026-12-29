@@ -1,7 +1,7 @@
 """Mobile ground for the roads and open country beyond Ravenshollow.
 
 UV0 is XY in metres, offset by multiples of 128 m for precision. Vertex
-RGBA stores trail, shoreline, woodland and exposed rock weights. The Ford
+RGBA stores trail, shoreline, woodland and rock/snow weights. The Ford
 imports provide both the pebble masks and corresponding tangent normals.
 """
 
@@ -12,7 +12,7 @@ COVER = """
 float variation = Field.b-.5 + .45*(Grain.b-.5);
 float trail = smoothstep(.17,.75,Land.r*(1.+.33*variation));
 float shore = smoothstep(.07,.88,Land.g + .24*variation);
-float stone = smoothstep(.14,.83,Slope + .36*variation)*(1.-trail);
+float stone = smoothstep(.14,.83,min(Slope/.46,1.) + .36*variation)*(1.-trail);
 float edge = 2.6*trail*(1.-trail);
 float gravel = max(max(shore,stone),edge);
 float bare = max(max(trail,shore),max(stone,.42*smoothstep(.20,.50,variation)));
@@ -34,7 +34,9 @@ float3 earth = lerp(loam,rock,.70*Cover.y);
 earth *= (.41+1.12*soilValue/(soilValue+.12))*(.80+.40*Cover.w);
 float pebbles = Grain.g*(.34+.66*Cover.y);
 earth = lerp(earth,rock,pebbles)*(.20+1.60*Grain.r);
-return lerp(turf,earth,Cover.x)*(1.-.36*Cover.z);
+float snow = smoothstep(.47,.95,Slope+.19*(Cover.w-.5))*(1.-.94*Land.r);
+float3 ice = lerp(float3(.39,.51,.61),float3(.91,.96,.98),.75*Cover.w+.25*Grain.g);
+return lerp(lerp(turf,earth,Cover.x)*(1.-.36*Cover.z),ice,snow);
 """
 
 NORMAL = """
@@ -96,7 +98,7 @@ def build(ue, folder, node, connect, output, grass, grass_normal, dirt):
     grain = sample(grit, samplers.SAMPLERTYPE_MASKS, grit_uv)
     field = sample(grit, samplers.SAMPLERTYPE_MASKS, field_uv)
     cover = custom(types.CMOT_FLOAT4, COVER, Land=land, Slope=land, Grain=grain, Field=field)
-    color = custom(types.CMOT_FLOAT3, COLOR, Land=land, Cover=cover, Grain=grain,
+    color = custom(types.CMOT_FLOAT3, COLOR, Land=land, Cover=cover, Grain=grain, Slope=land,
                    Grass=sample(grass, samplers.SAMPLERTYPE_COLOR, turf_uv),
                    Soil=sample(dirt, samplers.SAMPLERTYPE_COLOR, soil_uv))
     normal = custom(types.CMOT_FLOAT3, NORMAL, Cover=cover,

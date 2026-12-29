@@ -18,6 +18,8 @@ public:
 
 private:
  CompassMotion::Follow CompassView;
+ UPROPERTY(Transient) TObjectPtr<class UTexture2D> RealmChart;
+ bool bAtlasRequested=false;
  UPROPERTY() TObjectPtr<class UTexture2D> SpellView;
  SpellPreview::Playback PreviewClock;
  SpellPreview::Clip PreviewClip;
