@@ -2,6 +2,8 @@
 #include "CoreMinimal.h"
 #include "FrontierCountryPlan.h"
 #include "FordAssets.h"
+#include "FrontierTownPlan.h"
+#include "RavenMarket.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
@@ -20,10 +22,11 @@ struct FCountryMesh
  Group* Flora[Ford::Details]{};
  Group* Pines=nullptr;
  Group* Stems=nullptr;
+ int Style;
  FRandomStream Rng;
  FCountryMesh(AActor* actor,UMaterialInterface* stone,const FProcMeshSection* surface,FIntPoint cell)
   : Owner(actor),Stone(stone),Terrain(surface),Origin(actor->GetActorLocation()),
-    Rng((cell.X+200)*13681+(cell.Y+200)*7919)
+    Style(CottageStyle(cell.X,cell.Y)),Rng((cell.X+200)*13681+(cell.Y+200)*7919)
  {}
 
  Group* Batch(UStaticMesh* model,UMaterialInterface* surface,int32 range,bool solid=false,bool shadow=false)
@@ -79,7 +82,7 @@ struct FCountryMesh
  {
   auto*& group=Flora[kind];
   const bool rock=kind==Ford::MossRock || kind==Ford::Limestone;
-  if(!group) group=Batch(Ford::Understory(kind),nullptr,rock?9300:5300);
+  if(!group) group=Batch(Ford::Understory(kind),nullptr,rock?9300:5300,Ford::SolidDetail(kind),rock);
   if(!group) return;
   const double yaw=Rng.FRandRange(0.f,360.f);
   const auto z=FVector(0,0,1);
@@ -311,6 +314,59 @@ struct FCountryMesh
   }
  }
 
+ void Cottage(const Site& site,UStaticMesh* cube)
+ {
+  const auto& model=Borough::Models[Style];
+  auto* home=Batch(Ford::Model(UTF8_TO_TCHAR(model.mesh)),nullptr,24500,true,true);
+  if(!home) return;
+  const auto base=Center(site),front=Radial(site.yaw),side=FVector(-front.Y,front.X,0);
+  const FVector up(0,0,1);
+  const auto facing=front.Rotation().Quaternion();
+  // The stall and house meshes have the same authored front. Interchange
+  // can rotate that axis, so use the same reference as the town renderer.
+  double axis=-90.;
+  if(auto* stall=RavenFair::Prop(TEXT("Produce")))
+  {
+   const auto back=stall->GetBounds().Origin.GetSafeNormal2D();
+   if(!back.IsNearlyZero()) axis=(-back).Rotation().Yaw;
+  }
+  const FRotator turn(0,front.Rotation().Yaw-axis,0.);
+  const auto bounds=home->GetStaticMesh()->GetBounds();
+  const FVector pivot=bounds.Origin-up*bounds.BoxExtent.Z;
+  // Seat the floor just above the highest point of its footprint. A
+  // low masonry plinth fills the downhill edge without tilting the house.
+  const double depth=Style==1?575.:Style==2?600.:550.;
+  const double width=Style==0?450.:500.;
+  double high=base.Z,low=base.Z;
+  for(int a=-2;a<=2;++a)
+   for(int b=-2;b<=2;++b)
+   {
+    const double z=Ground(base+front*(depth*a*.5)+side*(width*b*.5)).Z;
+    high=std::max(high,z);
+    low=std::min(low,z);
+   }
+  const auto floor=base+up*(high-base.Z+3.);
+  home->AddInstance(FTransform(turn,floor-turn.RotateVector(pivot)));
+  auto* footing=Batch(cube,Stone,24500,true,true);
+  const double lift=high-low+70.;
+  Box(footing,floor-up*(lift*.5),FVector(2.*depth+19.,2.*width+19.,lift),facing);
+  const auto door=floor+front*(depth+115.);
+  Box(footing,door-up*(lift*.5-9.),FVector(215.,281.,lift),facing);
+  // Follow the slope back to grade in shallow, capsule-sized treads.
+  const double end=Ground(door+front*445.).Z;
+  for(int j=0;j<6;++j)
+  {
+   const auto center=door+front*(134.+j*57.);
+   const double top=Mix(door.Z+9.,end+4.,(j+1)/6.);
+   const double bottom=Ground(center).Z-45.;
+   if(top>bottom)
+    Box(footing,FVector(center.X,center.Y,(top+bottom)*.5),FVector(59.,232.,top-bottom),facing);
+  }
+  for(double sign:{-1.,1.})
+   for(int j=0;j<4;++j)
+    Scatter(j%2?Ford::Heather:Ford::Meadow,door+side*(sign*(205.+j*84.)),1.1+.09*j);
+ }
+
  void Arcade(const Site& site,UStaticMesh* cube)
  {
   const auto base=Center(site),front=Radial(site.yaw),side=FVector(-front.Y,front.X,0);
@@ -370,6 +426,7 @@ struct FCountryMesh
    if(auto* cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube")))
    {
     if(layout.holding.kind==Kind::Abbey) Arcade(layout.holding,cube);
+    else if(layout.holding.kind==Kind::Homestead) Cottage(layout.holding,cube);
     else Farm(layout.holding,cube);
    }
   for(int i=0;i<layout.used;++i) Stand(layout.verge[i]);

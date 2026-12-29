@@ -23,6 +23,9 @@ class MINDCONTROL_API ACryptGameMode : public AGameModeBase
 public:
  ACryptGameMode();
  bool PrepareFrontier(const FVector& Destination);
+ // The interaction prompt runs every frame. Keep it independent of the
+ // number of decorative static meshes in the streamed world.
+ TArray<TWeakObjectPtr<AActor>> PassageSeals;
 private:
  TSharedPtr<FFrontierStream> Country;
 protected:

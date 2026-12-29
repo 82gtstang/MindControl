@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Eldenreach • Castles, mountain passes and winding river roads • Android test
+run-name: Eldenreach • Inn travel, secret passages, ships and water • Android test
 on:
   workflow_dispatch:
     inputs:
@@ -23,7 +23,7 @@ jobs:
           python3 tests/market/test_roster.py
       - name: Verify eight towns, road times, old saves, island piers and sailing
         run: |
-          for test in towns routes country; do
+          for test in towns routes country fleet passages; do
             g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/frontier/$test.cpp -o /tmp/frontier-$test
             /tmp/frontier-$test
           done
@@ -42,6 +42,7 @@ jobs:
           g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/ravenshollow/surface.cpp -o /tmp/raven-surface
           /tmp/raven-surface
           python3 tests/ravenshollow/canal.py
+          python3 tests/ravenshollow/sea.py
           python3 unreal/Tools/ford_ground.py
       - name: Test Red Maggie's roadside encounter
         run: |
@@ -67,6 +68,8 @@ jobs:
         run: |
           g++ -std=c++17 -Wall -Wextra -Wshadow -Werror -pedantic -Itests/mobile -Iunreal/Source/MindControl tests/mobile/controls.cpp -o /tmp/mobile-controls
           /tmp/mobile-controls
+          g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Itests/mobile -Iunreal/Source/MindControl tests/mobile/travel.cpp -o /tmp/travel
+          /tmp/travel
           g++ -std=c++17 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/mobile/follow.cpp -o /tmp/mobile-follow
           /tmp/mobile-follow
           g++ -std=c++17 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/combat-skills/compass.cpp -o /tmp/compass-motion
@@ -472,7 +475,7 @@ jobs:
           $process = Start-Process -FilePath $editor -ArgumentList $arguments -PassThru
           # Wait for Unreal itself; Android tooling can leave a child process running.
           $process.WaitForExit()
-          $missing = @('M_Grass','M_CastleStone','M_Cobblestone','M_Dirt','M_River','M_Waterfall','M_FordGround','M_FrontierGround','T_FordGrit','T_FordRelief','M_RavenCanal','T_RavenRippleField','T_RavenWind','T_Satchel','T_FantasyControls','T_MovementRing','T_MovementKnob','T_ActionRing','T_ActionKnob','M_MobileAtmosphereSky') | Where-Object {
+          $missing = @('M_Grass','M_CastleStone','M_Cobblestone','M_Dirt','M_River','M_Waterfall','M_FordGround','M_FrontierGround','T_FordGrit','T_FordRelief','M_RavenCanal','M_OpenSea','M_FleetLivery','T_RavenRippleField','T_RavenWind','T_Satchel','T_FantasyControls','T_MovementRing','T_MovementKnob','T_ActionRing','T_ActionKnob','M_MobileAtmosphereSky') | Where-Object {
             !(Test-Path (Join-Path $materials "$_.uasset"))
           }
           if ($process.ExitCode -ne 0 -or $missing -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'MOBILE_SKY_MATERIAL_SUCCESS' -Quiet) -or !(Select-String -Path $log -Pattern 'FANTASY_CONTROLS_IMPORT_SUCCESS' -Quiet)) {
@@ -533,6 +536,11 @@ jobs:
           if ($process.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'MEDIEVAL_IMPORT_COMPLETE 73' -Quiet) -or !(Select-String -Path $log -Pattern 'SHOP_SIGN_IMPORT_COMPLETE 7' -Quiet) -or !(Select-String -Path $log -Pattern 'RAVEN_WALKERS_COMPLETE 50' -Quiet) -or !(Select-String -Path $log -Pattern 'RED_MAGGIE_COMPLETE 9' -Quiet)) {
             if (Test-Path $log) { Get-Content $log -Tail 120 }
             throw "Medieval import failed: $($process.ExitCode)"
+          }
+          foreach ($rock in @('Bank_Limestone','Bank_MossRock','Bank_Wall','Bank_Pebbles','Bank_Cobbles')) {
+            if (!(Select-String -LiteralPath $log -SimpleMatch -Quiet -Pattern "MEDIEVAL_COLLISION $rock")) {
+              throw "Missing imported collision body for $rock"
+            }
           }
           Select-String -LiteralPath $log -SimpleMatch -Pattern 'RAVEN_BANK_MESH','FORD_MESH' | ForEach-Object { Write-Host $_.Line }
       # Props are generated directly from the checked-out source by the import script.
@@ -792,7 +800,7 @@ jobs:
             }
           }
           Write-Host 'Verified mobile meshes, walk clips and costume textures for all 50 residents and Crown fire.'
-          foreach ($asset in @('M_FordGround','M_FrontierGround','T_FordGrit','T_FordRelief','M_RavenCanal','T_RavenRippleField','T_RavenWind')) {
+          foreach ($asset in @('M_FordGround','M_FrontierGround','T_FordGrit','T_FordRelief','M_RavenCanal','M_OpenSea','M_FleetLivery','T_RavenRippleField','T_RavenWind')) {
             if (!(Test-Path "unreal\Saved\Cooked\Android*\MindControl\Content\Environment\MindControl\$asset.uasset")) {
               throw "Missing cooked water or ground asset $asset"
             }

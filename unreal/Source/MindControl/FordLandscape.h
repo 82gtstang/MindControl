@@ -128,10 +128,15 @@ inline bool ClearSite(Point p,double width,const std::vector<RavenPlan::Plot>& p
 inline constexpr double SpringY=3320.;
 inline Point SpringLip(){return {RavenPlan::Canal(SpringY)+605.,SpringY};}
 enum Detail { Fern, Heather, MossRock, Limestone, Pebbles, Rush, Cobbles, Wall, Meadow, Sedge, Details };
+// Reuse the same collision policy for instanced rocks in town and on streamed tiles.
+inline constexpr bool SolidDetail(int kind)
+{
+ return kind==MossRock || kind==Limestone || kind==Pebbles || kind==Wall || kind==Cobbles;
+}
 struct Accent { int kind; Point foot; double yaw,size; };
 
 // Fixed independent seed. Decorations do not consume the gameplay random
-// stream, change collision, or move plants that are referenced by saved IDs.
+// stream or move plants that are referenced by saved IDs.
 template<class Emit>
 inline void Banks(const std::vector<RavenPlan::Plot>& plots,const std::vector<RavenPlan::Lane>& roads,
                   Emit emit)

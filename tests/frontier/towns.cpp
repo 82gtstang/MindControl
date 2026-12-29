@@ -42,8 +42,22 @@ int main()
   const auto& plan=Plan(town);
   int homes=0,avenues=0,paths=0;
   bool buildings[Types]{},trees[Ford::Trees]{},shrubs[Ford::Shrubs]{};
+  const auto doorLot=InnLot(town);
+  const auto entry=InnApproach(town);
+  const auto origin=Towns[town].center;
+  const Point arrival{entry.x-origin.x,entry.y-origin.y};
+  const Footprint hero{arrival,doorLot.front,60.,60.};
+  assert(Elevation(entry)==TownZ);
+  int inns=0;
   for(const auto& lot:plan.lots)
   {
+   assert(shape(lot).clear(hero,60.));
+   if(lot.kind==Inn)
+   {
+    ++inns;
+    assert(Span(doorLot.base,lot.base)<.001 && Span(doorLot.front,lot.front)<.001);
+    assert(Span(arrival,ShopSign(lot))>200.);
+   }
    buildings[lot.kind]=true;
    homes+=lot.kind<Temple;
    const auto box=shape(lot);
@@ -94,6 +108,8 @@ int main()
    for(const auto& lot:plan.lots)
     if(lot.kind>=Guild) assert(box.clear({ShopSign(lot),lot.front,21,21},45.));
   }
+  assert(inns==1);
+  for(const auto& plant:plan.garden) assert(Span(arrival,plant.at)>150.);
   assert(paths==int(plan.lots.size()) && homes>=20 && avenues==8 && plan.signs.size()==8);
   for(const auto& plant:plan.garden)
   {

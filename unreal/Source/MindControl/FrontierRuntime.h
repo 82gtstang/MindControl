@@ -16,15 +16,15 @@ struct FFrontierStream
  };
  static constexpr int32 Radius=3;
  UWorld* World;
- TWeakObjectPtr<UMaterialInterface> Soil,Stone,Paving,Water,Falls;
+ TWeakObjectPtr<UMaterialInterface> Soil,Stone,Paving,Water,Falls,Ocean;
  TMap<FIntPoint,FPatch> Patches;
  bool Built[Frontier::Count]{};
  bool Forts[2]{};
  TArray<int32> Indices;
 
  FFrontierStream(UWorld* InWorld,UMaterialInterface* InSoil,UMaterialInterface* InStone,UMaterialInterface* InPaving,
-                 UMaterialInterface* InWater,UMaterialInterface* InFalls)
-  : World(InWorld),Soil(InSoil),Stone(InStone),Paving(InPaving),Water(InWater),Falls(InFalls)
+                 UMaterialInterface* InWater,UMaterialInterface* InFalls,UMaterialInterface* InOcean)
+  : World(InWorld),Soil(InSoil),Stone(InStone),Paving(InPaving),Water(InWater),Falls(InFalls),Ocean(InOcean)
  {
   constexpr int32 N=Frontier::Cells;
   Indices.Reserve(6*N*N);
@@ -91,6 +91,7 @@ struct FFrontierStream
    }
   Surface->CreateMeshSection_LinearColor(0,Vertices,Indices,Normals,UV,Colors,Tangents,true);
   if(Soil.IsValid()) Surface->SetMaterial(0,Soil.Get());
+  AddSeaReach(Owner,Vertices,Indices,Ocean.Get());
   AddRiverReach(Owner,Origin,Water.Get(),Falls.Get());
   return Owner;
  }
@@ -205,7 +206,7 @@ struct FFrontierStream
   for(int32 I=0;I<Count;++I)
    if(!Built[I] && Span(Here,Towns[I].center)<80000.)
    {
-    SpawnTown(World,I,Stone.Get(),Paving.Get());
+    SpawnTown(World,I,Stone.Get(),Paving.Get(),Water.Get(),Falls.Get());
     Built[I]=true;
    }
 

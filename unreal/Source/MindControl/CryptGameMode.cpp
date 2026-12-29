@@ -1,6 +1,8 @@
 #include "CryptGameMode.h"
+#include "FleetShip.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "CryptHudLayout.h"
+#include "TravelMapLayout.h"
 #include "Engine/GameViewportClient.h"
 #include "Widgets/Input/SVirtualJoystick.h"
 #include "GameFramework/TouchInterface.h"
@@ -19,6 +21,8 @@
 #include "CryptSettlements.h"
 #include "GatheringWorld.h"
 #include "CryptDungeons.h"
+#include "PassagePlan.h"
+#include "PassageBlast.h"
 #include "Components/TextRenderComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
@@ -493,17 +497,19 @@ namespace
   constexpr int32 Segments=64;
   const FVector Center(PoolX,PoolY,PoolSurface);
   TArray<FVector> Vertices{Center};
-  TArray<FVector2D> UVs{FVector2D(.5,.5)};
+  TArray<FVector2D> UVs{FVector2D(0.,0.)};
+  TArray<FLinearColor> Depth{FLinearColor(0.f,.80f,0.f,1.f)};
   TArray<int32> Indices;
   for(int32 Index=0;Index<Segments;++Index)
   {
    const double Angle=2.*PI*Index/Segments;
    const double X=FMath::Cos(Angle),Y=FMath::Sin(Angle);
    Vertices.Add(Center+FVector(X*PoolRadiusX,Y*PoolRadiusY,0));
-   UVs.Emplace(.5+X*.5,.5+Y*.5);
+   UVs.Emplace(X*PoolRadiusX/800.,Y*PoolRadiusY/800.);
+   Depth.Emplace(0.f,.16f,0.f,1.f);
    Indices.Append({0,1+(Index+1)%Segments,1+Index});
   }
-  Surface->CreateMeshSection_LinearColor(0,Vertices,Indices,{},UVs,{}, {},false);
+  Surface->CreateMeshSection_LinearColor(0,Vertices,Indices,{},UVs,Depth,{},false);
   Surface->SetMaterial(0,Water);
   Surface->SetCastShadow(false);
 
@@ -595,21 +601,22 @@ namespace
   {
    if(auto* Surface=CreateSurface(World,TEXT("OceanSurface"),false))
    {
-    const double L=OceanLimit;
-    const double Repeats=L*85./108000.;
+    // Cheap horizon behind the streamed, depth-mapped wave grids. The
+    // red flag skips all wave samples and fades it out near the camera.
+    const double L=OceanLimit+1200000.,Z=SeaLevel-55.;
+    const FLinearColor Far(1.f,1.f,1.f,1.f);
+    Surface->SetTranslucentSortPriority(-2);
     Surface->CreateMeshSection_LinearColor(0,
-     {FVector(-L,-L,SeaLevel),FVector(L,-L,SeaLevel),FVector(-L,L,SeaLevel),FVector(L,L,SeaLevel)},
-     {0,2,1,1,2,3},{FVector::UpVector,FVector::UpVector,FVector::UpVector,FVector::UpVector},
-     {FVector2D(0,0),FVector2D(Repeats,0),FVector2D(0,Repeats),FVector2D(Repeats,Repeats)},{},{},false);
+     {FVector(-L,-L,Z),FVector(L,-L,Z),FVector(-L,L,Z),FVector(L,L,Z)},
+     {0,2,1,1,2,3},{},{},{Far,Far,Far,Far},{},false);
     Surface->SetMaterial(0,Water);
     Surface->SetCastShadow(false);
    }
   }
   auto* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
-  auto* Sphere=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Sphere.Sphere"));
   auto* Cylinder=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
   auto* Basic=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
-  if(!Cube || !Sphere || !Cylinder || !Basic) return;
+  if(!Cube || !Cylinder || !Basic) return;
   const auto Part=[&](AActor* Owner,UStaticMesh* Mesh,FVector At,FVector Size,FLinearColor Color,
                        FRotator Rotation=FRotator::ZeroRotator,bool bCollision=false)
   {
@@ -627,7 +634,7 @@ namespace
    Component->SetRelativeTransform(FTransform(Rotation,At,Size/100.));
    Component->RegisterComponent();
   };
-  const FLinearColor Wood(.21f,.10f,.045f), Planks(.42f,.24f,.12f), Canvas(.83f,.76f,.57f);
+  const FLinearColor Wood(.21f,.10f,.045f), Planks(.42f,.24f,.12f);
   for(int32 Index=0;Index<DockCount;++Index)
   {
    const FVector Out=DockDirection(Index);
@@ -643,7 +650,8 @@ namespace
   }
   TArray<TWeakObjectPtr<AStaticMeshActor>> Patrols;
   // Keep the two original moorings and both patrols, and put a ship at
-  // each of the three new ports so a coastal journey can start locally.
+  // each port so a coastal journey can start locally.
+  static_assert(FleetPlan::Merchant==4+int32(UE_ARRAY_COUNT(Frontier::Ports)));
   for(int32 Index=0;Index<4+int32(UE_ARRAY_COUNT(Frontier::Ports));++Index)
   {
    const bool bPatrol=Index==2 || Index==3;
@@ -653,17 +661,7 @@ namespace
    if(!Ship) continue;
    Ship->GetStaticMeshComponent()->SetMobility(EComponentMobility::Movable);
    Ship->Tags.Add(TEXT("OceanShip"));
-   Part(Ship,Sphere,FVector(0,0,-20),FVector(1900,610,430),Wood);
-   Part(Ship,Cube,FVector(0,0,120),FVector(1530,480,38),Planks,FRotator::ZeroRotator,true);
-   for(const double Side : {-1.,1.})
-    Part(Ship,Cube,FVector(0,Side*244,167),FVector(1500,24,75),Wood);
-   for(const double X : {-460.,0.,450.})
-   {
-    Part(Ship,Cylinder,FVector(X,0,575),FVector(52,52,930),Wood);
-    Part(Ship,Cylinder,FVector(X,0,790),FVector(29,29,680),Wood,FRotator(0,0,90));
-    Part(Ship,Sphere,FVector(X+36,0,620),FVector(135,620,345),Canvas);
-   }
-   Part(Ship,Cube,FVector(-460,98,979),FVector(12,195,90),FLinearColor(.05f,.05f,.06f));
+   FleetPlan::Fit(Ship,Index);
    if(bPatrol) Patrols.Add(Ship);
   }
   FTimerHandle PatrolTimer;
@@ -704,21 +702,23 @@ namespace
   },[&](int32 A,int32 B,int32 C){ T.Append({A,B,C}); });
   Surface->CreateMeshSection_LinearColor(0,V,T,N,UV,Masks,{},false);
   Surface->SetMaterial(0,Canal?Canal:Water);
-  V.Reset();N.Reset();UV.Reset();T.Reset();
+  V.Reset();N.Reset();UV.Reset();T.Reset();Masks.Reset();
   for(const auto& Pool:GatheringSites::Marsh)
   {
    const int32 Base=V.Num();
-   V.Emplace(Pool.center.x,Pool.center.y,Pool.surface);N.Add(FVector::UpVector);UV.Emplace(.5,.5);
+   V.Emplace(Pool.center.x,Pool.center.y,Pool.surface);N.Add(FVector::UpVector);UV.Emplace(0.,0.);
+   Masks.Emplace(0.f,.32f,0.f,1.f);
    for(int32 I=0;I<=36;++I)
    {
     const double A=I*2.*PI/36.;
     const auto P=Pool.at(A,1.025);
     V.Emplace(P.x,P.y,Pool.surface);
-    N.Add(FVector::UpVector);UV.Emplace(.5+.5*FMath::Cos(A),.5+.5*FMath::Sin(A));
+    N.Add(FVector::UpVector);UV.Emplace((P.x-Pool.center.x)/800.,(P.y-Pool.center.y)/800.);
+    Masks.Emplace(0.f,0.f,0.f,1.f);
     if(I<36) T.Append({Base,Base+I+2,Base+I+1});
    }
   }
-  Surface->CreateMeshSection_LinearColor(1,V,T,N,UV,{}, {},false);Surface->SetMaterial(1,Water);
+  Surface->CreateMeshSection_LinearColor(1,V,T,N,UV,Masks,{},false);Surface->SetMaterial(1,Water);
  }
  // A curved, non-blocking sheet springs out of the stone shelf and
  // continues just beneath the canal. UV travel follows the drop.
@@ -759,7 +759,7 @@ namespace
   {
    auto* Surface=CreateSurface(World,TEXT("RiverSurface"),false);
    if(!Surface) continue;
-   constexpr int32 Samples=120;
+   constexpr int32 Samples=120,Columns=13;
    TArray<FVector> Vertices,Normals;
    TArray<FVector2D> UVs;
    TArray<FLinearColor> WaterMasks;
@@ -771,23 +771,28 @@ namespace
     const float Y=FMath::Lerp(River.Start+190.f,River.End-190.f,T);
     const float X=River.X(Y);
     const float Z=River.Height(Y)+6.f;
-    const float HalfWidth=River.Width*.87f*FMath::Lerp(.40f,1.f,FMath::SmoothStep(0.f,.07f,FMath::Min(T,1.f-T)));
+    const float HalfWidth=(River.BedWidth()+108.f)*FMath::Lerp(.60f,1.f,FMath::SmoothStep(0.f,.07f,FMath::Min(T,1.f-T)));
     const float Slope=(River.Height(Y+5)-River.Height(Y-5))*.1f;
-    for(int32 Side=0;Side<2;++Side)
+    for(int32 Side=0;Side<Columns;++Side)
     {
-     Vertices.Emplace(X+(Side==0?-HalfWidth:HalfWidth),Y,Z);
+     const float Lateral=HalfWidth*(2.f*Side/(Columns-1)-1.f);
+     Vertices.Emplace(X+Lateral,Y,Z);
      Normals.Add(FVector(0,-Slope,1).GetSafeNormal());
-     UVs.Emplace(Side,(River.End-Y)/220.f);
+     UVs.Emplace(Lateral/800.f,(River.End-Y)/800.f);
      const float Splash=River.bFalls?
       FMath::SmoothStep(.33f,.44f,T)*(1.f-FMath::SmoothStep(.46f,.50f,T)):0.f;
-     WaterMasks.Emplace(Splash,0.f,0.f,1.f);
+     const float Depth=FMath::Clamp((Z-TerrainHeight(X+Lateral,Y))/145.f,0.f,1.f);
+     WaterMasks.Emplace(Splash,Depth,0.f,1.f);
      Tangents.Emplace(FVector::ForwardVector,false);
     }
     if(Index<Samples)
     {
      auto& Section=(River.bFalls && T>=.46f && T<=.54f)?Falls:Stream;
-     const int32 A=Index*2;
-     Section.Append({A,A+2,A+1,A+1,A+2,A+3});
+     for(int32 Side=0;Side<Columns-1;++Side)
+     {
+      const int32 A=Index*Columns+Side,B=A+Columns;
+      Section.Append({A,B,A+1,A+1,B,B+1});
+     }
     }
    }
    Surface->CreateMeshSection_LinearColor(0,Vertices,Stream,Normals,UVs,WaterMasks,Tangents,false);
@@ -819,8 +824,16 @@ namespace
    if(!Hero || Hero->IsSeated() || Hero->bInventoryOpen || Hero->bSpellBookOpen || Hero->bReagentShop)
     return FReply::Unhandled();
    FVector2D Point,Size;
-   if(!ViewportPoint(Geometry,Event,Point,Size) || !FCryptHudLayout(Size.X,Size.Y).InStick(Point))
-    return FReply::Unhandled();
+   if(!ViewportPoint(Geometry,Event,Point,Size)) return FReply::Unhandled();
+   const FCryptHudLayout Controls(Size.X,Size.Y);
+   if(!Controls.InStick(Point)) return FReply::Unhandled();
+   // A pinned map can overlap the right stick on an unfolded phone.
+   if(Hero->MapGesture.owner<0 && Hero->MapGesture.page!=TravelMap::Page::Closed)
+   {
+    const auto At=Hero->GetActorLocation();
+    const TravelMap::Layout Sheet(Controls,At.X,At.Y,Hero->GetChartIndex()!=INDEX_NONE);
+    if(Sheet.onSheet(Hero->MapGesture.page,Point)) return FReply::Unhandled();
+   }
    // Slate owns only stick fingers. Let the viewport handle whole button and drag gestures.
    return SVirtualJoystick::OnTouchStarted(Geometry,Event);
   }
@@ -908,8 +921,18 @@ void ACryptGameMode::BeginPlay()
  UMaterialInterface* Grass=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Environment/MindControl/M_Grass.M_Grass"));
  UMaterialInterface* Dirt=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Environment/MindControl/M_Dirt.M_Dirt"));
  UMaterialInterface* Cobble=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Environment/MindControl/M_Cobblestone.M_Cobblestone"));
- UMaterialInterface* River=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Environment/MindControl/M_River.M_River"));
- UMaterialInterface* Falls=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Environment/MindControl/M_Waterfall.M_Waterfall"));
+ TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> WaterLayers;
+ const auto WaterLayer=[this,&WaterLayers](const TCHAR* Path)->UMaterialInstanceDynamic*
+ {
+  auto* Source=LoadObject<UMaterialInterface>(nullptr,Path);
+  auto* Layer=Source?UMaterialInstanceDynamic::Create(Source,this):nullptr;
+  if(Layer) WaterLayers.Emplace(Layer);
+  return Layer;
+ };
+ auto* River=WaterLayer(TEXT("/Game/Environment/MindControl/M_River.M_River"));
+ auto* Falls=WaterLayer(TEXT("/Game/Environment/MindControl/M_Waterfall.M_Waterfall"));
+ auto* SeaMaterial=WaterLayer(TEXT("/Game/Environment/MindControl/M_OpenSea.M_OpenSea"));
+ auto* Canal=WaterLayer(TEXT("/Game/Environment/MindControl/M_RavenCanal.M_RavenCanal"));
  DisableTemplateGround(GetWorld());
  // Supply the mobile renderer with a real IsSky surface enclosing the ocean.
  auto* SkyMaterial=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Environment/MindControl/M_MobileAtmosphereSky.M_MobileAtmosphereSky"));
@@ -950,10 +973,7 @@ void ACryptGameMode::BeginPlay()
  {
   if(auto* Sky=It->GetLightComponent()) Sky->SetIntensity(1.5f);
  }
- TWeakObjectPtr<UMaterialInstanceDynamic> Canal;
- if(auto* Source=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Environment/MindControl/M_RavenCanal.M_RavenCanal")))
-  Canal=UMaterialInstanceDynamic::Create(Source,this);
- if(FairSky.IsValid() || Canal.IsValid())
+ if(FairSky.IsValid() || !WaterLayers.IsEmpty())
  {
   TArray<TWeakObjectPtr<UDirectionalLightComponent>> Sunlights;
   for(TActorIterator<ADirectionalLight> It(GetWorld());It;++It)
@@ -963,9 +983,8 @@ void ACryptGameMode::BeginPlay()
   for(const auto& Lamp:Sunlights) DayColors.Add(Lamp->GetLightColor());
   FTimerHandle TwilightTimer;
   GetWorld()->GetTimerManager().SetTimer(TwilightTimer,FTimerDelegate::CreateWeakLambda(this,
-   [this,FairSky,Canal,Sunlights,DayColors,Last=-1.f,LastNight=-1.f]() mutable
+   [this,FairSky,WaterLayers,Sunlights,DayColors,Last=-1.f,LastNight=-1.f]() mutable
    {
-    if(!FairSky.IsValid() && !Canal.IsValid()) return;
     auto* Walker=UGameplayStatics::GetPlayerPawn(this,0);
     if(!Walker) return;
     const FVector Feet=Walker->GetActorLocation();
@@ -976,7 +995,8 @@ void ACryptGameMode::BeginPlay()
     if(Last==Blend && LastNight==Night) return;
     LastNight=Night;
     Last=Blend;
-    if(Canal.IsValid()) Canal->SetScalarParameterValue(TEXT("CanalNight"),Night);
+    for(const auto& Layer:WaterLayers)
+     if(Layer.IsValid()) Layer->SetScalarParameterValue(TEXT("CanalNight"),Night);
     if(FairSky.IsValid())
     {
      FairSky->SetScalarParameterValue(TEXT("MarketEvening"),Blend);
@@ -995,12 +1015,9 @@ void ACryptGameMode::BeginPlay()
  auto* Overworld=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Environment/MindControl/M_FrontierGround.M_FrontierGround"));
  CreateTerrain(GetWorld(),Grass,Dirt,Overworld,Cobble);
  CreateWater(GetWorld(),River,Falls);
- CreateRavenshollowWater(GetWorld(),River,Canal.Get());
+ CreateRavenshollowWater(GetWorld(),River,Canal);
  CreateFordSpring(GetWorld(),Falls);
- CreateGravehollowPool(GetWorld(),LoadObject<UMaterialInterface>(nullptr,
-  TEXT("/Game/Environment/MindControl/M_GravehollowPool.M_GravehollowPool")));
- auto* SeaMaterial=LoadObject<UMaterialInterface>(nullptr,
-  TEXT("/Game/Environment/MindControl/M_GravehollowPool.M_GravehollowPool"));
+ CreateGravehollowPool(GetWorld(),River);
  CreateOceanFleet(GetWorld(),SeaMaterial?SeaMaterial:River);
  // Keep movement inside the finished terrain while the surrounding hills continue past the boundary.
  for(const float Side : {-1.f,1.f})
@@ -1042,7 +1059,7 @@ void ACryptGameMode::BeginPlay()
  PlaceBlock(FVector(TownRoad-170.f,CryptWorld::TownNorth,-9),
   FVector(3.5,3.8,.17),FRotator::ZeroRotator,RoadMaterial);
  CryptSettlements::SpawnMerchant(GetWorld(),FVector(2400,435,25)+TownOffset,20);
- CryptSettlements::Build(GetWorld(),Grass,Stone,RoadMaterial,Dirt?Dirt:Stone,-20.f);
+ CryptSettlements::Build(GetWorld(),Grass,Stone,RoadMaterial,Dirt?Dirt:Stone,-20.f,River,Falls);
  {
   using namespace CryptDungeons;
   auto* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
@@ -1096,7 +1113,7 @@ void ACryptGameMode::BeginPlay()
      auto* Visual=RockFace->GetStaticMeshComponent();
      Visual->SetMobility(EComponentMobility::Movable);
      Visual->SetStaticMesh(Sculpt);
-     Visual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+     Visual->SetCollisionProfileName(TEXT("BlockAll"));
      if(Stone) Visual->SetMaterial(0,Stone);
      Visual->SetMobility(EComponentMobility::Static);
     }
@@ -1377,7 +1394,7 @@ void ACryptGameMode::BeginPlay()
    }
    const auto Wall=[&](FVector Floor,FVector Size)
    {
-    const FVector Position=Floor+FVector(0,0,CeilingHeight*.5);
+    const FVector Position=Floor+FVector(0,0,Size.Z*.5);
     if(Walls) Walls->AddInstance(FTransform(FRotator::ZeroRotator,Position,Size/100.),true);
     else Block(Position,Size,Stone);
    };
@@ -1402,27 +1419,33 @@ void ACryptGameMode::BeginPlay()
      const bool bSecret=SecretCount<3 && Depth[Cell]>10 && FMath::Abs(Depth[Cell]-Depth[Cell+1])>12;
      if(bSecret)
      {
-      constexpr double DoorWidth=290.;
-      const double Wing=(CellDepth-DoorWidth)*.5;
-      for(double Side : {-1.,1.})
-       Wall(Edge+FVector(0,Side*(DoorWidth+Wing)*.5,0),FVector(WallThickness,Wing,CeilingHeight));
-      auto* Secret=GetWorld()->SpawnActor<AStaticMeshActor>(Edge+FVector(0,0,CeilingHeight*.5),FRotator::ZeroRotator);
+      // Each course has chipped edges on both sides. Only the central
+      // breakaway slab disappears. The surviving masonry is collidable.
+      auto* Secret=GetWorld()->SpawnActor<AStaticMeshActor>(Edge+FVector(0,0,PassagePlan::Height*.5),FRotator::ZeroRotator);
       if(Secret)
       {
+       const int32 SealId=I*3+SecretCount++;
+       for(int32 Row=0;Row<PassagePlan::Rows;++Row)
+        for(int32 Side : {-1,1})
+        {
+         const double Inner=PassagePlan::Edge(Row,Side,SealId);
+         const double Width=CellDepth*.5-Inner;
+         Wall(Edge+FVector(0,Side*(Inner+Width*.5),Row*PassagePlan::Course),
+              FVector(WallThickness,Width,PassagePlan::Course));
+        }
+       Wall(Edge+FVector(0,0,PassagePlan::Height),FVector(WallThickness,CellDepth,CeilingHeight-PassagePlan::Height));
        auto* Panel=Secret->GetStaticMeshComponent();
        Panel->SetMobility(EComponentMobility::Movable);
        Panel->SetStaticMesh(Cube);
        Panel->SetMaterial(0,Stone);
        Panel->SetCollisionProfileName(TEXT("BlockAll"));
-       Secret->SetActorScale3D(FVector(WallThickness-12.,DoorWidth,CeilingHeight)/100.);
+       Secret->SetActorScale3D(FVector(PassagePlan::Thickness,PassagePlan::Width,PassagePlan::Height)/100.);
        Secret->Tags.Add(TEXT("DungeonSecret"));
-       Secret->Tags.Add(FName(*FString::FromInt(I*3+SecretCount)));
-       ++SecretCount;
-       // A small stone inlay is the only clue on either side of the seam.
-       for(double Side : {-1.,1.})
-        Block(Edge+FVector(Side*38,0,126),FVector(8,26,26),Mark);
+       Secret->Tags.Add(FName(*FString::FromInt(SealId)));
+       PassageBlast::Mark(Secret,false);
+       PassageSeals.Add(Secret);
       }
-      else Wall(Edge,FVector(WallThickness,DoorWidth,CeilingHeight));
+      else Wall(Edge,FVector(WallThickness,CellDepth,CeilingHeight));
      }
      else Wall(Edge,FVector(WallThickness,CellDepth,CeilingHeight));
     }
@@ -1610,10 +1633,14 @@ void ACryptGameMode::BeginPlay()
   // Main slab plus north/south landings. Reserve east stairwell and basement stair opening.
   if(Level==0)
   {
-   Masonry(FVector(-700,0,Z-10),FVector(100,1400,20));
-   Masonry(FVector(50,0,Z-10),FVector(800,1400,20));
-   Masonry(FVector(-500,-300,Z-10),FVector(300,800,20));
-   Masonry(FVector(-500,650,Z-10),FVector(300,100,20));
+   constexpr double Left=PassagePlan::StairX-PassagePlan::StairWidth*.5;
+   constexpr double Right=PassagePlan::StairX+PassagePlan::StairWidth*.5;
+   Masonry(FVector((Left-750.)*.5,0,Z-10),FVector(Left+750.,1400,20));
+   Masonry(FVector((Right+450.)*.5,0,Z-10),FVector(450.-Right,1400,20));
+   Masonry(FVector(PassagePlan::StairX,(PassagePlan::StairTop-700.)*.5,Z-10),
+           FVector(PassagePlan::StairWidth,700.+PassagePlan::StairTop,20));
+   Masonry(FVector(PassagePlan::StairX,(PassagePlan::StairBottom+700.)*.5,Z-10),
+           FVector(PassagePlan::StairWidth,700.-PassagePlan::StairBottom,20));
    Masonry(FVector(600,0,Z-10),FVector(300,1400,20));
   }
   else
@@ -1656,14 +1683,35 @@ void ACryptGameMode::BeginPlay()
    Masonry(FVector(I*110,Side*700,1930),FVector(65,110,105));
   }
  }
- // Hidden basement with a continuous descending stair behind a sliding bookcase.
+ // The hidden stair ends before the back wall so a full capsule can turn on the landing.
  Masonry(FVector(0,0,-380),FVector(1500,1400,40));
  for(float Side:{-1.f,1.f})
  {
   Masonry(FVector(Side*750,0,-190),FVector(45,1400,380));
   Masonry(FVector(0,Side*700,-190),FVector(1500,45,380));
  }
- StairFlight(FVector(-500,600,-360),FVector(-500,100,0),255,22);
+ StairFlight(FVector(PassagePlan::StairX,PassagePlan::StairBottom,-PassagePlan::Drop),
+             FVector(PassagePlan::StairX,PassagePlan::StairTop,-2),PassagePlan::StairWidth,24);
+ // The slope is a thin collision slab. Fill its underside so the player
+ // cannot walk through the solid sides of the staircase from the cellar.
+ for(int32 J=0;J<7;++J)
+ {
+  const double Span=PassagePlan::Run/8.;
+  const double H=(7-J)*PassagePlan::Drop/8.-5.;
+  Masonry(FVector(PassagePlan::StairX,PassagePlan::StairTop+(J+.5)*Span,H*.5-PassagePlan::Drop),
+          FVector(PassagePlan::StairWidth-2.,Span,H));
+ }
+ if(auto* Light=GetWorld()->SpawnActor<APointLight>(CastleCenter+FVector(-250,480,-115),FRotator::ZeroRotator))
+ {
+  if(auto* Lamp=Light->FindComponentByClass<UPointLightComponent>())
+  {
+   Lamp->SetMobility(EComponentMobility::Movable);
+   Lamp->SetIntensity(3800.f);
+   Lamp->SetLightColor(FLinearColor(1.f,.57f,.24f));
+   Lamp->SetAttenuationRadius(880.f);
+   Lamp->SetCastShadows(false);
+  }
+ }
  auto* Shape=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
  auto* ShapeMat=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
  const auto MovingPiece=[&](FVector At,FVector Size,FLinearColor Tint)->AStaticMeshActor*
@@ -1676,20 +1724,14 @@ void ACryptGameMode::BeginPlay()
   return A;
  };
  // Normal stone slab conceals the basement stair until discovered.
- auto* HiddenFloor=MovingPiece(FVector(-500,350,-10),FVector(300,500,20),FLinearColor::White);
+ auto* HiddenFloor=MovingPiece(FVector(PassagePlan::StairX,PassagePlan::StairY,-10),
+                              FVector(PassagePlan::StairWidth,PassagePlan::Run,20),FLinearColor::White);
  if(HiddenFloor)
  {
   HiddenFloor->GetStaticMeshComponent()->SetMaterial(0,Stone);
   HiddenFloor->Tags.Add(TEXT("CastleHiddenFloor"));
-  FTimerHandle FloorTimer;
-  GetWorldTimerManager().SetTimer(FloorTimer,FTimerDelegate::CreateWeakLambda(HiddenFloor,[this,HiddenFloor]()
-  {
-   auto* PC=GetWorld()->GetFirstPlayerController();
-   auto* Hero=PC?Cast<ACryptHero>(PC->GetPawn()):nullptr;
-   if(!Hero) return;
-   HiddenFloor->SetActorHiddenInGame(Hero->bCastlePassageOpen);
-   HiddenFloor->SetActorEnableCollision(!Hero->bCastlePassageOpen);
-  }),.1f,true);
+  PassageBlast::Mark(HiddenFloor,true);
+  PassageSeals.Add(HiddenFloor);
  }
  // Fifth-storey concealed chamber: divide the west side with a doorway.
  const float TopZ=4*Storey;
@@ -1727,23 +1769,35 @@ void ACryptGameMode::BeginPlay()
    }
   }),.05f,true);
  }
- // The moat is composed of four noncolliding animated water surfaces.
- if(Shape)
+ // A single open ring avoids the duplicate translucent faces of flattened
+ // cubes. Carry the same projected ripple coordinates around every corner.
+ if(River)
  {
-  for(float Side:{-1.f,1.f})
+  if(auto* Moat=CreateSurface(GetWorld(),TEXT("CastleMoat"),false))
   {
-   for(bool bX:{false,true})
+   TArray<FVector> V,N;
+   TArray<FVector2D> UV;
+   TArray<int32> Faces;
+   TArray<FLinearColor> Depth;
+   for(double Radius:{1320.,1380.,1560.,1770.,1940.,2040.})
    {
-    const FVector At=bX?FVector(Side*1660,0,CryptWorld::MoatSurface):FVector(0,Side*1660,CryptWorld::MoatSurface);
-    const FVector Size=bX?FVector(560,3880,4):FVector(2760,560,4);
-    if(auto* A=GetWorld()->SpawnActor<AStaticMeshActor>(CastleCenter+At,FRotator::ZeroRotator))
+    const int32 Base=V.Num();
+    for(int32 Corner=0;Corner<4;++Corner)
     {
-     auto* C=A->GetStaticMeshComponent();C->SetMobility(EComponentMobility::Movable);C->SetStaticMesh(Shape);
-     C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-     if(River) C->SetMaterial(0,River);
-     A->SetActorScale3D(Size/100.);C->SetMobility(EComponentMobility::Static);
+     const double X=(Corner==0 || Corner==3)?-Radius:Radius;
+     const double Y=Corner<2?-Radius:Radius;
+     V.Add(CastleCenter+FVector(X,Y,CryptWorld::MoatSurface));
+     N.Add(FVector::UpVector);
+     UV.Emplace(X/800.,Y/800.);
+     Depth.Emplace(0.f,(Radius<1380. || Radius>1940.) ? 0.f : 1.f,0.f,1.f);
+     if(Base==0) continue;
+     const int32 A=Base+Corner,B=Base+(Corner+1)%4;
+     Faces.Append({A-4,B-4,A,A,B-4,B});
     }
    }
+   Moat->CreateMeshSection_LinearColor(0,V,Faces,N,UV,Depth,{},false);
+   Moat->SetMaterial(0,River);
+   Moat->SetCastShadow(false);
   }
  }
  // West drawbridge pivots about the wall-side hinge; automatic approach sensor.
@@ -1958,7 +2012,7 @@ void ACryptGameMode::BeginPlay()
  Frontier::SpawnBeacon(GetWorld(),FVector(Cape.x,Cape.y,Frontier::Elevation(Cape)),Stone,false);
  Frontier::SpanRiver(GetWorld(),Stone,Cobble);
  Country=MakeShared<FFrontierStream>(GetWorld(),Overworld?Overworld:Grass,Stone,Cobble,
-                                    Canal.IsValid()?Canal.Get():River,Falls);
+                                    River,Falls,SeaMaterial?SeaMaterial:River);
  FTimerHandle CountryTimer;
  GetWorldTimerManager().SetTimer(CountryTimer,FTimerDelegate::CreateWeakLambda(this,[this]()
  {

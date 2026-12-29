@@ -127,31 +127,44 @@ return Texture2DSample(Stone, StoneSampler, coordinates.yz).rgb * weights.x
     MATERIALS.recompile_material(asset)
 
 
-def water_material(name, waterfall):
-    asset = material(name)
+def fleet_material():
+    # One lit draw per ship. Local UVs stay with the sailing ship as it turns.
+    # Vertex RGB carries stain and livery. Alpha selects wood, cloth, fittings
+    # or lanterns. Stretch the existing grain masks along each run of planking.
+    asset = material("M_FleetLivery")
+    asset.set_editor_property("two_sided", True)
+    tint = node(asset, unreal.MaterialExpressionVertexColor)
     uv = node(asset, unreal.MaterialExpressionTextureCoordinate)
-    time = node(asset, unreal.MaterialExpressionTime)
-    waves = node(asset, unreal.MaterialExpressionCustom)
-    waves.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
-    inputs = []
-    for label in ("UV", "Clock"):
-        item = unreal.CustomInput()
-        item.set_editor_property("input_name", label)
-        inputs.append(item)
-    waves.set_editor_property("inputs", inputs)
-    waves.set_editor_property("code", """
-float t = Clock * SPEED;
-float crossflow = sin(UV.x * 47.0 + UV.y * 6.0 - t);
-float ripples = sin(UV.y * 10.0 - t * 2.0 + crossflow * 0.65);
-float edge = smoothstep(0.72, 0.99, abs(UV.x * 2.0 - 1.0));
-float foam = smoothstep(0.72, 0.98, ripples * 0.58 + crossflow * 0.42 + BIAS);
-float3 body = lerp(float3(0.022, 0.095, 0.12), float3(0.10, 0.33, 0.36), ripples * 0.28 + 0.45);
-return lerp(body, float3(0.72, 0.87, 0.85), saturate(foam * 0.82 + edge * 0.65));
-""".replace("SPEED", "4.8" if waterfall else "1.8").replace("BIAS", "0.42" if waterfall else "0.0"))
-    connect(uv, "", waves, "UV")
-    connect(time, "", waves, "Clock")
-    output(waves, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    MATERIALS.set_material_usage(asset, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
+    grit = node(asset, unreal.MaterialExpressionTextureSample)
+    grit.set_editor_property("texture", ASSETS.load_asset(f"{DESTINATION}/T_FordGrit"))
+    grit.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
+    connect(uv, "", grit, "")
+
+    def paint(prop, code, **ports):
+        expr = node(asset, unreal.MaterialExpressionCustom)
+        expr.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+        pins = []
+        for key in ports:
+            pin = unreal.CustomInput()
+            pin.set_editor_property("input_name", key)
+            pins.append(pin)
+        expr.set_editor_property("inputs", pins)
+        expr.set_editor_property("code", code)
+        for key, (source, outlet) in ports.items():
+            connect(source, outlet, expr, key)
+        output(expr, "", prop)
+
+    paint(unreal.MaterialProperty.MP_BASE_COLOR, """
+float planks = Coord.y * 5.0;
+float seam = abs(frac(planks + .5) - .5);
+float antialias = clamp(fwidth(planks), .002, .25);
+float groove = 1. - smoothstep(.024 - antialias, .024 + antialias, seam);
+float timber = (.79 + .42 * Grain.r + .32 * (Grain.b - .5)) * (1. - .54 * groove);
+float canvas = .84 + .24 * Grain.r + .08 * Grain.b;
+return Paint.rgb * (Kind < .16 ? timber : (Kind < .5 ? canvas : 1.));
+""", Paint=(tint, ""), Kind=(tint, "A"), Coord=(uv, ""), Grain=(grit, "RGB"))
+    paint(unreal.MaterialProperty.MP_EMISSIVE_COLOR,
+          "return Paint.rgb * (2.1 * step(.9, Kind));", Paint=(tint, ""), Kind=(tint, "A"))
     MATERIALS.recompile_material(asset)
 
 
@@ -165,8 +178,6 @@ with TemporaryDirectory() as directory:
     projected_material(stone, "M_CastleStone", 275)
     projected_material(cobble, "M_Cobblestone", 210)
     projected_material(dirt, "M_Dirt", 320)
-    water_material("M_River", False)
-    water_material("M_Waterfall", True)
     import runpy
     canal = runpy.run_path(str(Path(__file__).with_name("canal_surface.py")))
     canal["build"](unreal, DESTINATION, directory, node, connect, output)
@@ -175,6 +186,7 @@ with TemporaryDirectory() as directory:
                   grass, grass_normal, dirt, cobble)
     frontier = runpy.run_path(str(Path(__file__).with_name("frontier_ground.py")))
     frontier["build"](unreal, DESTINATION, node, connect, output, grass, grass_normal, dirt)
+    fleet_material()
     satchel_task = unreal.AssetImportTask()
     satchel_task.filename = str(Path(__file__).resolve().parents[1] / "Art" / "T_Satchel.png")
     satchel_task.destination_path = DESTINATION

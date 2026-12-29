@@ -7,6 +7,41 @@
 
 namespace Frontier
 {
+// Reuse the ground samples and triangle diagonals so foam follows the
+// actual shore, including island stacks and every pier. A dry tile creates
+// no water component. No water collision or per-frame mesh uploads.
+inline void AddSeaReach(AActor* Owner,const TArray<FVector>& Bed,const TArray<int32>& Faces,UMaterialInterface* Ocean)
+{
+ if(!Ocean || !Bed.ContainsByPredicate([](const FVector& P){return P.Z<Sea+30.;})) return;
+ static_assert(Tile==25600 && Step==400,"Open-sea wavelength and texture units use the 256 metre grid");
+ TArray<FVector> V,N;
+ TArray<FVector2D> UV;
+ TArray<FLinearColor> Masks;
+ V.Reserve(Bed.Num()); N.Reserve(Bed.Num()); UV.Reserve(Bed.Num()); Masks.Reserve(Bed.Num());
+ for(const FVector& P:Bed)
+ {
+  V.Emplace(P.X,P.Y,Sea);
+  N.Add(FVector::UpVector);
+  // Local coordinates keep half-precision texture sampling usable even
+  // forty kilometres out. Adjacent tiles differ by one complete period.
+  UV.Emplace(P.X/Tile-.5,P.Y/Tile-.5);
+  const double Depth=Sea-P.Z;
+  Masks.Emplace(0.f,float(std::clamp((Depth+400.)/2200.,0.,1.)),
+                    float(std::clamp((Depth+225.)/600.,0.,1.)),1.f);
+ }
+ auto* Water=NewObject<UProceduralMeshComponent>(Owner);
+ Owner->AddInstanceComponent(Water);
+ Water->SetupAttachment(Owner->GetRootComponent());
+ Water->SetMobility(EComponentMobility::Static);
+ Water->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ Water->SetCanEverAffectNavigation(false);
+ Water->SetCastShadow(false);
+ Water->SetTranslucentSortPriority(-1);
+ Water->RegisterComponent();
+ Water->CreateMeshSection_LinearColor(0,V,Faces,N,UV,Masks,{},false);
+ Water->SetMaterial(0,Ocean);
+}
+
 // Clip the mesh to the streamed tile. Sampling the same global grid on
 // both sides of every edge keeps the surface and flow continuous.
 inline void AddRiverReach(AActor* Owner,FVector Origin,UMaterialInterface* Water,UMaterialInterface* Whitewater)
@@ -28,6 +63,8 @@ inline void AddRiverReach(AActor* Owner,FVector Origin,UMaterialInterface* Water
   int32* next=Indices[1-x%2];
   for(int32 i=0;i<=Side;++i) next[i]=INDEX_NONE;
   if(wx<LandSouth || middle<Origin.Y-28000. || middle>Origin.Y+Tile+28000.) continue;
+  // Below the lowest falls the sea mesh already occupies the channel.
+  if(RiverLevel(wx+200.)<=Sea) continue;
   const bool cascade=RiverLevel(wx+500.)>RiverLevel(wx-300.)+1.;
   auto& faces=cascade?Rapids:Still;
   for(int32 y=0;y<Side;++y)
@@ -40,13 +77,16 @@ inline void AddRiverReach(AActor* Owner,FVector Origin,UMaterialInterface* Water
     const Point p{Origin.X+i*200.,Origin.Y+j*200.};
     const double h=RiverLevel(p.x),width=WaterWidth(p);
     const double grade=(RiverLevel(p.x+100.)-RiverLevel(p.x-100.))/200.;
-    const double across=RiverOffset(p)/width;
+    // Map by distance instead of stretching the channel to a single UV.
+    // On every tile the signed, centred 8 m UVs wrap by exactly 32.
+    const double u=(j*200.-Tile*.5)/800.,v=(Tile*.5-i*200.)/800.;
     // The last reach joins the ocean plane. A small bias avoids z fighting.
     row[j]=V.Emplace(i*200.,j*200.,h+2.);
     N.Add(FVector(-grade,0,1).GetSafeNormal());
-    UV.Emplace(.5+across*.50,(SpringX-p.x)*.001);
+    UV.Emplace(u,v);
     const double deep=1.-Smooth(width-650.,width+120.,ChannelDistance(p));
-    Masks.Emplace(.026f,float(deep),.27f,1.f);
+    const double turbulence=Smooth(0.,.06,(RiverLevel(p.x+2400.)-h)/2400.);
+    Masks.Emplace(float(turbulence),float(deep),0.f,1.f);
     return row[j];
    };
    const int32 a=add(current,x,y),b=add(next,x+1,y),c=add(current,x,y+1),d=add(next,x+1,y+1);

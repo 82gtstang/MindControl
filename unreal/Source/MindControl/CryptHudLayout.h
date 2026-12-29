@@ -115,7 +115,18 @@ struct FCryptHudLayout
   return InSatchel(.215f+.1425f*Index,.61f);
  }
 
- FVector2D BombCenter() const {return InSatchel(.5f,.79f);}
+ FVector2D BombCenter() const {return InSatchel(.33f,.79f);}
+ FVector2D InnTab() const {return InSatchel(.75f,.79f);}
+ FVector2D InnTabSize() const {return SatchelSize*FVector2D(.30f,.093f);}
+ FVector2D InnRow(int32 Index) const
+ {
+  if(Index==0) return InSatchel(.50f,.235f);
+  return InSatchel((Index%2)?.286f:.714f,.38f+.145f*((Index-1)/2));
+ }
+ FVector2D InnRowSize(int32 Index) const
+ {
+  return SatchelSize*FVector2D(Index?.40f:.828f,.122f);
+ }
  FVector2D BombSize() const {return SatchelSize*FVector2D(.48f,.093f);}
  bool HitBomb(FVector2D P) const {return HitSkillControl(P,BombCenter(),BombSize());}
 

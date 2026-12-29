@@ -11,6 +11,7 @@
 #include "Spellcraft.h"
 #include "QuickSpells.h"
 #include "TravelCamera.h"
+#include "TravelMap.h"
 #include "CryptHero.generated.h"
 namespace SpellCastVisual { struct FPlayback; }
 
@@ -143,6 +144,10 @@ public:
  bool IsTorchEquipped() const { return bTorchEquipped; }
  void ToggleTorch();
  bool bGearPage=false;
+ bool bInnTravel=false;
+ TravelMap::Gesture MapGesture;
+ bool PressMap(int32 Finger,FVector2D Point,const struct FCryptHudLayout& Layout);
+ void TravelToInn(int32 Destination);
  int32 MerchantId=INDEX_NONE;
  const class ACryptMonster* GetCombatEnemy() const;
  void NoticeEnemy(class ACryptMonster* Enemy);
@@ -165,7 +170,7 @@ public:
  UPROPERTY(BlueprintReadOnly) bool bSwordEquipped = false;
  UPROPERTY(BlueprintReadOnly) int32 TreasureCount = 0;
  UPROPERTY(BlueprintReadOnly) bool bInventoryOpen = false;
- UFUNCTION(BlueprintCallable) void ToggleInventory() { if(IsSeated() || IsPreviewingSkill()) return; if(bSpellBookOpen || bReagentShop){CloseBook();return;} SkillDrag.cancel(); CancelSwordInput(); EndBowAim(false); bInventoryOpen = !bInventoryOpen; SkillPage=SkillDetail=INDEX_NONE; bAudioSettings=false; bSatchelJournal=false; bGearPage=false; MerchantId=INDEX_NONE; InspectedItem.Reset(); }
+ UFUNCTION(BlueprintCallable) void ToggleInventory() { if(IsSeated() || IsPreviewingSkill()) return; if(bSpellBookOpen || bReagentShop){CloseBook();return;} SkillDrag.cancel(); CancelSwordInput(); EndBowAim(false); bInventoryOpen = !bInventoryOpen; SkillPage=SkillDetail=INDEX_NONE; bAudioSettings=false; bSatchelJournal=false; bGearPage=false; bInnTravel=false; MapGesture.reset(); MerchantId=INDEX_NONE; InspectedItem.Reset(); }
  UFUNCTION(BlueprintCallable) void AddTreasure(int32 Amount = 1) { TreasureCount += Amount; }
  void TouchPressed(ETouchIndex::Type FingerIndex, FVector Location);
  void TouchReleased(ETouchIndex::Type FingerIndex,FVector Location);
@@ -198,6 +203,8 @@ protected:
  AActor* FindBoardableShip() const;
  void UpdateSailing(float DeltaSeconds);
  TWeakObjectPtr<AActor> SailingShip;
+ FTransform Embarkation=FTransform::Identity;
+ bool bWasClaimed=false;
  float SailThrottle=0.f;
  float HelmInput=0.f;
  float ShipSpeed=0.f;

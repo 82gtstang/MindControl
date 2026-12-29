@@ -17,15 +17,33 @@ inline Point Bearing(double sector)
  const double a=sector*.7853981633974483;
  return {std::cos(a),std::sin(a)};
 }
-enum Building { Low, Mid, Tall, Temple, Guild, Store, Smith, Armory, Arcane, Types };
+enum Building { Low, Mid, Tall, Temple, Guild, Store, Smith, Armory, Arcane, Inn, Types };
 struct House {const char* mesh;double halfWidth,halfDepth;};
 inline constexpr House Models[]={
  {"H5_Cottage_OneStory",498,606},{"H5_Cottage_TwoStory",576,660},{"H5_Cottage",603,703},
  {"Town_Temple",648,849},{"Guild_Hall",826,635},{"General_Store",676,535},
- {"Blacksmith_Shop",753,903},{"A2_Armory",753,903},{"Sorcerer_Shop",753,903}};
+ {"Blacksmith_Shop",753,903},{"A2_Armory",753,903},{"Sorcerer_Shop",753,903},
+ {"Stag_Inn",1010,735}};
 static_assert(sizeof(Models)/sizeof(*Models)==Types);
 
 struct Lot {Point base,front;Building kind;};
+// One inn on the outer crescent per district. The same plot drives mesh,
+// path, sign and travel. Land facing the front door on the paved approach.
+inline constexpr int InnWard(int town) {return (3*town+1)%8;}
+inline constexpr double OuterRoad(int town) {return 10050.+(town*263)%350;}
+inline constexpr double InnRadius(int town) {return OuterRoad(town)+1710.;}
+inline Lot InnLot(int town)
+{
+ const auto outward=Bearing(InnWard(town)+.5);
+ return {Shift({},outward,InnRadius(town)),{-outward.x,-outward.y},Inn};
+}
+inline Point InnApproach(int town)
+{
+ const auto lot=InnLot(town);
+ const auto offset=Shift(lot.base,lot.front,Models[Inn].halfDepth+325.);
+ const auto center=Towns[town].center;
+ return {center.x+offset.x,center.y+offset.y};
+}
 enum Street { Path, Crescent, Avenue };
 struct Lane {Point start,axis;double length,width;Street kind;};
 struct Plant {Point at;bool tree;int kind;double scale,yaw;};
@@ -70,7 +88,7 @@ struct Layout
   constexpr int doubleRow[]={0x55,0xe3,0x99,0xb6,0x4d,0x1e,0xae,0xf1};
   constexpr int orchard[]={0x65,0xc2,0x1e,0xb1,0x3a,0x55,0x83,0x2c};
   const double inner=5580.+(town*137)%210;
-  const double outer=10050.+(town*263)%350;
+  const double outer=OuterRoad(town);
   for(int ward=0;ward<8;++ward)
   {
    const auto ray=Bearing(ward),n=Bearing(ward+.5),side=Right(n);
@@ -127,7 +145,8 @@ struct Layout
    for(int k=0;k<3;++k)
    {
     const double offset=(k-1)*(1840.+key%210);
-    if(k==grove) plant(outer+1690.,offset,true,Signature[town]);
+    if(k==1 && ward==InnWard(town)) house(InnRadius(town),0.,false,outer,Inn);
+    else if(k==grove) plant(outer+1690.,offset,true,Signature[town]);
     else house(outer+1540.+(key+k*197)%335,offset,false,outer,cottage(4+k));
    }
    for(int k=0;k<3;++k)

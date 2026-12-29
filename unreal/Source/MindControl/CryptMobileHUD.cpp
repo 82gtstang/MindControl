@@ -8,6 +8,7 @@
 #include "CryptMonster.h"
 #include "CryptDungeons.h"
 #include "CryptHudLayout.h"
+#include "TravelMapLayout.h"
 #include "CryptWorldLayout.h"
 #include "FrontierTownPlan.h"
 #include "RavenshollowPlan.h"
@@ -27,7 +28,6 @@ namespace EldenChart
 using Frontier::Point;
 constexpr int Width=930,Height=672;
 constexpr double SpanX=Frontier::MaxX-Frontier::MinX,SpanY=Frontier::MaxY-Frontier::MinY;
-constexpr double Ratio=SpanY/SpanX;
 static_assert(Width*SpanX==Height*SpanY);
 struct Dye
 {
@@ -379,16 +379,15 @@ void ACryptMobileHUD::DrawHUD()
   return;
  }
  // North is +X. Both scales use the same live roads, footprints, quest targets and walls.
- const float CompassRadius=FMath::Min(FMath::Min(float(Layout.MapSize.Y)*.5f,H*.119f),W*.09f);
- const FVector2D CompassCenter(Layout.RightThumbCenter.X,CompassRadius+15*S);
- const auto InRaven=[](double X,double Y)
- {
-  return X>=-42500. && X<=-4000. && Y>=-14600. && Y<=12800.;
- };
+ const auto HeroPosition=Hero->GetActorLocation();
+ const int32 Chart=Hero->GetChartIndex();
+ const TravelMap::Layout PaperMap(Layout,HeroPosition.X,HeroPosition.Y,Chart!=INDEX_NONE);
+ const bool bPinned=Hero->MapGesture.pinned(GetWorld()->GetRealTimeSeconds());
+ const TCHAR* PinHint=bPinned?TEXT("Pinned   /   Tap map to close"):TEXT("Hold for 4 seconds to pin");
  const auto RavenCompass=[&](bool bAtPoker,bool bAtlas=false)
  {
-  const float R=CompassRadius,Inner=R-7*S;
-  const FVector2D C=CompassCenter;
+  const float R=PaperMap.radius,Inner=R-7*S;
+  const FVector2D C=PaperMap.compass;
   FVector P=bAtPoker?FVector(CryptWorld::GildedCrownX,CryptWorld::GildedCrownY,0):Hero->GetActorLocation();
   const bool bFollow=!bAtlas && !bAtPoker;
   if(bFollow)
@@ -400,11 +399,9 @@ void ACryptMobileHUD::DrawHUD()
   }
   else CompassView.reset();
   // Fit the page in the clear space between the log, action buttons and quick slots.
-  const float LeftEdge=Layout.LogOrigin.X+Layout.LogSize.X+8*S;
-  const float RightEdge=Layout.Skill.X-Layout.Radius-8*S;
-  const float K=bAtlas?FMath::Min((RightEdge-LeftEdge)/1000.f,H*.77f/680.f):S;
+  const float K=bAtlas?PaperMap.atlasScale:S;
   if(K<=0.f) return;
-  const FVector2D Page((LeftEdge+RightEdge)*.5f-500*K,H*.49f-340*K);
+  const FVector2D Page=PaperMap.atlasCenter-FVector2D(500,340)*K;
   const auto At=[&](double X,double Y)->FVector2D
   {
    if(bAtlas) return Page+FVector2D(28.+(Y+14600.)*944./27400.,44.+(-4000.-X)*550./38500.)*K;
@@ -606,6 +603,7 @@ void ACryptMobileHUD::DrawHUD()
    const auto Planned=[&](RavenPlan::Point V){ return At(V.x,V.y); };
    Frame(Page.X+24*K,Page.Y+24*K,304*K,56*K,Paper,Sepia);
    Label(TEXT("Town of Ravenshollow"),Page+FVector2D(176,52)*K,256,30,Sepia);
+   Plate(Page+FVector2D(580,30)*K,422,PinHint,Sepia,Gold);
 
    const FVector2D North=Page+FVector2D(934,68)*K;
    Disk(North,42*K,Sepia);Disk(North,39*K,Paper);
@@ -675,7 +673,7 @@ void ACryptMobileHUD::DrawHUD()
   Hero->GetQuestMapMarkers(Markers);
   for(const auto& M:Markers)
   {
-   if(!InRaven(M.Location.X,M.Location.Y)) continue;
+   if(!TravelMap::InRaven(M.Location.X,M.Location.Y)) continue;
    const auto V=At(M.Location.X,M.Location.Y);
    if(!Inside(V,8*K)) continue;
    Disk(V,(bAtlas?8:4)*K,Sepia);Disk(V,(bAtlas?5:2.5f)*K,Gold);
@@ -1253,43 +1251,20 @@ void ACryptMobileHUD::DrawHUD()
   return;
  }
 
- const FVector2D Origin=Layout.MapOrigin,Size=Layout.MapSize;
- const int32 Chart=Hero->GetChartIndex();
- const FVector HeroPosition=Hero->GetActorLocation();
- const bool bRaven=InRaven(HeroPosition.X,HeroPosition.Y);
- // Keep dungeons and quest pins readable at valley scale, independent of the outer sea.
  constexpr double ValleyLimit=Frontier::Core;
- const bool bFrontier=Frontier::Extent({HeroPosition.X,HeroPosition.Y})>ValleyLimit;
- bool bShowWorld=false,bShowAtlas=false;
+ const bool bRaven=PaperMap.town,bFrontier=PaperMap.frontier;
+ const auto OpenMap=Hero->MapGesture.page;
+ const bool bShowWorld=OpenMap==TravelMap::Page::Realm;
+ const bool bShowAtlas=OpenMap==TravelMap::Page::Town;
+ const bool bShowDepths=OpenMap==TravelMap::Page::Dungeon;
+ const FVector2D Size=bShowDepths?PaperMap.depthSize:Layout.MapSize;
+ const FVector2D Origin=bShowDepths?PaperMap.center-Size*.5:Layout.MapOrigin;
  if(Chart==INDEX_NONE && !Hero->bInventoryOpen && SatchelOpen<=0.f && Hero->Dialogue.IsEmpty())
  {
-  // Preserve the Ravenshollow hold gesture. A separate world tab is available
-  // from both local maps. Outside the valley the map itself is the hold target.
-  const float TabW=FMath::Min(124*S,W*.125f),TabH=FMath::Min(48*S,H*.063f);
-  const float Edge=bRaven?CompassCenter.X-CompassRadius:Origin.X;
-  const FVector2D Tab(Edge-8*S-TabW*.5f,FMath::Max(float(Origin.Y+Size.Y*.58f),96*S+TabH*.5f));
-  const FVector2D Hint=Tab-FVector2D(0,TabH*.93f);
-  const auto Hold=[&](FVector2D P)
-  {
-   if(bRaven && ((P-CompassCenter).SizeSquared()<FMath::Square(CompassRadius) ||
-                 (FMath::Abs(P.X-Hint.X)<=TabW*.5f && FMath::Abs(P.Y-Hint.Y)<=TabH*.35f))) bShowAtlas=true;
-   if(bFrontier ? (P.X>=Origin.X && P.Y>=Origin.Y && P.X<=Origin.X+Size.X && P.Y<=Origin.Y+Size.Y)
-                : (FMath::Abs(P.X-Tab.X)<=TabW*.5f && FMath::Abs(P.Y-Tab.Y)<=TabH*.5f)) bShowWorld=true;
-  };
-  if(auto* Controller=GetOwningPlayerController())
-  {
-   float X=0,Y=0;
-   for(int32 I=0;I<=int32(ETouchIndex::Touch10);++I)
-   {
-    bool bDown=false;
-    Controller->GetInputTouchState(ETouchIndex::Type(I),X,Y,bDown);
-    if(bDown) Hold(FVector2D(X,Y));
-   }
-   if(Controller->IsInputKeyDown(EKeys::LeftMouseButton) && Controller->GetMousePosition(X,Y))
-    Hold(FVector2D(X,Y));
-  }
   if(!bFrontier && !bShowWorld && !bShowAtlas)
   {
+   const float TabW=PaperMap.tabW,TabH=PaperMap.tabH;
+   const FVector2D Tab=PaperMap.tab,Hint=PaperMap.hint;
    Frame(Tab.X-TabW*.5f,Tab.Y-TabH*.5f,TabW,TabH,Ink,Bronze);
    ActionLabel(TEXT("Hold for world"),Tab,TabW*.90f,TabH*.65f,Gold);
    if(bRaven)
@@ -1299,11 +1274,13 @@ void ACryptMobileHUD::DrawHUD()
    }
   }
  }
- const bool bExpandedMap=bShowWorld || bShowAtlas;
+ const bool bExpandedMap=bShowWorld || bShowAtlas || bShowDepths;
  if(Chart!=INDEX_NONE)
  {
   Frame(Origin.X,Origin.Y,Size.X,Size.Y,FLinearColor(.029f,.027f,.024f,.98f),Bronze);
   DrawText(CryptDungeons::Chambers[Chart].Name,Gold,Origin.X+9*S,Origin.Y+5*S,nullptr,.82f*S,false);
+  if(bShowDepths)
+   ActionLabel(PinHint,Origin+FVector2D(Size.X*.75,13*S),Size.X*.46,16*S,Gold);
   const FVector2D Cell((Size.X-16*S)/CryptDungeons::ChartColumns,
                         (Size.Y-30*S)/CryptDungeons::ChartRows);
   const FVector2D Grid=Origin+FVector2D(8*S,23*S);
@@ -1328,15 +1305,15 @@ void ACryptMobileHUD::DrawHUD()
    Stroke(Point+Direction*5*S,Point-Direction*3*S-Across*3*S,FLinearColor::White);
   }
  }
- else if(bShowWorld || bFrontier)
+ else if(bShowWorld || (bFrontier && !bShowAtlas))
  {
   // Keep metres square at every aspect ratio. On the road the minimap is a
   // scrolling crop, with a closer street plan on reaching a town. Holding
   // it reveals the whole realm, including the offset southern coastline.
-  const float D=bShowWorld?FMath::Min(W*.86f,float(H*.65*EldenChart::Ratio)):
+  const float D=bShowWorld?PaperMap.worldWidth:
                            FMath::Min(float(Size.X)*.64f,float(Size.Y));
-  const float ChartH=bShowWorld?float(D/EldenChart::Ratio):D;
-  const FVector2D C=bShowWorld?FVector2D(W*.5,H*.49):Origin+FVector2D(D*.5f,Size.Y*.5f);
+  const float ChartH=bShowWorld?PaperMap.worldHeight:D;
+  const FVector2D C=bShowWorld?PaperMap.center:Origin+FVector2D(D*.5f,Size.Y*.5f);
   int32 Ward=INDEX_NONE;
   if(!bShowWorld)
    for(int32 I=0;I<Frontier::Count;++I)
@@ -1394,6 +1371,12 @@ void ACryptMobileHUD::DrawHUD()
    for(const auto& Lot:Streets.lots)
    {
     const auto Pin=Local(Lot.base.x,Lot.base.y);
+    if(Lot.kind==Frontier::Borough::Inn)
+    {
+     Dot(Pin,D*.056f,Ink);
+     Icon(EIcon::Town,Pin,D*.041f,Gold);
+     continue;
+    }
     const bool bCivic=Lot.kind>=Frontier::Borough::Temple;
     DrawRect(bCivic?Gold:FLinearColor(.45f,.15f,.046f),Pin.X-D*.014,Pin.Y-D*.014,D*.028,D*.028);
    }
@@ -1564,7 +1547,8 @@ void ACryptMobileHUD::DrawHUD()
    AtlasText(TEXT("5 km"),Start+FVector2D(Bar+D*.043,0),D*.072f,D*.027f,Gold);
    const FString Footer=NearIsland==INDEX_NONE?FString(TEXT("Distances to towns and castles")):
     FString::Printf(TEXT("%s    /    %s"),*Nearest,*Route);
-   AtlasText(Footer,C+FVector2D(0,ChartH*.5+D*.024),D*.94f,D*.031f,Gold);
+   AtlasText(Footer,C+FVector2D(-D*.19,ChartH*.5+D*.024),D*.59f,D*.031f,Gold);
+   AtlasText(PinHint,C+FVector2D(D*.303,ChartH*.5+D*.024),D*.36f,D*.031f,Foam);
    return;
   }
   else
@@ -1583,7 +1567,7 @@ void ACryptMobileHUD::DrawHUD()
    Row(.84f,TEXT("Hold for world"),Gold);
   }
  }
- else if(bRaven)
+ else if(bRaven || bShowAtlas)
  {
   RavenCompass(false,bShowAtlas);
  }
@@ -1802,6 +1786,30 @@ void ACryptMobileHUD::DrawHUD()
     GetTextSize(Label,LabelWidth,LabelHeight,nullptr,TextScale);
     DrawText(Label,FLinearColor::White,Position.X-LabelWidth*.5f,Position.Y-LabelHeight*.5f,nullptr,TextScale,false);
    };
+   if(Hero->bInnTravel)
+   {
+    const float SW=Layout.SatchelSize.X,SH=Layout.SatchelSize.Y;
+    const auto Upper=Layout.InSatchel(.02f,.033f);
+    Frame(Upper.X,Upper.Y,.96f*SW,.96f*SH,Ink,Gold);
+    ActionLabel(TEXT("Teleport to an inn"),Layout.InSatchel(.35f,.102f),.56f*SW,.068f*SH,Gold);
+    GearControl(Layout.SkillBack(),TEXT("Back"));
+    for(int32 I=0;I<=Frontier::Count;++I)
+    {
+     const auto P=Layout.InnRow(I),Extent=Layout.InnRowSize(I);
+     const auto Stop=I?Frontier::Borough::InnApproach(I-1):Frontier::Point{CryptWorld::InnX,CryptWorld::InnY};
+     const FString Title=I?FString(UTF8_TO_TCHAR(Frontier::Towns[I-1].name)):FString(TEXT("Ravenshollow   /   The Stag Inn"));
+     const double Meters=Frontier::Span({HeroPosition.X,HeroPosition.Y},Stop)*.01;
+     const FString Distance=Meters<1000.?FString::Printf(TEXT("%.0f m"),Meters):FString::Printf(TEXT("%.1f km"),Meters*.001);
+     Frame(P.X-.5*Extent.X,P.Y-.5*Extent.Y,Extent.X,Extent.Y,Panel,Bronze);
+     Icon(EIcon::Town,P-FVector2D(Extent.X*.5-.05*SW,0),FMath::Min(.032f*SW,.038f*SH),Gold);
+     const auto Caption=P+FVector2D(.035*SW,0);
+     ActionLabel(Title,Caption-FVector2D(0,.021*SH),Extent.X-.122*SW,.055*SH,FLinearColor::White);
+     ActionLabel(Distance,Caption+FVector2D(0,.026*SH),Extent.X-.122*SW,.036*SH,Gold);
+    }
+    ActionLabel(Hero->InspectedItem.IsEmpty()?FString(TEXT("Tap a destination to travel")):Hero->InspectedItem,
+                Layout.InSatchel(.5f,.924f),.82f*SW,.048f*SH,Gold);
+    return;
+   }
    if(Hero->SkillPage!=INDEX_NONE)
    {
     const float SW=Layout.SatchelSize.X,SH=Layout.SatchelSize.Y;
@@ -2040,6 +2048,10 @@ void ACryptMobileHUD::DrawHUD()
 
    if(!Hero->bAudioSettings && !Hero->bSatchelJournal && !Hero->bGearPage)
    {
+    const auto InnButton=Layout.InnTab(),InnSize=Layout.InnTabSize();
+    Frame(InnButton.X-.5*InnSize.X,InnButton.Y-.5*InnSize.Y,InnSize.X,InnSize.Y,Ink,Gold);
+    Icon(EIcon::Town,InnButton-FVector2D(.33*InnSize.X,0),.29*InnSize.Y,Gold);
+    ActionLabel(TEXT("Inns"),InnButton+FVector2D(.10*InnSize.X,0),.59*InnSize.X,.62*InnSize.Y,Gold);
     const FVector2D BombPoint=Layout.BombCenter(),BombBounds=Layout.BombSize();
     Frame(BombPoint.X-.5*BombBounds.X,BombPoint.Y-.5*BombBounds.Y,BombBounds.X,BombBounds.Y,Ink,Bronze);
     Icon(EIcon::Bomb,BombPoint-FVector2D(BombBounds.X*.37,0),BombBounds.Y*.34,Gold);

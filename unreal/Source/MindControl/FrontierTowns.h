@@ -87,7 +87,8 @@ inline void WatchSquare(AActor* district,int town,FVector plaza)
 
 namespace Frontier
 {
-inline void SpawnTown(UWorld* World,int32 Index,UMaterialInterface* Stone,UMaterialInterface* Paving)
+inline void SpawnTown(UWorld* World,int32 Index,UMaterialInterface* Stone,UMaterialInterface* Paving,
+                      UMaterialInterface* water,UMaterialInterface* flow)
 {
  using namespace Borough;
  if(!World || Index<0 || Index>=Count) return;
@@ -198,8 +199,6 @@ inline void SpawnTown(UWorld* World,int32 Index,UMaterialInterface* Stone,UMater
  {
   auto* fountain=batch(RavenFair::Prop(TEXT("RoyalFountain")),nullptr,true,17000);
   if(fountain) fountain->AddInstance(FTransform(square),false);
-  auto* flow=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Environment/MindControl/M_Waterfall.M_Waterfall"));
-  auto* water=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Environment/MindControl/M_River.M_River"));
   if(auto* falls=batch(RavenFair::Prop(TEXT("Cascade")),flow,false,7600,false))
    falls->AddInstance(FTransform(square),false);
   auto* pools=batch(drum,water,false,7600,false);
@@ -257,7 +256,8 @@ inline void SpawnTown(UWorld* World,int32 Index,UMaterialInterface* Stone,UMater
  // Put signs on their own posts. No traces through unregistered components
  // and no story actors or quest triggers duplicated from the original town.
  const TCHAR* trade[]={TEXT("Sign_Guild"),TEXT("Sign_GeneralStore"),TEXT("Sign_Blacksmith"),
-                       TEXT("Sign_Armory"),TEXT("Sign_Sorcerer")};
+                       TEXT("Sign_Armory"),TEXT("Sign_Sorcerer"),TEXT("Sign_Inn")};
+ static_assert(UE_ARRAY_COUNT(trade)==Types-Guild);
  for(const auto& lot:layout.lots)
  {
   if(lot.kind<Guild) continue;
@@ -309,7 +309,7 @@ inline void SpawnTown(UWorld* World,int32 Index,UMaterialInterface* Stone,UMater
   group->BuildTreeIfOutdated(true,true);
  }
  WatchSquare(district,Index,origin+square);
- UE_LOG(LogTemp,Display,TEXT("Frontier %s built with %d homes, six landmarks and four market stalls"),
-        UTF8_TO_TCHAR(Towns[Index].name),int32(layout.lots.size())-6);
+ UE_LOG(LogTemp,Display,TEXT("Frontier %s built with %d homes, one inn, six landmarks and four market stalls"),
+        UTF8_TO_TCHAR(Towns[Index].name),int32(layout.lots.size())-7);
 }
 }

@@ -6,7 +6,13 @@ namespace Frontier::Country
 {
 // All distances are in world centimetres. One holding and a few small
 // stands per tile keep the mobile landscape bounded even along long roads.
-enum class Kind { Empty, Field, Windmill, Abbey, Pines, Heath, Tor };
+enum class Kind { Empty, Field, Windmill, Abbey, Homestead, Pines, Heath, Tor };
+// Keep the one ruined abbey on the western approach to the original valley.
+// The other small roadside plots use completed one-, two- and three-storey homes.
+inline constexpr int CottageStyle(int ix,int iy)
+{
+ return int(((std::uint32_t(ix)*747796405u)^(std::uint32_t(iy)*2891336453u))%3u);
+}
 struct Site
 {
  Kind kind=Kind::Empty;
@@ -17,7 +23,7 @@ struct Site
   switch(kind)
   {
    case Kind::Field: case Kind::Windmill: return 2180.;
-   case Kind::Abbey: return 1470.;
+   case Kind::Abbey: case Kind::Homestead: return 1470.;
    case Kind::Pines: return 1530.;
    case Kind::Heath: return 620.;
    case Kind::Tor: return 520.;
@@ -82,15 +88,16 @@ struct Plan
                     Span(mid,Towns[6].center)<239000. || Span(mid,Towns[3].center)<221000.;
   const bool parish=TownRange(mid)<113000.;
   // Cereal fields are most common along the Greenmarket–Saltmere road.
-  // Between towns, favour the remains of stone arcades and wild heather.
+  // Between towns, scatter isolated homesteads among the heather.
   const double roll=dice();
   const bool farm=roll<(plains?.65:parish?.49:.13);
   const bool relics=Span(mid,Sheet(711.,641.))<107000. || Span(mid,Sheet(392.,749.))<132000. ||
                     Span(mid,Sheet(626.,1046.))<174000. || Span(mid,Sheet(1245.,858.))<132000.;
-  const bool ruin=!farm && roll>(relics?.70:plains?.93:parish?.96:.88);
-  const Kind feature=ruin?Kind::Abbey:dice()<(plains?.36:.28)?Kind::Windmill:Kind::Field;
+  const bool smallPlot=!farm && roll>(relics?.70:plains?.93:parish?.96:.88);
+  const Kind feature=smallPlot?(ix==-2 && iy==-4?Kind::Abbey:Kind::Homestead):
+                      dice()<(plains?.36:.28)?Kind::Windmill:Kind::Field;
   double best=1.e9;
-  if(farm || ruin)
+  if(farm || smallPlot)
    for(int i=0;i<25;++i)
    {
     const double x=3050.+(i%5)*4875.+(dice()-.5)*620.;
@@ -105,7 +112,7 @@ struct Plan
     for(Point delta: {Point{1800.,0.},Point{-1800.,0.},Point{0.,1800.},Point{0.,-1800.}})
     {
      const Point q{p.x+delta.x,p.y+delta.y};
-     if(std::abs(Elevation(q)-z)>(ruin?278.:173.) || !Open(q,550.)) gentle=false;
+     if(std::abs(Elevation(q)-z)>(feature==Kind::Abbey?278.:feature==Kind::Homestead?132.:173.) || !Open(q,550.)) gentle=false;
     }
     if(!gentle) continue;
     const double dx=TrailDistance({p.x-64.,p.y})-TrailDistance({p.x+64.,p.y});

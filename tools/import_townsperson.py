@@ -91,6 +91,14 @@ with tempfile.TemporaryDirectory(prefix="mindcontrol-entrances-") as folder:
     missing = [item.destination_name for item in tasks if not item.imported_object_paths]
     if missing:
         raise RuntimeError(f"Entrance models failed to import: {missing}")
+    # An auto hull would also fill in the arch and the gaps around the rim.
+    for task in tasks:
+        mesh = unreal.EditorAssetLibrary.load_asset(task.destination_path + "/" + task.destination_name)
+        body = mesh.get_editor_property("body_setup") if isinstance(mesh, unreal.StaticMesh) else None
+        if body is None:
+            raise RuntimeError("Missing entrance collision body for "+task.destination_name)
+        body.set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
+        unreal.EditorAssetLibrary.save_loaded_asset(mesh, only_if_is_dirty=False)
 unreal.EditorAssetLibrary.save_directory(destination + "/Entrances", only_if_is_dirty=False)
 def apply_enemy_surfaces(folder, names, directory):
     """Author shared mobile shaders and assign surface profiles to each FBX slot."""

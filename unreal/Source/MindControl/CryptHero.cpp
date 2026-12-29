@@ -18,6 +18,8 @@
 #include "Misc/ConfigCacheIni.h"
 #include "CryptMonster.h"
 #include "CryptDungeons.h"
+#include "PassagePlan.h"
+#include "PassageBlast.h"
 #include "CryptWorldLayout.h"
 #include "RavenshollowBanks.h"
 #include "Engine/StaticMeshActor.h"
@@ -28,6 +30,8 @@
 #include "CryptTownActor.h"
 #include "CryptSaveGame.h"
 #include "CryptHudLayout.h"
+#include "TravelMapLayout.h"
+#include "FrontierTownPlan.h"
 #include "Materials/MaterialInterface.h"
 #include "EngineUtils.h"
 #include "Camera/CameraComponent.h"
@@ -379,6 +383,7 @@ void ACryptHero::BeginPlay()
    SpellDrag.reset();
    SkillDrag.cancel();
    OrbitFinger=INDEX_NONE;
+   MapGesture.reset();
    if(IsLocallyControlled() && Health>0.f) SaveProgress();
   });
   FCoreDelegates::ApplicationWillDeactivateDelegate.AddWeakLambda(this,[this]()
@@ -392,6 +397,7 @@ void ACryptHero::BeginPlay()
    SpellDrag.reset();
    SkillDrag.cancel();
    OrbitFinger=INDEX_NONE;
+   MapGesture.reset();
    if(IsLocallyControlled() && Health>0.f) SaveProgress();
   });
   FTimerHandle AutosaveTimer;
@@ -404,6 +410,8 @@ void ACryptHero::BeginPlay()
 void ACryptHero::Tick(float DeltaSeconds)
 {
  Super::Tick(DeltaSeconds);
+ if(IsSeated() || bInventoryOpen || bSpellBookOpen || bReagentShop || bBowAiming || IsPreviewingSkill())
+  MapGesture.reset();
  if(IsPreviewingSkill())
  {
   SkillPreviewTime=FMath::Max(0.f,SkillPreviewTime-DeltaSeconds);
@@ -890,8 +898,25 @@ void ACryptHero::LookUpRate(float V)
  Controller->SetControlRotation(Aim);
 }
 
+bool ACryptHero::PressMap(int32 Finger,FVector2D Point,const FCryptHudLayout& Layout)
+{
+ if(IsSeated() || bInventoryOpen || bSpellBookOpen || bReagentShop || bBowAiming || IsPreviewingSkill()) return false;
+ if(!Dialogue.IsEmpty() && MapGesture.page==TravelMap::Page::Closed) return false;
+ const auto P=GetActorLocation();
+ const TravelMap::Layout Area(Layout,P.X,P.Y,ChartIndex!=INDEX_NONE);
+ return MapGesture.press(Finger,Area.target(Point),Area.onSheet(MapGesture.page,Point),GetWorld()->GetRealTimeSeconds());
+}
+
 void ACryptHero::AttackPressed()
 {
+ if(auto* PC=Cast<APlayerController>(GetController()))
+ {
+  float X=0.f,Y=0.f;
+  int32 W=0,H=0;
+  PC->GetViewportSize(W,H);
+  if(W>0 && H>0 && PC->GetMousePosition(X,Y) &&
+     PressMap(TravelMap::Mouse,FVector2D(X,Y),FCryptHudLayout(W,H))) return;
+ }
  if(EquippedWeapon==ECryptWeapon::Bow) BeginBowAim(INDEX_NONE);
  else if(EquippedWeapon==ECryptWeapon::Sword) BeginSwordInput(INDEX_NONE);
  else Attack();
@@ -899,6 +924,7 @@ void ACryptHero::AttackPressed()
 
 void ACryptHero::AttackReleased()
 {
+ if(MapGesture.release(TravelMap::Mouse,GetWorld()->GetRealTimeSeconds())) return;
  if(bBowAiming && BowAimFinger==INDEX_NONE) EndBowAim(true);
  EndSwordInput(INDEX_NONE);
 }
@@ -1386,7 +1412,12 @@ FString ACryptHero::GetInteractionLabel() const
  if(const auto* Seat=FindPokerSeat()) return Seat->ActorHasTag(TEXT("GildedCrownDiceSeat"))?TEXT("Join Crown Dice (free)"):TEXT("Sit at poker table (50 gold)");
  if(SailingShip.IsValid()) return TEXT("Dock near a pier | left stick sails and steers");
  if(FindBoardableShip()) return TEXT("Board sailing ship");
- if(FindSecret()) return TEXT("Inspect loose stone");
+ if(const AActor* Seal=FindSecret())
+ {
+  if(Seal->ActorHasTag(TEXT("CastleHiddenFloor")))
+   return BombCount>0?TEXT("Blast floor (1 bomb)"):TEXT("Cracked floor needs a bomb");
+  return BombCount>0?TEXT("Push stone or use bomb"):TEXT("Push loose stone");
+ }
  const FString Gathering=GatherLabel();
  if(!Gathering.IsEmpty()) return Gathering;
  bool Reagents=false;
@@ -1466,6 +1497,8 @@ bool ACryptHero::InteractWithShip()
  }
  AActor* Ship=FindBoardableShip();
  if(!Ship) return false;
+ Embarkation=Ship->GetActorTransform();
+ bWasClaimed=Ship->ActorHasTag(TEXT("ClaimedShip"));
  Ship->Tags.AddUnique(TEXT("ClaimedShip"));
  SailingShip=Ship;
  SailThrottle=HelmInput=ShipSpeed=0.f;
@@ -1523,6 +1556,7 @@ void ACryptHero::Interact()
  if(InteractWithShip()) return;
  if(AActor* Secret=FindSecret())
  {
+  if(Secret->ActorHasTag(TEXT("CastleHiddenFloor"))) { UseBomb(); return; }
   OpenSecrets.Add(FCString::Atoi(*Secret->Tags[1].ToString()));
   Secret->SetActorHiddenInGame(true);
   Secret->SetActorEnableCollision(false);
@@ -1810,6 +1844,16 @@ void ACryptHero::RestoreProgress()
  }
  // A restored traveller can be kilometres beyond the current streaming ring.
  auto* Mode=GetWorld()->GetAuthGameMode<ACryptGameMode>();
+ // Remove an already-breached slab before testing a save on its stairs.
+ if(Mode)
+  for(const auto& WeakSeal:Mode->PassageSeals)
+   if(AActor* Seal=WeakSeal.Get())
+   {
+    const bool bOpen=Seal->ActorHasTag(TEXT("CastleHiddenFloor")) ? Save->bCastlePassageOpen :
+     Seal->Tags.Num()>1 && Save->OpenSecrets.Contains(FCString::Atoi(*Seal->Tags[1].ToString()));
+    Seal->SetActorHiddenInGame(bOpen);
+    Seal->SetActorEnableCollision(!bOpen);
+   }
  const bool bReady=Mode && Mode->PrepareFrontier(Requested);
  const bool bRecovered=!bReady || !ClearHeroCapsule(this,Requested) || !TeleportTo(Requested,Save->HeroRotation,false,false);
  if(bRecovered)
@@ -1852,13 +1896,6 @@ void ACryptHero::RestoreProgress()
  Relics=Save->Relics;
  LogOffset=0;
  ChartIndex=INDEX_NONE;
- for(TActorIterator<AStaticMeshActor> It(GetWorld());It;++It)
-  if(It->ActorHasTag(TEXT("DungeonSecret")) && It->Tags.Num()>1)
-  {
-   const bool bOpened=OpenSecrets.Contains(FCString::Atoi(*It->Tags[1].ToString()));
-   It->SetActorHiddenInGame(bOpened);
-   It->SetActorEnableCollision(!bOpened);
-  }
  Health=Save->Version>=2 && FMath::IsFinite(Save->HeroHealth)?FMath::Clamp(Save->HeroHealth,1.f,100.f):100.f;
  Stamina=Save->Version>=2 && FMath::IsFinite(Save->HeroStamina)?FMath::Clamp(Save->HeroStamina,0.f,100.f):100.f;
  Mana=Save->Version>=2 && FMath::IsFinite(Save->HeroMana)?FMath::Clamp(Save->HeroMana,0.f,75.f):75.f;
@@ -1923,6 +1960,87 @@ int32 ACryptHero::GetPackedObjectiveCount(int32 Index) const
  return Index>=0 && Index<CryptQuests::Count && QuestState[Index]==1?QuestProgress[Index]:0;
 }
 
+void ACryptHero::TravelToInn(int32 Destination)
+{
+ if(!bInventoryOpen || !bInnTravel || Destination<0 || Destination>Frontier::Count ||
+    IsSeated() || Health<=0.f || IsPreviewingSkill()) return;
+ auto* World=GetWorld();
+ auto* Mode=World->GetAuthGameMode<ACryptGameMode>();
+ if(!Mode) return;
+ const FVector Previous=GetActorLocation();
+ FVector Start,Out;
+ FString InnName;
+ if(Destination==0)
+ {
+  Out=StagInn::Ready(World)?StagInn::Front:FVector(0,-1,0);
+  Start=FVector(CryptWorld::InnX,CryptWorld::InnY,CryptWorld::InnGround)+Out*1010.;
+  InnName=TEXT("Ravenshollow  /  The Stag Inn");
+ }
+ else
+ {
+  const int32 TownIndex=Destination-1;
+  const auto Landing=Frontier::Borough::InnApproach(TownIndex);
+  const auto Facing=Frontier::Borough::InnLot(TownIndex).front;
+  Out=FVector(Facing.x,Facing.y,0.);
+  Start=FVector(Landing.x,Landing.y,Frontier::TownZ);
+  InnName=FString(UTF8_TO_TCHAR(Frontier::Towns[TownIndex].name))+TEXT(" Inn");
+ }
+ const FRotator Look=(-Out).Rotation();
+ const double Half=GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+ const FCollisionQueryParams Query(SCENE_QUERY_STAT(InnArrival),false,this);
+ // A remote town can be many kilometres beyond the current streaming ring.
+ // Build the destination first, then check the ground, headroom and capsule.
+ bool bArrived=false;
+ if(Mode->PrepareFrontier(Start))
+ {
+  for(double Step:{0.,110.,-105.,220.,345.})
+  {
+   const FVector Spot=Start+Out*Step;
+   FHitResult FloorHit;
+   if(!World->LineTraceSingleByChannel(FloorHit,Spot+FVector(0,0,85.),Spot-FVector(0,0,125.),
+      ECC_Visibility,Query) || FloorHit.ImpactNormal.Z<.78 || FMath::Abs(FloorHit.ImpactPoint.Z-Spot.Z)>60.) continue;
+   const FVector Feet=FloorHit.ImpactPoint+FVector(0,0,Half+5.);
+   if(!ClearHeroCapsule(this,Feet) || !TeleportTo(Feet,Look,false,false)) continue;
+   bArrived=true;
+   break;
+  }
+ }
+ if(!bArrived)
+ {
+  Mode->PrepareFrontier(Previous);
+  InspectedItem=TEXT("Entrance blocked. Choose another inn.");
+  return;
+ }
+ // Leave a piloted vessel where it was boarded so no berth is lost.
+ if(auto* Ship=SailingShip.Get())
+ {
+  Ship->SetActorTransform(Embarkation,false,nullptr,ETeleportType::TeleportPhysics);
+  if(!bWasClaimed) Ship->Tags.Remove(FName(TEXT("ClaimedShip")));
+ }
+ SailingShip.Reset();
+ SailThrottle=HelmInput=ShipSpeed=SwimDepthInput=SwimBurstTime=SwimBurstCooldown=0.f;
+ bSwimmingPool=false;
+ OceanActionTime=StrikeDuration=PendingBlock=CombatEnemyTime=0.f;
+ CombatEnemy.Reset();
+ ResetSkillStrike();
+ SwordComboStep=0;
+ QueuedSwordModes.Reset();
+ StrikeTrail.Reset();
+ StopJumping();
+ MoveAxes=FVector2D::ZeroVector;
+ ConsumeMovementInputVector();
+ SetBase(nullptr);
+ GetCharacterMovement()->StopMovementImmediately();
+ GetCharacterMovement()->SetMovementMode(MOVE_Falling);
+ TravelView.reset();
+ if(Controller) Controller->SetControlRotation(FRotator(-12.,Look.Yaw,0.));
+ Dialogue.Reset();
+ DialogueTime=0.f;
+ ToggleInventory();
+ UpdateChart();
+ AppendEvent(FString(TEXT("Arrived at "))+InnName);
+}
+
 void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
 {
  if(IsPreviewingSkill() || SkillDrag.finger!=INDEX_NONE)return;
@@ -1982,6 +2100,7 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
    return;
   }
  }
+ if(PressMap(int32(FingerIndex),TouchPoint,Layout))return;
  if(BeginSpellDrag(int32(FingerIndex),W,H,TouchPoint))return;
  if(HandleBookTouch(W,H,TouchPoint))return;
  if(!bInventoryOpen && !bBowAiming)
@@ -2033,6 +2152,22 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
  }
  if(bInventoryOpen)
  {
+  if(bInnTravel)
+  {
+   if(Layout.HitGear(TouchPoint,Layout.SkillBack()))
+   {
+    bInnTravel=false;
+    InspectedItem.Reset();
+    return;
+   }
+   for(int32 I=0;I<=Frontier::Count;++I)
+    if(Layout.HitSkillControl(TouchPoint,Layout.InnRow(I),Layout.InnRowSize(I)))
+    {
+     TravelToInn(I);
+     return;
+    }
+   return;
+  }
   if(SkillPage!=INDEX_NONE)
   {
    const bool MagicPage=SkillBook::isMagic(SkillBook::index(SkillPage,0));
@@ -2146,6 +2281,13 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
     if(Layout.HitGear(TouchPoint,Layout.InSatchel(.59f,.51f))) StockIndex=(StockIndex+1)%8;
     if(Layout.HitGear(TouchPoint,Layout.InSatchel(.79f,.51f))) BuyGear();
    }
+   return;
+  }
+  if(!bAudioSettings && !bSatchelJournal && !bGearPage &&
+     Layout.HitSkillControl(TouchPoint,Layout.InnTab(),Layout.InnTabSize()))
+  {
+   InspectedItem.Reset();
+   bInnTravel=true;
    return;
   }
   if(!bAudioSettings && !bSatchelJournal && !bGearPage && Layout.HitBomb(TouchPoint))
@@ -2272,6 +2414,7 @@ void ACryptHero::TouchMoved(ETouchIndex::Type FingerIndex,FVector Location)
 
 void ACryptHero::TouchReleased(ETouchIndex::Type FingerIndex,FVector Location)
 {
+ if(MapGesture.release(int32(FingerIndex),GetWorld()->GetRealTimeSeconds())) return;
  if(SkillDrag.finger==int32(FingerIndex))
  {
   EndSkillDrag(int32(FingerIndex),FVector2D(Location.X,Location.Y));
@@ -2665,6 +2808,7 @@ void ACryptHero::UpdateChart()
  const int32 Here=CryptDungeons::ChartDungeon(GetActorLocation());
  if(Here!=ChartIndex)
  {
+  MapGesture.reset();
   if(Here!=INDEX_NONE) AppendEvent(FString::Printf(TEXT("Entered %s."),CryptDungeons::Chambers[Here].Name));
   else if(ChartIndex!=INDEX_NONE) AppendEvent(TEXT("Returned to the surface."));
   ChartIndex=Here;
@@ -2679,17 +2823,26 @@ void ACryptHero::UpdateChart()
 
 AActor* ACryptHero::FindSecret() const
 {
- if(ChartIndex==INDEX_NONE) return nullptr;
+ const FVector Here=GetActorLocation();
+ if(ChartIndex==INDEX_NONE && (bCastlePassageOpen || CryptWorld::CastleRadius(Here.X,Here.Y)>810.))return nullptr;
+ const auto* Mode=GetWorld()->GetAuthGameMode<ACryptGameMode>();
+ if(!Mode)return nullptr;
+ const double Feet=Here.Z-GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
  AActor* Closest=nullptr;
- double Distance=FMath::Square(345.);
- for(TActorIterator<AStaticMeshActor> It(GetWorld());It;++It)
+ double Distance=FMath::Square(600.);
+ for(const auto& WeakSeal:Mode->PassageSeals)
  {
-  if(!It->ActorHasTag(TEXT("DungeonSecret")) || It->IsHidden() || It->Tags.Num()<2) continue;
-  const FVector Offset=It->GetActorLocation()-GetActorLocation();
-  const double Candidate=Offset.SizeSquared();
-  if(Candidate<Distance && CombatVisible(this,*It))
+  AActor* Seal=WeakSeal.Get();
+  if(!Seal || Seal->IsHidden())continue;
+  const bool bFloor=Seal->ActorHasTag(TEXT("CastleHiddenFloor"));
+  if(!bFloor && Seal->Tags.Num()<2)continue;
+  const FVector Center=Seal->GetActorLocation();
+  const double Threshold=bFloor?Center.Z+10.:Center.Z-PassagePlan::Height*.5;
+  if(!PassagePlan::InReach(bFloor,Here.X-Center.X,Here.Y-Center.Y,Feet-Threshold))continue;
+  const double Candidate=FVector::DistSquared(Here,Center);
+  if(Candidate<Distance && CombatVisible(this,Seal))
   {
-   Closest=*It;
+   Closest=Seal;
    Distance=Candidate;
   }
  }
@@ -3307,18 +3460,18 @@ void ACryptHero::UseBomb()
 {
  if(IsSeated()) return;
  if(bInventoryOpen || BombCount<=0) { AppendEvent(TEXT("No bombs in backpack.")); return; }
+ AActor* Seal=FindSecret();
+ if(!Seal) { AppendEvent(TEXT("Move closer to cracked stone. Bomb kept.")); return; }
+ const bool bFloor=Seal->ActorHasTag(TEXT("CastleHiddenFloor"));
  VeilTime=0.f;
  --BombCount;
- for(TActorIterator<AStaticMeshActor> It(GetWorld());It;++It)
- {
-  if(!It->ActorHasTag(TEXT("CastleHiddenFloor")) || bCastlePassageOpen) continue;
-  if(FVector::DistSquared2D(GetActorLocation(),It->GetActorLocation())>FMath::Square(300.) || FMath::Abs(GetActorLocation().Z-It->GetActorLocation().Z)>220.) continue;
-  bCastlePassageOpen=true;
-  It->SetActorHiddenInGame(true); It->SetActorEnableCollision(false);
-  AppendEvent(TEXT("A hidden passage has opened."));
-  return;
- }
- AppendEvent(TEXT("Bomb used."));
+ if(bFloor)bCastlePassageOpen=true;
+ else OpenSecrets.Add(FCString::Atoi(*Seal->Tags[1].ToString()));
+ Seal->SetActorHiddenInGame(true);
+ Seal->SetActorEnableCollision(false);
+ const FVector Center=Seal->GetActorLocation()+FVector(0,0,bFloor?28.:140.-PassagePlan::Height*.5);
+ PassageBlast::Play(GetWorld(),Center,bFloor);
+ AppendEvent(bFloor?TEXT("The floor breaks away. Stairs lead down."):TEXT("A breach opens in the dungeon wall."));
 }
 
 float ACryptHero::PlayPubVoice(const TCHAR* Speaker,const TCHAR* Cue)

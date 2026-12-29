@@ -1,6 +1,8 @@
 #pragma once
 
 #include "CryptWorldLayout.h"
+#include "ProceduralMeshComponent.h"
+#include "FleetShip.h"
 #include "RavenGardens.h"
 #include "FordAssets.h"
 #include "RedMaggie.h"
@@ -107,7 +109,8 @@ namespace CryptSettlements
  }
 
  inline void Build(UWorld* World, UMaterialInterface* Grass, UMaterialInterface* Stone,
-                   UMaterialInterface* Cobble, UMaterialInterface* Dirt, float Ground)
+                   UMaterialInterface* Cobble, UMaterialInterface* Dirt, float Ground,
+                   UMaterialInterface* Current, UMaterialInterface* Waterfall)
  {
   StagInn::ActiveWorld.Reset();
   auto* District = World->SpawnActor<AActor>();
@@ -168,14 +171,13 @@ namespace CryptSettlements
   auto* Fence = Batch(Cube, nullptr, true);
   auto* Trim = Batch(Cube, Oak, false);
   auto* Sill = Batch(Cube, Stone, false);
-  // Reuse each mesh across all visible stretches of bank. Decorative
-  // stones follow the actual slope without becoming extra swim obstacles.
+  // Match the rocks to the bank slopes. Reed and leaf meshes stay passable.
   UInstancedStaticMeshComponent* BankParts[Ford::Details]{};
   for(int32 Part=0;Part<Ford::Details;++Part)
   {
    auto* Asset=Ford::Understory(Part);
    if(!Asset) continue;
-   auto* Detail=Batch(Asset,nullptr,false);
+   auto* Detail=Batch(Asset,nullptr,Ford::SolidDetail(Part));
    const bool bRock=Part==Ford::Limestone || Part==Ford::MossRock || Part==Ford::Wall;
    Detail->SetCastShadow(bRock);
    Detail->SetCullDistances(bRock?3500:1650,bRock?4700:2350);
@@ -401,8 +403,6 @@ namespace CryptSettlements
    Stones->AddInstance(FTransform(Plaza-FVector(0,0,12)));
   else Box(Road,Plaza-FVector(0,0,9),FVector(3900,3900,18));
   if(auto* Spring=AtMarket(TEXT("RoyalFountain"),true)) Spring->AddInstance(FTransform(Plaza));
-  auto* Waterfall=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Environment/MindControl/M_Waterfall.M_Waterfall"));
-  auto* Current=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Environment/MindControl/M_River.M_River"));
   if(auto* CurtainWater=AtMarket(TEXT("Cascade"),false,Waterfall)) CurtainWater->AddInstance(FTransform(Plaza));
   auto* Pools=Batch(Cylinder?Cylinder:Cube,Current?Current:Glass,false);
   for(auto Disc:{FVector(462,462,89),FVector(248,248,247),FVector(124,124,358)})
@@ -1647,16 +1647,16 @@ namespace CryptSettlements
    for(float Y:{-7300.f,-7850.f,-8400.f})
    for(float Side:{-1.f,1.f}) Box(Timber,FVector(X+Side*165,Y,Ground-100),FVector(38,38,280));
   }
-  // Harbor has a visible moored merchant vessel and working walkable docks.
-  auto* Hull=Batch(Sphere,Oak,true);
-  auto* Sail=Batch(Sphere,Color(FLinearColor(.77f,.69f,.48f)),false);
-  Box(Hull,FVector(-37200,-10500,CryptWorld::RavenWaterZ+5),FVector(1840,560,390));
-  Box(Timber,FVector(-37200,-10500,CryptWorld::RavenWaterZ+140),FVector(1500,420,38));
-  for(float X:{-37700.f,-36950.f})
+  // The merchant stays moored. Keep its old deck elevation and solid
+  // hull for swimmers, without giving it an OceanShip boarding tag.
+  const FVector Berth(-37200,-10500,CryptWorld::RavenWaterZ+20.);
+  if(auto* Trader=World->SpawnActor<AStaticMeshActor>(Berth,FRotator::ZeroRotator))
   {
-   Box(Timber,FVector(X,-10500,CryptWorld::RavenWaterZ+595),FVector(46,46,1000));
-   Box(Timber,FVector(X,-10500,CryptWorld::RavenWaterZ+810),FVector(35,625,30));
-   Box(Sail,FVector(X+45,-10500,CryptWorld::RavenWaterZ+620),FVector(90,600,350));
+   Trader->GetStaticMeshComponent()->SetMobility(EComponentMobility::Movable);
+   FleetPlan::Fit(Trader,FleetPlan::Merchant);
+   auto* Keel=Batch(Sphere,Oak,true);
+   Keel->SetVisibility(false);
+   Box(Keel,Berth-FVector(0,0,37),FVector(1720,464,310));
   }
   // The reference map's southeastern countryside windmill and cultivated fields.
   const FVector Mill(RavenPlan::Mill.x,RavenPlan::Mill.y,CryptDungeons::GetGroundHeight(RavenPlan::Mill.x,RavenPlan::Mill.y));
@@ -1693,11 +1693,7 @@ namespace CryptSettlements
   {
    const FVector Bluff=GroundAt(RavenPlan::Falls);
    auto* Granite=Batch(Sphere,HDStoneMaterial?HDStoneMaterial:Stone,true);
-   auto* Sheet=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Environment/MindControl/M_Waterfall.M_Waterfall"));
-   auto* Stream=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Environment/MindControl/M_River.M_River"));
-   auto* Cascade=Batch(Cube,Sheet?Sheet:Glass,false);
-   auto* Spray=Batch(Sphere,Color(FLinearColor(.59f,.82f,.89f)),false);
-   auto* Tarn=Batch(Cylinder?Cylinder:Cube,Stream?Stream:Glass,false);
+   auto* Tarn=Batch(Cylinder?Cylinder:Cube,Current?Current:Glass,false);
    Box(Tarn,Bluff+FVector(-290,0,5),FVector(1200,1750,22));
    FRandomStream CliffRandom(5941);
    for(int32 I=0;I<26;++I)
@@ -1707,16 +1703,47 @@ namespace CryptSettlements
     Box(Granite,Bluff+FVector(740.*FMath::Cos(A)-180.,950.*FMath::Sin(A),.35*H-65.),
      FVector(CliffRandom.FRandRange(500,770),CliffRandom.FRandRange(405,630),H),FRotator(6,I*37.,4));
    }
-   for(double Side:{-1.,1.})
+   // Arc out from the rock shelf under gravity, open into two folded
+   // curtains, then fan over the basin. All animation remains in the shader.
+   if(Waterfall)
    {
-    const FVector At=Bluff+FVector(0,Side*176.,0);
-    const double Height=Side<0?1220.:1060.;
-    Box(Cascade,At+FVector(60,0,Height*.61),FVector(180,280,Height*.79),FRotator(-8,0,0));
-    Box(Cascade,At+FVector(-99,0,Height*.16),FVector(276,340,Height*.45),FRotator(-27,0,0));
-    Box(Tarn,At+FVector(244,0,Height),FVector(560,362,55));
-    for(int32 I=0;I<20;++I)
-     Box(Spray,At+FVector(CliffRandom.FRandRange(-431,-212),CliffRandom.FRandRange(-165,165),26),
-      FVector(CliffRandom.FRandRange(60,142),75,CliffRandom.FRandRange(40,121)));
+    auto* Curtains=NewObject<UProceduralMeshComponent>(District);
+    District->AddInstanceComponent(Curtains);
+    Curtains->SetupAttachment(Root);
+    Curtains->SetRelativeLocation(Bluff);
+    Curtains->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Curtains->SetCanEverAffectNavigation(false);
+    Curtains->SetCastShadow(false);
+    Curtains->RegisterComponent();
+    TArray<FVector> Vertices,Normals;
+    TArray<FVector2D> Flow;
+    TArray<int32> Faces;
+    constexpr int32 DropSteps=36,Across=22;
+    for(double Side:{-1.,1.})
+    {
+     const double Height=Side<0?1220.:1060.;
+     Box(Tarn,Bluff+FVector(244,Side*176.,Height),FVector(560,362,30));
+     for(int32 Row=0;Row<=DropSteps;++Row)
+      for(int32 Column=0;Column<=Across;++Column)
+      {
+       const double U=double(Column)/Across,V=double(Row)/DropSteps;
+       const double Ripple=std::sin(27.*U+4.*V)+.61*std::sin(59.*U-5.*V+Side);
+       const double Impact=FMath::SmoothStep(.81,1.,V);
+       const double X=98.-416.*V-132.*Impact+(6.+15.*V)*Ripple;
+       const double Y=Side*(176.+42.*V)+(U-.5)*(248.+94.*V+78.*Impact);
+       const double Z=Height+13.-Height*V*V+Ripple*(4.+7.*Impact);
+       const int32 Index=Vertices.Emplace(X,Y,Z);
+       Normals.Add(FVector(-2.*V*Height,12.*Ripple,416.).GetSafeNormal());
+       Flow.Emplace(U,V+2.6*V*V);
+       if(Row<DropSteps && Column<Across)
+       {
+        const int32 Next=Index+Across+1;
+        Faces.Append({Index,Next,Index+1,Index+1,Next,Next+1});
+       }
+      }
+    }
+    Curtains->CreateMeshSection_LinearColor(0,Vertices,Faces,Normals,Flow,{}, {},false);
+    Curtains->SetMaterial(0,Waterfall);
    }
   }
 

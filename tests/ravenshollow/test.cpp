@@ -12,6 +12,9 @@ using namespace RavenPlan;
 
 int main(int argc,char** argv)
 {
+ static_assert(Ford::SolidDetail(Ford::Limestone) && Ford::SolidDetail(Ford::MossRock));
+ static_assert(Ford::SolidDetail(Ford::Pebbles) && Ford::SolidDetail(Ford::Cobbles) && Ford::SolidDetail(Ford::Wall));
+ static_assert(!Ford::SolidDetail(Ford::Sedge) && !Ford::SolidDetail(Ford::Fern) && !Ford::SolidDetail(Ford::Rush));
  std::ofstream out;
  if(argc>1) out.open(argv[1]);
  struct Oriented {Point pos,front; double w,d;};
