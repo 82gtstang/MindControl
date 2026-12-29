@@ -104,6 +104,11 @@ def material_for(doc,binary,index,material_dest):
         n.set_editor_property("constant",unreal.LinearColor(*factor))
         output(n,"",unreal.MaterialProperty.MP_BASE_COLOR)
         base_node=n
+    if label in ("RavenRiver_Leaves","RavenRiver_Grass"):
+        mat.set_editor_property("two_sided",True)
+        if label=="RavenRiver_Leaves":
+            mat.set_editor_property("blend_mode",unreal.BlendMode.BLEND_MASKED)
+            output(base_node,"A",unreal.MaterialProperty.MP_OPACITY_MASK)
     if tankard:
         from crown_ale import wire_level
         wire_level(unreal,MEL,node,output,base_node)

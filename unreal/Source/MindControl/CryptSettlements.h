@@ -1690,24 +1690,39 @@ namespace CryptSettlements
    }
   }
 
-  // Share nine opaque batches. Only tree trunks block movement, never leaves or shrubs.
+  // Only tree trunks block movement, never crowns, reeds or grass.
   CryptWorld::RavenTrees.Reset();
   const TCHAR* GroveNames[]={TEXT("Oak"),TEXT("Elm"),TEXT("Birch"),TEXT("Pine"),TEXT("Willow"),
                              TEXT("Hazel"),TEXT("Juniper"),TEXT("Rose"),TEXT("Heather")};
   static_assert(UE_ARRAY_COUNT(GroveNames)==RavenPlan::Species);
   UInstancedStaticMeshComponent* Grove[RavenPlan::Species]{};
-  for(int32 K=0;K<RavenPlan::Species;++K)
+  const auto GroveBatch=[&](const TCHAR* SpeciesName,bool bTree,int32 StartCull,int32 EndCull)
+   -> UInstancedStaticMeshComponent*
   {
-   const FString Id=FString(TEXT("Grove_"))+GroveNames[K];
+   const FString Id=FString(TEXT("Grove_"))+SpeciesName;
    const FString Path=FString::Printf(TEXT("/Game/Environment/MindControl/Medieval/%s/%s.%s"),*Id,*Id,*Id);
    auto* Mesh=LoadObject<UStaticMesh>(nullptr,*Path);
-   if(!Mesh) {UE_LOG(LogTemp,Error,TEXT("Grove mesh missing %s"),*Id);continue;}
+   if(!Mesh) {UE_LOG(LogTemp,Error,TEXT("Grove mesh missing %s"),*Id);return nullptr;}
    auto* Group=Batch(Mesh,nullptr,false);
-   const bool bTree=K<RavenPlan::TreeKinds;
-   Group->SetCullDistances(bTree?8100:3450,bTree?11100:5200);
+   Group->SetCullDistances(StartCull,EndCull);
    Group->SetCastShadow(bTree);
-   Grove[K]=Group;
+   return Group;
+  };
+  for(int32 K=0;K<RavenPlan::Species;++K)
+  {
+   const bool bTree=K<RavenPlan::TreeKinds;
+   Grove[K]=GroveBatch(GroveNames[K],bTree,bTree?8100:3450,bTree?11100:5200);
   }
+  auto* RiverCrown=GroveBatch(TEXT("RiverOak"),true,8100,11100);
+  auto* Sedges=GroveBatch(TEXT("Sedge"),false,2500,3600);
+  auto* MeadowGrass=GroveBatch(TEXT("Meadow"),false,1500,2400);
+  RavenPlan::CanalGrass(DistrictPlots,Streets.lanes,[&](RavenPlan::Point Site,bool bSedge,double Size,double Yaw)
+  {
+   auto* Tufts=bSedge?Sedges:MeadowGrass;
+   if(!Tufts) return;
+   const double Z=CryptDungeons::GetGroundHeight(Site.x,Site.y)-(bSedge?11.:3.)*Size;
+   Tufts->AddInstance(FTransform(FRotator(0,Yaw,0),FVector(Site.x,Site.y,Z),FVector(Size)));
+  });
   auto* Trunks=Batch(Cylinder?Cylinder:Cube,Oak,true);
   Trunks->SetVisibility(false);
   Trunks->SetCastShadow(false);
@@ -1762,7 +1777,10 @@ namespace CryptSettlements
    const auto P=Sprout.foot;
    const double Z=CryptDungeons::GetGroundHeight(P.x,P.y);
    const double Scale=Sprout.scale;
-   Grove[K]->AddInstance(FTransform(FRotator(0,Sprout.yaw,0),FVector(P.x,P.y,Z-3.),FVector(Scale)));
+   const bool bRiverOak=RiverCrown && RavenPlan::RiverOak(Sprout);
+   auto* Foliage=bRiverOak?RiverCrown:Grove[K];
+   const double DisplayScale=bRiverOak?Scale*FMath::Min(1.,RavenPlan::Crown[K]/345.):Scale;
+   Foliage->AddInstance(FTransform(FRotator(0,Sprout.yaw,0),FVector(P.x,P.y,Z-3.),FVector(DisplayScale)));
    if(K>=RavenPlan::TreeKinds) { ++ShrubCount; continue; }
    CryptWorld::RavenTrees.Add(FVector2D(P.x,P.y));
    const double Diameter=(K==0 || K==4?49.:30.)*Scale;

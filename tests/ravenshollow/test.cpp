@@ -117,6 +117,28 @@ int main(int argc,char** argv)
  for(int i=0;i<Species;++i){std::cout<<species[i]<<" "<<numbers[i]<<" ";assert(numbers[i]>0);}
  std::cout<<"\n";
  assert(plants.size()==1390);
+ int oaks=0;
+ bool nearExit=false;
+ for(auto p:plants) if(RiverOak(p))
+ {
+  ++oaks;
+  assert(p.species<TreeKinds && !InChannel(p.foot,800.));
+  if(Dist2(p.foot,{-33556.,-1280.})<Sq(1000.)) nearExit=true;
+ }
+ std::array<int,4> tufts{};
+ CanalGrass(plots,streets.lanes,[&](Point p,bool sedge,double scale,double yaw)
+ {
+  const double x=p.x-Canal(p.y);
+  ++tufts[(x>0.?2:0)+(sedge?1:0)];
+  assert(scale>.6 && scale<1.3 && yaw>=0. && yaw<360.);
+  assert(!OnBridge(p,485.) && std::abs(p.y+1280.)>=180. && Harbor2(p)>1.27);
+  if(sedge) assert(std::abs(x)>560. && std::abs(x)<600.);
+  else assert(GardenSite(p,56.,plots,streets.lanes) && std::abs(x)>745.);
+ });
+ assert(oaks>0 && nearExit);
+ for(auto count:tufts) assert(count>0 && count<350);
+ std::cout<<oaks<<" canal oaks, "<<tufts[0]+tufts[2]<<" meadow clumps and "
+          <<tufts[1]+tufts[3]<<" sedges clear the spans and central landing\n";
  // Exercise the same candidate paths that precede Unreal's final surface
  // ray cast. Include real building, road, garden and harbor footprints.
  {

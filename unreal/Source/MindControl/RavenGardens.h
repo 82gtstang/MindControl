@@ -8,6 +8,12 @@ struct Planting { Point foot; int species; double scale,yaw,radius; };
 inline constexpr double Crown[]={456.,333.,239.,232.,425.,127.,140.,113.,86.};
 inline constexpr int TreeKinds=5;
 inline constexpr int Species=9;
+// Replace only the visible crowns in this corridor. Reuse tree centres,
+// collision, harvest IDs and the clearance reserved for each original crown.
+inline bool RiverOak(const Planting& tree)
+{
+ return tree.species<TreeKinds && InChannel(tree.foot,1850.);
+}
 inline bool BesideWall(Point p,double r)
 {
  for(int side:{0,1})
@@ -34,6 +40,35 @@ inline bool GardenSite(Point p,double r,const std::vector<Plot>& plots,const std
  for(auto box:plots) if(Contains(box,p,r+55.)) return false;
  for(auto lane:roads) if(Segment2(p,lane.a,lane.b)<Sq(lane.width*.5+60.+r*.65)) return false;
  return true;
+}
+
+// Independent seed keeps all existing garden, herb and quest sites stable.
+// The taller reed clumps grow in the shallows and leave gaps for landings.
+template<class Emit>
+inline void CanalGrass(const std::vector<Plot>& plots,const std::vector<Lane>& roads,Emit emit)
+{
+ std::uint32_t state=193544u;
+ const auto roll=[&](){state=state*1664525u+1013904223u; return double(state>>8)/16777216.;};
+ for(double side:{-1.,1.})
+ {
+  for(double start=-8050.;start<10200.;start+=285.+roll()*340.)
+  {
+   const int count=3+int(roll()*5.);
+   for(int i=0;i<count;++i)
+   {
+    const double y=start+47.*i+roll()*18.;
+    const double x=Canal(y);
+    const Point meadow{x+side*(747.+roll()*105.),y};
+    if(OnBridge(meadow,485.) || std::abs(y+1280.)<180. || Harbor2(meadow)<1.28) continue;
+    const double meadowScale=.8+roll()*.47;
+    if(GardenSite(meadow,56.,plots,roads)) emit(meadow,false,meadowScale,360.*roll());
+    if(i>2 || roll()<.26) continue;
+    const Point sedge{x+side*(562.+roll()*32.),y};
+    const double sedgeScale=.68+roll()*.48;
+    if(!BesideWall(sedge,50.) && Harbor2(sedge)>1.28) emit(sedge,true,sedgeScale,360.*roll());
+   }
+  }
+ }
 }
 // River willows, orchard pockets, mixed woodland beyond the ramparts, low drifts at the edges.
 inline std::vector<Planting> Gardens(const std::vector<Plot>& plots,const std::vector<Lane>& roads)

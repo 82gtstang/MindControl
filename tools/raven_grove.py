@@ -1,4 +1,4 @@
-"""Ravenshollow's nine opaque, single-material botanical meshes.
+"""Ravenshollow's single-material botanical meshes, including the canal banks.
 
 Blender -b --python raven_grove.py -- OUTDIR [--nursery]
 The street system supplies placement, instancing, ground and collision.
@@ -205,7 +205,7 @@ class Plant:
         for i,v in enumerate(rng.sample(anchors,tufts)):
             self.spray(c+.56*v,c+1.40*v+up*(.17*h),.24*min(w,h),k,3)
 
-    def export(self):
+    def export(self,material=green):
         name="Grove_"+self.species
         mesh=bpy.data.meshes.new(name)
         mesh.from_pydata(self.points,[],self.polys)
@@ -213,7 +213,7 @@ class Plant:
         uv=mesh.uv_layers.new(name="UVMap")
         assert len(mesh.loops)==len(self.uv)
         uv.data.foreach_set("uv",np.asarray(self.uv,dtype=np.float32).ravel())
-        mesh.materials.append(green)
+        mesh.materials.append(material)
         mesh.polygons.foreach_set('use_smooth',np.ones(len(mesh.polygons),dtype=bool))
         obj=bpy.data.objects.new(name,mesh)
         bpy.context.collection.objects.link(obj)
@@ -225,7 +225,9 @@ class Plant:
         span=max(Vector(p).xy.length for p in self.points)
         height=max(p[2] for p in self.points)
         print(f"GROVE {name} {tris} triangles, height {height:.2f} m, radius {span:.2f} m",flush=True)
-        assert tris<=(3200 if self.species in tree_names else 980)
+        assert tris<=(3200 if self.species in tree_names+('RiverOak',) else 980)
+        if self.species=='RiverOak':assert span<=3.45 and 6.<height<8.
+        if self.species in ('Sedge','Meadow'):assert tris<=240 and span<=.56
         assert min(p[2] for p in self.points)>=-.015
         bpy.ops.export_scene.gltf(filepath=str(out/(name+".glb")),use_selection=True,
                                   export_format='GLB',export_animations=False)
@@ -540,3 +542,9 @@ def nursery():
 
 
 if '--nursery' in sys.argv:nursery()
+
+# Build these last so the town nursery and all nine original meshes keep
+# their original random sequence and UV atlas.
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from river_grove import build
+build(Plant,trunk,radial,up)

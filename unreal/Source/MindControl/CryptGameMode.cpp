@@ -683,25 +683,46 @@ namespace
    }),.08f,true);
  }
 
- void CreateRavenshollowWater(UWorld* World,UMaterialInterface* Water)
+ void CreateRavenshollowWater(UWorld* World,UMaterialInterface* Water,UMaterialInstanceDynamic* Canal)
  {
   if(!Water) return;
   auto* Surface=CreateSurface(World,TEXT("RavenshollowCanal"),false);
   if(!Surface) return;
   TArray<FVector> V,N; TArray<FVector2D> UV; TArray<int32> T;
-  for(int32 I=0;I<=100;++I)
+  // Static grid, displaced on the GPU only. Swimming and collision keep the
+  // same surface level. Vertex colors carry harbor fade, depth and bridge shade.
+  constexpr int32 Rows=568, Columns=24, Stride=Columns+1;
+  TArray<FLinearColor> Masks;
+  for(int32 I=0;I<=Rows;++I)
   {
-   const float Y=static_cast<float>(RavenPlan::RiverWest+(RavenPlan::RiverEast-RavenPlan::RiverWest)*I/100.);
-   const float X=static_cast<float>(CryptWorld::RavenCanalX(Y));
-   for(float Side:{-1.f,1.f})
+   const double Along=(RavenPlan::RiverEast-RavenPlan::RiverWest)*I/Rows;
+   const double Y=RavenPlan::RiverWest+Along;
+   const double Center=CryptWorld::RavenCanalX(Y);
+   double Shade=1.;
+   for(const double Crossing:RavenPlan::Bridges)
    {
-    V.Emplace(X+Side*620.f,Y,CryptWorld::RavenWaterZ);
-    N.Add(FVector::UpVector);UV.Emplace((Side+1)*.5,I*.2);
+    const double Edge=Crossing==0.?325.:235.;
+    Shade=FMath::Min(Shade,FMath::SmoothStep(Edge-40.,Edge+100.,FMath::Abs(Y-Crossing)));
    }
-   if(I<100){const int32 A=2*I;T.Append({A,A+2,A+1,A+1,A+2,A+3});}
+   for(int32 J=0;J<=Columns;++J)
+   {
+    const double U=double(J)/Columns;
+    const double X=Center+(U-.5)*1240.;
+    const double Join=FMath::SmoothStep(.97,1.04,CryptWorld::RavenHarborRadius(X,Y));
+    const double Depth=FMath::Clamp((CryptWorld::RavenWaterZ-TerrainHeight(float(X),float(Y)))/310.,0.,1.);
+    V.Emplace(X,Y,CryptWorld::RavenWaterZ);
+    N.Add(FVector::UpVector);
+    UV.Emplace(U,Along/1000.);
+    Masks.Emplace(float(Join),float(Depth),float(Shade),1.f);
+    if(I<Rows && J<Columns)
+    {
+     const int32 A=I*Stride+J;
+     T.Append({A,A+Stride,A+1,A+1,A+Stride,A+Stride+1});
+    }
+   }
   }
-  Surface->CreateMeshSection_LinearColor(0,V,T,N,UV,{}, {},false);
-  Surface->SetMaterial(0,Water);
+  Surface->CreateMeshSection_LinearColor(0,V,T,N,UV,Masks,{},false);
+  Surface->SetMaterial(0,Canal?Canal:Water);
   V.Reset();N.Reset();UV.Reset();T.Reset();
   V.Emplace(-37200,-10400,CryptWorld::RavenWaterZ);N.Add(FVector::UpVector);UV.Emplace(.5,.5);
   for(int32 I=0;I<=96;++I)
@@ -926,7 +947,10 @@ void ACryptGameMode::BeginPlay()
  {
   if(auto* Sky=It->GetLightComponent()) Sky->SetIntensity(1.5f);
  }
- if(FairSky.IsValid())
+ TWeakObjectPtr<UMaterialInstanceDynamic> Canal;
+ if(auto* Source=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Environment/MindControl/M_RavenCanal.M_RavenCanal")))
+  Canal=UMaterialInstanceDynamic::Create(Source,this);
+ if(FairSky.IsValid() || Canal.IsValid())
  {
   TArray<TWeakObjectPtr<UDirectionalLightComponent>> Sunlights;
   for(TActorIterator<ADirectionalLight> It(GetWorld());It;++It)
@@ -936,9 +960,9 @@ void ACryptGameMode::BeginPlay()
   for(const auto& Lamp:Sunlights) DayColors.Add(Lamp->GetLightColor());
   FTimerHandle TwilightTimer;
   GetWorld()->GetTimerManager().SetTimer(TwilightTimer,FTimerDelegate::CreateWeakLambda(this,
-   [this,FairSky,Sunlights,DayColors,Last=-1.f,LastNight=-1.f]() mutable
+   [this,FairSky,Canal,Sunlights,DayColors,Last=-1.f,LastNight=-1.f]() mutable
    {
-    if(!FairSky.IsValid()) return;
+    if(!FairSky.IsValid() && !Canal.IsValid()) return;
     auto* Walker=UGameplayStatics::GetPlayerPawn(this,0);
     if(!Walker) return;
     const FVector Feet=Walker->GetActorLocation();
@@ -949,7 +973,12 @@ void ACryptGameMode::BeginPlay()
     if(Last==Blend && LastNight==Night) return;
     LastNight=Night;
     Last=Blend;
-    FairSky->SetScalarParameterValue(TEXT("MarketEvening"),Blend);
+    if(Canal.IsValid()) Canal->SetScalarParameterValue(TEXT("CanalNight"),Night);
+    if(FairSky.IsValid())
+    {
+     FairSky->SetScalarParameterValue(TEXT("MarketEvening"),Blend);
+     FairSky->SetScalarParameterValue(TEXT("CanalNight"),Night);
+    }
     for(int32 I=0;I<Sunlights.Num();++I)
     {
      auto* Lamp=Sunlights[I].Get();
@@ -963,7 +992,7 @@ void ACryptGameMode::BeginPlay()
  auto* Overworld=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Environment/MindControl/M_Overworld.M_Overworld"));
  CreateTerrain(GetWorld(),Grass,Dirt,Overworld,Cobble);
  CreateWater(GetWorld(),River,Falls);
- CreateRavenshollowWater(GetWorld(),River);
+ CreateRavenshollowWater(GetWorld(),River,Canal.Get());
  CreateGravehollowPool(GetWorld(),LoadObject<UMaterialInterface>(nullptr,
   TEXT("/Game/Environment/MindControl/M_GravehollowPool.M_GravehollowPool")));
  auto* SeaMaterial=LoadObject<UMaterialInterface>(nullptr,

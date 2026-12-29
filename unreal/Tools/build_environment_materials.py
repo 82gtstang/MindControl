@@ -167,6 +167,9 @@ with TemporaryDirectory() as directory:
     projected_material(dirt, "M_Dirt", 320)
     water_material("M_River", False)
     water_material("M_Waterfall", True)
+    import runpy
+    canal = runpy.run_path(str(Path(__file__).with_name("canal_surface.py")))
+    canal["build"](unreal, DESTINATION, directory, node, connect, output)
     satchel_task = unreal.AssetImportTask()
     satchel_task.filename = str(Path(__file__).resolve().parents[1] / "Art" / "T_Satchel.png")
     satchel_task.destination_path = DESTINATION
@@ -246,11 +249,14 @@ luminance = mel.create_material_expression(sky, unreal.MaterialExpressionSkyAtmo
 evening = node(sky, unreal.MaterialExpressionScalarParameter)
 evening.set_editor_property("parameter_name",unreal.Name("MarketEvening"))
 evening.set_editor_property("default_value",0.)
+night = node(sky, unreal.MaterialExpressionScalarParameter)
+night.set_editor_property("parameter_name", unreal.Name("CanalNight"))
+night.set_editor_property("default_value", 0.)
 ray = node(sky, unreal.MaterialExpressionCameraVectorWS)
 horizon = node(sky, unreal.MaterialExpressionCustom)
 horizon.set_editor_property("output_type",unreal.CustomMaterialOutputType.CMOT_FLOAT3)
 sky_ports = []
-for label in ("Daylight","ToEye","Evening"):
+for label in ("Daylight","ToEye","Evening","Night"):
     port=unreal.CustomInput()
     port.set_editor_property("input_name",label)
     sky_ports.append(port)
@@ -262,9 +268,13 @@ float glow = saturate(dot(dir, float3(0.951, -0.29, 0.102)));
 float3 band = lerp(float3(0.90,0.46,0.248),float3(0.47,0.34,0.584),smoothstep(0.025,0.235,h));
 float3 dusk = lerp(band,float3(0.082,0.098,0.287),smoothstep(0.17,0.62,h));
 dusk += float3(1.23,0.47,0.12) * pow(glow,18.);
-return lerp(Daylight.rgb,dusk,saturate(Evening));
+// Keep the warm market dusk until nightfall. Align the disc with the canal highlights.
+float facing = saturate(dot(dir, normalize(float3(.87,-.29,.395))));
+float3 moonSky = lerp(float3(.078,.132,.218),float3(.006,.014,.053),smoothstep(0.,.64,h));
+moonSky += float3(.54,.71,1.)*(.26*pow(facing,95.) + 3.7*smoothstep(.9992,.99955,facing));
+return lerp(lerp(Daylight.rgb,dusk,saturate(Evening)),moonSky,Night);
 """)
-for expr,port in ((luminance,"Daylight"),(ray,"ToEye"),(evening,"Evening")):
+for expr,port in ((luminance,"Daylight"),(ray,"ToEye"),(evening,"Evening"),(night,"Night")):
     connect(expr,"",horizon,port)
 output(horizon,"",unreal.MaterialProperty.MP_EMISSIVE_COLOR)
 mel.recompile_material(sky)

@@ -13,6 +13,7 @@ names=["H5_Cottage","H5_Cottage_OneStory","H5_Cottage_TwoStory","A2_ArmorStand",
 names += ["Stag_Inn","Market_Fountain","Market_Stall_Red","Market_Stall_Green","Market_Stall_Ochre","General_Store","Guild_Hall","Town_Temple"]
 
 names += ["Grove_" + kind for kind in ("Oak","Elm","Birch","Pine","Willow","Hazel","Juniper","Rose","Heather")]
+names += ["Grove_RiverOak","Grove_Sedge","Grove_Meadow"]
 market_props = ['Market_'+kind for kind in ['Apothecary', 'Bakery', 'Produce', 'Textiles', 'Sapphire', 'Loaf', 'Cobbles', 'RoyalFountain', 'Pennant', 'Cascade', 'Flowers']]
 market_cast = ['Fair_'+kind for kind in ['Apothecary', 'Weaver', 'Guard', 'Wayfarer', 'Magus', 'Ranger']]
 names += market_props + market_cast
@@ -50,6 +51,12 @@ for name in names:
         if not slots:
             raise RuntimeError("No material slots on "+name)
         doc,binary=read_glb(source)
+        if name in ("Grove_RiverOak","Grove_Sedge","Grove_Meadow"):
+            spec=doc["materials"][0]
+            label="RavenRiver_Leaves" if name=="Grove_RiverOak" else "RavenRiver_Grass"
+            if (spec["name"]!=label or len(slots)!=1 or
+                    "baseColorTexture" not in spec["pbrMetallicRoughness"]):
+                raise RuntimeError("Invalid canal foliage atlas on "+name)
         if name.startswith("Herb_"):
             spec=doc["materials"][0]
             if ("normalTexture" not in spec or "baseColorTexture" not in spec["pbrMetallicRoughness"]

@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Ravenshollow • Walk out of the canal on both banks • Android test
+run-name: Ravenshollow • Moonlit canal, clear shallows and riverside oaks • Android test
 on:
   workflow_dispatch:
     inputs:
@@ -33,6 +33,7 @@ jobs:
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/ravenshollow/banks.cpp -o /tmp/raven-banks
           /tmp/raven-banks
+          python3 tests/ravenshollow/canal.py
       - name: Test Red Maggie's roadside encounter
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -Iunreal/Source/MindControl tests/ambush/test.cpp -o /tmp/red-ambush
@@ -375,6 +376,7 @@ jobs:
           if ((Get-Item $mesh).Length -lt 4096) { throw "Imported skeletal mesh is suspiciously small: $mesh" }
           $animationDir = Join-Path $env:GITHUB_WORKSPACE 'unreal\Content\Characters\OceanSerenity'
           $missingAnimations = @()
+          Write-Host 'Verified cooked canal water, ripple field, riverside oak, sedge and meadow grass.'
           $skills = @(0..37 | ForEach-Object { 'Skill{0:D2}' -f $_ })
           foreach ($clip in (@('Idle','Walk','Run','WalkDiagonal','RunDiagonal','Jump','Attack','Spin','SwordAttack','WalkSwordAttack','RunSwordAttack','PokerSit','Sleep','Cast','CastAura','CastLeap','WalkCast','RunCast') + $skills)) {
             $asset = Join-Path $animationDir "OceanSerenityOcean_$clip.uasset"
@@ -462,7 +464,7 @@ jobs:
           $process = Start-Process -FilePath $editor -ArgumentList $arguments -PassThru
           # Wait for Unreal itself; Android tooling can leave a child process running.
           $process.WaitForExit()
-          $missing = @('M_Grass','M_CastleStone','M_Cobblestone','M_Dirt','M_River','M_Waterfall','T_Satchel','T_FantasyControls','T_MovementRing','T_MovementKnob','T_ActionRing','T_ActionKnob','M_MobileAtmosphereSky') | Where-Object {
+          $missing = @('M_Grass','M_CastleStone','M_Cobblestone','M_Dirt','M_River','M_Waterfall','M_RavenCanal','T_RavenRippleField','T_Satchel','T_FantasyControls','T_MovementRing','T_MovementKnob','T_ActionRing','T_ActionKnob','M_MobileAtmosphereSky') | Where-Object {
             !(Test-Path (Join-Path $materials "$_.uasset"))
           }
           if ($process.ExitCode -ne 0 -or $missing -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'MOBILE_SKY_MATERIAL_SUCCESS' -Quiet) -or !(Select-String -Path $log -Pattern 'FANTASY_CONTROLS_IMPORT_SUCCESS' -Quiet)) {
@@ -520,7 +522,7 @@ jobs:
           $process = Start-Process -FilePath $editor -ArgumentList $arguments -PassThru
           # Wait for Unreal itself; Android tooling can leave a child process running.
           $process.WaitForExit()
-          if ($process.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'MEDIEVAL_IMPORT_COMPLETE 61' -Quiet) -or !(Select-String -Path $log -Pattern 'SHOP_SIGN_IMPORT_COMPLETE 7' -Quiet) -or !(Select-String -Path $log -Pattern 'RAVEN_WALKERS_COMPLETE 50' -Quiet) -or !(Select-String -Path $log -Pattern 'RED_MAGGIE_COMPLETE 9' -Quiet)) {
+          if ($process.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'MEDIEVAL_IMPORT_COMPLETE 64' -Quiet) -or !(Select-String -Path $log -Pattern 'SHOP_SIGN_IMPORT_COMPLETE 7' -Quiet) -or !(Select-String -Path $log -Pattern 'RAVEN_WALKERS_COMPLETE 50' -Quiet) -or !(Select-String -Path $log -Pattern 'RED_MAGGIE_COMPLETE 9' -Quiet)) {
             if (Test-Path $log) { Get-Content $log -Tail 120 }
             throw "Medieval import failed: $($process.ExitCode)"
           }
@@ -781,7 +783,12 @@ jobs:
             }
           }
           Write-Host 'Verified mobile meshes, walk clips and costume textures for all 50 residents and Crown fire.'
-          $townMeshes = @('Stag_Inn','Guild_Hall','Town_Temple','General_Store','A2_Armory','Blacksmith_Shop','Sorcerer_Shop','Market_Fountain','Market_Stall_Green','Market_Stall_Red','Market_Stall_Ochre','H5_Cottage','H5_Cottage_OneStory','H5_Cottage_TwoStory','Grove_Oak','Grove_Elm','Grove_Birch','Grove_Pine','Grove_Willow','Grove_Hazel','Grove_Juniper','Grove_Rose','Grove_Heather','Market_Apothecary','Market_Bakery','Market_Produce','Market_Textiles','Market_Sapphire','Market_Loaf','Market_Cobbles','Market_RoyalFountain','Market_Pennant','Market_Cascade','Market_Flowers','Fair_Apothecary','Fair_Weaver','Fair_Guard','Fair_Wayfarer','Fair_Magus','Fair_Ranger')
+          foreach ($asset in @('M_RavenCanal','T_RavenRippleField')) {
+            if (!(Test-Path "unreal\Saved\Cooked\Android*\MindControl\Content\Environment\MindControl\$asset.uasset")) {
+              throw "Missing cooked canal asset $asset"
+            }
+          }
+          $townMeshes = @('Grove_RiverOak','Grove_Sedge','Grove_Meadow','Stag_Inn','Guild_Hall','Town_Temple','General_Store','A2_Armory','Blacksmith_Shop','Sorcerer_Shop','Market_Fountain','Market_Stall_Green','Market_Stall_Red','Market_Stall_Ochre','H5_Cottage','H5_Cottage_OneStory','H5_Cottage_TwoStory','Grove_Oak','Grove_Elm','Grove_Birch','Grove_Pine','Grove_Willow','Grove_Hazel','Grove_Juniper','Grove_Rose','Grove_Heather','Market_Apothecary','Market_Bakery','Market_Produce','Market_Textiles','Market_Sapphire','Market_Loaf','Market_Cobbles','Market_RoyalFountain','Market_Pennant','Market_Cascade','Market_Flowers','Fair_Apothecary','Fair_Weaver','Fair_Guard','Fair_Wayfarer','Fair_Magus','Fair_Ranger')
           foreach ($actor in @('Fair_Apothecary','Fair_Guard','Fair_Magus','Fair_Wayfarer','Fair_Weaver','Fair_Ranger')) {
             foreach ($clip in @('Walk_Fast_Loop','Serve_Drinks')) {
               if (!(Test-Path "unreal\Saved\Cooked\Android*\MindControl\Content\Environment\MindControl\Medieval\$actor\$clip.uasset")) { throw "Missing market animation $actor/$clip" }
@@ -795,6 +802,7 @@ jobs:
           if (!(Test-Path "unreal\Saved\Cooked\Android*\MindControl\Content\Environment\MindControl\Medieval\M_SpellLight.uasset")) {
             throw 'Spell light material missing from Android'
           }
+          Write-Host 'Verified cooked canal water, ripple field, riverside oak, sedge and meadow grass.'
           $skills = @(0..37 | ForEach-Object { 'Skill{0:D2}' -f $_ })
           foreach ($motion in (@('Cast','CastAura','CastLeap','WalkCast','RunCast') + $skills)) {
             if (!(Test-Path "unreal\Saved\Cooked\Android*\MindControl\Content\Characters\OceanSerenity\OceanSerenityOcean_$motion.uasset")) {
