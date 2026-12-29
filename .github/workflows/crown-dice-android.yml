@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Ravenshollow • Continuous harbor waves and calm shores • Android test
+run-name: Ravenshollow • Fivefold offshore swell and calm shores • Android test
 on:
   workflow_dispatch:
     inputs:

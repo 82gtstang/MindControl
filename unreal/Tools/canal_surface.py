@@ -65,6 +65,9 @@ def ripple_field(size=256):
 # coefficients on the curved 213 m reach instead of repeating rectangular
 # tiles across the bends. Coordinates are metres. Amplitudes below are metres.
 PERIOD = 6.
+# The reference harbor peaked at twice the canal height. Scale its offshore
+# swell fivefold without increasing the frequency or the capillary roughness.
+OFFSHORE_GAIN = 2. * 5.
 REACH = 213.
 MAIN = ((.0205, 1.25, 2.15, 4), (.0116, -2.9, 1.3, 5), (.0052, 3.4, 3.7, 7))
 WIND = (
@@ -109,13 +112,14 @@ def vector(values):
 
 # Three long waves plus twelve small crests. Only the vertex shader evaluates
 # the full sum. The pixel shader uses one sample of the precomputed gradients.
-COORD = """
+COORD = f"""
 float2 p = float2((UV.x-.5)*12.4, UV.y*10.-9.);
 float t = Clock*1.0471975512;
 // R is the smoothly eased offshore weight. G is depth relative to the
 // 3.1 m bed. Keep a common height and normal envelope and one clock.
-float waveGain = (1. + Bank.r)*smoothstep(0.,.38,Bank.g);
-""" + f"""float3 wavePhase = p.x*{vector([v[1] for v in MAIN])}
+float shoreFade = smoothstep(0.,.38,Bank.g);
+float waveGain = lerp(1., {OFFSHORE_GAIN:.1f}, Bank.r)*shoreFade;
+float3 wavePhase = p.x*{vector([v[1] for v in MAIN])}
     + p.y*{vector([v[2] for v in MAIN])} - t*float3(4.,5.,7.);
 """
 DISPLACEMENT = COORD + "float h = dot(sin(wavePhase)," + vector([100.*v[0] for v in MAIN]) + ");\n"
@@ -140,14 +144,20 @@ float2 slope = float2(.025625,.044075)*wave.x + float2(-.03364,.01508)*wave.y
 float2 windUV = 1. - abs(2.*frac(.5*float2(UV.x,UV.y/21.3))-1.);
 float4 windPair = (Texture2DSample(WindMap, WindMapSampler,
      clamp(windUV,float2(.004,.00025),float2(.996,.99975)))-.5)*.2;
-slope += windPair.rg*cos(11.*t) + windPair.ba*sin(11.*t);
-slope *= waveGain;
+float2 windSlope = windPair.rg*cos(11.*t) + windPair.ba*sin(11.*t);
+// The smallest ripples and wind crests stay fine even on tall swells.
+// Drive glints and texture lookup with the original surface roughness.
+float rippleGain = (1.+Bank.r)*shoreFade;
+float2 fineSlope = (slope+windSlope)*rippleGain;
+slope = slope*waveGain + windSlope*rippleGain;
 float2 q = p*.215;
 float4 a = Texture2DSample(Ripples, RipplesSampler, q).rgba;
 float4 b = Texture2DSample(Ripples, RipplesSampler,
-             float2(q.x*.92+q.y*.52,q.y*.92-q.x*.52)*1.81 + .048*a.rg + slope*.26);
+             float2(q.x*.92+q.y*.52,q.y*.92-q.x*.52)*1.81 + .048*a.rg + fineSlope*.26);
 // Keep short capillary highlights on the calm margin.
-slope += (.60+.40*waveGain)*((a.rg-.5)*float2(.129,.202)+(b.rg-.5)*float2(.046,.083));
+float2 detailSlope = (.60+.40*rippleGain)*((a.rg-.5)*float2(.129,.202)+(b.rg-.5)*float2(.046,.083));
+slope += detailSlope;
+fineSlope += detailSlope;
 float3 normalWS = normalize(float3(-slope,1.));
 float3 ray = reflect(-Eye.xyz,normalWS);
 float fresnel = .04 + .96*pow(1.-saturate(abs(dot(Eye.xyz,normalWS))),5.);
@@ -156,7 +166,7 @@ float veil = saturate(.087+.86*shoal+.06*(a.g+b.r-1.));
 float3 lagoon = lerp(float3(.0021,.0685,.0704),float3(.0232,.491,.386),veil);
 float3 dark = lerp(float3(.0012,.006,.0232),float3(.0037,.122,.209),veil);
 // Project a displaced gravel pattern into the shallows without scene capture.
-float4 stones = Texture2DSample(Ripples, RipplesSampler, q+.077*slope-.055*Eye.xy);
+float4 stones = Texture2DSample(Ripples, RipplesSampler, q+.077*fineSlope-.055*Eye.xy);
 float focus = saturate(.64*stones.b+.56*b.b);
 float3 floorTint = lerp(float3(.35,.45,.28),float3(.011,.067,.097),Moon);
 float3 bed = lerp(lagoon,dark,Moon)
@@ -164,6 +174,9 @@ float3 bed = lerp(lagoon,dark,Moon)
 float canopy = smoothstep(.03,.34,ray.z+.29*(b.g-.5));
 float3 sky = lerp(float3(.40,.74,1.),float3(.038,.104,.255),Moon);
 float3 horizon = lerp(float3(.055,.15,.036),float3(.004,.020,.046),Moon);
+// Steep facets can reflect back into the water instead of the tree line.
+float below = Bank.r*smoothstep(.01,.28,-ray.z);
+horizon = lerp(horizon,bed*.48,below);
 float3 color = lerp(bed,lerp(horizon,sky,canopy),saturate(.09+fresnel));
 float3 sunDir = normalize(float3(-.55,.384,.743));
 float3 moonDir = normalize(float3(.87,-.29,.395));
@@ -175,7 +188,7 @@ color += float3(.70,.86,1.)*Moon*(.35*pow(moon,29.)+3.9*pow(moon,310.));
 float2 streak = saturate(1.-abs(ray.x-float2(-.36,.18))*float2(19.,23.));
 float lamp = dot(streak,streak)*saturate(1.-abs(ray.z-.22)*5.5);
 color += float3(1.,.36,.066)*Moon*lamp*lamp*(.06+.85*(1.-Bank.b));
-color += float3(.015,.48,.82)*Moon*smoothstep(.087,.167,slope.y+.32*slope.x)*focus;
+color += float3(.015,.48,.82)*Moon*smoothstep(.087,.167,fineSlope.y+.32*fineSlope.x)*focus;
 return color*lerp(.37,1.,Bank.b);
 """
 

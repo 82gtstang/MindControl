@@ -48,3 +48,13 @@ for i,j in ((0,0),(47,102),(114,701),(15,1605),(127,2047)):
         assert abs(dx-r*math.cos(angle)-b*math.sin(angle))<.00056
         assert abs(dy-g*math.cos(angle)-a*math.sin(angle))<.00056
 print("Checked all 12 wind waves at both ends of the canal and across the six-second loop")
+
+# The full-exposure harbor was 2x the canal height in Build 46. Keep the
+# requested fivefold increase on the height signal, independent of the clock.
+gain = water['OFFSHORE_GAIN']
+assert gain == 5. * 2.
+assert water['DISPLACEMENT'].startswith(water['COORD'])
+assert water['LIGHT'].startswith(water['COORD'])
+assert 'Bank.r' not in water['OPACITY']  # no opacity seam at the inlet
+assert gain * sum(abs(w[0]) for w in water['MAIN'] + water['WIND']) < .48
+print('Offshore swell has 5x the prior gain with an absolute displacement bound below 48 cm')

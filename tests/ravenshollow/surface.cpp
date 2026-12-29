@@ -21,8 +21,8 @@ int main()
   const double delta=Offshore(r-.0001)-Offshore(r);
   assert(delta>=-1.e-12 && delta<.00038);
  }
- // The ship and far water reach 2x. Neither the banks nor the canal do.
- assert(1.+Offshore(std::sqrt(RavenPlan::Harbor2({-37200.,-10500.})))==2.);
+ // The ship and far water have full exposure. Neither the banks nor the canal do.
+ assert(Offshore(std::sqrt(RavenPlan::Harbor2({-37200.,-10500.})))==1.);
  assert(Offshore(std::sqrt(RavenPlan::Harbor2({RavenPlan::Canal(-6400.),-6400.})))==0.);
  for(double crossing:RavenPlan::Bridges)
  {
