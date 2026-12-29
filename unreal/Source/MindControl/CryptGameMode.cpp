@@ -825,13 +825,13 @@ namespace
     return FReply::Unhandled();
    FVector2D Point,Size;
    if(!ViewportPoint(Geometry,Event,Point,Size)) return FReply::Unhandled();
-   const FCryptHudLayout Controls(Size.X,Size.Y);
-   if(!Controls.InStick(Point)) return FReply::Unhandled();
+   const FCryptHudLayout MapTouchLayout(Size.X,Size.Y);
+   if(!MapTouchLayout.InStick(Point)) return FReply::Unhandled();
    // A pinned map can overlap the right stick on an unfolded phone.
    if(Hero->MapGesture.owner<0 && Hero->MapGesture.page!=TravelMap::Page::Closed)
    {
     const auto At=Hero->GetActorLocation();
-    const TravelMap::Layout Sheet(Controls,At.X,At.Y,Hero->GetChartIndex()!=INDEX_NONE);
+    const TravelMap::Layout Sheet(MapTouchLayout,At.X,At.Y,Hero->GetChartIndex()!=INDEX_NONE);
     if(Sheet.onSheet(Hero->MapGesture.page,Point)) return FReply::Unhandled();
    }
    // Slate owns only stick fingers. Let the viewport handle whole button and drag gestures.

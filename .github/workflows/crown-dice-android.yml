@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Eldenreach • Inn travel, secret passages, ships and water • Android test
+run-name: Eldenreach • Inn travel, ships, water and foldable map fix • Android test
 on:
   workflow_dispatch:
     inputs:
