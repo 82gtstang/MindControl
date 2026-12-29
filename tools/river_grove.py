@@ -1,6 +1,8 @@
 """Single-draw river plants for raven_grove.py. Units are metres."""
 from math import cos, sin, tau
 from random import Random
+from mathutils import Vector
+from river_wood import Wood, grow_oak
 import bpy
 import numpy as np
 
@@ -56,6 +58,10 @@ def paint_atlas():
     for k,c in enumerate([(.17,.37,.047),(.36,.5,.063),(.064,.23,.04),
                           (.62,.40,.135),(.98,.92,.72),(.98,.54,.046)],7):
         tile(k)[:,:,:3]=(.27+.76*y+.17*(np.abs(x)<.057)+.045*noise)[...,None]*c
+    # Warm ivory rays with fine radial striations and pollen grains.
+    silk=.71+.22*np.sqrt(np.clip(y,0,1))+.024*np.sin(62*x+2*y)+.015*noise
+    tile(11)[:,:,:3]=silk[...,None]*(1.,.992,.953)
+    tile(12)[:,:,:3]=(.86+.23*noise+.15*y)[...,None]*(1.,.684,.063)
     image=bpy.data.images.new('RiverBotany',4*size,4*size,alpha=True)
     image.pixels.foreach_set(np.clip(pixels,0.,1.).ravel())
     image.pack()
@@ -69,18 +75,75 @@ def paint_atlas():
         tex.image=image
         tree.links.new(tex.outputs["Color"],bsdf.inputs["Base Color"])
         if mask:
-            tree.links.new(tex.outputs["Alpha"],bsdf.inputs["Alpha"])
+            cutout=tree.nodes.new("ShaderNodeMath")
+            cutout.operation='GREATER_THAN'
+            cutout.inputs[1].default_value=.38
+            tree.links.new(tex.outputs['Alpha'],cutout.inputs[0])
+            tree.links.new(cutout.outputs[0],bsdf.inputs['Alpha'])
         return mat
-    return surface('RavenRiver_Leaves',True),surface('RavenRiver_Grass',False)
+    return surface('RavenRiver_Leaves',True),surface('RavenRiver_Grass',False),pixels
+
+
+def daisy(plant,base,top,angle,rng,up,petals=0):
+    """Bent stalk, scalloped leaves and either folded rays or a closed bud."""
+    u=rng.uniform
+    normal=Vector((cos(angle)*.53,sin(angle)*.53,1.)).normalized()
+    side=Vector((-sin(angle),cos(angle),0))
+    front=side.cross(normal)
+    stalk=base.lerp(top,.54)+side*.024
+    plant.limb([base,stalk,top-normal*.022,top],[.0025,.002,.0018,.002],5,9)
+    for i in (-1,1):
+        p=base.lerp(stalk,.84) if i==1 else stalk.lerp(top-normal*.022,.21)
+        rows=[]
+        for t,w in ((0,.001),(.38,.008),(.72,.006),(1.,.0007)):
+            mid=p+side*(i*.063*t)+up*(.103*t-.066*t*t)
+            rows.append([plant.point(mid+front*j*w+up*abs(j)*w*.33) for j in (-1,0,1)])
+        for n,(lo,hi) in enumerate(zip(rows,rows[1:])):
+            for k in (0,1):
+                plant.face([lo[k],hi[k],hi[k+1],lo[k+1]],9,
+                           ((k/2,n/3),(k/2,(n+1)/3),((k+1)/2,(n+1)/3),((k+1)/2,n/3)))
+
+    profile=([(-.004,.002,9),(-.0003,.008,9),(.002,.0086,12),(.005,.005,12),(.0056,.002,12)]
+             if petals else [(-.005,.002,9),(.0001,.006,9),(.007,.0056,9),(.011,.0045,11),(.012,.002,11)])
+    count=11 if petals else 8
+    for j,(h,r,mat) in enumerate(profile):
+        ring=[plant.point(top+normal*h+r*(front*cos(i*tau/count)+side*sin(i*tau/count))) for i in range(count)]
+        if j:
+            plant.sleeve(prev,ring,mat,.25+.15*(j-1),.25+.15*j)
+        else:
+            plant.cap(ring,9,False)
+        prev=ring
+    plant.cap(prev,mat,True)
+
+    for i in range(petals):
+        turn=i*tau/petals+u(-.034,.034)
+        axis=front*cos(turn)+side*sin(turn)
+        across=normal.cross(axis)
+        width=u(.0042,.0057)
+        length=u(.019,.024)
+        droop=u(-.006,.002)+.001*(i%2)
+        twist=u(-.001,.001)
+        # Paired, cupped halves and a rounded end, with longitudinal veins.
+        for j,(t,w) in enumerate(((0.,.32),(.37,.72),(.78,1.),(.955,.77),(1.,.36))):
+            mid=top+axis*(.006+length*t)+normal*(.001+.0024*sin(t*3.14)+droop*t*t)
+            row=[plant.point(mid+across*(k*w*width)+normal*(abs(k)*w*.00089+k*twist*t)
+                             -axis*(abs(k)*.00045*t**5)) for k in (-1,0,1)]
+            if j:
+                for k in (0,1):
+                    plant.face([prev[k],row[k],row[k+1],prev[k+1]],11,
+                               ((k/2,last),(k/2,t),((k+1)/2,t),((k+1)/2,last)))
+            prev,last=row,t
 
 
 def build(Plant,trunk,radial,up):
-    leaves,grass=paint_atlas()
+    leaves,grass,pixels=paint_atlas()
     rng=Random(73518)
     u=rng.uniform
     oak=Plant('RiverOak')
-    core=trunk(oak,[(0,0,0),(.06,.03,.33),(-.085,.01,1.52),(.044,.09,2.31),
-                    (.17,-.13,3.47),(-.04,-.23,4.88),(.37,.01,5.92)],.31)
+    core=list(map(Vector,[(0,0,0),(.06,.03,.33),(-.085,.01,1.52),(.044,.09,2.31),
+                    (.17,-.13,3.47),(-.04,-.23,4.88),(.37,.01,5.92)]))
+    wood=Wood()
+    wood.build_trunk(core,radial)
 
     def bouquet(c,a,layer):
         # Crossed, folded shoots show open sky through the canopy even
@@ -107,14 +170,16 @@ def build(Plant,trunk,radial,up):
             tip=radial(a,reach*u(.86,1.05),z+u(-.33,.35))
             fork=start.lerp(tip,.48)+radial(a+1,.32,u(-.31,.22))
             twig=fork.lerp(tip,.6)+up*.084
-            oak.limb([start,fork,twig,tip],[.17-.03*level,.113,.061,.014],5)
+            elbow=start.lerp(fork,.46)+radial(a+.9,.063,-.075)
+            wood.grow([start,elbow,fork,twig,tip],[.189-.029*level,.151-.024*level,.111,.063,.035],.136)
             bouquet(tip,a,level)
             for s in (-1,1):
                 branch=tip+radial(a+s*1.89,u(.69,1.02),u(-.42,.58))
-                oak.limb([fork,branch],[.071,.013],4)
+                bend=fork.lerp(branch,.52)+radial(a+s*1.68,.131,-.083)
+                wood.grow([fork,bend,branch],[.084,.061,.035],.076)
                 bouquet(branch,a+s,level)
     bouquet(core[-1],.52,2)
-    oak.export(leaves)
+    grow_oak(oak,wood,leaves,pixels)
 
     for sedge in (True,False):
         tuft=Plant("Sedge" if sedge else "Meadow")
@@ -140,11 +205,11 @@ def build(Plant,trunk,radial,up):
             a=j*2.4
             base=radial(a,.072 if sedge else .215)
             top=base+radial(a,.09,u(.61,.79) if sedge else u(.24,.34))
-            tuft.limb([base,top],[.006,.004],3,7)
             if sedge:
+                tuft.limb([base,top],[.006,.004],3,7)
                 tuft.spray(top,top+radial(a,.083,.096),.019,10,4)
             else:
-                for i in range(6):
-                    tuft.spray(top,top+radial(i*tau/6,.033,.008),.011,11,3)
-                tuft.spray(top,top+up*.015,.012,12,4)
+                daisy(tuft,base,top,a-.96,rng,up,13+j)
+        if not sedge:
+            daisy(tuft,radial(-1.1,.094),radial(-1.4,.16,.221),-2.6,rng,up)
         tuft.export(grass)

@@ -225,9 +225,11 @@ class Plant:
         span=max(Vector(p).xy.length for p in self.points)
         height=max(p[2] for p in self.points)
         print(f"GROVE {name} {tris} triangles, height {height:.2f} m, radius {span:.2f} m",flush=True)
-        assert tris<=(3200 if self.species in tree_names+('RiverOak',) else 980)
+        # Reserve more detail for the welds and curved petals seen from the water.
+        limits={'RiverOak':11500,'Meadow':1024,'Sedge':240}
+        assert tris<=limits.get(self.species,3200 if self.species in tree_names else 980)
         if self.species=='RiverOak':assert span<=3.45 and 6.<height<8.
-        if self.species in ('Sedge','Meadow'):assert tris<=240 and span<=.56
+        if self.species in ('Sedge','Meadow'):assert span<=.56
         assert min(p[2] for p in self.points)>=-.015
         bpy.ops.export_scene.gltf(filepath=str(out/(name+".glb")),use_selection=True,
                                   export_format='GLB',export_animations=False)
