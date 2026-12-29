@@ -140,7 +140,7 @@ ACryptHero::ACryptHero()
  GetCharacterMovement()->SetWalkableFloorAngle(48.f);
  GetCharacterMovement()->JumpZVelocity = 650;
  GetCharacterMovement()->AirControl = .65f;
- // Keep the orbit camera independent while turning the hero toward travel.
+ // Character movement turns the mesh. TravelView eases the camera behind it.
  bUseControllerRotationYaw = false;
  GetCharacterMovement()->bOrientRotationToMovement = true;
  GetCharacterMovement()->RotationRate = FRotator(0.f,540.f,0.f);
@@ -370,6 +370,7 @@ void ACryptHero::BeginPlay()
   {
    CancelSwordInput();
    EndBowAim(false);
+   TravelView.reset();
    MoveAxes=FVector2D::ZeroVector;
    SailThrottle=HelmInput=SwimDepthInput=0.f;
    ConsumeMovementInputVector();
@@ -382,6 +383,7 @@ void ACryptHero::BeginPlay()
   {
    CancelSwordInput();
    EndBowAim(false);
+   TravelView.reset();
    MoveAxes=FVector2D::ZeroVector;
    SailThrottle=HelmInput=SwimDepthInput=0.f;
    ConsumeMovementInputVector();
@@ -414,6 +416,7 @@ void ACryptHero::Tick(float DeltaSeconds)
  TickSpellcraft(DeltaSeconds);
  UpdateSwordInput();
  if(SkillStrike.active() && IsSeated())UpdateSkillStrike();
+ if(IsSeated())TravelView.reset();
  if(Inn.busy()){TickInn(DeltaSeconds);return;}
  if(IsSeated())
  {
@@ -424,7 +427,7 @@ void ACryptHero::Tick(float DeltaSeconds)
  if(!bHeardPubWelcome && IsLocallyControlled()) TryPubWelcome();
  UpdateSailing(DeltaSeconds);
  UpdateSwimming(DeltaSeconds);
- ApplyPrecisionMovement();
+ ApplyPrecisionMovement(DeltaSeconds);
  if(IsLocallyControlled())
  {
   USoundBase* DesiredMusic=(GetCombatEnemy() && BattleMusic)?BattleMusic:FantasyMusic;
@@ -802,9 +805,29 @@ void ACryptHero::MoveRight(float V)
  if(bSwimmingPool && FMath::Abs(V)>.01f) AddMovementInput(FRotationMatrix(FRotator(0,GetControlRotation().Yaw,0)).GetUnitAxis(EAxis::Y),V);
 }
 
-void ACryptHero::ApplyPrecisionMovement()
+void ACryptHero::ApplyPrecisionMovement(float DeltaSeconds)
 {
- if(bInventoryOpen || IsSeated() || bSwimmingPool || SailingShip.IsValid() || ((bSpinStrike || SkillStrike.active()) && StrikeDuration>0.f)) return;
+ if(bInventoryOpen || IsSeated() || bSwimmingPool || SailingShip.IsValid() || IsPreviewingSkill())
+ {
+  TravelView.reset();
+  return;
+ }
+ const bool bLocked=(bSpinStrike || SkillStrike.active()) && StrikeDuration>0.f;
+ FRotator View=GetControlRotation();
+ double MoveYaw=View.Yaw;
+ if(Controller && IsLocallyControlled() && !bBowAiming)
+ {
+  // Track releases even during a skill. Never orbit the camera with a spin.
+  const double NewYaw=TravelView.update(View.Yaw,MoveAxes.X,MoveAxes.Y,DeltaSeconds,!bLocked);
+  if(NewYaw!=View.Yaw)
+  {
+   View.Yaw=NewYaw;
+   Controller->SetControlRotation(View);
+  }
+  MoveYaw=TravelView.basis(NewYaw);
+ }
+ else TravelView.reset();
+ if(bLocked)return;
  FVector2D Input=CryptPrecision::RadialStick(MoveAxes);
  if(Input.IsNearlyZero()) return;
  // Lower stick travel gives fine walking control; the outer travel rolls into a run.
@@ -813,24 +836,38 @@ void ACryptHero::ApplyPrecisionMovement()
  const double RunPart=FMath::Max(0.,(Strength-.60)/.40);
  const double RunEase=RunPart*RunPart*(3.-2.*RunPart);
  Input*=((WalkPart+.66*RunEase)/Strength);
- const FRotationMatrix Facing(FRotator(0,GetControlRotation().Yaw,0));
+ const FRotationMatrix Facing(FRotator(0,MoveYaw,0));
  AddMovementInput(Facing.GetUnitAxis(EAxis::X),Input.Y);
  AddMovementInput(Facing.GetUnitAxis(EAxis::Y),Input.X);
 }
-void ACryptHero::Turn(float V) { if(!bInventoryOpen && !IsSeated()) AddControllerYawInput(V); }
-void ACryptHero::LookUp(float V) { if(!bInventoryOpen && !IsSeated()) AddControllerPitchInput(V); }
+void ACryptHero::Turn(float V)
+{
+ if(bInventoryOpen || IsSeated() || FMath::IsNearlyZero(V))return;
+ TravelView.manualLook();
+ AddControllerYawInput(V);
+}
+void ACryptHero::LookUp(float V)
+{
+ if(bInventoryOpen || IsSeated() || FMath::IsNearlyZero(V))return;
+ TravelView.manualLook();
+ AddControllerPitchInput(V);
+}
 void ACryptHero::TurnRate(float V)
 {
- if(!Controller || bInventoryOpen || IsSeated() || FMath::IsNearlyZero(V)) return;
+ const float Axis=CryptPrecision::CameraAxis(V);
+ if(!Controller || bInventoryOpen || IsSeated() || FMath::IsNearlyZero(Axis)) return;
+ TravelView.manualLook();
  FRotator Aim=GetControlRotation();
- Aim.Yaw=FRotator::NormalizeAxis(Aim.Yaw+CryptPrecision::CameraAxis(V)*(bBowAiming?92.f:150.f)*GetWorld()->GetDeltaSeconds());
+ Aim.Yaw=FRotator::NormalizeAxis(Aim.Yaw+Axis*(bBowAiming?92.f:150.f)*GetWorld()->GetDeltaSeconds());
  Controller->SetControlRotation(Aim);
 }
 void ACryptHero::LookUpRate(float V)
 {
- if(!Controller || bInventoryOpen || IsSeated() || FMath::IsNearlyZero(V)) return;
+ const float Axis=CryptPrecision::CameraAxis(V);
+ if(!Controller || bInventoryOpen || IsSeated() || FMath::IsNearlyZero(Axis)) return;
+ TravelView.manualLook();
  FRotator Aim=GetControlRotation();
- Aim.Pitch=FMath::Clamp(FRotator::NormalizeAxis(Aim.Pitch)+CryptPrecision::CameraAxis(V)*(bBowAiming?68.f:105.f)*GetWorld()->GetDeltaSeconds(),-65.,65.);
+ Aim.Pitch=FMath::Clamp(FRotator::NormalizeAxis(Aim.Pitch)+Axis*(bBowAiming?68.f:105.f)*GetWorld()->GetDeltaSeconds(),-65.,65.);
  Controller->SetControlRotation(Aim);
 }
 
@@ -962,6 +999,7 @@ void ACryptHero::BeginBowAim(int32 Finger)
   return;
  }
  if(Stamina<8.f*(1.f-Bonus(CryptSkills::Id::Breath))) return;
+ TravelView.reset();
  PreAimRotation=GetControlRotation();
  bAimWasHidden=IsHidden();
  bBowAiming=true;
@@ -1746,6 +1784,7 @@ void ACryptHero::RestoreProgress()
   UE_LOG(LogTemp,Warning,TEXT("MindControl: obstructed save position recovered at inn; inventory retained"));
  }
  GetCharacterMovement()->StopMovementImmediately();
+ TravelView.reset();
  StrikeDuration=0.f;
  ResetSkillStrike();
  PendingBlock=0.f;
@@ -2310,6 +2349,7 @@ void ACryptHero::ReceiveCombatHit(float Rating,float Dexterity,ECryptDamage Elem
  FVector Safe=FindInnBedroom(this);
  if(Dungeon!=INDEX_NONE) Safe=CryptDungeons::SurfaceArrival(Dungeon);
  SetActorLocation(Safe,false,nullptr,ETeleportType::TeleportPhysics);
+ TravelView.reset();
  GetCharacterMovement()->StopMovementImmediately();
  Health=100.f;
  Stamina=100.f;

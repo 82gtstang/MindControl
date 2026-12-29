@@ -10,6 +10,7 @@
 #include "StagStay.h"
 #include "Spellcraft.h"
 #include "QuickSpells.h"
+#include "TravelCamera.h"
 #include "CryptHero.generated.h"
 namespace SpellCastVisual { struct FPlayback; }
 
@@ -225,7 +226,8 @@ protected:
  void LookUp(float Value);
  void TurnRate(float Value);
  void LookUpRate(float Value);
- void ApplyPrecisionMovement();
+ void ApplyPrecisionMovement(float DeltaSeconds);
+ TravelCamera::Follow TravelView;
  FVector2D MoveAxes=FVector2D::ZeroVector;
  UPROPERTY() class USpringArmComponent* CameraBoom;
  UPROPERTY() class UCameraComponent* FollowCamera;

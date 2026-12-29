@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Ravenshollow • Dual sticks, separate combat buttons and smooth minimap • Android test
+run-name: Ravenshollow • Follow left-stick travel with the camera • Android test
 on:
   workflow_dispatch:
     inputs:
@@ -53,6 +53,8 @@ jobs:
         run: |
           g++ -std=c++17 -Wall -Wextra -Wshadow -Werror -pedantic -Itests/mobile -Iunreal/Source/MindControl tests/mobile/controls.cpp -o /tmp/mobile-controls
           /tmp/mobile-controls
+          g++ -std=c++17 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/mobile/follow.cpp -o /tmp/mobile-follow
+          /tmp/mobile-follow
           g++ -std=c++17 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/combat-skills/compass.cpp -o /tmp/compass-motion
           /tmp/compass-motion
       - name: Verify all 114 abilities, refunds and save migration

@@ -71,7 +71,7 @@ void ACryptHero::ShowSkillWeapon(int32 SkillIndex)
 // and steps use the same collision rules as ordinary ground movement.
 void ACryptHero::BeginSkillTravel(CryptSkills::Id Id)
 {
- const FVector Camera=FRotator(0,GetControlRotation().Yaw,0).Vector();
+ const FVector Camera=FRotator(0,TravelView.basis(GetControlRotation().Yaw),0).Vector();
  const FVector Facing=GetActorForwardVector();
  const FVector Velocity=GetVelocity();
  const auto XY=MeleeMovement::direction(MoveAxes.X,MoveAxes.Y,{Camera.X,Camera.Y},
