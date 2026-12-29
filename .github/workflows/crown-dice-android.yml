@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Ravenshollow • Six tree species, bank trails and harbor foliage • Android test
+run-name: Ravenshollow • New trees and shrubs throughout the world • Android test
 on:
   workflow_dispatch:
     inputs:
@@ -497,7 +497,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Ravenshollow entrance or stair blocked' }
           & $blender.FullName -b -t 2 --python-exit-code 1 --python tools/raven_grove.py -- "$env:MEDIEVAL_ASSET_DIR"
           if ($LASTEXITCODE -ne 0) { throw 'Ravenshollow grove generation failed' }
-          foreach ($scriptName in @('ford_trees','riverside_details','raven_plaza','raven_stalls','market_people')) {
+          foreach ($scriptName in @('ford_trees','ford_shrubs','ford_wood','riverside_details','raven_plaza','raven_stalls','market_people')) {
             & $blender.FullName -b -t 2 --python-exit-code 1 --python "tools/$scriptName.py" -- "$env:MEDIEVAL_ASSET_DIR"
             if ($LASTEXITCODE -ne 0) { throw "Scenery export failed in $scriptName" }
           }
@@ -524,7 +524,7 @@ jobs:
           $process = Start-Process -FilePath $editor -ArgumentList $arguments -PassThru
           # Wait for Unreal itself; Android tooling can leave a child process running.
           $process.WaitForExit()
-          if ($process.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'MEDIEVAL_IMPORT_COMPLETE 78' -Quiet) -or !(Select-String -Path $log -Pattern 'SHOP_SIGN_IMPORT_COMPLETE 7' -Quiet) -or !(Select-String -Path $log -Pattern 'RAVEN_WALKERS_COMPLETE 50' -Quiet) -or !(Select-String -Path $log -Pattern 'RED_MAGGIE_COMPLETE 9' -Quiet)) {
+          if ($process.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'MEDIEVAL_IMPORT_COMPLETE 73' -Quiet) -or !(Select-String -Path $log -Pattern 'SHOP_SIGN_IMPORT_COMPLETE 7' -Quiet) -or !(Select-String -Path $log -Pattern 'RAVEN_WALKERS_COMPLETE 50' -Quiet) -or !(Select-String -Path $log -Pattern 'RED_MAGGIE_COMPLETE 9' -Quiet)) {
             if (Test-Path $log) { Get-Content $log -Tail 120 }
             throw "Medieval import failed: $($process.ExitCode)"
           }
@@ -791,23 +791,28 @@ jobs:
               throw "Missing cooked water or ground asset $asset"
             }
           }
-          $townMeshes = @('Grove_RiverOak','Grove_Sedge','Grove_Meadow','Stag_Inn','Guild_Hall','Town_Temple','General_Store','A2_Armory','Blacksmith_Shop','Sorcerer_Shop','Market_Fountain','Market_Stall_Green','Market_Stall_Red','Market_Stall_Ochre','H5_Cottage','H5_Cottage_OneStory','H5_Cottage_TwoStory','Grove_Oak','Grove_Elm','Grove_Birch','Grove_Pine','Grove_Willow','Grove_Hazel','Grove_Juniper','Grove_Rose','Grove_Heather','Market_Apothecary','Market_Bakery','Market_Produce','Market_Textiles','Market_Sapphire','Market_Loaf','Market_Cobbles','Market_RoyalFountain','Market_Pennant','Market_Cascade','Market_Flowers','Fair_Apothecary','Fair_Weaver','Fair_Guard','Fair_Wayfarer','Fair_Magus','Fair_Ranger')
+          $townMeshes = @('Grove_Sedge','Grove_Meadow','Stag_Inn','Guild_Hall','Town_Temple','General_Store','A2_Armory','Blacksmith_Shop','Sorcerer_Shop','Market_Fountain','Market_Stall_Green','Market_Stall_Red','Market_Stall_Ochre','H5_Cottage','H5_Cottage_OneStory','H5_Cottage_TwoStory','Market_Apothecary','Market_Bakery','Market_Produce','Market_Textiles','Market_Sapphire','Market_Loaf','Market_Cobbles','Market_RoyalFountain','Market_Pennant','Market_Cascade','Market_Flowers','Fair_Apothecary','Fair_Weaver','Fair_Guard','Fair_Wayfarer','Fair_Magus','Fair_Ranger')
           foreach ($actor in @('Fair_Apothecary','Fair_Guard','Fair_Magus','Fair_Wayfarer','Fair_Weaver','Fair_Ranger')) {
             foreach ($clip in @('Walk_Fast_Loop','Serve_Drinks')) {
               if (!(Test-Path "unreal\Saved\Cooked\Android*\MindControl\Content\Environment\MindControl\Medieval\$actor\$clip.uasset")) { throw "Missing market animation $actor/$clip" }
             }
           }
           $townMeshes += @('Grove_FordWillow','Grove_FordOak','Grove_FordBirch','Grove_FordSpruce','Grove_FordApple','Grove_FordMaple','Bank_Fern','Bank_Heather','Bank_MossRock','Bank_Limestone','Bank_Pebbles','Bank_Rush','Bank_Cobbles','Bank_Wall')
+          $townMeshes += @('Grove_FordHazel','Grove_FordJuniper','Grove_FordRose','Grove_FordSnag','Grove_FordBough')
           $townMeshes += @('Herb_Lavender','Herb_Chamomile','Herb_Bloodleaf','Herb_Mint','Herb_Silverleaf','Herb_BlueSage','Herb_Firebloom','Herb_Moonflower','Herb_LemonBalm','Herb_Yarrow','Herb_BloodMoss','Herb_Garlic','Herb_Ginseng','Herb_Mandrake','Herb_Nightshade')
           foreach ($asset in $townMeshes) {
             $cooked = @(Get-ChildItem "unreal\Saved\Cooked\Android*\MindControl\Content\Environment\MindControl\Medieval\$asset\$asset.uasset" -ErrorAction SilentlyContinue)
             if (!$cooked.Count) { throw "Missing cooked Ravenshollow mesh $asset" }
           }
-          Write-Host 'Verified cooked ground, six Ford trees and eight bank and trail meshes.'
+          # A persistent runner can retain assets after their generator is retired.
+          $groves = @(Get-ChildItem 'unreal\Saved\Cooked\Android*\MindControl\Content\Environment\MindControl\Medieval\Grove_*' -Directory)
+          $unexpected = @($groves | Where-Object { $_.Name -notin $townMeshes })
+          if (!$groves.Count -or $unexpected.Count) { throw "Unexpected foliage inventory in Android cook: $unexpected" }
+          Write-Host 'Verified six Ford trees, four shrubs including heather, fork, snag and shore models. No retired grove meshes.'
           if (!(Test-Path "unreal\Saved\Cooked\Android*\MindControl\Content\Environment\MindControl\Medieval\M_SpellLight.uasset")) {
             throw 'Spell light material missing from Android'
           }
-          Write-Host 'Verified cooked canal water, wind and ripple textures, river oak, sedge and meadow daisies.'
+          Write-Host 'Verified cooked canal water, wind and ripple textures, sedge and meadow daisies.'
           $skills = @(0..37 | ForEach-Object { 'Skill{0:D2}' -f $_ })
           foreach ($motion in (@('Cast','CastAura','CastLeap','WalkCast','RunCast') + $skills)) {
             if (!(Test-Path "unreal\Saved\Cooked\Android*\MindControl\Content\Characters\OceanSerenity\OceanSerenityOcean_$motion.uasset")) {

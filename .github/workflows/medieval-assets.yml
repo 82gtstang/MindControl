@@ -7,6 +7,9 @@ on:
       - 'tools/ravenshollow_assets.py'
       - 'tools/crown_joinery.py'
       - 'tools/raven_grove.py'
+      - 'tools/river_grove.py'
+      - 'tools/ford_*.py'
+      - 'tools/riverside_details.py'
       - '.github/workflows/medieval-assets.yml'
 concurrency:
   group: medieval-assets-${{ github.ref }}
@@ -33,14 +36,22 @@ jobs:
               if (!(Test-Path $file) -or (Get-Item $file).Length -lt 1024) { throw "Missing asset $file" }
             }
           }
-          & $blender.FullName -b -t 2 --python-exit-code 1 --python tools/raven_grove.py -- "$env:LOCALAPPDATA\MindControl\medieval-assets" --nursery
+          $ford = Join-Path $env:LOCALAPPDATA 'MindControl\medieval-assets\Ford'
+          foreach ($scriptName in @('ford_trees','ford_shrubs','ford_wood','riverside_details','raven_grove')) {
+            & $blender.FullName -b -t 2 --python-exit-code 1 --python "tools/$scriptName.py" -- "$ford"
+            if ($LASTEXITCODE -ne 0) { throw "Grove export failed in $scriptName" }
+          }
+          & $blender.FullName -b -t 2 --python-exit-code 1 --python tools/raven_grove.py -- "$ford" --nursery
           if ($LASTEXITCODE -ne 0) { throw 'Grove export failed' }
       - name: Upload model previews
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: Medieval-Previews
-          path: ${{ env.MEDIEVAL_OUTPUT }}/*.png
+          path: |
+            ${{ env.MEDIEVAL_OUTPUT }}/*.png
+            !${{ env.MEDIEVAL_OUTPUT }}/Ravenshollow-Grove.png
+            ${{ env.MEDIEVAL_OUTPUT }}/Ford/*.png
           if-no-files-found: error
       - name: Upload editable models
         if: success()
@@ -53,6 +64,10 @@ jobs:
             ${{ env.MEDIEVAL_OUTPUT }}/*.blend
             ${{ env.MEDIEVAL_OUTPUT }}/*.glb
             ${{ env.MEDIEVAL_OUTPUT }}/*.fbx
+            !${{ env.MEDIEVAL_OUTPUT }}/Grove_*.glb
+            !${{ env.MEDIEVAL_OUTPUT }}/Ravenshollow-Grove.blend
+            ${{ env.MEDIEVAL_OUTPUT }}/Ford/*.glb
+            ${{ env.MEDIEVAL_OUTPUT }}/Ford/*.blend
           compression-level: 0
           if-no-files-found: error
       - name: Retry editable model upload
@@ -64,5 +79,9 @@ jobs:
             ${{ env.MEDIEVAL_OUTPUT }}/*.blend
             ${{ env.MEDIEVAL_OUTPUT }}/*.glb
             ${{ env.MEDIEVAL_OUTPUT }}/*.fbx
+            !${{ env.MEDIEVAL_OUTPUT }}/Grove_*.glb
+            !${{ env.MEDIEVAL_OUTPUT }}/Ravenshollow-Grove.blend
+            ${{ env.MEDIEVAL_OUTPUT }}/Ford/*.glb
+            ${{ env.MEDIEVAL_OUTPUT }}/Ford/*.blend
           compression-level: 0
           if-no-files-found: error

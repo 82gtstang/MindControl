@@ -15,10 +15,11 @@ inline UStaticMesh* Model(const TCHAR* id)
 }
 inline UStaticMesh* Canopy(int kind)
 {
- static const TCHAR* const names[]={TEXT("Grove_FordWillow"),TEXT("Grove_FordOak"),TEXT("Grove_FordBirch"),
-   TEXT("Grove_FordSpruce"),TEXT("Grove_FordApple"),TEXT("Grove_FordMaple")};
- static_assert(UE_ARRAY_COUNT(names)==Trees);
- return Model(names[kind]);
+ return Model(UTF8_TO_TCHAR(TreeMesh[kind]));
+}
+inline UStaticMesh* Bush(int kind)
+{
+ return Model(UTF8_TO_TCHAR(ShrubMesh[kind]));
 }
 inline UStaticMesh* Understory(int kind)
 {

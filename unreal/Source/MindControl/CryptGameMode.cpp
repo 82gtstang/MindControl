@@ -430,8 +430,17 @@ namespace
   UHierarchicalInstancedStaticMeshComponent* Trees[Ford::Trees]{};
   for(int32 Kind=0;Kind<Ford::Trees;++Kind)
    if(auto* Model=Ford::Canopy(Kind)) Trees[Kind]=Batch(Model,false);
+  UHierarchicalInstancedStaticMeshComponent* Bushes[Ford::Shrubs]{};
+  for(int32 Kind=0;Kind<Ford::Shrubs;++Kind)
+   if(auto* Model=Ford::Bush(Kind))
+   {
+    auto* Group=Batch(Model,false);
+    Group->SetCastShadow(false);
+    Group->SetCullDistances(3050,4550);
+    Bushes[Kind]=Group;
+   }
   FRandomStream Random(142887);
-  const auto Plant=[&](float X,float Y)
+  const auto Reserved=[](float X,float Y)
   {
    if((X>-6800.f && X<CryptWorld::MainRoadEnd+400.f && FMath::Abs(Y)<590.f) ||
       (X>-40800.f && X<-3100.f && FMath::Abs(Y)<12700.f) ||
@@ -439,9 +448,14 @@ namespace
       (FMath::Abs(X-CryptWorld::TownRoadX)<550.f && Y>0 && Y<CryptWorld::TownNorth) ||
       (CryptWorld::CastleRadius(X,Y)<2100.) ||
       (FMath::Abs(X-(1000.f+CryptWorld::RuinOffsetX))<2000.f && FMath::Abs(Y-3200.f)<1660.f) ||
-      CryptWorld::PoolRadius(X,Y)<1.11 || CryptWorld::RavenWater(X,Y) || IsDirt(X,Y)) return;
+      CryptWorld::PoolRadius(X,Y)<1.11 || CryptWorld::RavenWater(X,Y) || IsDirt(X,Y)) return true;
    for(const auto& Mouth : CryptDungeons::EntrancePoints)
-    if(FVector2D::DistSquared(Mouth,FVector2D(X,Y))<FMath::Square(1700.)) return;
+    if(FVector2D::DistSquared(Mouth,FVector2D(X,Y))<FMath::Square(1700.)) return true;
+   return false;
+  };
+  const auto Plant=[&](float X,float Y)
+  {
+   if(Reserved(X,Y)) return;
    FHitResult Ground;
    static const FName GroundSurface(TEXT("GroundSurface"));
    const FCollisionObjectQueryParams Geometry(ECC_WorldStatic);
@@ -466,6 +480,14 @@ namespace
    GatheringWorld::Tree(World,Ground.ImpactPoint,Stem);
    Trunks->AddInstance(FTransform(FRotator::ZeroRotator,Ground.ImpactPoint+FVector(0,0,Height*.22-24.),
     FVector(Stem*.01,Stem*.01,Height*.0044)));
+   const auto Planting=Ford::Companion({X,Y},Choice);
+   const auto P=Planting.foot;
+   auto* Understory=Bushes[Planting.kind];
+   FVector At;
+   if(Understory && !Reserved(float(P.x),float(P.y)) && !GatheringSites::InRegion(P) &&
+      GatheringWorld::Clear(World,P,142.) && GatheringWorld::Ground(World,P,At))
+    Understory->AddInstance(FTransform(FRotator(0,Planting.yaw,0),
+                                    At-FVector(0,0,5),FVector(Planting.scale)));
   };
   for(float X=-63000.f;X<=63000.f;X+=3100.f)
    for(float Y=-57000.f;Y<=57000.f;Y+=3100.f)
@@ -543,6 +565,7 @@ namespace
    Part(Actor,Cone,Color,FVector(-2,0,8),FVector(.10,.12,.15));
    Fish.Add(Actor);
   }
+  auto* Fronds=Ford::Understory(Ford::Sedge);
   for(int32 Index=0;Index<9;++Index)
   {
    const double Angle=Index*2.4;
@@ -557,12 +580,19 @@ namespace
     Star->GetStaticMeshComponent()->SetMobility(EComponentMobility::Movable);
     Part(Star,Sphere,FLinearColor(.86,.26,.12),FVector::ZeroVector,FVector(.26,.10,.065));
    }
-   auto* Plant=World->SpawnActor<AStaticMeshActor>(Base+FVector(22,12,0),FRotator::ZeroRotator);
-   if(!Plant) continue;
-   Plant->GetStaticMeshComponent()->SetMobility(EComponentMobility::Movable);
-   for(int32 Leaf=-1;Leaf<=1;++Leaf)
-    Part(Plant,Sphere,FLinearColor(.09,.34,.13),FVector(Leaf*9,0,17),
-      FVector(.09,.045,.38),FRotator(0,0,Leaf*24));
+   if(!Fronds) continue;
+   const FVector Root(Base.X+22.,Base.Y+12.,TerrainHeight(Base.X+22.,Base.Y+12.)-1.);
+   if(auto* Plant=World->SpawnActor<AStaticMeshActor>(Root,FRotator(0,137.*Index,0)))
+   {
+    auto* Blades=Plant->GetStaticMeshComponent();
+    Blades->SetMobility(EComponentMobility::Movable);
+    Blades->SetStaticMesh(Fronds);
+    Blades->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Blades->SetCastShadow(false);
+    Blades->SetCullDistance(2900.f);
+    Plant->SetActorScale3D(FVector(.53));
+    Blades->SetMobility(EComponentMobility::Static);
+   }
   }
   FTimerHandle SwimTimer;
   World->GetTimerManager().SetTimer(SwimTimer,FTimerDelegate::CreateWeakLambda(Surface,

@@ -25,8 +25,8 @@ def attach(name,mesh):
     bpy.context.collection.objects.link(obj)
     return obj
 models={}
-for name in sorted({row[0] for k in ('building','plant') for row in plan[k]} | {'Market_Fountain','Market_Stall_Red','Market_Stall_Green','Market_Stall_Ochre','H5_Cottage','Grove_Elm','Grove_Pine','Grove_Oak'}):
-    path=base/('grove' if name.startswith('Grove_') else 'medieval')/(name+'.glb')
+for name in sorted({row[0] for k in ('building','plant') for row in plan[k]} | {'Market_Fountain','Market_Stall_Red','Market_Stall_Green','Market_Stall_Ochre','H5_Cottage','Grove_FordMaple','Grove_FordSpruce','Grove_FordOak'}):
+    path=base/('grove' if name.startswith(('Grove_','Bank_')) else 'medieval')/(name+'.glb')
     if not path.exists():
         print('No GLB:',name,flush=True)
         continue
@@ -41,7 +41,7 @@ for name in sorted({row[0] for k in ('building','plant') for row in plan[k]} | {
     me.transform(obj.matrix_world)
     me.update()
     bpy.context.view_layer.update()
-    if not name.startswith('Grove_'):
+    if not name.startswith(('Grove_','Bank_')):
         corners=[Vector(c) for c in obj.bound_box]
         center=(corners[0]+corners[6])*.5
         center.z=min(v.z for v in corners)
@@ -53,7 +53,7 @@ for name in sorted({row[0] for k in ('building','plant') for row in plan[k]} | {
 
 def model(name,x,y,yaw=0,scale=1,z=0):
     if name not in models:
-        if name.startswith("Grove_"):raise RuntimeError(name)
+        if name.startswith(('Grove_','Bank_')):raise RuntimeError(name)
         name='H5_Cottage'
     ob=attach(name,models[name])
     ob.location=(x,y,z)
@@ -311,7 +311,7 @@ for j in range(3000):
     if j%6==0:
         rock(x,y,u(1.7,6.8),u(2.2,7))
     else:
-        model(rng.choice(('Grove_Elm','Grove_Oak','Grove_Pine','Grove_Pine')),x,y,u(0,360),u(.7,1.43))
+        model(rng.choice(('Grove_FordMaple','Grove_FordOak','Grove_FordSpruce','Grove_FordSpruce')),x,y,u(0,360),u(.7,1.43))
 for i in range(150):
     a=u(0,math.pi)
     x=145*cos(a)

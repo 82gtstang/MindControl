@@ -7,6 +7,13 @@ namespace Ford
 {
 using RavenPlan::Point;
 enum Tree { Willow, Oak, Birch, Spruce, Apple, Maple, Trees };
+enum Shrub { Hazel, Juniper, Rose, Heath, Shrubs };
+inline constexpr const char* TreeMesh[]={"Grove_FordWillow","Grove_FordOak","Grove_FordBirch",
+                                       "Grove_FordSpruce","Grove_FordApple","Grove_FordMaple"};
+inline constexpr const char* ShrubMesh[]={"Grove_FordHazel","Grove_FordJuniper","Grove_FordRose","Bank_Heather"};
+static_assert(sizeof(TreeMesh)/sizeof(*TreeMesh)==Trees);
+static_assert(sizeof(ShrubMesh)/sizeof(*ShrubMesh)==Shrubs);
+static_assert(RavenPlan::TreeKinds+Shrubs==RavenPlan::Species);
 inline constexpr double Radius[Trees]={715.,598.,444.,405.,455.,465.};
 inline constexpr double Height[Trees]={810.,894.,883.,886.,624.,774.};
 inline int GardenTree(const RavenPlan::Planting& tree)
@@ -21,6 +28,46 @@ inline int GardenTree(const RavenPlan::Planting& tree)
   return Willow;
  }
  return tree.species==3?Spruce:tree.species==2?Birch:Oak;
+}
+// Old plot indices describe the available growing space. Preserve them
+// for saves, herb clearance and the layout seed. Only the model changes.
+struct Specimen
+{
+ bool tree;
+ int kind;
+ double size;
+ const char* mesh() const {return tree?TreeMesh[kind]:ShrubMesh[kind];}
+};
+inline Specimen InGarden(const RavenPlan::Planting& site)
+{
+ if(site.species<RavenPlan::TreeKinds)
+ {
+  const int kind=GardenTree(site);
+  return {true,kind,site.scale*std::min(1.,RavenPlan::Crown[site.species]/Radius[kind])};
+ }
+ const int kind=site.species-RavenPlan::TreeKinds;
+ // Heather is a compact bank plant. Let it fill the wider garden beds.
+ return {false,kind,site.scale*(kind==Heath?1.67:1.)};
+}
+inline int WoodlandTree(int region,int index)
+{
+ if(region==0) return index%3?Spruce:Maple;
+ return region==1?Willow:Birch;
+}
+// Sample a loose understory without advancing the stream for trees or
+// harvest IDs. Use the same species on the mainland and on island slopes.
+struct Underplant {Point foot;int kind;double scale,yaw;};
+inline Underplant Companion(Point p,int tree)
+{
+ const auto x=static_cast<std::uint32_t>(std::lround(p.x));
+ const auto y=static_cast<std::uint32_t>(std::lround(p.y));
+ const auto seed=(x*1597334677u)^(y*3812015801u);
+ const double turn=double(seed%360)*.017453292519943295;
+ const double r=185.+double((seed>>10)%148);
+ const int choose=int((seed>>19)%4);
+ const int kind=choose==0?Heath:choose==1?Hazel:tree==Spruce?Juniper:choose==2?Rose:Juniper;
+ return {{p.x+r*std::cos(turn),p.y+r*std::sin(turn)},kind,
+          (.62+double((seed>>24)%36)*.01)*(kind==Heath?1.45:1.),double((seed>>13)%360)};
 }
 inline double Ease(double t)
 {

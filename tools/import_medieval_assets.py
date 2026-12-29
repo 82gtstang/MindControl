@@ -12,14 +12,16 @@ dest="/Game/Environment/MindControl/Medieval"
 names=["H5_Cottage","H5_Cottage_OneStory","H5_Cottage_TwoStory","A2_ArmorStand","A2_Shelves","A2_Armory","A2_Shield","Blacksmith_Sword","Blacksmith_Anvil","Sorcerer_Potion","Blacksmith_Shop","Sorcerer_Shop"]+["Herb_"+n for n in ("Lavender","Chamomile","Bloodleaf","Mint","Silverleaf","BlueSage","Firebloom","Moonflower","LemonBalm","Yarrow","BloodMoss","Garlic","Ginseng","Mandrake","Nightshade")]
 names += ["Stag_Inn","Market_Fountain","Market_Stall_Red","Market_Stall_Green","Market_Stall_Ochre","General_Store","Guild_Hall","Town_Temple"]
 
-names += ["Grove_" + kind for kind in ("Oak","Elm","Birch","Pine","Willow","Hazel","Juniper","Rose","Heather")]
-names += ["Grove_RiverOak","Grove_Sedge","Grove_Meadow"]
+names += ["Grove_Sedge","Grove_Meadow"]
 market_props = ['Market_'+kind for kind in ['Apothecary', 'Bakery', 'Produce', 'Textiles', 'Sapphire', 'Loaf', 'Cobbles', 'RoyalFountain', 'Pennant', 'Cascade', 'Flowers']]
 market_cast = ['Fair_'+kind for kind in ['Apothecary', 'Weaver', 'Guard', 'Wayfarer', 'Magus', 'Ranger']]
 names += market_props + market_cast
 ford_trees = ["Grove_Ford"+kind for kind in ("Willow","Oak","Birch","Spruce","Apple","Maple")]
 ford_bank = ["Bank_"+kind for kind in ("Fern","Heather","MossRock","Limestone","Pebbles","Rush","Cobbles","Wall")]
-names += ford_trees + ford_bank
+ford_shrubs = ["Grove_Ford"+kind for kind in ("Hazel","Juniper","Rose")]
+ford_wood = ["Grove_FordSnag","Grove_FordBough"]
+landscape = ford_trees + ford_bank + ford_shrubs + ford_wood
+names += landscape
 for name in names:
     is_actor = name in market_cast
 
@@ -54,31 +56,32 @@ for name in names:
         if not slots:
             raise RuntimeError("No material slots on "+name)
         doc,binary=read_glb(source)
-        if name in ford_trees or name in ford_bank:
+        if name in landscape:
             spec=doc["materials"][0]
-            foliage=name in ford_trees or name in ("Bank_Fern","Bank_Heather","Bank_Rush")
-            label="RavenRiver_Leaves" if foliage else "RavenRiver_Stone"
+            foliage=name in ford_trees or name in ford_shrubs or name in ("Bank_Fern","Bank_Heather","Bank_Rush")
+            label="RavenRiver_Leaves" if foliage else "RavenRiver_Wood" if name in ford_wood else "RavenRiver_Stone"
+            if foliage and spec.get("alphaMode")!="MASK":
+                raise RuntimeError("Missing leaf cutout on "+name)
             if (len(slots)!=1 or spec["name"]!=label or "normalTexture" not in spec or
                     "baseColorTexture" not in spec["pbrMetallicRoughness"]):
                 raise RuntimeError("Missing landscape material or surface relief on "+name)
             triangles=sum(doc["accessors"][p["indices"]]["count"]//3
                           for p in doc["meshes"][0]["primitives"])
-            if not (10000 if name in ford_trees else 1200)<=triangles<=16000:
+            low,high=(10000,16000) if name in ford_trees else (2500,6000) if name in ford_shrubs else (1200,6000)
+            if not low<=triangles<=high:
                 raise RuntimeError("Unexpected Android landscape mesh density on "+name)
             unreal.log(f"FORD_MESH {name} {triangles} triangles")
-        if name in ("Grove_RiverOak","Grove_Sedge","Grove_Meadow"):
+        if name in ("Grove_Sedge","Grove_Meadow"):
             spec=doc["materials"][0]
-            label="RavenRiver_Leaves" if name=="Grove_RiverOak" else "RavenRiver_Grass"
+            label="RavenRiver_Grass"
             if (spec["name"]!=label or len(slots)!=1 or
                     "baseColorTexture" not in spec["pbrMetallicRoughness"]):
                 raise RuntimeError("Invalid canal foliage atlas on "+name)
-            if name in ("Grove_RiverOak","Grove_Meadow"):
+            if name=="Grove_Meadow":
                 prim=doc["meshes"][0]["primitives"][0]
                 triangles=doc["accessors"][prim["indices"]]["count"]//3
                 # Detect old mobile exports in the runner's persistent asset folder.
-                if name=="Grove_RiverOak" and ("normalTexture" not in spec or triangles<10000):
-                    raise RuntimeError("Missing continuous river oak or bark relief")
-                if name=="Grove_Meadow" and triangles<1800:
+                if triangles<1800:
                     raise RuntimeError("Missing seven-bloom river meadow")
                 unreal.log(f"RAVEN_BANK_MESH {name} {triangles} triangles")
         if name.startswith("Herb_"):

@@ -2,7 +2,6 @@
 from math import cos, sin, tau
 from random import Random
 from mathutils import Vector
-from river_wood import Wood, grow_oak
 import bpy
 import numpy as np
 
@@ -218,52 +217,10 @@ def oxeye_clump(plant,up,radial):
         daisy_head(plant,top,normal,radius,count,u)
 
 
-def build(Plant,trunk,radial,up):
-    leaves,grass,pixels=paint_atlas()
+def build(Plant,radial,up):
+    _,grass,_=paint_atlas()
     rng=Random(73518)
     u=rng.uniform
-    oak=Plant('RiverOak')
-    core=list(map(Vector,[(0,0,0),(.06,.03,.33),(-.085,.01,1.52),(.044,.09,2.31),
-                    (.17,-.13,3.47),(-.04,-.23,4.88),(.37,.01,5.92)]))
-    wood=Wood()
-    wood.build_trunk(core,radial)
-
-    def bouquet(c,a,layer):
-        # Crossed, folded shoots show open sky through the canopy even
-        # when viewed from directly underneath the branches.
-        for j in range(7):
-            az=a+j*2.39996
-            direction=radial(az,u(.28,.88),u(-.72,.95)).normalized()
-            across=radial(az+1.57,u(.435,.65))
-            base=c-.31*direction
-            mid=c+direction*.39+up*.14
-            tip=c+direction*.93+up*u(-.28,.14)
-            left,right=across,across+up*u(-.28,.29)
-            ids=[oak.point(p) for p in (base-left*.67,base+left*.67,mid-right,mid+right,
-                                       tip-right*.87,tip+right*.87)]
-            k=1+2*max(0,min(2,layer+rng.choice((-1,0,0,1))))+rng.randrange(2)
-            for q in (0,2):
-                oak.face([ids[q],ids[q+1],ids[q+3],ids[q+2]],k,
-                         ((0,q/4),(1,q/4),(1,q/4+.5),(0,q/4+.5)))
-
-    for level,(count,reach,z) in enumerate(((6,2.31,3.88),(5,1.96,5.07),(3,1.04,6.03))):
-        for n in range(count):
-            a=tau*n/count+1.29*level+u(-.21,.21)
-            start=core[level+2].lerp(core[level+3],u(.04,.65))
-            tip=radial(a,reach*u(.86,1.05),z+u(-.33,.35))
-            fork=start.lerp(tip,.48)+radial(a+1,.32,u(-.31,.22))
-            twig=fork.lerp(tip,.6)+up*.084
-            elbow=start.lerp(fork,.46)+radial(a+.9,.063,-.075)
-            wood.grow([start,elbow,fork,twig,tip],[.189-.029*level,.151-.024*level,.111,.063,.035],.136)
-            bouquet(tip,a,level)
-            for s in (-1,1):
-                branch=tip+radial(a+s*1.89,u(.69,1.02),u(-.42,.58))
-                bend=fork.lerp(branch,.52)+radial(a+s*1.68,.131,-.083)
-                wood.grow([fork,bend,branch],[.084,.061,.035],.076)
-                bouquet(branch,a+s,level)
-    bouquet(core[-1],.52,2)
-    grow_oak(oak,wood,leaves,pixels)
-
     for sedge in (True,False):
         tuft=Plant("Sedge" if sedge else "Meadow")
         for n in range(23 if sedge else 36):

@@ -8,9 +8,8 @@ struct Planting { Point foot; int species; double scale,yaw,radius; };
 inline constexpr double Crown[]={456.,333.,239.,232.,425.,127.,140.,113.,86.};
 inline constexpr int TreeKinds=5;
 inline constexpr int Species=9;
-// Replace only the visible crowns in this corridor. Reuse tree centres,
-// collision, harvest IDs and the clearance reserved for each original crown.
-inline bool RiverOak(const Planting& tree)
+// This corridor has additional trail and bridge clearance checks.
+inline bool CanalTreeSite(const Planting& tree)
 {
  return tree.species<TreeKinds && InChannel(tree.foot,1850.);
 }

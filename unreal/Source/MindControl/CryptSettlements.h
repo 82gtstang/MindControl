@@ -168,7 +168,20 @@ namespace CryptSettlements
   auto* Fence = Batch(Cube, nullptr, true);
   auto* Trim = Batch(Cube, Oak, false);
   auto* Sill = Batch(Cube, Stone, false);
-  auto* PlanterLeaves = Batch(Sphere, Color(FLinearColor(.17f,.31f,.09f)), false);
+  // Reuse each mesh across all visible stretches of bank. Decorative
+  // stones follow the actual slope without becoming extra swim obstacles.
+  UInstancedStaticMeshComponent* BankParts[Ford::Details]{};
+  for(int32 Part=0;Part<Ford::Details;++Part)
+  {
+   auto* Asset=Ford::Understory(Part);
+   if(!Asset) continue;
+   auto* Detail=Batch(Asset,nullptr,false);
+   const bool bRock=Part==Ford::Limestone || Part==Ford::MossRock || Part==Ford::Wall;
+   Detail->SetCastShadow(bRock);
+   Detail->SetCullDistances(bRock?3500:1650,bRock?4700:2350);
+   BankParts[Part]=Detail;
+  }
+  auto* PlanterLeaves=BankParts[Ford::Heather];
   auto* Metal = Batch(Cube, Color(FLinearColor(.10f,.085f,.07f)), false);
   auto* LanternGlass = Batch(Cube, Color(FLinearColor(.95f,.64f,.24f)), false);
   UInstancedStaticMeshComponent* Shutters[] = {
@@ -181,7 +194,7 @@ namespace CryptSettlements
    Batch(Cube, NativeMaterial(TEXT("Terracotta1"),Color(FLinearColor(.18f,.22f,.255f))), true),
    Batch(Cube, NativeMaterial(TEXT("Terracotta2"),Color(FLinearColor(.29f,.22f,.15f))), true)
   };
-  for (auto* Details : {Trim,Sill,PlanterLeaves,Metal,LanternGlass,Shutters[0],Shutters[1],Shutters[2]})
+  for (auto* Details : {Trim,Sill,Metal,LanternGlass,Shutters[0],Shutters[1],Shutters[2]})
   {
    Details->SetCullDistances(5000,7200);
    Details->SetCastShadow(false);
@@ -535,8 +548,9 @@ namespace CryptSettlements
     if(!bWork && Style%3!=0)
     {
      Part(Shutter,WindowX,Front-28,88,WindowWidth+14,24,21);
-     for(float Offset : {-15.f,0.f,15.f})
-      Part(PlanterLeaves,WindowX+Offset,Front-29,105+FMath::Abs(Offset)*.12f,21,20,18);
+     if(PlanterLeaves)
+      for(float Offset:{-13.f,13.f})
+       Part(PlanterLeaves,WindowX+Offset,Front-29,96,49,43,63,FRotator(0,Offset*4,0));
     }
     Part(Timber,Side*W*.30f,D*.16f,47,65,70,12);
     Part(Timber,Side*W*.30f,D*.16f,24,7,7,45);
@@ -1481,19 +1495,6 @@ namespace CryptSettlements
     Hero->GetCharacterMovement()->StopMovementImmediately();
    }
   }),.05f,true);
-  // Reuse each mesh across all visible stretches of bank. Decorative
-  // stones follow the actual slope without becoming extra swim obstacles.
-  UInstancedStaticMeshComponent* BankParts[Ford::Details]{};
-  for(int32 Part=0;Part<Ford::Details;++Part)
-  {
-   auto* Asset=Ford::Understory(Part);
-   if(!Asset) continue;
-   auto* Detail=Batch(Asset,nullptr,false);
-   const bool bRock=Part==Ford::Limestone || Part==Ford::MossRock || Part==Ford::Wall;
-   Detail->SetCastShadow(bRock);
-   Detail->SetCullDistances(bRock?3500:1650,bRock?4700:2350);
-   BankParts[Part]=Detail;
-  }
   // Curved stone lanes connect the residential clusters to the market.
   const auto StoneLane=[&](FVector A,FVector B,float Width)
   {
@@ -1721,22 +1722,6 @@ namespace CryptSettlements
 
   // Only tree trunks block movement, never crowns, reeds or grass.
   CryptWorld::RavenTrees.Reset();
-  const TCHAR* GroveNames[]={TEXT("Oak"),TEXT("Elm"),TEXT("Birch"),TEXT("Pine"),TEXT("Willow"),
-                             TEXT("Hazel"),TEXT("Juniper"),TEXT("Rose"),TEXT("Heather")};
-  static_assert(UE_ARRAY_COUNT(GroveNames)==RavenPlan::Species);
-  UInstancedStaticMeshComponent* Grove[RavenPlan::Species]{};
-  const auto GroveBatch=[&](const TCHAR* SpeciesName,bool bTree,int32 StartCull,int32 EndCull)
-   -> UInstancedStaticMeshComponent*
-  {
-   const FString Id=FString(TEXT("Grove_"))+SpeciesName;
-   const FString Path=FString::Printf(TEXT("/Game/Environment/MindControl/Medieval/%s/%s.%s"),*Id,*Id,*Id);
-   auto* Mesh=LoadObject<UStaticMesh>(nullptr,*Path);
-   if(!Mesh) {UE_LOG(LogTemp,Error,TEXT("Grove mesh missing %s"),*Id);return nullptr;}
-   auto* Group=Batch(Mesh,nullptr,false);
-   Group->SetCullDistances(StartCull,EndCull);
-   Group->SetCastShadow(bTree);
-   return Group;
-  };
   UInstancedStaticMeshComponent* Canopies[Ford::Trees]{};
   for(int32 Variety=0;Variety<Ford::Trees;++Variety)
    if(auto* Asset=Ford::Canopy(Variety))
@@ -1744,19 +1729,17 @@ namespace CryptSettlements
     Canopies[Variety]=Batch(Asset,nullptr,false);
     Canopies[Variety]->SetCullDistances(8200,10900);
    }
-  const int32 TreeMap[]={Ford::Oak,Ford::Maple,Ford::Birch,Ford::Spruce,Ford::Willow};
-  static_assert(UE_ARRAY_COUNT(TreeMap)==RavenPlan::TreeKinds);
-  for(int32 K=0;K<RavenPlan::Species;++K)
+  UInstancedStaticMeshComponent* ShrubGroups[Ford::Shrubs]{};
+  for(int32 Kind=0;Kind<Ford::Shrubs;++Kind)
   {
-   const bool bTree=K<RavenPlan::TreeKinds;
-   if(bTree && Canopies[TreeMap[K]])
+   if(Kind==Ford::Heath) ShrubGroups[Kind]=BankParts[Ford::Heather];
+   else if(auto* Asset=Ford::Bush(Kind)) ShrubGroups[Kind]=Batch(Asset,nullptr,false);
+   if(auto* Group=ShrubGroups[Kind])
    {
-    Grove[K]=Canopies[TreeMap[K]];
-    continue;
+    Group->SetCullDistances(3000,4500);
+    Group->SetCastShadow(false);
    }
-   Grove[K]=GroveBatch(GroveNames[K],bTree,bTree?8100:3450,bTree?11100:5200);
   }
-  auto* RiverCrown=GroveBatch(TEXT("RiverOak"),true,8100,11100);
   auto* Sedges=BankParts[Ford::Sedge];
   auto* MeadowGrass=BankParts[Ford::Meadow];
   Ford::Banks(DistrictPlots,Streets.lanes,[&](const Ford::Accent& Accent)
@@ -1806,30 +1789,40 @@ namespace CryptSettlements
   GatheringWorld::Begin(World,Cuts,Motes);
   // A low fork over the road outside the Main Gate. The trunk blocks
   // movement like the other oaks. The branch and its leaves are visual only.
-  if(Grove[0])
+  if(auto* PerchOak=Canopies[Ford::Oak])
   {
    const double X=Maggie::Oak.x,Y=Maggie::Oak.y;
    const FVector Tree(X,Y,CryptDungeons::GetGroundHeight(X,Y));
-   Grove[0]->AddInstance(FTransform(Tree-FVector(0,0,3)));
+   PerchOak->AddInstance(FTransform(Tree-FVector(0,0,3)));
    CryptWorld::RavenTrees.Add(FVector2D(X,Y));
    Box(Trunks,Tree+FVector(0,0,128),FVector(68,68,260));
    // Harvesting only marks sapwood. The trunk and perch remain standing.
    GatheringWorld::Tree(World,Tree,68.);
-   auto* Limb=Batch(Cylinder?Cylinder:Cube,Oak,false);
+   auto* BoughModel=Ford::Model(TEXT("Grove_FordBough"));
+   auto* Boughs=BoughModel?Batch(BoughModel,nullptr,false):nullptr;
+   const auto Bough=[&](FVector Start,FVector End,double Thickness)
+   {
+    if(!Boughs) return;
+    const FVector Span=End-Start;
+    const double Width=Thickness/29.;
+    Boughs->AddInstance(FTransform(FRotationMatrix::MakeFromZ(Span).ToQuat(),Start,
+                                   FVector(Width,Width,Span.Size()/209.)));
+   };
    const FVector Fork=Tree+FVector(0,0,264);
    const FVector Tip=Tree+FVector(0,-196,337);
    const FVector Branch=Tip-Fork;
-   Box(Limb,(Tip+Fork)*.5,FVector(29,29,Branch.Size()),FRotationMatrix::MakeFromZ(Branch).Rotator());
+   Bough(Fork,Tip,29.);
    // The low fork carries two smaller sprays to screen the crouching
    // figure from both approaches. They shake free as she takes off.
-   auto* Sprays=Grove[5]?Batch(Grove[5]->GetStaticMesh(),nullptr,false,true):nullptr;
+   auto* Hazel=ShrubGroups[Ford::Hazel];
+   auto* Sprays=Hazel?Batch(Hazel->GetStaticMesh(),nullptr,false,true):nullptr;
    if(Sprays)
    {
     for(double Side:{-1.,1.})
     {
      const FVector Twig=Tree+FVector(60.*Side,-156.,316.);
      const FVector Joint=Fork+Branch*.41;
-     Box(Limb,(Twig+Joint)*.5,FVector(9,9,(Twig-Joint).Size()),FRotationMatrix::MakeFromZ(Twig-Joint).Rotator());
+     Bough(Joint,Twig,9.);
      Sprays->AddInstance(FTransform(FRotator(0,41.*Side,0),Twig,FVector(.72,.75,.90)));
     }
    }
@@ -1847,19 +1840,15 @@ namespace CryptSettlements
   const auto Gardens=RavenPlan::Gardens(DistrictPlots,Streets.lanes);
   for(const auto& Sprout:Gardens)
   {
-   const int32 K=Sprout.species;
-   if(!Grove[K]) continue;
+   const auto Specimen=Ford::InGarden(Sprout);
+   auto* Foliage=Specimen.tree?Canopies[Specimen.kind]:ShrubGroups[Specimen.kind];
+   if(!Foliage) continue;
    const auto P=Sprout.foot;
    const double Z=CryptDungeons::GetGroundHeight(P.x,P.y);
+   Foliage->AddInstance(FTransform(FRotator(0,Sprout.yaw,0),FVector(P.x,P.y,Z-3.),FVector(Specimen.size)));
+   if(!Specimen.tree) { ++ShrubCount; continue; }
+   const int32 K=Sprout.species;
    const double Scale=Sprout.scale;
-   const bool bTree=K<RavenPlan::TreeKinds;
-   const bool bRiverOak=RiverCrown && RavenPlan::RiverOak(Sprout) && K==0;
-   const int32 Variant=bTree?Ford::GardenTree(Sprout):int32(Ford::Oak);
-   auto* Foliage=bRiverOak?RiverCrown:bTree && Canopies[Variant]?Canopies[Variant]:Grove[K];
-   const double Reach=bRiverOak?345.:Ford::Radius[Variant];
-   const double DisplayScale=bTree?Scale*FMath::Min(1.,RavenPlan::Crown[K]/Reach):Scale;
-   Foliage->AddInstance(FTransform(FRotator(0,Sprout.yaw,0),FVector(P.x,P.y,Z-3.),FVector(DisplayScale)));
-   if(K>=RavenPlan::TreeKinds) { ++ShrubCount; continue; }
    CryptWorld::RavenTrees.Add(FVector2D(P.x,P.y));
    const double Diameter=(K==0 || K==4?49.:30.)*Scale;
    GatheringWorld::Tree(World,FVector(P.x,P.y,Z),Diameter);
@@ -1883,26 +1872,19 @@ namespace CryptSettlements
    Flowers[K]=Batch(Mesh,nullptr,false,true);
    Flowers[K]->SetCullDistances(2350,3300);
   }
-  auto* Bark=Batch(Cylinder?Cylinder:Cube,Oak,false);
-  auto* Reeds=Batch(Cube,Color(FLinearColor(.24f,.32f,.083f)),false);
-  auto* SeedHeads=Batch(Cylinder?Cylinder:Cube,Color(FLinearColor(.24f,.095f,.034f)),false);
-  for(auto* Parts:{Bark,Reeds,SeedHeads})
-  {
-   Parts->SetCullDistances(3700,5000);
-   Parts->SetCastShadow(false);
-  }
+  auto* SnagModel=Ford::Model(TEXT("Grove_FordSnag"));
+  auto* Snags=SnagModel?Batch(SnagModel,nullptr,false):nullptr;
+  if(Snags) Snags->SetCullDistances(3700,5000);
   const auto Plant=[&](int32 Id,int32 Kind,RavenPlan::Point P)
   {
    if(!GatheringWorld::Plant(World,Id,Kind,P,Flowers[Kind])) return false;
-   if(Kind==Spellcraft::BloodMoss)
+   if(Snags && Kind==Spellcraft::BloodMoss)
    {
     // A broken trunk and fork expose the patch of crimson moss at their base.
     FVector At;
     if(GatheringWorld::Ground(World,{P.x+44.,P.y},At))
     {
-     Box(Bark,At+FVector(6,0,51),FVector(42,38,134),FRotator(6,0,0));
-     Box(Bark,At+FVector(19,16,81),FVector(16,17,63),FRotator(49,72,0));
-     Box(Bark,At+FVector(12,-7,116),FVector(19,20,38),FRotator(-14,6,0));
+     Snags->AddInstance(FTransform(FRotator(0,Id%360,0),At-FVector(0,0,4)));
     }
    }
    return true;
@@ -1910,24 +1892,18 @@ namespace CryptSettlements
   GatheringSites::Gardens(DistrictPlots,Streets.lanes,Gardens,Plant);
   GatheringSites::Rare(Plant);
   GatheringSites::Meadows(Plant);
-  // Tussocks of rushes and brown cattails follow the edges of all three pools.
-  for(const auto& Pool:GatheringSites::Marsh)
-   for(int32 I=0;I<26;++I)
-   {
-    const double Angle=I*2.399963;
-    const auto P=Pool.at(Angle,.78+.035*(I%4));
-    if(!GatheringWorld::Clear(World,P,110.)) continue;
-    for(int32 J=0;J<5;++J)
+  // Instanced rushes follow the same ring in each of the three pools.
+  if(auto* Rushes=BankParts[Ford::Rush])
+   for(const auto& Pool:GatheringSites::Marsh)
+    for(int32 I=0;I<26;++I)
     {
-     const double A=Angle+J*2.4;
-     const FVector At(P.x+13.*FMath::Cos(A),P.y+13.*FMath::Sin(A),Pool.surface);
-     const double H=68.+(I*13+J*19)%46;
-     const FRotator Tilt(J==0?0.:12.,FMath::RadiansToDegrees(A),0.);
-     Box(Reeds,At+FVector(0,0,H*.5-28.),FVector(3,5,H),Tilt);
-     if(J==0) Box(SeedHeads,At+FVector(0,0,H-22.),FVector(6,6,19));
+     const double Angle=I*2.399963;
+     const auto P=Pool.at(Angle,.78+.035*(I%4));
+     if(!GatheringWorld::Clear(World,P,110.)) continue;
+     Rushes->AddInstance(FTransform(FRotator(0,I*137.,0),FVector(P.x,P.y,Pool.surface-14.),
+                                    FVector(.81+.054*(I%8))));
     }
-   }
-  // An uneven pine/elm canopy in Spiritwood, willow stands in the Fens
+  // Mixed spruce and maple in Spiritwood, willow stands in the Fens
   // and sparse birches framing the otherwise open Bloody Plains.
   const auto Woodland=[&](RavenPlan::Point Center,int32 Count,double Radius,int32 Region)
   {
@@ -1937,15 +1913,24 @@ namespace CryptSettlements
     const double R=Radius*FMath::Sqrt((I+.5)/Count);
     const RavenPlan::Point P{Center.x+R*FMath::Cos(A),Center.y+R*FMath::Sin(A)};
     const int32 K=Region==0?(I%3?3:1):Region==1?4:2;
-    if(!Grove[K] || RavenPlan::Harbor2(P)<1.38 || !GatheringWorld::Clear(World,P,245.)) continue;
+    const int32 SpeciesId=Ford::WoodlandTree(Region,I);
+    auto* Stand=Canopies[SpeciesId];
+    if(!Stand || RavenPlan::Harbor2(P)<1.38 || !GatheringWorld::Clear(World,P,245.)) continue;
     FVector At;
     if(!GatheringWorld::Ground(World,P,At)) continue;
     const double Scale=.80+.055*(I%9);
     const double Diameter=(K==4?49.:30.)*Scale;
-    const double Fit=FMath::Min(1.,RavenPlan::Crown[K]/Ford::Radius[TreeMap[K]]);
-    Grove[K]->AddInstance(FTransform(FRotator(0,I*137,0),At-FVector(0,0,5),FVector(Scale*Fit)));
+    const double Fit=FMath::Min(1.,RavenPlan::Crown[K]/Ford::Radius[SpeciesId]);
+    Stand->AddInstance(FTransform(FRotator(0,I*137,0),At-FVector(0,0,5),FVector(Scale*Fit)));
     Box(Trunks,At+FVector(0,0,128.*Scale),FVector(Diameter,Diameter,260.*Scale));
     GatheringWorld::Tree(World,At,Diameter);
+    const auto Companion=Ford::Companion(P,SpeciesId);
+    const auto Underfoot=Companion.foot;
+    FVector BushBase;
+    if(auto* Bush=ShrubGroups[Companion.kind];Bush && RavenPlan::Harbor2(Underfoot)>1.38 &&
+       Ford::ClearSite(Underfoot,90.,DistrictPlots,Streets.lanes) &&
+       GatheringWorld::Clear(World,Underfoot,142.) && GatheringWorld::Ground(World,Underfoot,BushBase))
+     Bush->AddInstance(FTransform(FRotator(0,Companion.yaw,0),BushBase-FVector(0,0,4),FVector(Companion.scale)));
    }
   };
   Woodland(GatheringSites::Spiritwood,76,1950.,0);

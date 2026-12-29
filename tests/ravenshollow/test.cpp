@@ -7,6 +7,7 @@
 #include <fstream>
 #include <cassert>
 #include <array>
+#include <string_view>
 using namespace RavenPlan;
 
 int main(int argc,char** argv)
@@ -105,24 +106,58 @@ int main(int argc,char** argv)
    }
   }
  }
- const char* species[]={"Oak","Elm","Birch","Pine","Willow","Hazel","Juniper","Rose","Heather"};
- std::array<int,Species> numbers{};
+ std::array<int,Ford::Trees> treeCounts{};
+ std::array<int,Ford::Shrubs> shrubCounts{};
+ std::array<int,Ford::Shrubs> understory{};
+ int trunkTotal=0,shrubTotal=0;
  auto plants=Gardens(plots,streets.lanes);
  for(auto p:plants)
  {
   check(GardenSite(p.foot,p.radius,plots,streets.lanes),"plant conflict",p.foot);
-  ++numbers[p.species];
-  out<<"plant Grove_"<<species[p.species]<<" "<<p.foot.x<<" "<<p.foot.y<<" "<<p.yaw<<" "<<p.scale<<"\n";
+  const auto form=Ford::InGarden(p);
+  assert(form.tree==(p.species<TreeKinds));
+  assert(form.size>0. && form.kind>=0);
+  if(form.tree)
+  {
+   assert(form.kind<Ford::Trees && Ford::Radius[form.kind]*form.size<=p.radius+.001);
+   ++treeCounts[form.kind];
+   ++trunkTotal;
+   const auto bush=Ford::Companion(p.foot,form.kind);
+   assert(bush.kind>=0 && bush.kind<Ford::Shrubs && bush.scale>0.);
+   assert(Dist2(bush.foot,p.foot)>=Sq(184.) && Dist2(bush.foot,p.foot)<Sq(334.));
+   ++understory[bush.kind];
+  }
+  else
+  {
+   assert(form.kind<Ford::Shrubs);
+   ++shrubCounts[form.kind];
+   ++shrubTotal;
+  }
+  const std::string_view id(form.mesh());
+  assert(id.find("Grove_Ford")==0 || id=="Bank_Heather");
+  out<<"plant "<<id<<" "<<p.foot.x<<" "<<p.foot.y<<" "<<p.yaw<<" "<<form.size<<"\n";
  }
  std::cout<<plots.size()<<" entries, "<<streets.lanes.size()<<" lanes, "<<plants.size()<<" plantings\n";
- for(int i=0;i<Species;++i){std::cout<<species[i]<<" "<<numbers[i]<<" ";assert(numbers[i]>0);}
- std::cout<<"\n";
- assert(plants.size()==1390);
- int oaks=0;
- bool nearExit=false;
- for(auto p:plants) if(RiverOak(p))
+ for(int i=0;i<Ford::Trees;++i)
  {
-  ++oaks;
+  std::cout<<Ford::TreeMesh[i]<<" "<<treeCounts[i]<<" ";
+  assert(treeCounts[i]>0);
+ }
+ std::cout<<"\n";
+ for(int i=0;i<Ford::Shrubs;++i)
+ {
+  std::cout<<Ford::ShrubMesh[i]<<" "<<shrubCounts[i]<<" ";
+  assert(shrubCounts[i]>0 && understory[i]>0);
+ }
+ std::cout<<"\n";
+ assert(trunkTotal==410 && shrubTotal==980);
+ assert(Ford::WoodlandTree(0,1)==Ford::Spruce && Ford::WoodlandTree(0,0)==Ford::Maple);
+ assert(Ford::WoodlandTree(1,0)==Ford::Willow && Ford::WoodlandTree(2,1)==Ford::Birch);
+ int canalTrees=0;
+ bool nearExit=false;
+ for(auto p:plants) if(CanalTreeSite(p))
+ {
+  ++canalTrees;
   assert(p.species<TreeKinds && !InChannel(p.foot,800.));
   if(Dist2(p.foot,{-33556.,-1280.})<Sq(1000.)) nearExit=true;
  }
@@ -136,18 +171,14 @@ int main(int argc,char** argv)
   if(sedge) assert(std::abs(x)>560. && std::abs(x)<600.);
   else assert(GardenSite(p,56.,plots,streets.lanes) && std::abs(x)>745.);
  });
- assert(oaks>0 && nearExit);
+ assert(canalTrees==17 && nearExit);
  for(auto count:tufts) assert(count>0 && count<350);
- std::cout<<oaks<<" canal tree sites, "<<tufts[0]+tufts[2]<<" meadow clumps and "
+ std::cout<<canalTrees<<" canal tree sites, "<<tufts[0]+tufts[2]<<" meadow clumps and "
           <<tufts[1]+tufts[3]<<" sedges clear the spans and central landing\n";
  // Exercise the Android placement plan independently of Unreal's runtime
  // traces. All bank accents are visual, trunks still have collision.
  {
-  std::array<int,Ford::Trees> kinds{};
   std::array<int,Ford::Details> details{};
-  for(const auto& tree:plants)
-   if(tree.species<TreeKinds) ++kinds[Ford::GardenTree(tree)];
-  for(auto count:kinds) assert(count>0);
   int harborTrees=0;
   Ford::HarborTrees(plots,streets.lanes,[&](int kind,Point p,double scale,double yaw)
   {
