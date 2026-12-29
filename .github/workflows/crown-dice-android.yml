@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Ravenshollow • Follow left-stick travel with the camera • Android test
+run-name: Ravenshollow • Walk out of the canal on both banks • Android test
 on:
   workflow_dispatch:
     inputs:
@@ -29,6 +29,10 @@ jobs:
           /tmp/market-life
           g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/market/gestures.cpp -o /tmp/fair-gestures
           /tmp/fair-gestures
+      - name: Check canal slopes and swim exits on both banks
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/ravenshollow/banks.cpp -o /tmp/raven-banks
+          /tmp/raven-banks
       - name: Test Red Maggie's roadside encounter
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -Iunreal/Source/MindControl tests/ambush/test.cpp -o /tmp/red-ambush

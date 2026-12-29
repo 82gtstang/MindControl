@@ -11,6 +11,7 @@
 #include "CryptMobileHUD.h"
 #include "CryptTownActor.h"
 #include "CryptWorldLayout.h"
+#include "RavenshollowBanks.h"
 #include "CryptSettlements.h"
 #include "GatheringWorld.h"
 #include "CryptDungeons.h"
@@ -136,7 +137,9 @@ namespace
   const double Trench=FMath::SmoothStep(1320.,1380.,CR)*(1.-FMath::SmoothStep(1940.,2040.,CR));
   Height=FMath::Lerp(Height,-470.f,static_cast<float>(Trench));
   // Ravenshollow's curved lower river and harbor are cut into the ground, not laid over it.
-  const double Canal= (1.-FMath::SmoothStep(390.,690.,FMath::Abs(X-CryptWorld::RavenCanalX(Y))))*FMath::SmoothStep(RavenPlan::RiverWest-280.,RavenPlan::RiverWest+320.,double(Y))*(1.-FMath::SmoothStep(RavenPlan::RiverEast-320.,RavenPlan::RiverEast+280.,double(Y)));
+  const double Canal=RavenBanks::Cut(X-CryptWorld::RavenCanalX(Y))
+   *FMath::SmoothStep(RavenPlan::RiverWest-280.,RavenPlan::RiverWest+320.,double(Y))
+   *(1.-FMath::SmoothStep(RavenPlan::RiverEast-320.,RavenPlan::RiverEast+280.,double(Y)));
   const double Harbor=1.-FMath::SmoothStep(.90,1.10,CryptWorld::RavenHarborRadius(X,Y));
   Height=FMath::Lerp(Height,-420.f,static_cast<float>(FMath::Max(Canal,Harbor)));
   // Low, walkable marshes. Both water meshes and herb sites use these banks.

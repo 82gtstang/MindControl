@@ -18,6 +18,7 @@
 #include "CryptMonster.h"
 #include "CryptDungeons.h"
 #include "CryptWorldLayout.h"
+#include "RavenshollowBanks.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
 #include "Misc/CoreDelegates.h"
@@ -713,12 +714,24 @@ void ACryptHero::UpdateSwimming(float DeltaSeconds)
  const double CR=CryptWorld::CastleRadius(Position.X,Position.Y);
  const bool bAtMoat=CR>CryptWorld::MoatInner && CR<CryptWorld::MoatOuter &&
   SeaFloor<CryptWorld::MoatSurface-50 && FeetZ<CryptWorld::MoatSurface+35 && Position.Z>SeaFloor-100;
- const bool bAtRavenWater=CryptWorld::RavenWater(Position.X,Position.Y) && SeaFloor<CryptWorld::RavenWaterZ-50 && FeetZ<CryptWorld::RavenWaterZ+35 && Position.Z>SeaFloor-100;
+ const bool bInCanal=CryptWorld::RavenCanalWater(Position.X,Position.Y);
+ const double RavenDepth=CryptWorld::RavenWaterZ-SeaFloor;
+ const bool bAtRavenWater=(bInCanal?RavenBanks::Swim(RavenDepth,bSwimmingPool):
+  (RavenDepth>50. && CryptWorld::RavenHarborWater(Position.X,Position.Y))) &&
+  FeetZ<CryptWorld::RavenWaterZ+35 && Position.Z>SeaFloor-100;
  const bool bInside=!SailingShip.IsValid() && (bAtSea || bAtPool || bAtMoat || bAtRavenWater);
  if(!bInside)
  {
   if(bSwimmingPool && Movement->MovementMode==MOVE_Flying)
+  {
+   // Keep steering into shore without launching out of a fast swim.
+   if(bInCanal)
+   {
+    Movement->Velocity.Z=0.;
+    Movement->Velocity=Movement->Velocity.GetClampedToMaxSize2D(Movement->MaxWalkSpeed);
+   }
    Movement->SetMovementMode(MOVE_Falling);
+  }
   bSwimmingPool=false;
   SwimDepthInput=0.f;
   SwimBurstTime=0.f;

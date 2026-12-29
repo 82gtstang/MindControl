@@ -33,7 +33,9 @@ namespace CryptWorld
  inline constexpr float RavenWaterZ=-110.f;
  inline double RavenCanalX(double Y) { return RavenPlan::Canal(Y); }
  inline double RavenHarborRadius(double X,double Y) { return FMath::Sqrt(RavenPlan::Harbor2({X,Y})); }
- inline bool RavenWater(double X,double Y) { return RavenPlan::InChannel({X,Y},580.) || RavenHarborRadius(X,Y)<1.04; }
+ inline bool RavenCanalWater(double X,double Y) { return RavenPlan::InChannel({X,Y},580.); }
+ inline bool RavenHarborWater(double X,double Y) { return RavenHarborRadius(X,Y)<1.04; }
+ inline bool RavenWater(double X,double Y) { return RavenCanalWater(X,Y) || RavenHarborWater(X,Y); }
  struct FRavenRoad { FVector A,B; };
  inline TArray<FRavenRoad> RavenRoads;
  inline TArray<FBox2D> RavenPlots;
