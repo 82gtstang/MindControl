@@ -1,19 +1,65 @@
 #include "FleetPlan.h"
 #include "FrontierPlan.h"
+#include "NavalPlan.h"
 #include <cassert>
 #include <iostream>
 #include <iterator>
 #include <algorithm>
 
 using namespace FleetPlan;
+namespace
+{
+struct Castle
+{
+ double height,area=0.;
+ int rail=0;
+ void measure(V a,V b,V c,V d,Finish finish)
+ {
+  if(finish==Timber && a.z==height && b.z==height && c.z==height && d.z==height)
+  {
+   const double patch=((b-a).cross(c-a).z+(c-a).cross(d-a).z)*.5;
+   assert(patch>0.);
+   area+=patch;
+  }
+  if(std::abs(a.y)>100. && a.z>=height+75. && a.z<=height+135.) ++rail;
+ }
+};
+
+struct Station
+{
+ int sectors=0;
+ double area=0.;
+ void measure(V a,V b,V c,V d,double x,double side)
+ {
+  const double height=Deck+NavalPlan::Height;
+  for(V p:{a,b,c,d})
+  {
+   const double r=std::hypot(p.x-x,p.z-height);
+   assert(std::abs(r-NavalPlan::Radius)<1.e-6 || std::abs(r-21.)<1.e-6);
+  }
+  const double patch=((b-a).cross(c-a).y+(c-a).cross(d-a).y)*.5*side;
+  assert(patch>0.); // each barrel lip faces out of its own side
+  area+=patch;
+  ++sectors;
+ }
+};
+}
 int main()
 {
  static_assert(Merchant==4+std::size(Frontier::Ports));
  static_assert(std::size(Pennants)==Merchant+1);
  static_assert(Deck==139.);
+ static_assert(NavalPlan::Stations[0]==-185. && NavalPlan::Stations[1]==235.);
+ static_assert(NavalPlan::Lip==342. && NavalPlan::Height==92.);
  assert(Footing[1].aft<-375. && Footing[1].fore>-375.);
  for(int ship=0;ship<=Merchant;++ship)
  {
+  Castle stern{Stern(ship)},bow{Bow(ship)};
+  assert(stern.height>=Deck+200. && bow.height>=Deck+120.);
+  if(Carrack(ship)) assert(stern.height>400.);
+  if(Patrol(ship)) assert(bow.height>350.);
+  Station guns[2][2]{};
+  int shot[2]{};
   int triangles=0,cloth=0,lamps=0,deck=0;
   double top=0.,bottom=0.;
   const auto check=[&](V a,V b,V c,V d,V color,Finish finish)
@@ -29,6 +75,16 @@ int main()
    if(finish==Cloth) ++cloth;
    if(finish==Lantern) ++lamps;
    if(finish==Timber && a.z==Deck && b.z==Deck && c.z==Deck && d.z==Deck) ++deck;
+   if(a.x<-500.) stern.measure(a,b,c,d,finish);
+   if(a.x>500.) bow.measure(a,b,c,d,finish);
+   if(finish==Hardware && std::abs(a.y)==NavalPlan::Lip && a.y==b.y && b.y==c.y && c.y==d.y)
+   {
+    const int bank=a.y>0.,slot=a.x>0.;
+    guns[bank][slot].measure(a,b,c,d,NavalPlan::Stations[slot],bank?1.:-1.);
+   }
+   if(finish==Hardware && (c-d).squared()==0. && std::abs(a.x+80.)<35. &&
+      std::abs(std::abs(a.y)-150.)<25. && a.z>=Deck+6. && a.z<Deck+43.)
+    ++shot[a.y>0.];
    for(const auto p:{a,b,c,d})
    {
     assert(std::isfinite(p.squared()));
@@ -45,8 +101,19 @@ int main()
    }
   };
   Build(ship,check);
-  assert(top>1070. && bottom<-185.);
-  assert(cloth>380 && lamps>0 && deck>=10 && triangles<6000);
+  assert(stern.area>150000. && bow.area>95000. && stern.rail>12 && bow.rail>12);
+  for(int bank=0;bank<2;++bank)
+  {
+   assert(shot[bank]>=8*20);
+   for(const auto& gun:guns[bank])
+   {
+    // Projected area of the complete octagonal ring around the bore.
+    const double expected=std::sqrt(8.)*(21.*21.-NavalPlan::Radius*NavalPlan::Radius);
+    assert(gun.sectors==8 && std::abs(gun.area-expected)<1.e-6);
+   }
+  }
+  assert(top>1500. && bottom<-185.);
+  assert(cloth>500 && lamps>0 && deck>=10 && triangles<11000);
   std::cout<<"Ship "<<ship<<" has "<<triangles<<" triangles and "<<cloth<<" sail panels.\n";
  }
 }

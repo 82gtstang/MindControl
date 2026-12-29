@@ -594,8 +594,9 @@ namespace
    }),.05f,true);
  }
 
- void CreateOceanFleet(UWorld* World,UMaterialInterface* Water)
+ void CreateOceanFleet(ACryptGameMode* Game,UMaterialInterface* Water)
  {
+  UWorld* World=Game->GetWorld();
   using namespace CryptWorld;
   if(Water)
   {
@@ -648,7 +649,7 @@ namespace
     for(const double Y : {-195.,195.})
      Part(Dock,Cylinder,FVector(X,Y,-130),FVector(42,42,480),Wood);
   }
-  TArray<TWeakObjectPtr<AStaticMeshActor>> Patrols;
+  Game->Fleet.Reserve(FleetPlan::Merchant);
   // Keep the two original moorings and both patrols, and put a ship at
   // each port so a coastal journey can start locally.
   static_assert(FleetPlan::Merchant==4+int32(UE_ARRAY_COUNT(Frontier::Ports)));
@@ -662,21 +663,32 @@ namespace
    Ship->GetStaticMeshComponent()->SetMobility(EComponentMobility::Movable);
    Ship->Tags.Add(TEXT("OceanShip"));
    FleetPlan::Fit(Ship,Index);
-   if(bPatrol) Patrols.Add(Ship);
+   auto& Vessel=Game->Fleet.AddDefaulted_GetRef();
+   Vessel.Ship=Ship;
+   if(bPatrol) Vessel.Route=Index-2;
   }
   FTimerHandle PatrolTimer;
-  World->GetTimerManager().SetTimer(PatrolTimer,FTimerDelegate::CreateWeakLambda(World,
-   [Patrols=MoveTemp(Patrols),Time=0.]() mutable
+  World->GetTimerManager().SetTimer(PatrolTimer,FTimerDelegate::CreateWeakLambda(Game,
+   [Game]()
    {
-    Time+=.08;
-    for(int32 Index=0;Index<Patrols.Num();++Index)
+    const double Now=Game->GetWorld()->GetTimeSeconds();
+    for(auto& Vessel:Game->Fleet)
     {
-     auto* Ship=Patrols[Index].Get();
-     if(!Ship || Ship->ActorHasTag(TEXT("ClaimedShip"))) continue;
-     const double Angle=Time*.052+Index*PI;
+     AActor* Ship=Vessel.Ship.Get();
+     const int32 Index=Vessel.Route;
+     if(!Ship || Index==INDEX_NONE) continue;
+     if(Ship->ActorHasTag(TEXT("ClaimedShip")) || Now<Vessel.StoppedUntil)
+     {
+      Vessel.Drift=FVector::ZeroVector;
+      continue;
+     }
+     // A hit pauses just this patrol's route, so it resumes without warping.
+     Vessel.Clock+=.08;
+     const double Angle=Vessel.Clock*.052+Index*PI;
      const FVector Position(Frontier::PatrolLatitude(Index)+FMath::Cos(Angle)*5200.,
-      -36000.+FMath::Sin(Angle)*13000.,SeaLevel+FMath::Sin(Time*1.6)*12.);
+      -36000.+FMath::Sin(Angle)*13000.,SeaLevel+FMath::Sin(Vessel.Clock*1.6)*12.);
      const FVector Heading(-FMath::Sin(Angle)*5200.,FMath::Cos(Angle)*13000.,0.);
+     Vessel.Drift=Heading*.052;
      Ship->SetActorLocationAndRotation(Position,Heading.Rotation());
     }
    }),.08f,true);
@@ -1018,7 +1030,7 @@ void ACryptGameMode::BeginPlay()
  CreateRavenshollowWater(GetWorld(),River,Canal);
  CreateFordSpring(GetWorld(),Falls);
  CreateGravehollowPool(GetWorld(),River);
- CreateOceanFleet(GetWorld(),SeaMaterial?SeaMaterial:River);
+ CreateOceanFleet(this,SeaMaterial?SeaMaterial:River);
  // Keep movement inside the finished terrain while the surrounding hills continue past the boundary.
  for(const float Side : {-1.f,1.f})
  {

@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Eldenreach • Inn travel, ships, water and foldable map fix • Android test
+run-name: Eldenreach • Medieval fleet and firing broadsides • Android test
 on:
   workflow_dispatch:
     inputs:
@@ -23,7 +23,7 @@ jobs:
           python3 tests/market/test_roster.py
       - name: Verify eight towns, road times, old saves, island piers and sailing
         run: |
-          for test in towns routes country fleet passages; do
+          for test in towns routes country fleet naval passages; do
             g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/frontier/$test.cpp -o /tmp/frontier-$test
             /tmp/frontier-$test
           done

@@ -74,17 +74,55 @@ inline void Fit(AStaticMeshActor* Ship,int32 Number)
  auto* Livery=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Environment/MindControl/M_FleetLivery.M_FleetLivery"));
  if(Livery) Surface->SetMaterial(0,Livery);
  Surface->RegisterComponent();
+ // Keep moving blockers independent of the render mesh. A single convex
+ // hull would close off the waist between the two raised castles.
+ const auto Solid=[Ship](double X0,double X1,double Y,double HalfWidth,double Low,double High,double Yaw=0.)
+ {
+  auto* Part=NewObject<UBoxComponent>(Ship);
+  Ship->AddInstanceComponent(Part);
+  Part->SetupAttachment(Ship->GetRootComponent());
+  Part->SetMobility(EComponentMobility::Movable);
+  Part->InitBoxExtent(FVector((X1-X0)*.5,HalfWidth,(High-Low)*.5));
+  Part->SetRelativeLocationAndRotation(FVector((X1+X0)*.5,Y,(High+Low)*.5),FRotator(0.,Yaw,0.));
+  Part->SetCollisionProfileName(TEXT("BlockAll"));
+  Part->SetGenerateOverlapEvents(false);
+  Part->SetCanEverAffectNavigation(false);
+  Part->RegisterComponent();
+ };
+ // The harbour trader already has a submerged hull in CryptSettlements.
+ // The seagoing vessels need their own lower sections to move with them.
  for(const Beam& Span:Footing)
  {
-  auto* Base=NewObject<UBoxComponent>(Ship);
-  Ship->AddInstanceComponent(Base);
-  Base->SetupAttachment(Ship->GetRootComponent());
-  Base->SetMobility(EComponentMobility::Movable);
-  Base->InitBoxExtent(FVector((Span.fore-Span.aft)*.5,Span.halfWidth,19.));
-  Base->SetRelativeLocation(FVector((Span.fore+Span.aft)*.5,0,Deck-19.));
-  Base->SetCollisionProfileName(TEXT("BlockAll"));
-  Base->SetCanEverAffectNavigation(false);
-  Base->RegisterComponent();
+  const double Draft=Span.halfWidth>=230.?84.:Span.halfWidth>=160.?51.:34.;
+  Solid(Span.aft,Span.fore,0.,Span.halfWidth,Number==Merchant?Deck-38.:-Draft,Deck);
+ }
+ if(Number!=Merchant) Solid(-549.,488.,0.,133.,-158.,-82.);
+ const double Aft=Stern(Number),Fore=Bow(Number);
+ Solid(-930.,-523.,0.,226.,Deck-2.,Aft);
+ Solid(542.,715.,0.,171.,Deck-2.,Fore);
+ Solid(715.,889.,0.,122.,Deck-2.,Fore);
+ const double MainX=Carrack(Number)?-50.:0.;
+ Solid(MainX-23.,MainX+23.,0.,23.,Deck,1270.);
+ if(Carrack(Number))
+ {
+  Solid(400.,440.,0.,20.,Deck,1040.);
+  Solid(-838.,-804.,0.,17.,Aft,1160.);
+ }
+ // Leave both gun ports open. Match the taper of the forward parapet
+ // and keep the full centre aisle clear around the tiller.
+ const double SternRail=Aft+(Patrol(Number)?117.:103.);
+ const double BowRail=Fore+(Patrol(Number)?117.:86.);
+ Solid(-938.,-922.,0.,226.,Aft,SternRail);
+ Solid(881.,897.,0.,116.,Fore,BowRail);
+ for(const double Side:{-1.,1.})
+ {
+  Solid(-523.,-243.,Side*265.,9.,Deck,253.);
+  Solid(-127.,177.,Side*275.,9.,Deck,242.);
+  Solid(293.,542.,Side*250.,9.,Deck,258.);
+  Solid(-930.,-523.,Side*234.,8.,Aft,SternRail);
+  Solid(534.,897.,Side*169.,8.,Fore,BowRail,-Side*16.99);
+  for(const double Gun:NavalPlan::Stations)
+   Solid(Gun-42.,Gun+42.,Side*191.,62.,Deck,231.);
  }
 }
 }

@@ -1169,10 +1169,44 @@ void ACryptMobileHUD::DrawHUD()
   Button(Layout.Attack,WeaponIcon(Hero->EquippedWeapon),Hero->IsBowAiming()?TEXT("RELEASE"):TEXT("ATTACK"),Strength>.1f || Hero->IsBowAiming());
   if(!Hero->IsBowAiming())
   {
-   Button(Layout.Jump,bSwimming?EIcon::Swim:EIcon::Jump,bSwimming?TEXT("SWIM FAST"):TEXT("JUMP"));
-   const FVector2D SpellButton=Layout.CastSpell;
-   DrawQuickSpell(*Hero,Hero->SelectedSpell,SpellButton.X,SpellButton.Y-.19f*R,1.59f*R);
-   ActionLabel(TEXT("CAST SPELL"),SpellButton+FVector2D(0,.80f*R),1.96f*R,.37f*R,Gold);
+   if(Hero->IsSailing())
+   {
+    // Reuse the upper action row. The bag, quick slots, weapon, skill,
+    // both sticks and pier interaction remain reachable while steering.
+    const auto GunButton=[&](FVector2D At,int32 Side)
+    {
+     const float Delay=Hero->CannonReload(Side);
+     const FLinearColor Metal=Delay>0.f?Bronze:Gold;
+     Frame(At.X-.91f*R,At.Y-.96f*R,1.82f*R,1.91f*R,Ink,Metal);
+     const auto P=[&](double X,double Y){return At+FVector2D(X*Side*R,Y*R);};
+     if(Delay>0.f)
+      ActionLabel(FString::Printf(TEXT("%.1fs"),FMath::Max(.1f,Delay)),P(0.,-.31),1.5f*R,.65f*R,FLinearColor::White);
+     else
+     {
+      // Mirrored cannon, wheel and flared muzzle point at the firing side.
+      Stroke(P(-.56,.13),P(.36,.13),Bronze,.105f*R/S);
+      Stroke(P(-.41,-.15),P(.52,-.49),Metal,.28f*R/S);
+      Stroke(P(.43,-.67),P(.59,-.29),Metal,.11f*R/S);
+      for(int32 J=0;J<10;++J)
+      {
+       const double Angle=J*(2.*PI/10.);
+       const double NextAngle=(J+1)*(2.*PI/10.);
+       Stroke(P(-.29+.205*FMath::Cos(Angle),.035+.205*FMath::Sin(Angle)),
+        P(-.29+.205*FMath::Cos(NextAngle),.035+.205*FMath::Sin(NextAngle)),Metal,.062f*R/S);
+      }
+     }
+     ActionLabel(Side<0?TEXT("FIRE LEFT"):TEXT("FIRE RIGHT"),P(0.,.60),1.61f*R,.4f*R,Metal);
+    };
+    GunButton(Layout.CastSpell,-1);
+    GunButton(Layout.Jump,1);
+   }
+   else
+   {
+    Button(Layout.Jump,bSwimming?EIcon::Swim:EIcon::Jump,bSwimming?TEXT("SWIM FAST"):TEXT("JUMP"));
+    const FVector2D SpellButton=Layout.CastSpell;
+    DrawQuickSpell(*Hero,Hero->SelectedSpell,SpellButton.X,SpellButton.Y-.19f*R,1.59f*R);
+    ActionLabel(TEXT("CAST SPELL"),SpellButton+FVector2D(0,.80f*R),1.96f*R,.37f*R,Gold);
+   }
 
    // The assignment stays on its own sword tile, independent of equipment.
    const FVector2D A=Layout.Skill;

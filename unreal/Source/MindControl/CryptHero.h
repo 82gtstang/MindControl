@@ -124,6 +124,8 @@ public:
  FString GetArrowLabel() const;
  bool IsSwimmingInPool() const { return bSwimmingPool; }
  bool IsBowAiming() const { return bBowAiming; }
+ bool IsSailing() const { return SailingShip.IsValid(); }
+ float CannonReload(int32 Side) const {return ReloadTime[Side>0?1:0];}
  float GetHealth() const { return Health; }
  float GetStamina() const { return Stamina; }
  float GetMana() const { return Mana; }
@@ -202,6 +204,20 @@ protected:
  bool InteractWithShip();
  AActor* FindBoardableShip() const;
  void UpdateSailing(float DeltaSeconds);
+ void ReturnVessel();
+ void FirePort() { FireBroadside(-1); }
+ void FireStarboard() { FireBroadside(1); }
+ void FireBroadside(int32 Side);
+ void UpdateCannonballs(float DeltaSeconds);
+ void ClearCannonballs();
+ float ReloadTime[2]={0.f,0.f};
+ struct FRoundShot
+ {
+  TWeakObjectPtr<AActor> Ball,Source;
+  FVector Origin,Initial;
+  double Age=0.,WaterTime=0.;
+ };
+ TArray<FRoundShot> FlyingShots;
  TWeakObjectPtr<AActor> SailingShip;
  FTransform Embarkation=FTransform::Identity;
  bool bWasClaimed=false;
