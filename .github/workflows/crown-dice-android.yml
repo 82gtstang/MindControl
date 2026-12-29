@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Ravenshollow • Moonlit canal, clear shallows and riverside oaks • Android test
+run-name: Ravenshollow • Smooth oaks, riverside daisies and flowing day-night water • Android test
 on:
   workflow_dispatch:
     inputs:
@@ -376,7 +376,6 @@ jobs:
           if ((Get-Item $mesh).Length -lt 4096) { throw "Imported skeletal mesh is suspiciously small: $mesh" }
           $animationDir = Join-Path $env:GITHUB_WORKSPACE 'unreal\Content\Characters\OceanSerenity'
           $missingAnimations = @()
-          Write-Host 'Verified cooked canal water, ripple field, riverside oak, sedge and meadow grass.'
           $skills = @(0..37 | ForEach-Object { 'Skill{0:D2}' -f $_ })
           foreach ($clip in (@('Idle','Walk','Run','WalkDiagonal','RunDiagonal','Jump','Attack','Spin','SwordAttack','WalkSwordAttack','RunSwordAttack','PokerSit','Sleep','Cast','CastAura','CastLeap','WalkCast','RunCast') + $skills)) {
             $asset = Join-Path $animationDir "OceanSerenityOcean_$clip.uasset"
@@ -464,7 +463,7 @@ jobs:
           $process = Start-Process -FilePath $editor -ArgumentList $arguments -PassThru
           # Wait for Unreal itself; Android tooling can leave a child process running.
           $process.WaitForExit()
-          $missing = @('M_Grass','M_CastleStone','M_Cobblestone','M_Dirt','M_River','M_Waterfall','M_RavenCanal','T_RavenRippleField','T_Satchel','T_FantasyControls','T_MovementRing','T_MovementKnob','T_ActionRing','T_ActionKnob','M_MobileAtmosphereSky') | Where-Object {
+          $missing = @('M_Grass','M_CastleStone','M_Cobblestone','M_Dirt','M_River','M_Waterfall','M_RavenCanal','T_RavenRippleField','T_RavenWind','T_Satchel','T_FantasyControls','T_MovementRing','T_MovementKnob','T_ActionRing','T_ActionKnob','M_MobileAtmosphereSky') | Where-Object {
             !(Test-Path (Join-Path $materials "$_.uasset"))
           }
           if ($process.ExitCode -ne 0 -or $missing -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'MOBILE_SKY_MATERIAL_SUCCESS' -Quiet) -or !(Select-String -Path $log -Pattern 'FANTASY_CONTROLS_IMPORT_SUCCESS' -Quiet)) {
@@ -526,6 +525,7 @@ jobs:
             if (Test-Path $log) { Get-Content $log -Tail 120 }
             throw "Medieval import failed: $($process.ExitCode)"
           }
+          Select-String -LiteralPath $log -SimpleMatch 'RAVEN_BANK_MESH' | ForEach-Object { Write-Host $_.Line }
       # Props are generated directly from the checked-out source by the import script.
       - uses: actions/download-artifact@v4
         with:
@@ -783,7 +783,7 @@ jobs:
             }
           }
           Write-Host 'Verified mobile meshes, walk clips and costume textures for all 50 residents and Crown fire.'
-          foreach ($asset in @('M_RavenCanal','T_RavenRippleField')) {
+          foreach ($asset in @('M_RavenCanal','T_RavenRippleField','T_RavenWind')) {
             if (!(Test-Path "unreal\Saved\Cooked\Android*\MindControl\Content\Environment\MindControl\$asset.uasset")) {
               throw "Missing cooked canal asset $asset"
             }
@@ -802,7 +802,7 @@ jobs:
           if (!(Test-Path "unreal\Saved\Cooked\Android*\MindControl\Content\Environment\MindControl\Medieval\M_SpellLight.uasset")) {
             throw 'Spell light material missing from Android'
           }
-          Write-Host 'Verified cooked canal water, ripple field, riverside oak, sedge and meadow grass.'
+          Write-Host 'Verified cooked canal water, wind and ripple textures, river oak, sedge and meadow daisies.'
           $skills = @(0..37 | ForEach-Object { 'Skill{0:D2}' -f $_ })
           foreach ($motion in (@('Cast','CastAura','CastLeap','WalkCast','RunCast') + $skills)) {
             if (!(Test-Path "unreal\Saved\Cooked\Android*\MindControl\Content\Characters\OceanSerenity\OceanSerenityOcean_$motion.uasset")) {

@@ -57,6 +57,15 @@ for name in names:
             if (spec["name"]!=label or len(slots)!=1 or
                     "baseColorTexture" not in spec["pbrMetallicRoughness"]):
                 raise RuntimeError("Invalid canal foliage atlas on "+name)
+            if name in ("Grove_RiverOak","Grove_Meadow"):
+                prim=doc["meshes"][0]["primitives"][0]
+                triangles=doc["accessors"][prim["indices"]]["count"]//3
+                # Detect old mobile exports in the runner's persistent asset folder.
+                if name=="Grove_RiverOak" and ("normalTexture" not in spec or triangles<10000):
+                    raise RuntimeError("Missing continuous river oak or bark relief")
+                if name=="Grove_Meadow" and triangles<1800:
+                    raise RuntimeError("Missing seven-bloom river meadow")
+                unreal.log(f"RAVEN_BANK_MESH {name} {triangles} triangles")
         if name.startswith("Herb_"):
             spec=doc["materials"][0]
             if ("normalTexture" not in spec or "baseColorTexture" not in spec["pbrMetallicRoughness"]
