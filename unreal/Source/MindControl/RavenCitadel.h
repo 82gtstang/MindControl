@@ -6,6 +6,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "RavenCitadelPlan.h"
 #include "RavenKeepPlan.h"
+#include "CrownHall.h"
 
 namespace RavenCitadel
 {
@@ -83,6 +84,7 @@ inline bool Spawn(UWorld* world,FVector centre,UMaterialInterface* stone,UMateri
  };
  Build(add);
  RavenKeep::Build(add);
+ CrownHall::Spawn(fort,root);
  for(auto* group:parts)
  {
   group->bAutoRebuildTreeOnInstanceChanges=true;

@@ -127,6 +127,59 @@ return Texture2DSample(Stone, StoneSampler, coordinates.yz).rgb * weights.x
     MATERIALS.recompile_material(asset)
 
 
+def crown_hall_material():
+    # One material for the Blender interior. The fourth vertex channel
+    # selects cloth and stone, coloured glazing, metal or open fire.
+    folder = DESTINATION + "/Medieval"
+    name = "M_CrownHall"
+    path = folder + "/" + name
+    ASSETS.make_directory(folder)
+    asset = ASSETS.load_asset(path) if ASSETS.does_asset_exist(path) else TOOLS.create_asset(
+        name, folder, unreal.Material, unreal.MaterialFactoryNew())
+    if not asset:
+        raise RuntimeError("Could not create the Crown Hall material")
+    MATERIALS.delete_all_material_expressions(asset)
+    asset.set_editor_property("two_sided", True)
+    tint = node(asset, unreal.MaterialExpressionVertexColor)
+    coord = node(asset, unreal.MaterialExpressionTextureCoordinate)
+    grain = node(asset, unreal.MaterialExpressionTextureSample)
+    grain.set_editor_property("texture", ASSETS.load_asset(f"{DESTINATION}/T_FordGrit"))
+    grain.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
+    connect(coord, "", grain, "")
+    clock = node(asset, unreal.MaterialExpressionTime)
+
+    def surface(prop, code, scalar=False, **ports):
+        expr = node(asset, unreal.MaterialExpressionCustom)
+        kind = unreal.CustomMaterialOutputType
+        expr.set_editor_property("output_type", kind.CMOT_FLOAT1 if scalar else kind.CMOT_FLOAT3)
+        pins = []
+        for key in ports:
+            pin = unreal.CustomInput()
+            pin.set_editor_property("input_name", key)
+            pins.append(pin)
+        expr.set_editor_property("inputs", pins)
+        expr.set_editor_property("code", code)
+        for key, (src, channel) in ports.items():
+            connect(src, channel, expr, key)
+        output(expr, "", prop)
+
+    surface(unreal.MaterialProperty.MP_BASE_COLOR,
+            "return Paint.rgb * (.83 + .30 * Grain.r + .06 * Grain.b);",
+            Paint=(tint, ""), Grain=(grain, "RGB"))
+    surface(unreal.MaterialProperty.MP_EMISSIVE_COLOR, """
+float light = Kind > .91 ? 2.85 + .42 * sin(Tick * 10.) + .18 * sin(Tick * 19.) :
+             (Kind < .55 ? Kind * 1.24 : 0.);
+return Paint.rgb * (light + .065);
+""", Paint=(tint, ""), Kind=(tint, "A"), Tick=(clock, ""))
+    for prop, metal, matte in ((unreal.MaterialProperty.MP_METALLIC, .56, .0),
+                               (unreal.MaterialProperty.MP_ROUGHNESS, .31, .74)):
+        surface(prop, f"return Kind > .65 && Kind < .82 ? {metal} : {matte};",
+                scalar=True, Kind=(tint, "A"))
+    MATERIALS.recompile_material(asset)
+    if not ASSETS.save_loaded_asset(asset, only_if_is_dirty=False):
+        raise RuntimeError("Could not save Crown Hall material")
+
+
 def fleet_material():
     # One lit draw per ship. Local UVs stay with the sailing ship as it turns.
     # Vertex RGB carries stain and livery. Alpha selects wood, cloth, fittings
@@ -187,6 +240,7 @@ with TemporaryDirectory() as directory:
     frontier = runpy.run_path(str(Path(__file__).with_name("frontier_ground.py")))
     frontier["build"](unreal, DESTINATION, node, connect, output, grass, grass_normal, dirt)
     fleet_material()
+    crown_hall_material()
     satchel_task = unreal.AssetImportTask()
     satchel_task.filename = str(Path(__file__).resolve().parents[1] / "Art" / "T_Satchel.png")
     satchel_task.destination_path = DESTINATION

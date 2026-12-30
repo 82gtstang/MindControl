@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Eldenreach • Ravenshollow rooms, side stairs and bridges • Guilds and riding • Android test after map fix
+run-name: Eldenreach • Ravenhollow Crown Hall and gallery bridges • Android test
 on:
   workflow_dispatch:
     inputs:
@@ -514,6 +514,9 @@ jobs:
           $env:MEDIEVAL_ASSET_DIR = Join-Path $env:LOCALAPPDATA 'MindControl\MedievalAndroid'
           $env:MEDIEVAL_RESUME = '1'
           $env:MEDIEVAL_SKIP_PREVIEWS = '1'
+          $crownDir = Join-Path $env:GITHUB_WORKSPACE 'unreal\Content\CrownHall'
+          & $blender.FullName -b -t 2 --python-exit-code 1 --python tools/crown_hall/crown_hall.py -- "$crownDir" --check
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path (Join-Path $crownDir 'Hall.bin'))) { throw 'Crown Hall geometry or route check failed' }
           & $blender.FullName -b -t 2 --python-exit-code 1 --python tools/build_medieval_assets.py -- "$env:MEDIEVAL_ASSET_DIR"
           if ($LASTEXITCODE -ne 0) { throw 'Medieval mesh generation failed' }
           & $blender.FullName -b -t 2 --python-exit-code 1 --python tools/spell_botany.py -- "$env:MEDIEVAL_ASSET_DIR"
@@ -855,16 +858,23 @@ jobs:
           }
           Write-Host 'Verified 38 cooked skills and five spell movements.'
           $pakTool = Join-Path $env:UE_ROOT 'Engine\Binaries\Win64\UnrealPak.exe'
+          if (!(Test-Path 'unreal\Saved\Cooked\Android*\MindControl\Content\Environment\MindControl\Medieval\M_CrownHall.uasset')) {
+            throw 'Crown Hall material missing from Android cook'
+          }
+          $foundHall = $false
           $foundBook = $false
           $casts = @{}
           foreach ($pak in Get-ChildItem 'unreal\Saved\StagedBuilds' -Filter '*.pak' -Recurse) {
             $contents = & $pakTool $pak.FullName -List
+            if ($contents | Select-String -SimpleMatch 'CrownHall/Hall.bin' -Quiet) { $foundHall=$true }
             if ($contents | Select-String -SimpleMatch 'Book.bin' -Quiet) { $foundBook=$true }
             foreach ($line in $contents) {
               if ($line -match 'Cast(0[0-9]|1[01])\.bin') { $casts[$Matches[1]] = $true }
             }
-            if ($foundBook -and $casts.Count -eq 12) { break }
+            if ($foundHall -and $foundBook -and $casts.Count -eq 12) { break }
           }
+          if (!$foundHall) { throw 'Missing Crown Hall mesh in the staged Android paks' }
+          Write-Host 'Verified the Crown Hall material and Blender geometry in the Android build.'
           if (!$foundBook) { throw 'The 3D book geometry and atlas were not found in staged Android paks.' }
           if ($casts.Count -ne 12) { throw "Only $($casts.Count) spell previews were staged." }
           Write-Host 'Verified SpellBook/Book.bin and all 12 animation previews in Android paks.'

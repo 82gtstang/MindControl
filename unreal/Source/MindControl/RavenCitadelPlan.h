@@ -31,7 +31,7 @@ inline constexpr Stop LiftStops[]={
  {-8500.,0.,7080.,"High gallery"}, {-8500.,0.,8840.,"Inner lookout"},
  {-8500.,0.,12600.,"Throne hall"}, {-8500.,0.,21840.,"Palace wings"},
  {-8500.,0.,37240.,"Royal arcade"}, {-8500.,0.,49560.,"Crown gallery"},
- {-8500.,0.,61880.,"Crown lookout"}};
+ {-8500.,0.,61880.,"Crown Hall"}};
 
 // Keep the earlier fort inside the new one. Both use the same silhouette
 // and joinery. The high stairs use a separate, unscaled run.
@@ -613,18 +613,18 @@ inline void Build(Emit emit)
    for(double z:{dais+164.,dais+1900.}) block(F::Ring,x,side*987.,z,z+104.,340.,340.);
   }
  }
- // The final terrace is open to the sky. The small crown around the
- // lift does not obscure the horizon from the outer battlements.
+ // Leave a walking loop outside the east and west gallery return stairs.
+ // The pierced crown still frames the open rooftop hall.
  for(int i=0;i<12;++i)
  {
-  const double yaw=i*30.+15.,x=2370.*std::cos(yaw/Degrees),y=2370.*std::sin(yaw/Degrees);
+  const double yaw=i*30.+15.,x=3100.*std::cos(yaw/Degrees),y=3100.*std::sin(yaw/Degrees);
   const double tip=Lookout+(i%2?2110.:2600.);
   block(F::Drum,x,y,Lookout,Lookout+1470.,311.,311.);
   block(F::Gold,x,y,Lookout+1340.,Lookout+1550.,380.,380.,yaw);
   block(F::Slate,x,y,Lookout+1510.,tip,528.,528.);
   block(F::Gold,x,y,tip-55.,tip+230.,63.,63.);
   const double axis=(yaw+15.)/Degrees;
-  block(F::Gold,2290.*std::cos(axis),2290.*std::sin(axis),Lookout+1370.,Lookout+1490.,1370.,100.,yaw+105.);
+  block(F::Gold,2994.37*std::cos(axis),2994.37*std::sin(axis),Lookout+1370.,Lookout+1490.,1670.,100.,yaw+105.);
  }
  // Flanking palaces enclose the middle of each great bridge. A second
  // approach reaches the side aisle, bypassing the open ward crossing.
