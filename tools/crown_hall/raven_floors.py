@@ -167,6 +167,7 @@ for level in floors:
     module('gate_and_wings' if level in (1,2,13) else 'keep_interiors' if level<=6 else 'middle_halls' if level<=11 else 'palace_rooms')
     if level>=13:module('crown_stairs')
     if level==12:module('high_carving')
+    object_index.split(globals(),level)
     finish.dress(groups,palette,level)
     lamps=finish.sources(groups,level)
     export()

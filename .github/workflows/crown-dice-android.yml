@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Eldenreach • Ravenhollow • Carved interiors, stained glass and castle materials • Android test
+run-name: Eldenreach • Castle Ravenhollow • 368 modeled items and 16 interiors • Android test
 on:
   workflow_dispatch:
     inputs:
