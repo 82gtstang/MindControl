@@ -45,6 +45,17 @@ namespace Grimoire
    fill(B,Edge);
    Hud.DrawRect(Dye,B.x+T,B.y+T,B.w-2*T,B.h-2*T);
   }
+  void rim(Rect B,bool Selected=false) const
+  {
+   Hud.DrawGoldBorder(B.x,B.y,B.w,B.h,Selected);
+  }
+  void cover() const
+  {
+   const Rect Outer=L.box(0,0,1200,740);
+   frame(Outer,Maroon,Bronze,3.f);
+   frame(L.box(8,8,1184,724),Indigo,Gilt,1.4f);
+   rim(Outer);
+  }
   void type(Rect B,const FString& Line,float Size,FLinearColor Dye,float Align=.5f) const
   {
    FitLine(Hud,Font,B,Line,Size*L.sy,Dye,Align);
@@ -72,9 +83,10 @@ namespace Grimoire
    for(int I=0;I<Lines.Num();++I)
     type({B.x,B.cy()+Step*(I-Lines.Num()*.5f),B.w,Step},Lines[I],LineHeight,Dye,0);
   }
-  void button(Rect B,const FString& Label,FLinearColor Dye,FLinearColor Letter,float Size=28) const
+  void button(Rect B,const FString& Label,FLinearColor Dye,FLinearColor Letter,float Size=28,bool Selected=false) const
   {
-   frame(B,Dye,Bronze);
+   fill(B,Dye);
+   rim(B,Selected);
    type({B.x+.045f*B.w,B.y,.91f*B.w,B.h},Label,Size,Letter);
   }
  };
@@ -345,10 +357,12 @@ namespace Grimoire
    if(Spellcraft::known(Bound))P.Hud.DrawQuickSpell(Hero,Bound,B.cx(),Y,D);
    else
    {
-    P.frame(B,Indigo,Moving?Gilt:Bronze);
+    P.fill(B,Indigo);
     PocketIcon({P.Hud,B.cx(),Y-.12f*D,D/68.f,Gilt},I);
     FitLine(P.Hud,P.Font,{B.x+.05f*D,Y+.16f*D,.86f*D,.28f*D},UTF8_TO_TCHAR(Defaults[I]),.25f*D,Dim);
    }
+   // These are the assignment slots inside the book. Keep combat runes unchanged.
+   P.rim(B,I==Over);
    if(I==Over)
    {
     P.fill(B,FLinearColor(.14f,.84f,.51f,.28f));
@@ -411,13 +425,13 @@ namespace Grimoire
  {
   const auto& L=P.L;
   P.fill({0,0,L.width,L.height},FLinearColor(.001f,.002f,.007f,.84f));
-  P.frame(L.box(0,0,1200,740),Maroon,Bronze,3.f);
-  P.frame(L.box(8,8,1184,724),Indigo,Gilt,1.4f);
+  P.cover();
   P.frame(L.box(19,98,1162,622),Showcase,Bronze);
   P.type(L.box(45,21,401,64),UTF8_TO_TCHAR(Spellcraft::Plants[Kind].name),42,Cream,0);
   P.type(L.box(461,21,278,64),FString::Printf(TEXT("%02d    /    %d"),Kind+1,int(Spellcraft::Wood)),29,Gilt);
   P.button(L.close(),TEXT("Back"),Maroon,Cream);
   SpecimenCase(P,Kind,L.orbit(),true);
+  P.rim(L.orbit());
   P.button(L.inspectPrev(),TEXT("<  Prev"),Indigo,Gilt,30);
   P.button(L.inspectNext(),TEXT("Next  >"),Indigo,Gilt,30);
   P.type(L.box(308,652,584,54),TEXT("Drag to rotate and tilt"),28,Jade);
@@ -427,8 +441,7 @@ namespace Grimoire
  {
   const auto& L=P.L;
   P.fill({0,0,L.width,L.height},FLinearColor(.001f,.002f,.007f,.56f));
-  P.frame(L.box(0,0,1200,740),Maroon,Bronze,3.f);
-  P.frame(L.box(8,8,1184,724),Indigo,Gilt,1.4f);
+  P.cover();
   P.frame(L.box(19,98,1162,622),Velvet,Bronze);
   P.frame(L.box(574,98,607,622),Vellum,Bronze);
   for(int I=0;I<4;++I)
@@ -453,8 +466,8 @@ namespace Grimoire
   const bool Herbs=Hero.bPlantPage;
   const int Count=Herbs?int(Spellcraft::PlantCount):int(Spellcraft::SpellCount);
   const int First=Selected/Rows*Rows;
-  P.button(L.spells(),TEXT("Spells"),Herbs?Indigo:Maroon,Herbs?Dim:Gilt,32);
-  P.button(L.plants(),TEXT("Plants"),Herbs?Maroon:Indigo,Herbs?Gilt:Dim,32);
+  P.button(L.spells(),TEXT("Spells"),Herbs?Indigo:Maroon,Herbs?Dim:Gilt,32,!Herbs);
+  P.button(L.plants(),TEXT("Plants"),Herbs?Maroon:Indigo,Herbs?Gilt:Dim,32,Herbs);
   for(int I=First;I<FMath::Min(First+Rows,Count);++I)
   {
    const Rect B=L.row(I-First);
@@ -462,8 +475,8 @@ namespace Grimoire
    const bool Locked=!Herbs && Hero.GetLevel()<Spellcraft::Spells[I].level;
    const bool Tracked=Herbs && Hero.TrackedPlant==I;
    const FLinearColor Dye=Chosen?Cream:(Locked?Dim:Gilt);
-   if(Chosen)P.frame(B,Leaf,Gilt);
-   else P.fill(B,Indigo);
+   P.fill(B,Chosen?Leaf:Indigo);
+   P.rim(B,Chosen);
    if(Herbs)Model(P,I,L.box(46,205+(I-First)*70,61,61));
    else
    {
@@ -523,6 +536,7 @@ namespace Grimoire
    const auto Case=L.specimen();
    P.frame(Case,Showcase,Bronze);
    SpecimenCase(P,Kind,L.box(626,124,232,227),false);
+   P.rim(Case);
    P.button(L.box(622,353,240,45),TEXT("Inspect in 3D"),Leaf,Cream,25);
    P.type(L.box(882,113,266,59),UTF8_TO_TCHAR(Herb.name),40,Script,0);
    P.type(L.box(882,170,266,41),FString::Printf(TEXT("Owned  %d"),Hero.StockCount(Kind)),29,Leaf,0);
@@ -536,7 +550,7 @@ namespace Grimoire
    (Spellcraft::nocturnal(Kind) && !Hero.IsMidnight()?TEXT("Harvest from 00:00 to 00:59."):
     TEXT("Track to see distance and direction."));
   P.paragraph(L.box(642,464,498,59),Hero.SpellFeedback.IsEmpty()?Hint:Hero.SpellFeedback,24,Maroon);
-  P.button(L.track(),Hero.TrackedPlant==Kind?TEXT("Stop tracking"):TEXT("Track in the field"),Leaf,Cream,30);
+  P.button(L.track(),Hero.TrackedPlant==Kind?TEXT("Stop tracking"):TEXT("Track in the field"),Leaf,Cream,30,Hero.TrackedPlant==Kind);
   const int Logs=Hero.StockCount(Spellcraft::Wood);
   const FString Camp=Hero.IsMidnight()?FString(TEXT("Midnight harvest until 00:59")):
    (Logs?FString::Printf(TEXT("Camp until midnight   /   1 of %d wood"),Logs):FString(TEXT("Camp until midnight   /   Need 1 wood")));
@@ -598,7 +612,9 @@ namespace Grimoire
   const float Unit=FMath::Min(L.sx,L.sy);
   const float T=FMath::Max(1.f,2.f*Unit);
   P.frame(Screen,FLinearColor(.003f,.006f,.014f),Bronze);
-  if(!P.Hud.DrawSpellPreview(Index,Hero.PreviewRevision,Screen.x+T,Screen.y+T,Screen.w-T*2,Screen.h-T*2))
+  const bool Available=P.Hud.DrawSpellPreview(Index,Hero.PreviewRevision,Screen.x+T,Screen.y+T,Screen.w-T*2,Screen.h-T*2);
+  P.rim(Screen);
+  if(!Available)
   {
    P.type(Screen,TEXT("Preview unavailable"),25,Dim);
    return;
@@ -622,8 +638,7 @@ namespace Grimoire
   const auto& L=P.L;
   const auto& Spell=Spellcraft::Spells[Index];
   P.fill({0,0,L.width,L.height},FLinearColor(.001f,.002f,.007f,.88f));
-  P.frame(L.box(0,0,1200,740),Maroon,Bronze,3.f);
-  P.frame(L.box(8,8,1184,724),Indigo,Gilt,1.4f);
+  P.cover();
   const auto Seal=L.box(38,26,58,56);
   Pen{P.Hud,Seal.cx(),Seal.cy(),1.52f*FMath::Min(L.sx,L.sy),Gilt}.rune(Index);
   P.type(L.box(115,21,335,64),UTF8_TO_TCHAR(Spell.name),41,Cream,0);
@@ -656,7 +671,8 @@ namespace Grimoire
    if(Need<0)continue;
    const auto Card=L.ingredient(I++,Index);
    const int Have=Hero.StockCount(Need);
-   P.frame(Card,Showcase,Bronze,1.5f);
+   P.fill(Card,Showcase);
+   P.rim(Card);
    const auto Ink=Have?Jade:FLinearColor(1.f,.53f,.38f);
    const float Unit=FMath::Min(L.sx,L.sy);
    const float Side=44*Unit;
@@ -752,7 +768,8 @@ namespace Grimoire
    return;
   }
   const Rect B=L.quick();
-  P.frame(B,Indigo,Gilt);
+  P.fill(B,Indigo);
+  P.rim(B);
   Pen{P.Hud,B.x+.117f*B.w,B.cy(),B.h/57.f,Gilt}.book();
   P.type({B.x+.223f*B.w,B.y,.454f*B.w,B.h},TEXT("Spell book"),25,Cream);
   P.type({B.x+.705f*B.w,B.y,.257f*B.w,B.h},Hero.BookClock(),24,Hero.IsMidnight()?Jade:Gilt);

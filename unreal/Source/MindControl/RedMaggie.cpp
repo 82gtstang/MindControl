@@ -71,7 +71,7 @@ bool ARedMaggie::SetPerch(const FVector& TreeBase,UInstancedStaticMeshComponent*
 
 bool ARedMaggie::CanBeTargeted() const
 {
- return Super::CanBeTargeted() && !Encounter.hidden();
+ return Super::CanBeTargeted() && (bCoopReplica || !Encounter.hidden());
 }
 
 Maggie::Target ARedMaggie::Observe(const ACryptHero* Player) const
@@ -89,11 +89,14 @@ Maggie::Target ARedMaggie::Observe(const ACryptHero* Player) const
 
 bool ARedMaggie::TakeHit(float Rating,float Dexterity,ECryptDamage Element)
 {
+ // Only the host rolls a dodge or changes the encounter's state.
+ auto* Hero=Cast<ACryptHero>(UGameplayStatics::GetPlayerPawn(this,0));
+ if(Hero && Hero->IsCoopGuest())return Hero->CoopStrike(this,Rating,Dexterity,Element);
+ if(bCoopReplica)return false;
  if(Element==ECryptDamage::Physical)
  {
   if(!CanBeTargeted())return false;
-  if(const auto* Hero=Cast<ACryptHero>(UGameplayStatics::GetPlayerPawn(this,0)))
-   if(Encounter.evadeHit(Observe(Hero),FMath::FRand()))return false;
+  if(Hero && Encounter.evadeHit(Observe(Hero),FMath::FRand()))return false;
  }
  // Burn and poison already applied before retreat keep ticking in the tree.
  return Super::TakeHit(Rating,Dexterity,Element);
@@ -131,27 +134,43 @@ void ARedMaggie::ApplyPose(float Dt)
  const double Floor=FMath::Lerp(Ground,Tree.Z,FMath::Clamp(E.z/Maggie::PerchHeight,0.,1.));
  SetActorLocationAndRotation(FVector(X,Y,Floor+85.+E.z),FRotator(0,E.yaw,0),false);
  SetActorEnableCollision(!E.hidden());
- auto* Anim=Clips[E.clip].Get();
+ SampleClip(int32(E.clip),float(E.phase()),Dt);
+}
+
+void ARedMaggie::ApplyCoopState(const FVector& At,float Yaw,float HP,bool bTargetable,int32 Clip,float Phase)
+{
+ if(!Clips.IsValidIndex(Clip) || !FMath::IsFinite(Phase) || Phase<0.f || Phase>1.f)return;
+ Super::ApplyCoopState(At,Yaw,HP,bTargetable,Clip,Phase);
+ if(!bCoopReplica || Health<=0.f)return;
+ // Keep the exact host position, including mid-air drops and dodges.
+ const double Now=GetWorld()->GetTimeSeconds();
+ SampleClip(Clip,Phase,float(FMath::Clamp(Now-LastCoopPose,0.,.15)));
+ LastCoopPose=Now;
+}
+
+void ARedMaggie::SampleClip(int32 Clip,float Phase,float Dt)
+{
+ auto* Anim=Clips[Clip].Get();
  // Use the existing native two-clip mixer so each landing, dodge and turn
  // blends smoothly. Resample by normalized phase after advancing the blend.
- const bool Loop=E.hidden() || E.clip==Maggie::Run || E.clip==Maggie::Idle;
- const float Position=float(E.phase()*Anim->GetPlayLength());
+ const bool Loop=Clip==Maggie::Perched || Clip==Maggie::Run || Clip==Maggie::Idle;
+ const float Position=Phase*Anim->GetPlayLength();
  if(auto* Mixer=Cast<UCryptHeroAnimInstance>(Rig->GetAnimInstance()))
  {
-  if(Playing!=E.clip)Mixer->SetClip(Anim,Loop,Position,Playing==INDEX_NONE?0.f:.105f);
+  if(Playing!=Clip)Mixer->SetClip(Anim,Loop,Position,Playing==INDEX_NONE?0.f:.105f);
   Mixer->Advance(Dt);
   Mixer->SetTime(Position);
  }
  else
  {
-  if(Playing!=E.clip)
+  if(Playing!=Clip)
   {
    Rig->PlayAnimation(Anim,Loop);
    Rig->SetPlayRate(0.f);
   }
   Rig->SetPosition(Position,false);
  }
- Playing=E.clip;
+ Playing=Clip;
 }
 
 void ARedMaggie::UpdateCombat(ACryptHero* Player,float Dt)

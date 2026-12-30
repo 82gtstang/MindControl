@@ -14,7 +14,7 @@ public:
  void ExposeArmor(float Seconds) { Exposed=FMath::Max(Exposed,Seconds); }
  void Pin(float Seconds) { RootTime=FMath::Max(RootTime,Seconds); }
  void Stagger(float Seconds) { AttackTimer+=Seconds; }
- virtual bool CanBeTargeted() const { return Health>0.f; }
+ virtual bool CanBeTargeted() const { return Health>0.f && (!bCoopReplica || bCoopTargetable); }
  virtual bool TakeHit(float Rating,float Dexterity,ECryptDamage Element);
  void ConfigureCreature(int32 Index,int32 InDungeon=INDEX_NONE,bool bInBoss=false);
  const CryptCombat::FCreature& Stats() const { return Profile; }
@@ -24,7 +24,12 @@ public:
  int32 SaveId=INDEX_NONE;
  float GetRemainingHealth() const { return Health; }
  virtual void RestoreState(float SavedHealth,const FVector& Location);
+ virtual void ApplyCoopState(const FVector& At,float Yaw,float HP,bool bTargetable,int32 Clip,float Phase);
+ virtual int32 CoopClip() const { return 0; }
+ virtual float CoopPhase() const { return 0.f; }
 protected:
+ bool bCoopReplica=false;
+ bool bCoopTargetable=false;
  virtual void UpdateCombat(class ACryptHero* Player,float Dt);
  UPROPERTY(VisibleAnywhere) class USphereComponent* Collision;
  UPROPERTY(VisibleAnywhere) class UStaticMeshComponent* Body;

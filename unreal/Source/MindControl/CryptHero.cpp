@@ -349,7 +349,7 @@ void ACryptHero::BeginPlay()
   UE_LOG(LogTemp,Warning,TEXT("OCEAN_ANIM: BeginPlay idle started on mesh %s"),*GetNameSafe(GetMesh()->GetSkeletalMeshAsset()));
  }
  else UE_LOG(LogTemp,Error,TEXT("OCEAN_ANIM: missing mesh or idle; mesh=%s idle=%d"),*GetNameSafe(GetMesh()->GetSkeletalMeshAsset()),OceanIdle!=nullptr);
- SetActorLocation(CryptWorld::InnBedroom(GetCapsuleComponent()->GetScaledCapsuleHalfHeight()),false,nullptr,ETeleportType::TeleportPhysics);
+ if(!bCoopProxy)SetActorLocation(CryptWorld::InnBedroom(GetCapsuleComponent()->GetScaledCapsuleHalfHeight()),false,nullptr,ETeleportType::TeleportPhysics);
  // Align the lowest point of the imported mesh with the collision capsule base.
  // Imported FBX origins are not guaranteed to match Unreal mannequin origins.
  if (GetMesh() && GetMesh()->GetSkeletalMeshAsset())
@@ -364,12 +364,22 @@ void ACryptHero::BeginPlay()
    GetMesh()->AddWorldOffset(FVector(0,0,Adjustment));
   }
  }
+ if(bCoopProxy)
+ {
+  SetActorEnableCollision(false);
+  GetCharacterMovement()->DisableMovement();
+  GetCharacterMovement()->SetComponentTickEnabled(false);
+  CameraBoom->SetComponentTickEnabled(false);
+  FollowCamera->Deactivate();
+  return;
+ }
+ CoopOnline.Configure();
  // Restore only after the world and its quest/enemy actors have finished spawning.
  GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this,[this]()
  {
   if(!IsLocallyControlled()) return;
   SetActorLocation(SafeInnSpawn(this),false,nullptr,ETeleportType::TeleportPhysics);
-   if(auto* PC=Cast<APlayerController>(GetController())) { PC->SetViewTarget(this); PC->SetControlRotation(FRotator(-15.f,GetActorRotation().Yaw,0.f)); PC->SetVirtualJoystickVisibility(true); }
+   if(auto* PC=Cast<APlayerController>(GetController())) { PC->SetViewTarget(this); PC->SetControlRotation(FRotator(-15.f,GetActorRotation().Yaw,0.f)); PC->SetVirtualJoystickVisibility(false); }
   if(UGameplayStatics::DoesSaveGameExist(TEXT("MindControl_Adventure"),0))
    RestoreProgress();
   int32 SavedSlot=0;
@@ -413,6 +423,13 @@ void ACryptHero::BeginPlay()
 void ACryptHero::Tick(float DeltaSeconds)
 {
  Super::Tick(DeltaSeconds);
+ if(bCoopProxy)
+ {
+  if(auto* Mixer=Cast<UCryptHeroAnimInstance>(GetMesh()->GetAnimInstance()))Mixer->Advance(DeltaSeconds);
+  UpdateGearVisuals(); UpdateTorch(); UpdateFlames(DeltaSeconds);
+  return;
+ }
+ if(!TickCoop(DeltaSeconds))return;
  UpdateCannonballs(DeltaSeconds);
  TickUndercroft();
  const double MapNow=FPlatformTime::Seconds();
@@ -685,6 +702,28 @@ void ACryptHero::SetOceanClipRate(float Rate)
  if(auto* Anim=Cast<UCryptHeroAnimInstance>(GetMesh()->GetAnimInstance())) Anim->SetRate(Rate);
  else if(auto* Player=GetMesh()->GetSingleNodeInstance()) Player->SetPlayRate(Rate);
 }
+bool ACryptHero::ArriveAtHost(const FVector& At,float Yaw)
+{
+ auto* Mode=GetWorld()->GetAuthGameMode<ACryptGameMode>();
+ if(!Mode || !Mode->PrepareFrontier(At))return false;
+ const FRotator Facing(0,Yaw,0);
+ const FVector Side=Facing.RotateVector(FVector(0,125,0));
+ for(const FVector& Spot:{At+Side,At-Side,At})
+ {
+  FHitResult Floor;
+  const FCollisionQueryParams Query(SCENE_QUERY_STAT(CoopArrival),false,this);
+  if(Spot!=At && (!GetWorld()->LineTraceSingleByChannel(Floor,Spot,Spot-FVector(0,0,160),ECC_Visibility,Query)
+      || Floor.ImpactNormal.Z<.7))continue;
+  if(!ClearHeroCapsule(this,Spot) || !TeleportTo(Spot,Facing,false,false))continue;
+  GetCharacterMovement()->StopMovementImmediately();
+  GetCharacterMovement()->SetMovementMode(MOVE_Falling);
+  TravelView.reset();
+  if(Controller)Controller->SetControlRotation(FRotator(-12.,Yaw,0.));
+  return true;
+ }
+ return false;
+}
+
 void ACryptHero::SetupPlayerInputComponent(UInputComponent* Input)
 {
  Super::SetupPlayerInputComponent(Input);
@@ -795,6 +834,7 @@ void ACryptHero::UpdateSwimming(float DeltaSeconds)
 
 void ACryptHero::JumpOrSwim()
 {
+ if(CoopMenu.IsOpen() || bLeaving)return;
  if(IsSeated() || MeleeMovement::isMove(SkillStrike.action.skill))return;
  if(SailingShip.IsValid()) return;
  if(!bSwimmingPool)
@@ -812,6 +852,7 @@ void ACryptHero::JumpOrSwim()
 
 void ACryptHero::MoveForward(float V)
 {
+ if(CoopMenu.IsOpen() || bLeaving)return;
  MoveAxes.Y=FMath::Clamp(V,-1.f,1.f);
  if(IsSeated() || bInventoryOpen || ((bSpinStrike || SkillStrike.active()) && StrikeDuration>0.f)) return;
  if(bSwimmingPool)
@@ -831,6 +872,7 @@ void ACryptHero::MoveForward(float V)
 
 void ACryptHero::MoveRight(float V)
 {
+ if(CoopMenu.IsOpen() || bLeaving)return;
  MoveAxes.X=FMath::Clamp(V,-1.f,1.f);
  if(IsSeated() || bInventoryOpen || ((bSpinStrike || SkillStrike.active()) && StrikeDuration>0.f)) return;
  if(SailingShip.IsValid())
@@ -878,18 +920,21 @@ void ACryptHero::ApplyPrecisionMovement(float DeltaSeconds)
 }
 void ACryptHero::Turn(float V)
 {
+ if(CoopMenu.IsOpen() || bLeaving)return;
  if(bInventoryOpen || IsSeated() || FMath::IsNearlyZero(V))return;
  TravelView.manualLook();
  AddControllerYawInput(V);
 }
 void ACryptHero::LookUp(float V)
 {
+ if(CoopMenu.IsOpen() || bLeaving)return;
  if(bInventoryOpen || IsSeated() || FMath::IsNearlyZero(V))return;
  TravelView.manualLook();
  AddControllerPitchInput(V);
 }
 void ACryptHero::TurnRate(float V)
 {
+ if(CoopMenu.IsOpen() || bLeaving)return;
  const float Axis=CryptPrecision::CameraAxis(V);
  if(!Controller || bInventoryOpen || IsSeated() || FMath::IsNearlyZero(Axis)) return;
  TravelView.manualLook();
@@ -899,6 +944,7 @@ void ACryptHero::TurnRate(float V)
 }
 void ACryptHero::LookUpRate(float V)
 {
+ if(CoopMenu.IsOpen() || bLeaving)return;
  const float Axis=CryptPrecision::CameraAxis(V);
  if(!Controller || bInventoryOpen || IsSeated() || FMath::IsNearlyZero(Axis)) return;
  TravelView.manualLook();
@@ -922,6 +968,11 @@ void ACryptHero::AttackPressed()
   float X=0.f,Y=0.f;
   int32 W=0,H=0;
   PC->GetViewportSize(W,H);
+  if(CoopMenu.IsOpen())
+  {
+   if(W>0 && H>0 && PC->GetMousePosition(X,Y))CoopPress(FVector2D(X,Y),W,H);
+   return;
+  }
   if(bRavenLiftOpen)
   {
    if(W>0 && H>0 && PC->GetMousePosition(X,Y))
@@ -938,6 +989,7 @@ void ACryptHero::AttackPressed()
 
 void ACryptHero::AttackReleased()
 {
+ if(CoopMenu.IsOpen() || bLeaving)return;
  if(MapGesture.release(TravelMap::Mouse,FPlatformTime::Seconds())) return;
  if(bBowAiming && BowAimFinger==INDEX_NONE) EndBowAim(true);
  EndSwordInput(INDEX_NONE);
@@ -1147,6 +1199,7 @@ void ACryptHero::RequestSwordStrike(bool bFullSwing)
 
 void ACryptHero::SpinAttack()
 {
+ if(CoopMenu.IsOpen() || bLeaving)return;
  if(IsSeated())return;
  StartStrike(true);
 }
@@ -1646,7 +1699,7 @@ void ACryptHero::SetLiftMenu(bool bOpen)
   GetCharacterMovement()->StopMovementImmediately();
  }
  if(auto* PC=Cast<APlayerController>(GetController()))
-  PC->SetVirtualJoystickVisibility(!bOpen && !bInventoryOpen);
+  PC->SetVirtualJoystickVisibility(!CoopMenu.IsOpen() && !bOpen && !bInventoryOpen);
 }
 
 void ACryptHero::ChooseLiftStop(int32 Index)
@@ -1704,7 +1757,12 @@ void ACryptHero::TickUndercroft()
  const FVector At=GetActorLocation();
  const double X=At.X-CryptWorld::Castle.X,Y=At.Y,Feet=At.Z-GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
  if(bRavenLiftOpen && (RavenLiftStop()==INDEX_NONE || Health<=0.f))SetLiftMenu(false);
- if(Prison.update(RavenPrison::InCell(X,Y,Feet),RavenPrison::Trigger(X,Y,Feet)))
+ const auto* Companion=Partner();
+ const FVector Other=Companion?Companion->GetActorLocation():At;
+ const double OtherX=Other.X-CryptWorld::Castle.X;
+ const double OtherFeet=Other.Z-GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+ if(!bGuestSession && Prison.update(RavenPrison::InCell(X,Y,Feet) || RavenPrison::InCell(OtherX,Other.Y,OtherFeet),
+     RavenPrison::Trigger(X,Y,Feet) || RavenPrison::Trigger(OtherX,Other.Y,OtherFeet)))
  {
   ApplyCellState();
   if(Prison.locked)AppendEvent(TEXT("The bars slam shut. A draught stirs the loose stone."));
@@ -1742,9 +1800,11 @@ void ACryptHero::TickUndercroft()
 
 void ACryptHero::Interact()
 {
+ if(CoopMenu.IsOpen() || bLeaving)return;
  if(bRavenLiftOpen) {SetLiftMenu(false);return;}
  if(!bInventoryOpen && !bSpellBookOpen && !bReagentShop && !IsSeated())
  {
+  if(bGuestSession && NearCellStone()){SendVisit(CoopNet::Action::Stone);return;}
   if(Prison.push(NearCellStone()))
   {
    ApplyCellState();
@@ -1771,7 +1831,9 @@ void ACryptHero::Interact()
  if(AActor* Secret=FindSecret())
  {
   if(Secret->ActorHasTag(TEXT("CastleHiddenFloor"))) { UseBomb(); return; }
-  OpenSecrets.Add(FCString::Atoi(*Secret->Tags[1].ToString()));
+  const int32 Door=FCString::Atoi(*Secret->Tags[1].ToString());
+  if(bGuestSession){SendVisit(CoopNet::Action::Passage,Door);return;}
+  OpenSecrets.Add(Door);
   Secret->SetActorHiddenInGame(true);
   Secret->SetActorEnableCollision(false);
   AppendEvent(TEXT("A hidden passage opens."));
@@ -1796,6 +1858,12 @@ void ACryptHero::Interact()
   return;
  }
  const int32 Index=Target->QuestIndex;
+ if(bGuestSession)
+ {
+  if(Target->bQuestGiver)SendVisit(CoopNet::Action::Talk,Index);
+  else SendVisit(CoopNet::Action::Collect,Target->ObjectiveId);
+  return;
+ }
  const auto& Quest=CryptQuests::Data[Index];
  if(!Target->bQuestGiver)
  {
@@ -1918,6 +1986,7 @@ void ACryptHero::EquipSword(bool bEquip)
 
 void ACryptHero::CycleWeapon()
 {
+ if(CoopMenu.IsOpen() || bLeaving)return;
  if(Inn.busy()) return;
  for(int32 Offset=1;Offset<=5;++Offset)
  {
@@ -1957,6 +2026,11 @@ namespace
 
 void ACryptHero::SaveProgress()
 {
+ if(bCoopProxy || bGuestSession || CoopMenu.IsOpen() || bLeaving)
+ {
+  if(bGuestSession) SaveStatus=TEXT("The host saves the shared world. Your solo game is unchanged.");
+  return;
+ }
  if(IsSeated())return;
  const FVector Position=GetActorLocation();
  const double FeetZ=Position.Z-GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
@@ -2047,6 +2121,11 @@ void ACryptHero::ReturnVessel()
 
 void ACryptHero::RestoreProgress()
 {
+ if(bCoopProxy || bCoopActive || bLeaving)
+ {
+  SaveStatus=TEXT("Leave co-op before loading your solo adventure.");
+  return;
+ }
  if(Inn.busy())return;
  EndBowAim(false);
  const auto* Save=Cast<UCryptSaveGame>(UGameplayStatics::LoadGameFromSlot(SaveSlot,0));
@@ -2202,6 +2281,7 @@ int32 ACryptHero::GetPackedObjectiveCount(int32 Index) const
 
 void ACryptHero::ToggleInventory()
 {
+ if(CoopMenu.IsOpen() || bLeaving)return;
  if(IsSeated() || IsPreviewingSkill()) return;
  if(bSpellBookOpen || bReagentShop){CloseBook();return;}
  SkillDrag.cancel();
@@ -2298,7 +2378,6 @@ void ACryptHero::TravelToInn(int32 Destination)
 
 void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
 {
- if(IsPreviewingSkill() || SkillDrag.finger!=INDEX_NONE)return;
  if(!GEngine || !GEngine->GameViewport) return;
  FVector2D ViewSize;
  GEngine->GameViewport->GetViewportSize(ViewSize);
@@ -2306,6 +2385,8 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
  const float W=ViewSize.X,H=ViewSize.Y;
  const FCryptHudLayout Layout(W,H);
  const FVector2D TouchPoint(Location.X,Location.Y);
+ if(bLeaving || CoopPress(TouchPoint,W,H))return;
+ if(IsPreviewingSkill() || SkillDrag.finger!=INDEX_NONE)return;
  if(bRavenLiftOpen)
  {
   ChooseLiftStop(RavenTravel::Panel(W,H).choice(TouchPoint.X,TouchPoint.Y));
@@ -2633,6 +2714,7 @@ void ACryptHero::SetAudioSetting(int32 Index,float Value)
 }
 void ACryptHero::TouchMoved(ETouchIndex::Type FingerIndex,FVector Location)
 {
+ if(CoopMenu.IsOpen() || bLeaving)return;
  if(SkillDrag.finger==int32(FingerIndex))
  {
   SkillDrag.move(int32(FingerIndex),Location.X,Location.Y,SkillDragThreshold);
@@ -2665,6 +2747,7 @@ void ACryptHero::TouchMoved(ETouchIndex::Type FingerIndex,FVector Location)
 
 void ACryptHero::TouchReleased(ETouchIndex::Type FingerIndex,FVector Location)
 {
+ if(CoopMenu.IsOpen() || bLeaving)return;
  if(MapGesture.release(int32(FingerIndex),FPlatformTime::Seconds())) return;
  if(SkillDrag.finger==int32(FingerIndex))
  {
@@ -2736,6 +2819,20 @@ FString ACryptHero::GetCombatTarget() const
 
 void ACryptHero::ReceiveCombatHit(float Rating,float Dexterity,ECryptDamage Element)
 {
+ if(bCoopProxy)
+ {
+  auto* OwnerHero=CoopOwner.Get();
+  auto* Enemy=CombatEnemy.Get();
+  if(OwnerHero && Enemy && Enemy->SaveId>=0 && !OwnerHero->IsCoopGuest())
+  {
+   CoopNet::Frame Hit;
+   Hit.kind=CoopNet::Kind::Hurt;Hit.target=Enemy->SaveId;Hit.effect=uint8(Element);
+   Hit.rating=Rating;Hit.dex=Dexterity;
+   OwnerHero->SendCoop(Hit);
+  }
+  return;
+ }
+ if(CoopMenu.IsOpen())return;
  if(HurtCooldown>0.f || (Element==ECryptDamage::Poison && CleanTime>0.f)) return;
  using Skill=CryptSkills::Id;
  ACryptMonster* Source=CombatEnemy.Get();
@@ -2874,6 +2971,7 @@ FString ACryptHero::CastIssue(int32 Index) const
 
 void ACryptHero::CastSpell(ECryptDamage Element)
 {
+ if(CoopMenu.IsOpen() || bLeaving)return;
  if(bInventoryOpen)return;
  CastFormula(Element==ECryptDamage::Fire?Spellcraft::Ember:Spellcraft::Storm);
 }
@@ -3716,6 +3814,11 @@ void ACryptHero::UseBomb()
  const bool bFloor=Seal->ActorHasTag(TEXT("CastleHiddenFloor"));
  VeilTime=0.f;
  --BombCount;
+ if(bGuestSession)
+ {
+  SendVisit(CoopNet::Action::Passage,bFloor?30:FCString::Atoi(*Seal->Tags[1].ToString()));
+  return;
+ }
  if(bFloor)bCastlePassageOpen=true;
  else OpenSecrets.Add(FCString::Atoi(*Seal->Tags[1].ToString()));
  Seal->SetActorHiddenInGame(true);

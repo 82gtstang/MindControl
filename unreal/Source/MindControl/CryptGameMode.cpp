@@ -853,7 +853,7 @@ namespace
   FReply OnTouchStarted(const FGeometry& Geometry,const FPointerEvent& Event) override
   {
    const auto* Hero=GetHero();
-   if(!Hero || Hero->IsSeated() || Hero->bInventoryOpen || Hero->bSpellBookOpen || Hero->bReagentShop)
+   if(!Hero || Hero->CoopMenu.IsOpen() || Hero->IsSeated() || Hero->bInventoryOpen || Hero->bSpellBookOpen || Hero->bReagentShop)
     return FReply::Unhandled();
    FVector2D Point,Size;
    if(!ViewportPoint(Geometry,Event,Point,Size)) return FReply::Unhandled();
@@ -1770,7 +1770,8 @@ void ACryptGameMode::BeginPlay()
    const FVector P=Hero->GetActorLocation()-CastleCenter;
    const bool bPushing=!Hero->bInventoryOpen && P.X>-380 && P.X<-265 && FMath::Abs(P.Y+100)<170 && FMath::Abs(P.Z-TopZ-90)<120 && Hero->GetLastMovementInputVector().X<-.35;
    PushTime=bPushing?PushTime+.05f:0.f;
-   if(!Hero->bBookshelfOpen && PushTime>=3.f) { Hero->bBookshelfOpen=true; Hero->SecretNotice(TEXT("A concealed room opens.")); }
+   if(!Hero->bBookshelfOpen && PushTime>=3.f && Hero->IsCoopGuest()){Hero->PushCoopShelf();PushTime=0.f;}
+   if(!Hero->bBookshelfOpen && PushTime>=3.f && !Hero->IsCoopGuest()) { Hero->bBookshelfOpen=true; Hero->SecretNotice(TEXT("A concealed room opens.")); }
    const FVector Target=CastleCenter+FVector(-380,Hero->bBookshelfOpen?275:-100,TopZ+130);
    Bookcase->SetActorLocation(FMath::VInterpConstantTo(Bookcase->GetActorLocation(),Target,.05f,180.f));
    if(GoldChest)

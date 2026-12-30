@@ -65,10 +65,11 @@ void ACryptMobileHUD::DrawInn(const ACryptHero& Hero,float W,float H)
   {
    const float K=FMath::Min(W/1140.f,H/720.f);
    DrawRect(FLinearColor(.006f,.012f,.022f,.86f),W*.5f-180*K,H*.88f,360*K,55*K);
+   DrawGoldBorder(W*.5f-180*K,H*.88f,360*K,55*K);
    Caption(FString::Printf(TEXT("Resting in room %s"),Hero.RoomName(Stay.key)),
     W*.5f,H*.88f+24*K,315*K,26*K,Paper);
-   DrawRect(Etching,W*.5f-180*K,H*.88f+53*K,360*K,2*K);
-   DrawRect(Honey,W*.5f-180*K,H*.88f+52*K,360*K*
+   DrawRect(Etching,W*.5f-170*K,H*.88f+44*K,340*K,2*K);
+   DrawRect(Honey,W*.5f-170*K,H*.88f+43*K,340*K*
     (Stay.elapsed-StagStay::LieDown)/(StagStay::Rise-StagStay::LieDown),3*K);
   }
   return;
@@ -80,8 +81,8 @@ void ACryptMobileHUD::DrawInn(const ACryptHero& Hero,float W,float H)
   if(FMath::Abs(P.X)>900. || FMath::Abs(P.Y)>602. || P.Z<0. || P.Z>675.)return;
   const float K=FMath::Min(W/1190.f,H/790.f);
   const float T=FMath::Max(95*K,H*.119f);
-  DrawRect(Etching,W*.5f-84*K,T,168*K,43*K);
-  DrawRect(Fir,W*.5f-83*K,T+K,166*K,41*K);
+  DrawRect(Fir,W*.5f-84*K,T,168*K,43*K);
+  DrawGoldBorder(W*.5f-84*K,T,168*K,43*K);
   RoomKey(*this,W*.5f-60*K,T+14*K,.56f*K,Honey);
   Caption(FString::Printf(TEXT("Room %s"),Hero.RoomName(Stay.key)),W*.5f+10*K,T+21*K,104*K,23*K,Paper);
   return;
@@ -90,6 +91,7 @@ void ACryptMobileHUD::DrawInn(const ACryptHero& Hero,float W,float H)
  const StagStay::Ledger Page(W,H);
  const float S=Page.s;
  const auto Fill=[&](StagStay::Rect R,FLinearColor Tint){DrawRect(Tint,R.x,R.y,R.w,R.h);};
+ const auto Rim=[&](StagStay::Rect R,bool Selected=false){DrawGoldBorder(R.x,R.y,R.w,R.h,Selected);};
  const auto Inset=[&](StagStay::Rect R,float Margin,FLinearColor Tint)
  {
   const float D=Margin*S;
@@ -107,6 +109,7 @@ void ACryptMobileHUD::DrawInn(const ACryptHero& Hero,float W,float H)
  Inset(Base,9,Honey);
  Inset(Base,10.5f,Fir);
  Inset(Base,18,FLinearColor(.012f,.035f,.037f));
+ Rim(Base);
  for(int X:{28,572})
   for(int Y:{28,502})
   {
@@ -123,8 +126,8 @@ void ACryptMobileHUD::DrawInn(const ACryptHero& Hero,float W,float H)
  {
   const auto R=Page.room(I);
   const bool Selected=I==Stay.selected;
-  Fill(R,Selected?Honey:Etching);
-  Inset(R,Selected?4:1.5f,Selected?Paper:Dye[I]);
+  Fill(R,Selected?Paper:Dye[I]);
+  Rim(R,Selected);
   const FLinearColor Mark=Selected?Fir:Honey;
   RoomKey(*this,R.x+48*S,R.y+28*S,.94f*S,Mark);
   TextAt(Hero.RoomName(I),88+106*I,288,33,78,Selected?Fir:Paper);
@@ -133,11 +136,11 @@ void ACryptMobileHUD::DrawInn(const ACryptHero& Hero,float W,float H)
  TextAt(FString::Printf(TEXT("One night costs %d treasure. You have %d."),StagStay::Price,Hero.TreasureCount),
   300,346,26,524,Enough?Honey:FLinearColor(1.f,.41f,.25f));
  TextAt(TEXT("Sleep to restore full health and stamina."),300,376,23,524,Paper);
- Fill(Page.leave(),Etching);
- Inset(Page.leave(),2,Fir);
+ Fill(Page.leave(),Fir);
+ Rim(Page.leave());
  TextAt(TEXT("Leave"),123,444,27,146,Paper);
- Fill(Page.book(),Enough?Honey:Etching);
- Inset(Page.book(),3,Enough?FLinearColor(.82f,.51f,.19f):Night);
+ Fill(Page.book(),Enough?FLinearColor(.82f,.51f,.19f):Night);
+ Rim(Page.book(),Enough);
  TextAt(Enough?FString::Printf(TEXT("Rent room %s"),Hero.RoomName(Stay.selected)):FString(TEXT("Not enough treasure")),
   391,444,30,310,Enough?Night:Paper);
 }

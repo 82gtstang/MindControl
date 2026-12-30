@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Eldenreach • Sevenfold Ravenshollow Castle, prison and escape cave • Android test
+run-name: Eldenreach • Two-player co-op, opt-in hosts and gold menu trim • Android test
 on:
   workflow_dispatch:
     inputs:
@@ -17,6 +17,12 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
+      - name: Check opt-in hosting, co-op packets, private joins and menu trim
+        run: |
+          for test in link lobby menu packets trim; do
+            g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/coop/$test.cpp -o /tmp/coop-$test
+            /tmp/coop-$test
+          done
       - name: Verify shared Blender walk and serving tracks
         run: |
           python3 tests/market/test_walk.py

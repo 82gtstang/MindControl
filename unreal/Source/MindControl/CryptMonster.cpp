@@ -64,6 +64,9 @@ void ACryptMonster::ConfigureCreature(int32 Index,int32 InDungeon,bool bInBoss)
 void ACryptMonster::Tick(float Dt)
 {
  Super::Tick(Dt);
+ if(bCoopReplica)return;
+ auto* Player=Cast<ACryptHero>(UGameplayStatics::GetPlayerPawn(this,0));
+ if(Player && (Player->CoopMenu.IsOpen() || Player->IsCoopGuest()))return;
  RootTime=FMath::Max(0.f,RootTime-Dt);
  Exposed=FMath::Max(0.f,Exposed-Dt);
  if(Health>0.f && Body && Body->GetStaticMesh())
@@ -97,8 +100,7 @@ void ACryptMonster::Tick(float Dt)
    if(Health<=0.f) return;
   }
  }
- auto* Player=Cast<ACryptHero>(UGameplayStatics::GetPlayerPawn(this,0));
- UpdateCombat(Player,Dt);
+ UpdateCombat(Player?Player->CoopTarget(this):nullptr,Dt);
 }
 
 void ACryptMonster::UpdateCombat(ACryptHero* Player,float Dt)
@@ -136,7 +138,9 @@ void ACryptMonster::UpdateCombat(ACryptHero* Player,float Dt)
 
 bool ACryptMonster::TakeHit(float Rating,float Dexterity,ECryptDamage Element)
 {
- if(Health<=0.f) return false;
+ auto* Player=Cast<ACryptHero>(UGameplayStatics::GetPlayerPawn(this,0));
+ if(Player && Player->IsCoopGuest())return Player->CoopStrike(this,Rating,Dexterity,Element);
+ if(bCoopReplica || Health<=0.f) return false;
  const auto& CombatProfile=Stats();
  if(Element==ECryptDamage::Physical && FMath::FRand()>CryptCombat::HitChance(Dexterity,CombatProfile.Dexterity)) return false;
  const float Multiplier=Element==ECryptDamage::Fire?CombatProfile.Fire:Element==ECryptDamage::Storm?CombatProfile.Storm:1.f;
@@ -164,6 +168,7 @@ void ACryptMonster::ApplyArrowEffect(bool bFire,int32 Ticks)
 
 void ACryptMonster::RestoreState(float SavedHealth,const FVector& Location)
 {
+ bCoopReplica=false;
  RootTime=Exposed=0.f;
  AttackTimer=0.f;
  PoisonTicks=0;
@@ -174,4 +179,20 @@ void ACryptMonster::RestoreState(float SavedHealth,const FVector& Location)
  SetActorHiddenInGame(!bAlive);
  SetActorEnableCollision(bAlive);
  SetActorTickEnabled(bAlive);
+}
+
+// A network snapshot is not a save restore. In particular, a living enemy
+// can be visible but untargetable while waiting to ambush the players.
+void ACryptMonster::ApplyCoopState(const FVector& At,float Yaw,float HP,bool bTargetable,int32,float)
+{
+ auto* Player=Cast<ACryptHero>(UGameplayStatics::GetPlayerPawn(this,0));
+ if(!Player || !Player->IsCoopGuest() || At.ContainsNaN() || !FMath::IsFinite(Yaw) || !FMath::IsFinite(HP))return;
+ if(!bCoopReplica)SetActorTickEnabled(false);
+ bCoopReplica=true;
+ Health=FMath::Clamp(HP,0.f,Stats().Health);
+ bCoopTargetable=bTargetable && Health>0.f;
+ if(GetActorEnableCollision() && !bCoopTargetable)SetActorEnableCollision(false);
+ SetActorLocationAndRotation(At,FRotator(0.,Yaw,0.),false,nullptr,ETeleportType::TeleportPhysics);
+ if(IsHidden()!=(Health<=0.f))SetActorHiddenInGame(Health<=0.f);
+ if(!GetActorEnableCollision() && bCoopTargetable)SetActorEnableCollision(true);
 }

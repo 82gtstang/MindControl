@@ -262,6 +262,12 @@ void ACryptMobileHUD::DrawHUD()
   DrawRect(FLinearColor(.86f,.67f,.38f,.70f),X+T,Y+T,FMath::Min(Width-2*T,18.f*S),T);
   DrawRect(FLinearColor(.86f,.67f,.38f,.70f),X+Width-19.4f*S,Y+Height-2*T,18*S,T);
  };
+ const auto MenuFrame=[&](float X,float Y,float Width,float Height,FLinearColor Fill,FLinearColor Edge)
+ {
+  DrawRect(FLinearColor(.005f,.009f,.012f,.62f),X+2*S,Y+3*S,Width,Height);
+  DrawRect(Fill,X,Y,Width,Height);
+  DrawGoldBorder(X,Y,Width,Height,Edge==Gold);
+ };
  const auto Icon=[&](EIcon Shape,FVector2D Center,float Size,FLinearColor Color)
  {
   if(Art(Shape,Center,Size*2.f)) return;
@@ -372,7 +378,8 @@ void ACryptMobileHUD::DrawHUD()
    default:return TEXT("Unarmed");
   }
  };
- const ACryptHero* Hero=Cast<ACryptHero>(GetOwningPawn());
+ ACryptHero* Hero=Cast<ACryptHero>(GetOwningPawn());
+ if(Hero && DrawCoop(*Hero,W,H))return;
  // Leave the satchel at its current position so the same detail page resumes instantly.
  if(!Hero || Hero->IsPreviewingSkill()) return;
  if(Hero->GetInnStay().busy()){DrawInn(*Hero,W,H);return;}
@@ -386,7 +393,7 @@ void ACryptMobileHUD::DrawHUD()
   const RavenTravel::Panel Lift(W,H);
   const int32 Current=Hero->RavenLiftStop();
   DrawRect(FLinearColor(.006f,.012f,.017f,.69f),0,0,W,H);
-  Frame(Lift.x,Lift.y,Lift.w,Lift.h,FLinearColor(.018f,.033f,.069f),Gold);
+  MenuFrame(Lift.x,Lift.y,Lift.w,Lift.h,FLinearColor(.018f,.033f,.069f),Gold);
   const auto LiftText=[&](const FString& Label,FVector2D Mid,double Width,double Height,FLinearColor Tint)
   {
    UFont* Font=GEngine?GEngine->GetMediumFont():nullptr;
@@ -397,14 +404,14 @@ void ACryptMobileHUD::DrawHUD()
   };
   LiftText(TEXT("RAVENSHOLLOW   /   CASTLE LIFT"),{Lift.x+.398*Lift.w,Lift.y+.073*Lift.h},Lift.w*.69,Lift.h*.059,Gold);
   const auto CloseBox=Lift.close();
-  Frame(CloseBox.x,CloseBox.y,CloseBox.w,CloseBox.h,Ink,Bronze);
+  MenuFrame(CloseBox.x,CloseBox.y,CloseBox.w,CloseBox.h,Ink,Bronze);
   LiftText(TEXT("Close"),{CloseBox.x+.5*CloseBox.w,CloseBox.y+.5*CloseBox.h},CloseBox.w*.85,CloseBox.h*.49,Gold);
   for(int32 I=0;I<RavenTravel::Count;++I)
   {
    const auto Slot=Lift.row(I);
    const auto& Stop=RavenCitadel::LiftStops[I];
    const bool bHere=I==Current;
-   Frame(Slot.x,Slot.y,Slot.w,Slot.h,bHere?FLinearColor(.20f,.106f,.028f):FLinearColor(.035f,.075f,.129f),bHere?Gold:Bronze);
+   MenuFrame(Slot.x,Slot.y,Slot.w,Slot.h,bHere?FLinearColor(.20f,.106f,.028f):FLinearColor(.035f,.075f,.129f),bHere?Gold:Bronze);
    const double Mid=Slot.x+.5*Slot.w;
    LiftText(UTF8_TO_TCHAR(Stop.name),{Mid,Slot.y+.35*Slot.h},Slot.w*.91,Slot.h*.45,bHere?Gold:FLinearColor::White);
    const FString Caption=bHere?FString(TEXT("You are here")):FString::Printf(TEXT("%.1f m"),Stop.z*.01);
@@ -414,6 +421,25 @@ void ACryptMobileHUD::DrawHUD()
  }
  // North is +X. Both scales use the same live roads, footprints, quest targets and walls.
  const auto HeroPosition=Hero->GetActorLocation();
+ if(const auto* Ally=Hero->Partner(); Ally && !Hero->bInventoryOpen && !Hero->IsSeated() &&
+    Hero->MapGesture.page==TravelMap::Page::Closed)
+ {
+  const FVector Other=Ally->GetActorLocation();
+  const auto* PC=GetOwningPlayerController();
+  FVector2D Pin;
+  if(PC && FVector::DistSquared(Other,HeroPosition)<FMath::Square(10000.) &&
+     PC->ProjectWorldLocationToScreen(Other+FVector(0,0,127),Pin) &&
+     Pin.X>44*S && Pin.X<W-44*S && Pin.Y>32*S && Pin.Y<H-15*S)
+  {
+   const FLinearColor Aqua(.06f,1.f,.88f);
+   Frame(Pin.X-42*S,Pin.Y-29*S,84*S,24*S,Ink,Aqua);
+   const FString Name=Hero->IsCoopGuest()?TEXT("HOST"):TEXT("PARTNER");
+   float TW=0,TH=0;GetTextSize(Name,TW,TH,nullptr,S);
+   const float FontScale=S*FMath::Min(1.f,72*S/FMath::Max(1.f,TW));
+   DrawText(Name,Aqua,Pin.X-TW*FontScale/(2*S),Pin.Y-27*S,nullptr,FontScale,false);
+   DrawRect(Aqua,Pin.X-40*S,Pin.Y-9*S,.8f*S*Ally->GetHealth(),3*S);
+  }
+ }
  const int32 Chart=Hero->GetChartIndex();
  const bool bCastleChart=Hero->HasCastleChart();
  const TravelMap::Layout PaperMap(Layout,HeroPosition.X,HeroPosition.Y,Chart!=INDEX_NONE,bCastleChart);
@@ -486,7 +512,7 @@ void ACryptMobileHUD::DrawHUD()
   else
   {
    Disk(C+FVector2D(2*S,3*S),R+2*S,FLinearColor(0,0,0,.7f));
-   Disk(C,R,Bronze);Disk(C,R-2*S,Gold);Disk(C,R-4*S,Sepia);
+   Disk(C,R,FLinearColor(1.f,.65f,.13f));Disk(C,R-2*S,Gold);Disk(C,R-4*S,Sepia);
    Disk(C,Inner,FLinearColor(.19f,.27f,.105f));
   }
 
@@ -736,6 +762,16 @@ void ACryptMobileHUD::DrawHUD()
    if(!Inside(V,8*K)) continue;
    Disk(V,(bAtlas?8:4)*K,Sepia);Disk(V,(bAtlas?5:2.5f)*K,Gold);
   }
+  if(const auto* Ally=Hero->Partner())
+  {
+   const FVector Other=Ally->GetActorLocation();
+   auto V=At(Other.X,Other.Y);
+   if(!bAtlas && !Inside(V,10*K))V=C+(V-C).GetSafeNormal()*(Inner-11*K);
+   if(Inside(V,6*K))
+   {
+    Disk(V,6*K,Sepia);Disk(V,4.5f*K,FLinearColor(.02f,1.f,.91f));
+   }
+  }
   const FVector Position=Hero->GetActorLocation(),Forward=Hero->GetActorForwardVector();
   const auto Player=bFollow?C:At(Position.X,Position.Y);
   if(Inside(Player,7*K))
@@ -748,7 +784,7 @@ void ACryptMobileHUD::DrawHUD()
    for(int32 Sign:{-1,1}) Segment(Tip,Back+Side*(Sign*3*D),FLinearColor::White,bAtlas?3.f:1.5f);
    Segment(Back+Side*3*D,Back-Side*3*D,FLinearColor::White,bAtlas?3.f:1.5f);
   }
-  if(bAtlas) return;
+  if(bAtlas){DrawMapEdge(Page.X,Page.Y,1000*K,680*K);return;}
   const TCHAR* Compass[]={TEXT("N"),TEXT("E"),TEXT("S"),TEXT("W")};
   const FVector2D Axes[]={FVector2D(0,-1),FVector2D(1,0),FVector2D(0,1),FVector2D(-1,0)};
   for(int32 I=0;I<4;++I)
@@ -780,6 +816,7 @@ void ACryptMobileHUD::DrawHUD()
    Line(x+.004f,y+.006f,x+w-.004f,y+.006f,Bright);
    Line(x+.004f,y+.006f,x+.004f,y+h-.006f,Bright);
    Line(x+.004f,y+h-.006f,x+w-.004f,y+h-.006f,Bark,1.5f);
+   DrawGoldBorder(x*W,y*H,w*W,h*H);
   };
   auto Crown=[&](float x,float y,float w,float h,FLinearColor c)
   {
@@ -1010,6 +1047,7 @@ void ACryptMobileHUD::DrawHUD()
    Rounded(X+3*S,Y+3*S,Width-6*S,Height-6*S,4*S,Fill);
    DrawRect(Gold,X+8*S,Y+S,Width-16*S,S);
    DrawRect(FLinearColor(.36f,.22f,.08f),X+8*S,Y+Height-2*S,Width-16*S,S);
+   DrawGoldBorder(X,Y,Width,Height,Border==Gold);
   };
   const auto Project=[&](FVector Offset,FVector2D& Point)
   {
@@ -1389,6 +1427,12 @@ void ACryptMobileHUD::DrawHUD()
                         (Size.Y-30*S)/CryptDungeons::ChartRows);
   const FVector2D Grid=Origin+FVector2D(8*S,23*S);
   constexpr int32 Tiles=CryptDungeons::ChartColumns*CryptDungeons::ChartRows;
+  if(const auto* Ally=Hero->Partner(); Ally && CryptDungeons::ChartDungeon(Ally->GetActorLocation())==Chart)
+  {
+   const auto U=CryptDungeons::ChartUV(Chart,Ally->GetActorLocation());
+   const auto V=Grid+FVector2D(U.X*CryptDungeons::ChartColumns*Cell.X,U.Y*CryptDungeons::ChartRows*Cell.Y);
+   DrawRect(FLinearColor(.02f,1.f,.91f),V.X-3*S,V.Y-3*S,6*S,6*S);
+  }
   for(int32 Key : Hero->GetChartTiles())
   {
    if(Key<Chart*Tiles || Key>=(Chart+1)*Tiles) continue;
@@ -1491,6 +1535,7 @@ void ACryptMobileHUD::DrawHUD()
   Roundel(Arrow,.036*CH,Ink);
   Roundel(Arrow,.024*CH,FLinearColor::White);
   Note(bShowAtlas?PinHint:TEXT("Hold 4 s to pin"),Local(.5,.911),.89*CW,.078*CH,Azure);
+  DrawMapEdge(TL.X,TL.Y,CW,CH);
   if(bShowAtlas)
   {
    PinProgress(Local(.095,.97),CW*.81);
@@ -1722,6 +1767,12 @@ void ACryptMobileHUD::DrawHUD()
     Nearest=FString::Printf(TEXT("%d  %s"),I+1,Island.Name);
     Route=Cm<=Island.Radius?FString(TEXT("Arrived")):Range(Island.Center.X,Island.Center.Y,Cm);
    }
+  if(const auto* Ally=Hero->Partner())
+  {
+   const FVector Other=Ally->GetActorLocation();
+   const auto V=OnAtlas({Other.X,Other.Y});
+   Dot(V,R*1.07f,Deep);Dot(V,R*.8f,FLinearColor(.02f,1.f,.91f));
+  }
   const FVector2D Dir(std::sin(CompassView.yaw),-std::cos(CompassView.yaw)),Across(-Dir.Y,Dir.X);
   Dot(Player,R*1.16f,Ink);
   const FVector2D Back=Player-Dir*R*.60f;
@@ -1743,6 +1794,7 @@ void ACryptMobileHUD::DrawHUD()
    AtlasText(Footer,C+FVector2D(-D*.19,ChartH*.5+D*.024),D*.59f,D*.031f,Gold);
    AtlasText(PinHint,C+FVector2D(D*.303,ChartH*.5+D*.024),D*.36f,D*.031f,Foam);
    PinProgress(C+FVector2D(D*.123,ChartH*.5+D*.042),D*.36);
+   DrawMapEdge(C.X-D*.504,C.Y-ChartH*.5-D*.047,D*1.008,ChartH+D*.094);
    return;
   }
   else
@@ -1909,6 +1961,12 @@ void ACryptMobileHUD::DrawHUD()
  const FVector Position=Hero->GetActorLocation();
  const FVector Forward=Hero->GetActorForwardVector();
  const FVector2D Player=ToMap(Position);
+ if(const auto* Ally=Hero->Partner())
+ {
+  const auto V=ToMap(Ally->GetActorLocation());
+  if(V.X>Origin.X+4*S && V.X<Origin.X+Size.X-4*S && V.Y>Origin.Y+4*S && V.Y<Origin.Y+Size.Y-4*S)
+   DrawRect(FLinearColor(.02f,1.f,.91f),V.X-3*S,V.Y-3*S,6*S,6*S);
+ }
  const FVector2D Direction=FVector2D(Forward.Y,-Forward.X).GetSafeNormal();
  const FVector2D Side(-Direction.Y,Direction.X);
  const FVector2D Tip=Player+Direction*8*S;
@@ -1920,6 +1978,8 @@ void ACryptMobileHUD::DrawHUD()
 
  }
 
+ if(Chart!=INDEX_NONE || (!bRaven && !bCastleChart && !bShowAtlas))
+  DrawMapEdge(Origin.X,Origin.Y,Size.X,Size.Y);
  if(bShowDepths) return;
  Frame(20*S,12*S,210*S,44*S,Ink,Bronze);
  Icon(WeaponIcon(Hero->EquippedWeapon),FVector2D(38*S,33*S),10*S,Gold);
@@ -1948,10 +2008,11 @@ void ACryptMobileHUD::DrawHUD()
   {
    Sprite(0,Center,AnimatedSize,1.f-Open);
    Sprite(1,Center,AnimatedSize,Open);
+   if(Open>.94f) DrawGoldBorder(Center.X-AnimatedSize.X*.5f,Center.Y-AnimatedSize.Y*.5f,AnimatedSize.X,AnimatedSize.Y);
   }
   else
   {
-   Frame(Center.X-AnimatedSize.X*.5f,Center.Y-AnimatedSize.Y*.5f,AnimatedSize.X,AnimatedSize.Y,Ink,Bronze);
+   MenuFrame(Center.X-AnimatedSize.X*.5f,Center.Y-AnimatedSize.Y*.5f,AnimatedSize.X,AnimatedSize.Y,Ink,Bronze);
    Icon(EIcon::Bag,Center,AnimatedSize.Y*.18f,Gold);
   }
 
@@ -1965,6 +2026,7 @@ void ACryptMobileHUD::DrawHUD()
     const FVector2D C=Point+FVector2D(R,R),D=Point+FVector2D(-R,R);
     DrawRect(FLinearColor(.027f,.014f,.009f,.77f),A.X,A.Y,2*R,2*R);
     Stroke(A,B,Color); Stroke(B,C,Color); Stroke(C,D,Color); Stroke(D,A,Color);
+    DrawGoldBorder(A.X,A.Y,2*R,2*R,bSelected);
    };
    const auto CountBadge=[&](FVector2D Point,int32 Count)
    {
@@ -1980,7 +2042,7 @@ void ACryptMobileHUD::DrawHUD()
    {
     const float DX=Layout.SatchelSize.X*.085f;
     const float DY=Layout.SatchelSize.Y*.045f;
-    Frame(Position.X-DX,Position.Y-DY,DX*2,DY*2,Ink,bSelected?Gold:Bronze);
+    MenuFrame(Position.X-DX,Position.Y-DY,DX*2,DY*2,Ink,bSelected?Gold:Bronze);
     float LabelWidth=0,LabelHeight=0;
     const float TextScale=FMath::Min(.94f*S,DX/30.f);
     GetTextSize(Label,LabelWidth,LabelHeight,nullptr,TextScale);
@@ -1998,7 +2060,7 @@ void ACryptMobileHUD::DrawHUD()
      if(MaxHeight>0.f)FontScale=FMath::Min(FontScale,MaxHeight/FMath::Max(1.f,TH));
      DrawText(Label,Tint,P.X-TW*FontScale*.5f,P.Y-TH*FontScale*.5f,nullptr,FontScale,false);
     };
-    Frame(At(.02f,0).X,At(0,.033f).Y,.96f*SW,.96f*SH,Ink,Gold);
+    MenuFrame(At(.02f,0).X,At(0,.033f).Y,.96f*SW,.96f*SH,Ink,Gold);
     const bool Trial=Hero->IsSkillTrial();
     const bool CanTest=Hero->IsSkillTrialAvailable();
     const FString SkillTitle=Trial?FString(TEXT("Skill test")):FString::Printf(TEXT("Combat skills   /   Lv %d"),Hero->GetLevel());
@@ -2008,7 +2070,7 @@ void ACryptMobileHUD::DrawHUD()
     if(CanTest)
     {
      const auto P=Layout.SkillTrialButton(),TrialSize=Layout.SkillTrialSize();
-     Frame(P.X-.5f*TrialSize.X,P.Y-.5f*TrialSize.Y,TrialSize.X,TrialSize.Y,Trial?FLinearColor(.08f,.24f,.21f):Panel,Gold);
+     MenuFrame(P.X-.5f*TrialSize.X,P.Y-.5f*TrialSize.Y,TrialSize.X,TrialSize.Y,Trial?FLinearColor(.08f,.24f,.21f):Panel,Gold);
      Caption(Trial?TEXT("Restore ranks"):TEXT("Test all skills"),P,.27f,1.13f,Gold);
     }
     GearControl(Layout.SkillBack(),TEXT("Back"));
@@ -2017,7 +2079,7 @@ void ACryptMobileHUD::DrawHUD()
     {
      const FVector2D P=Layout.SchoolTab(I);
      const bool Active=Hero->SkillPage==I;
-     Frame(P.X-.5f*TabSize.X,P.Y-.5f*TabSize.Y,TabSize.X,TabSize.Y,Active?FLinearColor(.08f,.24f,.21f):Panel,Active?Gold:Bronze);
+     MenuFrame(P.X-.5f*TabSize.X,P.Y-.5f*TabSize.Y,TabSize.X,TabSize.Y,Active?FLinearColor(.08f,.24f,.21f):Panel,Active?Gold:Bronze);
      Caption(UTF8_TO_TCHAR(CryptSkills::Schools[I]),P,Layout.SchoolWidth-.012f,1.07f,Active?Gold:FLinearColor::White);
     }
     const bool InDetail=Hero->SkillDetail!=INDEX_NONE;
@@ -2037,6 +2099,7 @@ void ACryptMobileHUD::DrawHUD()
      const auto P=At(.317f,Y);
      const bool OnSword=bAssignedSkill && I==Assigned.skill;
      DrawRect(OnSword?FLinearColor(.08f,.29f,.21f):FLinearColor(.11f,.15f,.17f,.85f),At(.055f,Y).X,P.Y-.049f*RowUnit,.524f*SW,.098f*RowUnit);
+     DrawGoldBorder(At(.055f,Y).X,P.Y-.049f*RowUnit,.524f*SW,.098f*RowUnit,OnSword);
      DrawRect(Gold,At(.055f,Y).X,P.Y+.045f*RowUnit,.524f*SW*Rank/CryptSkills::MaxRank,.004f*RowUnit);
      if(WeaponSkill)
       Icon(Hero->SkillPage==0?EIcon::Sword:EIcon::Bow,At(.096f,Y),FMath::Min(.033f*SW,.039f*SH),Gold);
@@ -2050,7 +2113,7 @@ void ACryptMobileHUD::DrawHUD()
      if(Trial)
      {
       if(!InDetail)
-       Frame(At(.595f,Y).X,P.Y-.049f*RowUnit,.35f*SW,.098f*RowUnit,FLinearColor(.08f,.24f,.21f),Bronze);
+       MenuFrame(At(.595f,Y).X,P.Y-.049f*RowUnit,.35f*SW,.098f*RowUnit,FLinearColor(.08f,.24f,.21f),Bronze);
       Caption(FString::Printf(TEXT("Rank %d/%d"),Rank,CryptSkills::MaxRank),At(.77f,Y-.020f*RowScale),.31f,1.02f,Gold,LineLimit);
       Caption(InDetail?TEXT("Temporary"):TEXT("View abilities"),At(.77f,Y+.018f*RowScale),.31f,.96f,FLinearColor::White,LineLimit);
       continue;
@@ -2060,7 +2123,7 @@ void ACryptMobileHUD::DrawHUD()
      {
       const FVector2D ButtonPos=Layout.RankButton(Row,Delta,RowCount);
       const bool Enabled=Delta<0?Rank>0:(Rank<CryptSkills::MaxRank && Hero->SkillPoints()>0);
-      Frame(ButtonPos.X-.055f*SW,ButtonPos.Y-.049f*RowUnit,.11f*SW,.098f*RowUnit,
+      MenuFrame(ButtonPos.X-.055f*SW,ButtonPos.Y-.049f*RowUnit,.11f*SW,.098f*RowUnit,
        Enabled?FLinearColor(.07f,.22f,.18f):Panel,Enabled?Gold:Bronze);
       Caption(Delta<0?TEXT("-"):TEXT("+"),ButtonPos,.09f,1.6f,Enabled?FLinearColor::White:Bronze,2*LineLimit);
      }
@@ -2082,7 +2145,7 @@ void ACryptMobileHUD::DrawHUD()
       const FVector2D TierCenter=Layout.SkillTier(Tier),TierSize=Layout.SkillTierSize();
       const FVector2D Corner=TierCenter-TierSize*.5f;
       const float Y=Layout.SkillTierY(Tier);
-      Frame(Corner.X,Corner.Y,TierSize.X,TierSize.Y,Learned?FLinearColor(.055f,.19f,.17f):Panel,Learned?Gold:Bronze);
+      MenuFrame(Corner.X,Corner.Y,TierSize.X,TierSize.Y,Learned?FLinearColor(.055f,.19f,.17f):Panel,Learned?Gold:Bronze);
       Caption(FString::Printf(TEXT("Rank %d"),Gate),At(.17f,Y-.021f),.17f,1.05f,Gold);
       const bool OnSword=bAssignedSkill && I==Assigned.skill && Tier==Assigned.tier;
       const FString State=OnSword?FString(TEXT("On Skill")):Trial?FString(TEXT("3D demo")):
@@ -2097,7 +2160,7 @@ void ACryptMobileHUD::DrawHUD()
     if(MagicPage)
     {
      const int32 Formula=SkillBook::recipe(Hero->SkillDetail,Hero->SelectedSpell);
-     Frame(A.X-R,A.Y-R,2*R+8*S+InfoWidth,2*R,FLinearColor(.08f,.14f,.24f),Gold);
+     MenuFrame(A.X-R,A.Y-R,2*R+8*S+InfoWidth,2*R,FLinearColor(.08f,.14f,.24f),Gold);
      Icon(EIcon::Book,A,.76f*R,Gold);
      ActionLabel(TEXT("Open spellbook"),Info-FVector2D(0,R*.31f),InfoWidth*.94f,R*.47f,Gold);
      ActionLabel(UTF8_TO_TCHAR(Spellcraft::Spells[Formula].name),Info+FVector2D(0,R*.31f),InfoWidth*.94f,R*.42f,FLinearColor::White);
@@ -2121,11 +2184,11 @@ void ACryptMobileHUD::DrawHUD()
     const bool OverSword=CanDrop && Layout.Hit(Point,A);
     const FLinearColor Accent=OverSword?FLinearColor(.48f,1.f,.71f):
      Dragging && !CanDrop?FLinearColor(1.f,.51f,.38f):Gold;
-    Frame(A.X-R,A.Y-R,2*R,2*R,OverSword?FLinearColor(.06f,.37f,.20f):CanDrop?FLinearColor(.25f,.16f,.055f):Ink,Accent);
+    MenuFrame(A.X-R,A.Y-R,2*R,2*R,OverSword?FLinearColor(.06f,.37f,.20f):CanDrop?FLinearColor(.25f,.16f,.055f):Ink,Accent);
     Icon(EIcon::Sword,A-FVector2D(0,.18f*R),.74f*R,Accent);
     ActionLabel(OverSword?TEXT("Release"):CanDrop?TEXT("Drop here"):TEXT("Skill"),
      A+FVector2D(0,.75f*R),1.84f*R,.35f*R,Accent);
-    Frame(Info.X-InfoWidth*.5f,Info.Y-R,InfoWidth,2*R,Ink,Bronze);
+    MenuFrame(Info.X-InfoWidth*.5f,Info.Y-R,InfoWidth,2*R,Ink,Bronze);
     const FString Equipped=bAssignedSkill?AbilityName(Assigned):FString(TEXT("No skill assigned"));
     const TCHAR* Hint=Dragging
      ? (CanDrop?(OverSword?TEXT("Release to assign"):TEXT("Drop on Skill")):TEXT("Ability locked"))
@@ -2137,7 +2200,7 @@ void ACryptMobileHUD::DrawHUD()
      const FVector2D Badge=Layout.SkillDragBadge(Point),Size2D=Layout.SkillDragBadgeSize();
      const int32 Gate=CryptSkills::Gates[SwordSlot::validTier(DragTier)?DragTier:0];
      const FString Label=CanDrop?AbilityName(Candidate):FString::Printf(TEXT("Unlock at rank %d"),Gate);
-     Frame(Badge.X-Size2D.X*.5f,Badge.Y-Size2D.Y*.5f,Size2D.X,Size2D.Y,Ink,Accent);
+     MenuFrame(Badge.X-Size2D.X*.5f,Badge.Y-Size2D.Y*.5f,Size2D.X,Size2D.Y,Ink,Accent);
      Icon(EIcon::Sword,Badge-FVector2D((Size2D.X-Size2D.Y)*.5f,0),Size2D.Y*.43f,Accent);
      ActionLabel(Label,Badge+FVector2D(Size2D.Y*.45f,0),Size2D.X-1.25f*Size2D.Y,Size2D.Y*.67f,Accent);
     }
@@ -2151,7 +2214,7 @@ void ACryptMobileHUD::DrawHUD()
     for(int32 I=0;I<6;++I) {
      const FVector2D P=Layout.AudioRow(I); const float V=Hero->GetAudioSetting(I); const float X=Layout.InSatchel(.46f,0).X; const float Width=Layout.SatchelSize.X*.41f;
      DrawText(Labels[I],Gold,Layout.InSatchel(.10f,0).X,P.Y-8*S,nullptr,.90f*S,false);
-     Frame(X,P.Y-7*S,Width,14*S,Ink,Bronze); DrawRect(Gold,X,P.Y-5*S,Width*V,10*S);
+     MenuFrame(X,P.Y-7*S,Width,14*S,Ink,Bronze); DrawRect(Gold,X,P.Y-5*S,Width*V,10*S);
      DrawText(FString::Printf(TEXT("%d%%"),FMath::RoundToInt(V*100)),FLinearColor::White,X+Width*.5f-12*S,P.Y-9*S,nullptr,.85f*S,false);
     }
    }
@@ -2159,7 +2222,7 @@ void ACryptMobileHUD::DrawHUD()
    {
     const FVector2D Top=Layout.InSatchel(.09f,.32f);
     const FVector2D Bottom=Layout.InSatchel(.91f,.84f);
-    Frame(Top.X,Top.Y,Bottom.X-Top.X,Bottom.Y-Top.Y,Ink,Bronze);
+    MenuFrame(Top.X,Top.Y,Bottom.X-Top.X,Bottom.Y-Top.Y,Ink,Bronze);
     DrawText(Hero->GetEquippedGear(),Gold,Top.X+10*S,Top.Y+8*S,nullptr,.80f*S,false);
     if(Hero->MerchantId!=INDEX_NONE)
     {
@@ -2186,7 +2249,7 @@ void ACryptMobileHUD::DrawHUD()
    {
     const FVector2D Top=Layout.InSatchel(.12f,.29f);
     const FVector2D Bottom=Layout.InSatchel(.88f,.78f);
-    Frame(Top.X,Top.Y,Bottom.X-Top.X,Bottom.Y-Top.Y,FLinearColor(.24f,.15f,.085f),Gold);
+    MenuFrame(Top.X,Top.Y,Bottom.X-Top.X,Bottom.Y-Top.Y,FLinearColor(.24f,.15f,.085f),Gold);
     DrawText(TEXT("Field journal"),Gold,Top.X+13*S,Top.Y+9*S,nullptr,1.35f*S,false);
     TArray<FString> Entries;
     Hero->GetQuestJournal().ParseIntoArrayLines(Entries);
@@ -2225,7 +2288,7 @@ void ACryptMobileHUD::DrawHUD()
    if(!Hero->bAudioSettings && !Hero->bSatchelJournal && !Hero->bGearPage)
    {
     const FVector2D BombPoint=Layout.BombCenter(),BombBounds=Layout.BombSize();
-    Frame(BombPoint.X-.5*BombBounds.X,BombPoint.Y-.5*BombBounds.Y,BombBounds.X,BombBounds.Y,Ink,Bronze);
+    MenuFrame(BombPoint.X-.5*BombBounds.X,BombPoint.Y-.5*BombBounds.Y,BombBounds.X,BombBounds.Y,Ink,Bronze);
     Icon(EIcon::Bomb,BombPoint-FVector2D(BombBounds.X*.37,0),BombBounds.Y*.34,Gold);
     ActionLabel(FString::Printf(TEXT("Use bomb  (%d)"),Hero->BombCount),
      BombPoint+FVector2D(.08*BombBounds.X,0),BombBounds.X*.71,BombBounds.Y*.62,Hero->BombCount?Gold:Bronze);
@@ -2235,7 +2298,7 @@ void ACryptMobileHUD::DrawHUD()
    const auto Utility=[&](FVector2D Point,EIcon Shape)
    {
     const float R=Layout.UtilityRadius;
-    Frame(Point.X-R,Point.Y-R,2*R,2*R,Ink,Bronze);
+    MenuFrame(Point.X-R,Point.Y-R,2*R,2*R,Ink,Bronze);
     Icon(Shape,Point,.52f*R,Gold);
    };
    if(Hero->bGearPage && Hero->HasHerbShop() && !Hero->bAudioSettings && !Hero->bSatchelJournal)
@@ -2258,7 +2321,7 @@ void ACryptMobileHUD::DrawHUD()
    const auto PanelAt=Layout.InnPanelOrigin(),PanelSize=Layout.InnPanelSize();
    const float PW=PanelSize.X,PH=PanelSize.Y;
    const FLinearColor DeepBlue(.015f,.041f,.064f,.995f),Trim(.81f,.57f,.24f);
-   Frame(PanelAt.X,PanelAt.Y,PW,PH,DeepBlue,Trim);
+   MenuFrame(PanelAt.X,PanelAt.Y,PW,PH,DeepBlue,Trim);
    UFont* InnFont=GEngine?GEngine->GetMediumFont():nullptr;
    const auto InnLabel=[&](const FString& Text,FVector2D At,float MaxW,float MaxH,FLinearColor Tint)
    {
@@ -2275,7 +2338,7 @@ void ACryptMobileHUD::DrawHUD()
     const float RowW=Extent.X,RowH=Extent.Y;
     const FVector2D TL=P-Extent*.5;
     const FLinearColor Fill=I?FLinearColor(.039f,.091f,.118f):FLinearColor(.145f,.073f,.032f);
-    Frame(TL.X,TL.Y,RowW,RowH,Fill,I?Bronze:Gold);
+    MenuFrame(TL.X,TL.Y,RowW,RowH,Fill,I?Bronze:Gold);
     const auto Caption=P-FVector2D(.039*RowW,0);
     if(I==0)
     {

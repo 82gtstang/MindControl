@@ -16,6 +16,9 @@ public:
  virtual bool CanBeTargeted() const override;
  virtual bool TakeHit(float Rating,float Dexterity,ECryptDamage Element) override;
  virtual void RestoreState(float SavedHealth,const FVector& Location) override;
+ virtual void ApplyCoopState(const FVector& At,float Yaw,float HP,bool bTargetable,int32 Clip,float Phase) override;
+ virtual int32 CoopClip() const override { return int32(Encounter.clip); }
+ virtual float CoopPhase() const override { return float(Encounter.phase()); }
 protected:
  virtual void UpdateCombat(class ACryptHero* Player,float Dt) override;
 private:
@@ -29,7 +32,9 @@ private:
  Maggie::Encounter Encounter;
  FVector Tree=FVector::ZeroVector;
  int32 Playing=INDEX_NONE;
+ double LastCoopPose=0.;
  Maggie::Target Observe(const class ACryptHero* Player) const;
  void ApplyPose(float Dt=0.f);
+ void SampleClip(int32 Clip,float Phase,float Dt);
  void MoveLeaves(float Remaining);
 };

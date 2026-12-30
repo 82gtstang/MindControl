@@ -1,0 +1,425 @@
+#include "CryptHero.h"
+#include "CryptGameMode.h"
+#include "CryptHeroAnimInstance.h"
+#include "CryptMonster.h"
+#include "CryptTownActor.h"
+#include "CryptWorldLayout.h"
+#include "PassageBlast.h"
+#include "PassagePlan.h"
+#include "Animation/AnimSequence.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "UObject/Package.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
+
+namespace
+{
+CoopNet::Pose CoopPose(const AActor& Actor,float Hp)
+{
+ const auto Loc=Actor.GetActorLocation();
+ return {float(Loc.X),float(Loc.Y),float(Loc.Z),float(Actor.GetActorRotation().Yaw),Hp};
+}
+FVector CoopPoint(const CoopNet::Pose& P){return FVector(P.x,P.y,P.z);}
+int32 CoopDoorId(const AActor& Seal)
+{
+ if(Seal.ActorHasTag(TEXT("CastleHiddenFloor")))return 30;
+ return Seal.Tags.Num()>1?FCString::Atoi(*Seal.Tags[1].ToString()):INDEX_NONE;
+}
+void SetCoopDoor(AActor& Seal,bool bOpen,bool bAnimate)
+{
+ if(Seal.IsHidden()==bOpen && Seal.GetActorEnableCollision()!=bOpen)return;
+ Seal.SetActorHiddenInGame(bOpen);
+ Seal.SetActorEnableCollision(!bOpen);
+ if(bAnimate && bOpen)
+ {
+  const bool bFloor=CoopDoorId(Seal)==30;
+  PassageBlast::Play(Seal.GetWorld(),Seal.GetActorLocation()+FVector(0,0,bFloor?28.:140.-PassagePlan::Height*.5),bFloor);
+ }
+}
+}
+
+void ACryptHero::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+ CoopLobby.Stop();
+ CoopLink.Stop();
+ CoopOnline.Stop();
+ if(auto* Other=CoopPartner.Get())Other->Destroy();
+ Super::EndPlay(EndPlayReason);
+}
+
+void ACryptHero::FinishCoop()
+{
+ CoopLobby.Stop();CoopLink.Stop();CoopOnline.Stop();
+ if(auto* Other=CoopPartner.Get())Other->Destroy();
+ CoopPartner.Reset();
+ CoopEnemies.Reset();CoopObjectives.Reset();LastVisitorHit.Reset();
+ bCoopActive=false;
+ if(bGuestSession)
+ {
+  // No guest save, even if backgrounded during travel. Rebuilding the
+  // level also restores a first-time guest who has never created a slot.
+  bLeaving=true;
+  CoopMenu.Reset();
+  UGameplayStatics::OpenLevel(this,GetWorld()->GetOutermost()->GetFName());
+  return;
+ }
+ CoopMenu.Close();
+ AppendEvent(TEXT("Partner left. Continuing solo."));
+}
+
+bool ACryptHero::TickCoop(float DeltaSeconds)
+{
+ if(bLeaving)return false;
+ const double Now=FPlatformTime::Seconds();
+ CoopLobby.Tick(CoopLink);
+ CoopLink.Tick();
+ CoopOnline.Tick();
+ const bool bOnline=CoopMenu.bOnline;
+ const bool bPaired=bOnline?CoopOnline.IsConnected():CoopLink.IsConnected();
+ if(!bPaired && bCoopActive){FinishCoop();return !bLeaving;}
+ if(bPaired && !bCoopActive)
+ {
+  CoopLobby.Stop();
+  bCoopActive=true;
+  bGuestSession=!(bOnline?CoopOnline.IsHost():CoopLink.IsHost());
+  NextSnapshot=0.;LastSnapshot=Now;
+  for(TActorIterator<ACryptMonster> It(GetWorld());It;++It)
+   if(It->SaveId>=0)CoopEnemies.Add(It->SaveId,TWeakObjectPtr<ACryptMonster>(*It));
+  for(TActorIterator<ACryptTownActor> It(GetWorld());It;++It)CoopObjectives.Emplace(*It);
+  if(!bGuestSession)CoopMenu.Close();
+ }
+ if(bPaired)
+ {
+  TArray<uint8> Bytes;
+  for(int32 I=0;I<32;++I)
+  {
+   if(!(bOnline?CoopOnline.Receive(Bytes):CoopLink.Receive(Bytes)))break;
+   CoopNet::Frame Data;
+   if(!CoopNet::decode(Bytes.GetData(),Bytes.Num(),!bGuestSession,Data) || !ReadCoop(Data))
+   {
+    FinishCoop();return false;
+   }
+   if(Data.kind==CoopNet::Kind::World || Data.kind==CoopNet::Kind::Guest)LastSnapshot=Now;
+  }
+  if(Now-LastSnapshot>12.){FinishCoop();return false;}
+  // The first guest frame must be from the host's world, never the
+  // guest's previous solo location or quest data.
+  if(Now>=NextSnapshot && (!bGuestSession || CoopPartner.IsValid()))
+  {
+   SendSnapshot();
+   NextSnapshot=Now+1./15.;
+  }
+  if(auto* Other=CoopPartner.Get())
+  {
+   const auto Here=Other->GetActorLocation();
+   const auto NewAt=FVector::DistSquared(Here,PartnerAt)>FMath::Square(950.)?PartnerAt:
+    FMath::VInterpTo(Here,PartnerAt,DeltaSeconds,18.f);
+   const auto Facing=FMath::RInterpTo(Other->GetActorRotation(),FRotator(0,PartnerYaw,0),DeltaSeconds,21.f);
+   Other->SetActorLocationAndRotation(NewAt,Facing,false,nullptr,ETeleportType::TeleportPhysics);
+  }
+ }
+ if(bGameShown==CoopMenu.IsOpen())
+ {
+  bGameShown=!CoopMenu.IsOpen();
+  if(auto* PC=Cast<APlayerController>(GetController()))
+   PC->SetVirtualJoystickVisibility(bGameShown && !IsSeated() && !bInventoryOpen && !bSpellBookOpen && !bReagentShop);
+  MoveAxes=FVector2D::ZeroVector;
+  ConsumeMovementInputVector();
+ }
+ return bGameShown;
+}
+
+bool ACryptHero::SendCoop(const CoopNet::Frame& Data)
+{
+ if(!bCoopActive || bLeaving)return false;
+ const auto Payload=CoopNet::encode(Data);
+ if(Payload.empty())return false;
+ TArray<uint8> Bytes;
+ Bytes.Append(Payload.data(),int32(Payload.size()));
+ return CoopMenu.bOnline?CoopOnline.Send(Bytes):CoopLink.Send(Bytes);
+}
+
+void ACryptHero::SendSnapshot()
+{
+ using Motion=CoopNet::Motion;
+ CoopNet::Frame Data;
+ Data.kind=bGuestSession?CoopNet::Kind::Guest:CoopNet::Kind::World;
+ Data.player=CoopPose(*this,Health);
+ Data.player.flags=(IsVeiled()?CoopNet::Veiled:0)|(bTorchEquipped?CoopNet::Torch:0);
+ Data.weapon=uint8(EquippedWeapon);
+ const float Speed=GetVelocity().Size2D();
+ const Motion Clip=IsSeated()?Motion::Sit:IsCastingMotion()?Motion::Cast:
+  (OceanActionTime>0 || StrikeDuration>0 || SkillStrike.active())?(bSwordEquipped?Motion::Sword:Motion::Attack):
+  bSwimmingPool?(Speed>15.f?Motion::Swim:Motion::Float):
+  GetCharacterMovement()->IsFalling()?Motion::Leap:Speed>210.f?Motion::Run:Speed>8.f?Motion::Walk:Motion::Idle;
+ Data.player.clip=uint8(Clip);
+ if(ActiveOceanAnimation)
+  Data.player.phase=FMath::Clamp(OceanClipPosition()/FMath::Max(.01f,ActiveOceanAnimation->GetPlayLength()),0.f,1.f);
+ if(!bGuestSession)
+ {
+  static_assert(CryptQuests::Count==CoopNet::Quests);
+  Data.minutes=float(Ingredients.minutes);Data.cleared=ClearedDungeons;
+  for(const auto Id:OpenSecrets)Data.breaches|=CoopNet::bit(Id);
+  Data.doors=(bCastlePassageOpen?CoopNet::Floor:0)|(bBookshelfOpen?CoopNet::Shelf:0)|
+   (Prison.opened?CoopNet::Stone:0)|(Prison.locked?CoopNet::Locked:0);
+  for(int32 I=0;I<CryptQuests::Count;++I){Data.states[I]=QuestState[I];Data.counts[I]=uint8(QuestProgress[I]);}
+  for(const auto& Weak:CoopObjectives)
+   if(auto* Obj=Weak.Get(); Obj && Obj->bCollected)Data.objectives|=CoopNet::objective(Obj->ObjectiveId);
+  Data.foes.reserve(CoopEnemies.Num());
+  for(const auto& Pair:CoopEnemies)
+   if(const auto* Foe=Pair.Value.Get())
+   {
+    auto P=CoopPose(*Foe,Foe->GetRemainingHealth());
+    P.flags=Foe->CanBeTargeted()?1:0;
+    P.clip=uint8(Foe->CoopClip());
+    P.phase=FMath::Clamp(Foe->CoopPhase(),0.f,1.f);
+    Data.foes.push_back({uint32(Pair.Key),P});
+   }
+ }
+ SendCoop(Data);
+}
+
+bool ACryptHero::SetPartnerPose(const CoopNet::Frame& Data)
+{
+ const auto& P=Data.player;
+ PartnerAt=CoopPoint(P);PartnerYaw=P.yaw;
+ auto* Other=CoopPartner.Get();
+ if(!Other)
+ {
+  const FTransform Spawn(FRotator(0.,PartnerYaw,0.),PartnerAt);
+  Other=GetWorld()->SpawnActorDeferred<ACryptHero>(ACryptHero::StaticClass(),Spawn,this,nullptr,ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+  if(!Other)return false;
+  Other->bCoopProxy=true;
+  Other->CoopOwner=this;
+  Other->SetActorEnableCollision(false);
+  Other->FinishSpawning(Spawn);
+  Other->SetActorLocationAndRotation(PartnerAt,Spawn.Rotator(),false,nullptr,ETeleportType::TeleportPhysics);
+  CoopPartner=Other;
+  CoopMenu.Close();
+  AppendEvent(bGuestSession?TEXT("Joined the host's world."):TEXT("Your partner has joined."));
+ }
+ Other->Health=P.hp;
+ Other->VeilTime=(P.flags&CoopNet::Veiled)?1.f:0.f;
+ Other->bTorchEquipped=(P.flags&CoopNet::Torch)!=0;
+ if(Other->EquippedWeapon!=ECryptWeapon(Data.weapon))
+ {
+  Other->EquippedWeapon=ECryptWeapon(Data.weapon);
+  Other->RefreshHandWeapon(Other->EquippedWeapon);
+ }
+ using Motion=CoopNet::Motion;
+ const auto Clip=Motion(P.clip);
+ Other->bSwimmingPool=Clip==Motion::Swim || Clip==Motion::Float;
+ UAnimSequence* Animation=Other->OceanIdle;
+ switch(Clip)
+ {
+  case Motion::Idle:break;
+  case Motion::Walk: Animation=Other->OceanWalk;break;
+  case Motion::Run: Animation=Other->OceanRun;break;
+  case Motion::Leap: Animation=Other->OceanJump;break;
+  case Motion::Swim: Animation=Other->OceanSwim;break;
+  case Motion::Float: Animation=Other->OceanTreadWater;break;
+  case Motion::Attack: Animation=Other->OceanAttack;break;
+  case Motion::Sword: Animation=Other->OceanSwordAttack;break;
+  case Motion::Cast: Animation=Other->OceanCast;break;
+  case Motion::Sit: Animation=Other->OceanPokerSit;break;
+ }
+ if(!Animation)Animation=Other->OceanIdle;
+ if(Animation)
+ {
+  const float Time=P.phase*Animation->GetPlayLength();
+  if(Other->PartnerClip!=P.clip)
+  {
+   Other->PartnerClip=P.clip;
+   Other->ActiveOceanAnimation=Animation;
+   Other->StartOceanClip(Animation,Clip!=Motion::Attack && Clip!=Motion::Cast && Clip!=Motion::Sword,Time,.10f);
+   Other->SetOceanClipRate(1.f);
+  }
+  else if(auto* Mixer=Cast<UCryptHeroAnimInstance>(Other->GetMesh()->GetAnimInstance()))
+   Mixer->SetTime(Time);
+ }
+ return true;
+}
+
+ACryptHero* ACryptHero::CoopTarget(const ACryptMonster* Foe)
+{
+ auto* Other=CoopPartner.Get();
+ if(!Foe || !Other || Other->IsVeiled() || Other->Health<=0.f)return this;
+ const auto At=Foe->GetActorLocation();
+ if(FVector::DistSquared2D(At,Other->GetActorLocation())>FMath::Square(1650.))return this;
+ if(FMath::Abs(At.Z-Other->GetActorLocation().Z)>(Foe->SaveId==200?500.:165.))return this;
+ if(!IsVeiled() && FVector::DistSquared(At,GetActorLocation())<=FVector::DistSquared(At,Other->GetActorLocation()))return this;
+ FCollisionQueryParams Query;
+ Query.AddIgnoredActor(Foe);Query.AddIgnoredActor(Other);
+ return GetWorld()->LineTraceTestByChannel(At+FVector(0,0,28),Other->GetActorLocation(),ECC_Visibility,Query)?this:Other;
+}
+
+bool ACryptHero::CoopStrike(ACryptMonster* Enemy,float Rating,float Dexterity,ECryptDamage Element)
+{
+ if(!Enemy || !bGuestSession || !Enemy->CanBeTargeted() || Enemy->SaveId<0)return false;
+ CoopNet::Frame Hit;
+ Hit.kind=CoopNet::Kind::Strike;Hit.target=Enemy->SaveId;Hit.effect=uint8(Element);
+ Hit.rating=FMath::Clamp(Rating,0.f,500.f);Hit.dex=FMath::Clamp(Dexterity,0.f,500.f);
+ NoticeEnemy(Enemy);
+ return SendCoop(Hit);
+}
+
+bool ACryptHero::ReadCoop(const CoopNet::Frame& Data)
+{
+ using Kind=CoopNet::Kind;
+ if(Data.kind==Kind::World || Data.kind==Kind::Guest)
+ {
+  if(bGuestSession)
+  {
+   const bool bInitial=!CoopPartner.IsValid();
+   ApplyCoopWorld(Data,bInitial);
+   if(bInitial && !ArriveAtHost(CoopPoint(Data.player),Data.player.yaw))return false;
+  }
+  return SetPartnerPose(Data);
+ }
+ if(!CoopPartner.IsValid())return false;
+ if(Data.kind==Kind::Use)
+ {
+  ReceiveVisit(CoopNet::Action(Data.effect),int32(Data.target));
+  return true;
+ }
+ auto* Foe=CoopEnemies.FindRef(int32(Data.target)).Get();
+ if(!Foe)return true;
+ if(Data.kind==Kind::Hurt)
+ {
+  NoticeEnemy(Foe);
+  const auto& Stats=Foe->Stats();
+  const ECryptDamage Type=Data.effect==uint8(Stats.Element)?Stats.Element:ECryptDamage::Physical;
+  if(Type!=ECryptDamage::Physical)ShowSpell(Foe->GetActorLocation(),GetActorLocation(),Type,Stats.Color);
+  ReceiveCombatHit(Stats.Weapon,Stats.Dexterity,Type);
+  return true;
+ }
+ // Guest sends an attempted hit. Host rechecks the target, range, line
+ // of sight and cadence, then lets the regular combat code roll damage.
+ const FVector To=Foe->GetActorLocation();
+ const auto* Visitor=Partner();
+ const bool bRanged=Data.effect!=0 || Visitor->EquippedWeapon==ECryptWeapon::Bow;
+ if(!Foe->CanBeTargeted() || FVector::DistSquared(PartnerAt,To)>FMath::Square(bRanged?4400.:900.))return true;
+ const double Now=FPlatformTime::Seconds();
+ if(Now-LastVisitorHit.FindRef(Foe->SaveId)<.08)return true;
+ FCollisionQueryParams Query;
+ Query.AddIgnoredActor(Foe);Query.AddIgnoredActor(this);Query.AddIgnoredActor(Visitor);
+ if(GetWorld()->LineTraceTestByChannel(PartnerAt+FVector(0,0,28),To,ECC_Visibility,Query))return true;
+ LastVisitorHit.Add(Foe->SaveId,Now);
+ Foe->TakeHit(FMath::Min(Data.rating,160.f),FMath::Min(Data.dex,100.f),ECryptDamage(Data.effect));
+ return true;
+}
+
+void ACryptHero::ApplyCoopWorld(const CoopNet::Frame& Data,bool bInitial)
+{
+ Ingredients.minutes=Data.minutes;
+ ClearedDungeons=Data.cleared;
+ bCastlePassageOpen=(Data.doors&CoopNet::Floor)!=0;
+ bBookshelfOpen=(Data.doors&CoopNet::Shelf)!=0;
+ const bool bLocked=(Data.doors&CoopNet::Locked)!=0,bStone=(Data.doors&CoopNet::Stone)!=0;
+ if(bInitial || Prison.locked!=bLocked || Prison.opened!=bStone)
+ {
+  Prison={bLocked,bStone};ApplyCellState();
+ }
+ OpenSecrets.Reset();
+ for(int32 Id=0;Id<30;++Id)if(Data.breaches&CoopNet::bit(Id))OpenSecrets.Add(Id);
+ if(auto* Mode=GetWorld()->GetAuthGameMode<ACryptGameMode>())
+  for(const auto& Weak:Mode->PassageSeals)
+   if(auto* Seal=Weak.Get())
+   {
+    const int32 Id=CoopDoorId(*Seal);
+    SetCoopDoor(*Seal,Id==30?bCastlePassageOpen:OpenSecrets.Contains(Id),!bInitial);
+   }
+ for(int32 I=0;I<CryptQuests::Count;++I)
+ {
+  const auto& Quest=CryptQuests::Data[I];
+  if(!bInitial && QuestState[I]!=Data.states[I])
+  {
+   if(Data.states[I]==2)
+   {
+    ActiveWeaponMask|=1<<int32(Quest.Reward);AddTreasure(Quest.Treasure);AddExperience(75);
+   }
+   AppendEvent(Data.states[I]==2?Quest.Thanks:Quest.Offer);
+  }
+  QuestState[I]=Data.states[I];QuestProgress[I]=Data.counts[I];
+ }
+ for(const auto& Weak:CoopObjectives)
+  if(auto* Obj=Weak.Get();Obj && Obj->ObjectiveId!=INDEX_NONE)
+  {
+   const bool bTaken=(Data.objectives&CoopNet::objective(Obj->ObjectiveId))!=0;
+   if(Obj->bCollected!=bTaken)Obj->SetCollected(bTaken);
+  }
+ for(const auto& Enemy:Data.foes)
+  if(auto* Foe=CoopEnemies.FindRef(int32(Enemy.id)).Get())
+  {
+   const auto& P=Enemy.at;
+   const float Before=Foe->GetRemainingHealth();
+   Foe->ApplyCoopState(CoopPoint(P),P.yaw,P.hp,P.flags!=0,P.clip,P.phase);
+   if(!bInitial && Before>0 && P.hp<=0 && FVector::DistSquared(GetActorLocation(),CoopPoint(P))<FMath::Square(5000.))
+    ReportEnemyHit(Foe,Before);
+  }
+}
+
+void ACryptHero::SendVisit(CoopNet::Action Action,int32 Target)
+{
+ if(!bGuestSession || Target<0)return;
+ CoopNet::Frame Event;
+ Event.kind=CoopNet::Kind::Use;Event.effect=uint8(Action);Event.target=Target;
+ SendCoop(Event);
+}
+
+void ACryptHero::ReceiveVisit(CoopNet::Action Action,int32 Target)
+{
+ using Event=CoopNet::Action;
+ auto* Visitor=CoopPartner.Get();
+ if(bGuestSession || !Visitor)return;
+ if(Action==Event::Stone)
+ {
+  if(Prison.push(Visitor->NearCellStone()))ApplyCellState();
+  return;
+ }
+ if(Action==Event::Shelf)
+ {
+  if(FVector::DistSquared(PartnerAt,FVector(CryptWorld::Castle.X-380.,-100.,1530.))<FMath::Square(420.))
+   bBookshelfOpen=true;
+  return;
+ }
+ if(Action==Event::Passage)
+ {
+  if(Target>30)return;
+  if(auto* Mode=GetWorld()->GetAuthGameMode<ACryptGameMode>())
+   for(const auto& Weak:Mode->PassageSeals)
+    if(auto* Seal=Weak.Get();Seal && CoopDoorId(*Seal)==Target && !Seal->IsHidden() &&
+       FVector::DistSquared(PartnerAt,Seal->GetActorLocation())<FMath::Square(750.))
+    {
+     if(Target==30)bCastlePassageOpen=true;
+     else OpenSecrets.Add(Target);
+     SetCoopDoor(*Seal,true,true);return;
+    }
+  return;
+ }
+ for(const auto& Weak:CoopObjectives)
+ {
+  auto* Obj=Weak.Get();
+  if(!Obj || Obj->bCollected || FVector::DistSquared(PartnerAt,Obj->GetActorLocation())>FMath::Square(480.))continue;
+  const int32 I=Obj->QuestIndex;
+  if(I<0 || I>=CryptQuests::Count)continue;
+  const auto& Quest=CryptQuests::Data[I];
+  if(Action==Event::Collect && !Obj->bQuestGiver && Obj->ObjectiveId==Target && (I==1 || QuestState[I]==1))
+  {
+   Obj->SetCollected(true);
+   QuestProgress[I]=FMath::Min(QuestProgress[I]+1,Quest.Target);
+   AppendEvent(Quest.Objective);return;
+  }
+  if(Action!=Event::Talk || !Obj->bQuestGiver || I!=Target)continue;
+  if(QuestState[I]==0){QuestState[I]=1;AppendEvent(Quest.Offer);}
+  else if(QuestState[I]==1 && QuestProgress[I]>=Quest.Target)
+  {
+   QuestState[I]=2;ActiveWeaponMask|=1<<int32(Quest.Reward);
+   AddTreasure(Quest.Treasure);AddExperience(75);AppendEvent(Quest.Thanks);
+  }
+  return;
+ }
+}

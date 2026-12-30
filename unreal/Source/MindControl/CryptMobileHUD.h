@@ -11,6 +11,9 @@ class MINDCONTROL_API ACryptMobileHUD : public AHUD
  GENERATED_BODY()
 public:
  virtual void DrawHUD() override;
+ void DrawGoldBorder(float X,float Y,float Width,float Height,bool bSelected=false);
+ void DrawMapEdge(float X,float Y,float Width,float Height);
+ bool DrawCoop(class ACryptHero& Hero,float W,float H);
  bool DrawPlantModel(int32 Kind,float CenterX,float CenterY,float Size,bool bLive);
 
  void DrawQuickSpell(const class ACryptHero& Hero,int32 Index,float CenterX,float CenterY,float Size);

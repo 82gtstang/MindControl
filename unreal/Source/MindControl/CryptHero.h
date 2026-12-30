@@ -13,6 +13,11 @@
 #include "TravelCamera.h"
 #include "TravelMap.h"
 #include "RavenTravel.h"
+#include "CoopMenu.h"
+#include "CoopLink.h"
+#include "CoopLobby.h"
+#include "CoopOnline.h"
+#include "CoopPackets.h"
 #include "CryptHero.generated.h"
 namespace SpellCastVisual { struct FPlayback; }
 
@@ -28,6 +33,17 @@ class MINDCONTROL_API ACryptHero : public ACharacter
  GENERATED_BODY()
 public:
  ACryptHero();
+ FCoopMenu CoopMenu;
+ FCoopLink CoopLink;
+ FCoopLobby CoopLobby;
+ FCoopOnline CoopOnline;
+ bool CoopPress(FVector2D Point,float W,float H);
+ bool IsCoopGuest() const {return bGuestSession;}
+ void PushCoopShelf(){SendVisit(CoopNet::Action::Shelf);}
+ ACryptHero* CoopTarget(const class ACryptMonster* Foe);
+ bool CoopStrike(class ACryptMonster* Enemy,float Rating,float Dexterity,ECryptDamage Element);
+ const ACryptHero* Partner() const {return CoopPartner.Get();}
+ virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
  bool bSpellBookOpen=false,bReagentShop=false,bPlantPage=false;
  bool bInspectPlant=false;
  bool bInspectSpell=false;
@@ -197,6 +213,25 @@ public:
  void SetAudioSetting(int32 Index,float Value);
 protected:
  virtual void BeginPlay() override;
+ bool bCoopProxy=false,bCoopActive=false,bGuestSession=false,bGameShown=false,bLeaving=false;
+ TWeakObjectPtr<ACryptHero> CoopPartner,CoopOwner;
+ TMap<int32,TWeakObjectPtr<ACryptMonster>> CoopEnemies;
+ TArray<TWeakObjectPtr<class ACryptTownActor>> CoopObjectives;
+ TMap<int32,double> LastVisitorHit;
+ double NextSnapshot=0.,LastSnapshot=0.;
+ FVector PartnerAt=FVector::ZeroVector;
+ float PartnerYaw=0.f;
+ int32 PartnerClip=INDEX_NONE;
+ bool TickCoop(float DeltaSeconds);
+ bool SendCoop(const CoopNet::Frame& Data);
+ void SendSnapshot();
+ bool ReadCoop(const CoopNet::Frame& Data);
+ bool SetPartnerPose(const CoopNet::Frame& Data);
+ bool ArriveAtHost(const FVector& At,float Yaw);
+ void ApplyCoopWorld(const CoopNet::Frame& Data,bool bInitial);
+ void SendVisit(CoopNet::Action Action,int32 Target=0);
+ void ReceiveVisit(CoopNet::Action Action,int32 Target);
+ void FinishCoop();
  StagStay::Stay Inn;
  bool bInnWasHidden=false;
  FTransform StandingMesh=FTransform::Identity;
