@@ -17,7 +17,7 @@ inline constexpr Byte NoShip=255;
 constexpr int ShipCount=8;
 enum class Kind : Byte { World=1, Guest, Strike, Hurt, Use, Volley };
 enum class Action : Byte { Talk, Collect, Passage, Stone, Shelf, FirePort, FireStarboard };
-enum class Motion : Byte { Idle, Walk, Run, Leap, Swim, Float, Attack, Sword, Cast, Sit };
+enum class Motion : Byte { Idle, Walk, Run, Leap, Swim, Float, Attack, Sword, Cast, Sit, Ride };
 enum Flags : Byte { Veiled=1,Torch=2,Aboard=4 };
 enum Doors : Byte { Floor=1,Shelf=2,Stone=4,Locked=8 };
 struct Pose
@@ -57,7 +57,7 @@ struct Frame
  Pose player;
  Byte weapon=0;
  Word breaches=0,objectives=0,cleared=0;
- Byte doors=0,states[Quests]={},counts[Quests]={};
+ Byte doors=0,states[Quests]={},counts[Quests]={},issuers[Quests]={};
  float minutes=0;
  std::vector<Enemy> foes;
  Word target=0;
@@ -99,7 +99,9 @@ inline std::vector<Byte> encode(const Frame& f)
   if(f.kind==Kind::World)
   {
    w.put32(f.breaches);w.put32(f.objectives);w.put32(f.cleared);w.put(f.doors);w.real(f.minutes);
-   for(int i=0;i<Quests;++i){w.put(f.states[i]);w.put(f.counts[i]);}
+   for(int i=0;i<Quests;++i){// Low two bits retain the quest state. Zero origin means a direct job.
+    if(f.states[i]>2 || f.issuers[i]>9 || (!f.states[i] && f.issuers[i]))return {};
+    w.put(Byte(f.states[i]|(f.issuers[i]<<2)));w.put(f.counts[i]);}
    w.put(Byte(f.foes.size()));
    for(const auto& foe:f.foes){w.put32(foe.id);w.pose(foe.at);}
    w.put(f.sea.ship);w.put(f.sea.dock);
@@ -149,7 +151,7 @@ struct Reader
   position(p.x,p.y,p.z);
   p.yaw=real(-360,360);p.hp=real(0,player?100:5000);p.phase=real(0,1);
   p.clip=get();p.flags=get();
-  if(p.clip>(player?Byte(Motion::Sit):8) || p.flags>(player?7:1))ok=false;
+  if(p.clip>(player?Byte(Motion::Ride):8) || p.flags>(player?7:1))ok=false;
   return p;
  }
 };
@@ -172,7 +174,9 @@ inline bool decode(const Byte* bytes,size_t length,bool asHost,Frame& f)
    if(f.doors>15 || f.objectives>63 || f.cleared>1023 || f.breaches>=bit(30))return false;
    for(int i=0;i<Quests;++i)
    {
-    f.states[i]=r.get(); f.counts[i]=r.get();
+    const Byte record=r.get();
+    f.states[i]=record&3;f.issuers[i]=record>>2;f.counts[i]=r.get();
+    if(f.issuers[i]>9 || (!f.states[i] && f.issuers[i]))return false;
     if(f.states[i]>2 || f.counts[i]>(i<2?3:1))return false;
    }
    const int count=r.get();

@@ -25,11 +25,10 @@ public:
   // Read the pawn and mesh on the game thread only. Evaluate can run on a worker.
   LadderWeight=0.f;
   const auto* Hero=Cast<ACryptHero>(Instance->TryGetPawnOwner());
-  if(Hero && Hero->IsClimbingStern() && Hero->GetMesh())
+  bRiding=Hero && Hero->IsRiding() && Hero->GetMesh();
+  if(Hero && (bRiding || Hero->IsClimbingStern()) && Hero->GetMesh())
   {
    const auto* Mesh=Hero->GetMesh();
-   LadderWeight=FMath::Clamp(float(Hero->SternClimbWeight()),0.f,1.f);
-   LadderPhase=Hero->SternClimbPhase();
    MeshToHero=Mesh->GetRelativeTransform();
    const auto TipIndex=[Mesh](FName Ocean,FName Legacy,FName Mixamo)
    {
@@ -41,12 +40,35 @@ public:
    Hands[1]=TipIndex(TEXT("hand_R"),TEXT("RightHand"),TEXT("mixamorig:RightHand"));
    Boots[0]=TipIndex(TEXT("foot_L"),TEXT("LeftFoot"),TEXT("mixamorig:LeftFoot"));
    Boots[1]=TipIndex(TEXT("foot_R"),TEXT("RightFoot"),TEXT("mixamorig:RightFoot"));
+   if(bRiding)
+   {
+    Saddle=Hero->RiderSeat();
+    Lean=.045+.15*FMath::Clamp(Hero->GetVelocity().Size2D()/1150.,0.,1.);
+    Pelvis=TipIndex(TEXT("pelvis"),TEXT("Hips"),TEXT("mixamorig:Hips"));
+    Spine=TipIndex(TEXT("spine"),TEXT("Spine"),TEXT("mixamorig:Spine"));
+    Head=TipIndex(TEXT("head"),TEXT("Head"),TEXT("mixamorig:Head"));
+    Hips[0]=TipIndex(TEXT("thigh_L"),TEXT("LeftUpLeg"),TEXT("mixamorig:LeftUpLeg"));
+    Hips[1]=TipIndex(TEXT("thigh_R"),TEXT("RightUpLeg"),TEXT("mixamorig:RightUpLeg"));
+   }
+   else
+   {
+    LadderWeight=FMath::Clamp(float(Hero->SternClimbWeight()),0.f,1.f);
+    LadderPhase=Hero->SternClimbPhase();
+   }
   }
  }
  virtual bool Evaluate(FPoseContext& Output) override
  {
   Output.ResetToRefPose();
   if(!Current) return true;
+  if(bRiding)
+  {
+   // Keep the breathing, hair and head movement of Ocean_Idle, without
+   // carrying a walk/run blend through the first strides on horseback.
+   SampleGait(Output,Current,CurrentTime,nullptr,0.f);
+   Ride(Output.Pose);
+   return true;
+  }
   SampleGait(Output,Current,CurrentTime,CurrentGait,CurrentGaitWeight);
   if(Previous && Previous->GetSkeleton()==Current->GetSkeleton() && Alpha<1.f)
   {
@@ -75,27 +97,54 @@ public:
   return true;
  }
 private:
- // The Ocean rig has two direct joints above each hand and boot.
- // Work in pawn space so the imported mesh's yaw, scale and offset are included.
+ FTransform ParentFrame(const FCompactPose& Pose,FCompactPoseBoneIndex Bone) const
+ {
+  const auto& Bones=Pose.GetBoneContainer();
+  FTransform Parent=FTransform::Identity;
+  for(auto I=Bones.GetParentBoneIndex(Bone);I.GetInt()!=INDEX_NONE;I=Bones.GetParentBoneIndex(I))
+   Parent=Parent*Pose[I];
+  return Parent*MeshToHero;
+ }
+
+ void Ride(FCompactPose& Pose) const
+ {
+  if(Pelvis==INDEX_NONE || Hips[0]==INDEX_NONE || Hips[1]==INDEX_NONE || Saddle.ContainsNaN())return;
+  const auto& Bones=Pose.GetBoneContainer();
+  const auto Center=Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Pelvis));
+  const auto Left=Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Hips[0]));
+  const auto Right=Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Hips[1]));
+  if(Center.GetInt()==INDEX_NONE || Left.GetInt()==INDEX_NONE || Right.GetInt()==INDEX_NONE)return;
+  // Pin the midpoint of Ocean's hip joints instead of assuming the
+  // pelvis origin is at seat height. Keep the root, scale and leg lengths.
+  const auto Base=ParentFrame(Pose,Center);
+  const FVector HipsAt=((Pose[Left]*ParentFrame(Pose,Left)).GetLocation()+
+                        (Pose[Right]*ParentFrame(Pose,Right)).GetLocation())*.5;
+  Pose[Center].AddToTranslation(Base.InverseTransformVector(Saddle+FVector(0.,0.,9.)-HipsAt));
+
+  // Move the rider over the withers with speed, keeping the gaze level.
+  const auto Tilt=[&](int32 MeshIndex,double Amount)
+  {
+   if(MeshIndex==INDEX_NONE)return;
+   const auto Bone=Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(MeshIndex));
+   if(Bone.GetInt()==INDEX_NONE)return;
+   const auto Basis=ParentFrame(Pose,Bone).GetRotation();
+   const FQuat Pitch=FQuat::FindBetweenNormals(FVector::UpVector,FVector(Amount,0.,1.).GetSafeNormal());
+   Pose[Bone].SetRotation((Basis.Inverse()*Pitch*Basis*Pose[Bone].GetRotation()).GetNormalized());
+  };
+  Tilt(Spine,Lean);
+  Tilt(Head,-.85*Lean);
+
+  for(int32 Side=0;Side<2;++Side)
+  {
+   // The bridle ends 4 cm ahead of each wrist. The ball of the boot
+   // rests 8 cm ahead and 10 cm below its ankle on the stirrup iron.
+   ReachContact(Pose,Hands[Side],true,FVector(32.,11.,31.),FVector(-.40,.50,-1.),1.);
+   ReachContact(Pose,Boots[Side],false,FVector(-5.,43.,-54.),FVector(1.,1.,0.),1.);
+  }
+ }
+
  void ReachRung(FCompactPose& Pose,int32 TipIndex,int32 Side,bool bHand) const
  {
-  if(TipIndex==INDEX_NONE)return;
-  const auto& Bones=Pose.GetBoneContainer();
-  const auto Tip=Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(TipIndex));
-  if(Tip.GetInt()==INDEX_NONE)return; // lower LOD stripped this chain
-  const auto Mid=Bones.GetParentBoneIndex(Tip);
-  if(Mid.GetInt()==INDEX_NONE)return;
-  const auto Start=Bones.GetParentBoneIndex(Mid);
-  if(Start.GetInt()==INDEX_NONE)return;
-  FTransform Parent=FTransform::Identity;
-  for(auto I=Bones.GetParentBoneIndex(Start);I.GetInt()!=INDEX_NONE;I=Bones.GetParentBoneIndex(I))
-   Parent=Parent*Pose[I];
-  Parent=Parent*MeshToHero;
-  const FTransform A=Pose[Start]*Parent,B=Pose[Mid]*A,C=Pose[Tip]*B;
-  const FVector Upper=B.GetLocation()-A.GetLocation(),Lower=C.GetLocation()-B.GetLocation();
-  const double L1=Upper.Size(),L2=Lower.Size();
-  if(FMath::Min(L1,L2)<1.)return;
-
   // Phase is signed height from the highest rung, in half-cycles. Hold each
   // contact for one rung, then swing to the next free one. No time integration
   // here: pausing or reversing the climb preserves the same planted contacts.
@@ -112,9 +161,39 @@ private:
   const double Weight=LadderWeight*(bHand?FMath::Clamp((1.-Rungs)/2.,0.,1.):1.);
   if(Weight<=KINDA_SMALL_NUMBER)return;
   const FVector Target(bHand?41.-10.*Pull:30.-8.*Pull,Sign*(bHand?21.:11.),Height);
+  const FVector Pole=bHand?FVector(-.35,Sign*.65,-1.):FVector(1.,Sign*.35,0.);
+  ReachContact(Pose,TipIndex,bHand,Target,Pole,Weight);
+ }
+
+ // The Ocean rig has two direct joints above each hand and boot.
+ // Work in pawn space so the imported mesh's yaw, scale and offset are included.
+ void ReachContact(FCompactPose& Pose,int32 TipIndex,bool bHand,FVector Target,FVector Pole,double Weight) const
+ {
+  if(TipIndex==INDEX_NONE)return;
+  const auto& Bones=Pose.GetBoneContainer();
+  const auto Tip=Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(TipIndex));
+  if(Tip.GetInt()==INDEX_NONE)return; // lower LOD stripped this chain
+  const auto Mid=Bones.GetParentBoneIndex(Tip);
+  if(Mid.GetInt()==INDEX_NONE)return;
+  const auto Start=Bones.GetParentBoneIndex(Mid);
+  if(Start.GetInt()==INDEX_NONE)return;
+  const FTransform Parent=ParentFrame(Pose,Start);
+  const FTransform A=Pose[Start]*Parent,B=Pose[Mid]*A,C=Pose[Tip]*B;
+  const FVector Upper=B.GetLocation()-A.GetLocation(),Lower=C.GetLocation()-B.GetLocation();
+  const double L1=Upper.Size(),L2=Lower.Size();
+  if(FMath::Min(L1,L2)<1.)return;
+
+  // Imported axes may swap which side a named limb occupies. Derive
+  // the outward direction from its actual shoulder/hip in pawn space.
+  const double Out=A.GetLocation().Y<Saddle.Y?-1.:1.;
+  if(bRiding)
+  {
+   Target.Y*=Out;
+   Target+=Saddle;
+   Pole.Y*=Out;
+  }
   const FVector Delta=Target-A.GetLocation();
   const FVector Direction=Delta.GetSafeNormal();
-  const FVector Pole=bHand?FVector(-.35,Sign*.65,-1.):FVector(1.,Sign*.35,0.);
   const FVector Bend=(Pole-Direction*FVector::DotProduct(Pole,Direction)).GetSafeNormal();
   if(Direction.IsNearlyZero() || Bend.IsNearlyZero())return;
   // Solve the joint triangle without stretching the bones. Elbows trail the
@@ -131,8 +210,19 @@ private:
   };
   BlendBone(Start,Parent.GetRotation().Inverse()*TopQ);
   BlendBone(Mid,TopQ.Inverse()*BottomQ);
-  if(!bHand)BlendBone(Tip,BottomQ.Inverse()*C.GetRotation());
+  if(!bHand)
+  {
+   // Keep the boot's idle orientation in pawn space. The heels sit
+   // below the toes, which turn out slightly away from the flanks.
+   const FQuat Sole=bRiding?FQuat::FindBetweenNormals(FVector::ForwardVector,
+    FVector(1.,Out*.16,.10).GetSafeNormal()):FQuat::Identity;
+   BlendBone(Tip,BottomQ.Inverse()*Sole*C.GetRotation());
+  }
  }
+ bool bRiding=false;
+ int32 Pelvis=INDEX_NONE,Spine=INDEX_NONE,Head=INDEX_NONE,Hips[2]={INDEX_NONE,INDEX_NONE};
+ FVector Saddle=FVector::ZeroVector;
+ double Lean=0.;
  int32 Hands[2]={INDEX_NONE,INDEX_NONE},Boots[2]={INDEX_NONE,INDEX_NONE};
  float LadderWeight=0.f;
  double LadderPhase=0.;

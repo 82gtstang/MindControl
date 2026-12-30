@@ -1,4 +1,5 @@
 #pragma once
+#include "TownLabels.h"
 #include "RavenMarket.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
@@ -15,6 +16,7 @@ namespace RavenFair
   Person->Tags.Add(TEXT("TownMerchant"));
   Person->Tags.Add(TEXT("21"));
   Person->Tags.Add(TEXT("ReagentSeller"));
+  TownLabels::Register(Person,TownNames::Apothecary,TEXT("Herbalist"));
   Person->SetCanBeDamaged(false);
   Person->GetSkeletalMeshComponent()->SetCastShadow(true);
   const FVector Facing=(Outside-Threshold).GetSafeNormal2D();

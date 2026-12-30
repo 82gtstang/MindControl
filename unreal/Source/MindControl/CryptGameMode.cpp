@@ -1,4 +1,5 @@
 #include "CryptGameMode.h"
+#include "TownNames.h"
 #include "FleetShip.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "CryptHudLayout.h"
@@ -18,6 +19,8 @@
 #include "FrontierRuntime.h"
 #include "FrontierBeacons.h"
 #include "CryptSettlements.h"
+#include "TownStables.h"
+#include "GuildHall.h"
 #include "RavenCitadel.h"
 #include "RavenMouth.h"
 #include "RavenUndercroft.h"
@@ -1908,12 +1911,13 @@ void ACryptGameMode::BeginPlay()
    {
     static const TCHAR* Lines[]={TEXT("Halt! Your boots look more important than your title!"),TEXT("A knight, are you? A newt would announce itself more politely!"),TEXT("Welcome! Mind the drawbridge. It has standards!")};
     const int32 I=Next%Wardens.Num(),Line=Next%3;
+    const FString Speech=FString::Printf(TEXT("%s  /  %s"),UTF8_TO_TCHAR(TownNames::Gate[Wardens[I].Station]),Lines[Line]);
     if(Wardens[I].Label.IsValid())
     {
-     Wardens[I].Label->SetText(FText::FromString(Lines[Line]));
+     Wardens[I].Label->SetText(FText::FromString(Speech));
      Wardens[I].bSpeaking=true;
     }
-    Hero->ReportGateTaunt(Lines[Line]);
+    Hero->ReportGateTaunt(Speech);
     const FString SoundPath=FString::Printf(TEXT("/Game/Environment/MindControl/Audio/GateTaunt%d.GateTaunt%d"),Line,Line);
     if(Wardens[I].Guard.Actor.IsValid())
      if(auto* Voice=LoadObject<USoundBase>(nullptr,*SoundPath))
@@ -2001,6 +2005,9 @@ void ACryptGameMode::BeginPlay()
   const float Y=1900.f+(i*491%2400);
   PlaceBlock((FVector(X,Y,12)+RuinOffset),FVector(.35f+(i%3)*.2f,.5f,.35f));
  }
+ TownStables::Spawn(GetWorld(),TownStables::Original);
+ TownStables::Spawn(GetWorld(),TownStables::Raven);
+ GuildHall::Spawn(GetWorld(),GuildHall::Raven);
  // Place the townspeople along the square, then put their objectives on accessible terrain.
  const auto SpawnQuestActor=[this](int32 Quest,bool bGiver,FVector Location,int32 ObjectiveId=INDEX_NONE)
  {

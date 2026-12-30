@@ -21,6 +21,8 @@
 #include "CoopPackets.h"
 #include "GunnerLoad.h"
 #include "SternBoarding.h"
+#include "GuildJobs.h"
+#include "StableTrade.h"
 #include "CryptHero.generated.h"
 namespace SpellCastVisual { struct FPlayback; }
 
@@ -28,6 +30,7 @@ struct FCryptQuestMarker
 {
  FVector Location;
  int32 QuestIndex;
+ uint8 Stage=GuildJobs::Objective;
 };
 
 UCLASS()
@@ -36,6 +39,17 @@ class MINDCONTROL_API ACryptHero : public ACharacter
  GENERATED_BODY()
 public:
  ACryptHero();
+ bool IsRiding() const {return bMounted;}
+ FVector RiderSeat() const;
+ StableTrade::Action HorseAction() const;
+ int32 GuildDesk=INDEX_NONE,GuildSelection=0;
+ GuildJobs::Stage JobStage(int32 Index) const;
+ FString JobReturnName(int32 Index) const;
+ bool IsJobIssuer(int32 Index,int32 Desk) const;
+ void ChooseGuildJob(int32 Index);
+ void PreviousJob();
+ void NextJob();
+ void CloseGuild();
  int32 HeroClassId=INDEX_NONE;
  bool bHasAdventure=false,bHeroReady=false;
  bool IsSaveProtected() const {return bProtectSave;}
@@ -86,7 +100,7 @@ public:
  void DefeatedRoadRaider();
  bool bPokerOpen=false;
  bool bWatchingStage=false;
- bool IsSeated() const { return bPokerOpen || bWatchingStage || Inn.busy() || bRavenLiftOpen; }
+ bool IsSeated() const { return bPokerOpen || bWatchingStage || Inn.busy() || bRavenLiftOpen || GuildDesk!=INDEX_NONE; }
  bool bRavenLiftOpen=false;
  int32 RavenLiftStop() const;
  bool IsInEscapeCave() const { return bInEscapeCave; }
@@ -227,6 +241,23 @@ public:
  float GetAudioSetting(int32 Index) const;
  void SetAudioSetting(int32 Index,float Value);
 protected:
+ StableTrade::Contract HorseTrade;
+ TWeakObjectPtr<AActor> PersonalHorse;
+ bool bMounted=false;
+ FVector StandingMesh=FVector::ZeroVector;
+ FVector FootCamera=FVector::ZeroVector;
+ float FootArm=0.f;
+ double HorseTravel=0.;
+ void HorseMessage(const FString& Message);
+ bool UseHorse();
+ void SetRiding(bool bRide);
+ void UpdateHorse(float DeltaSeconds);
+ void StableHorse();
+ bool DeliverHorse(const FVector& At,double Yaw);
+ bool StepDown();
+ bool OpenGuild();
+ uint8 JobOrigins[CryptQuests::Count]{};
+ void PresentJob(int32 Index,int32 Desk);
  virtual void BeginPlay() override;
  bool bProtectSave=false,bPendingClassSave=false;
  float ClassBonus(HeroClasses::Trait Kind) const {return HeroClasses::bonus(HeroClassId,Kind);}

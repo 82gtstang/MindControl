@@ -18,6 +18,12 @@ public:
  UPROPERTY(SaveGame) FRotator HeroRotation=FRotator::ZeroRotator;
  UPROPERTY(SaveGame) FRotator ViewRotation=FRotator::ZeroRotator;
  UPROPERTY(SaveGame) int32 Treasure=0;
+ // Optional fields. Earlier adventures start with no horse.
+ UPROPERTY(SaveGame) bool bOwnsHorse=false;
+ UPROPERTY(SaveGame) bool bHorseOut=false;
+ UPROPERTY(SaveGame) bool bRiding=false;
+ UPROPERTY(SaveGame) FVector HorseGround=FVector::ZeroVector;
+ UPROPERTY(SaveGame) double HorseYaw=0.;
  // Optional tagged field. Older adventures load without an outstanding key.
  UPROPERTY(SaveGame) int32 StagRoom=INDEX_NONE;
  UPROPERTY(SaveGame) TArray<int32> SpellSupplies;
@@ -49,6 +55,7 @@ public:
  UPROPERTY(SaveGame) int32 Weapons=1;
  UPROPERTY(SaveGame) uint8 Equipped=0;
  UPROPERTY(SaveGame) TArray<uint8> QuestStates;
+ UPROPERTY(SaveGame) TArray<uint8> JobOrigins;
  UPROPERTY(SaveGame) TArray<int32> QuestCounts;
  UPROPERTY(SaveGame) TArray<int32> CollectedObjectives;
  UPROPERTY(SaveGame) TMap<int32,float> EnemyHealth;

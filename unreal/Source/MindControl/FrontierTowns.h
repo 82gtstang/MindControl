@@ -1,6 +1,9 @@
 #pragma once
+#include "TownLabels.h"
 #include "CryptSettlements.h"
 #include "FrontierTownPlan.h"
+#include "TownStables.h"
+#include "GuildHall.h"
 
 namespace Frontier::Borough
 {
@@ -15,13 +18,20 @@ struct FMarket
 
  void Open(UWorld* world,int town)
  {
+  static_assert(Frontier::Count==UE_ARRAY_COUNT(TownNames::District));
+  static_assert(Sellers+RavenFair::Pedestrians==UE_ARRAY_COUNT(TownNames::District[0]));
   for(int i=0;i<Sellers;++i)
   {
    const int id=Counter(town,i).staff;
    vendors[i].Spawn(world,&CryptSettlements::ServiceMeshOffset,RavenFair::Staff[id],id,true);
+   TownLabels::Register(vendors[i].Actor.Get(),TownNames::District[town][i],TEXT("Merchant"));
   }
   for(int i=0;i<RavenFair::Pedestrians;++i)
+  {
    walkers[i].Spawn(world,&CryptSettlements::ServiceMeshOffset,RavenFair::Crowd[i],town+i,false);
+   TownLabels::Register(walkers[i].Actor.Get(),TownNames::District[town][Sellers+i],
+                        RavenFair::OnWatch(RavenFair::Crowd[i].look)?TEXT("Guard"):nullptr);
+  }
  }
  void Close()
  {
@@ -308,6 +318,8 @@ inline void SpawnTown(UWorld* World,int32 Index,UMaterialInterface* Stone,UMater
   group->RegisterComponent();
   group->BuildTreeIfOutdated(true,true);
  }
+ TownStables::Spawn(World,Index);
+ GuildHall::Spawn(World,Index);
  WatchSquare(district,Index,origin+square);
  UE_LOG(LogTemp,Display,TEXT("Frontier %s built with %d homes, one inn, six landmarks and four market stalls"),
         UTF8_TO_TCHAR(Towns[Index].name),int32(layout.lots.size())-7);

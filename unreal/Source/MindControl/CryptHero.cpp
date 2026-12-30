@@ -1,4 +1,5 @@
 #include "CryptHero.h"
+#include "GuildHall.h"
 #include "CryptGameMode.h"
 #include "GatheringWorld.h"
 #include "SpellCastVisual.h"
@@ -432,11 +433,13 @@ void ACryptHero::Tick(float DeltaSeconds)
  Super::Tick(DeltaSeconds);
  if(bCoopProxy)
  {
+  UpdateHorse(DeltaSeconds);
   if(auto* Mixer=Cast<UCryptHeroAnimInstance>(GetMesh()->GetAnimInstance()))Mixer->Advance(DeltaSeconds);
   UpdateGearVisuals(); UpdateTorch(); UpdateFlames(DeltaSeconds);
   return;
  }
  if(!TickCoop(DeltaSeconds)){Guns.reset();return;}
+ if(GuildDesk!=INDEX_NONE && GuildHall::Nearest(GetActorLocation())!=GuildDesk)CloseGuild();
  // Wait until the session has actually started. A joining guest never
  // writes their local adventure, even when they picked a class first.
  if(bPendingClassSave && !bGuestSession && IsLocallyControlled() && Health>0.f &&
@@ -483,6 +486,7 @@ void ACryptHero::Tick(float DeltaSeconds)
  UpdateSailing(DeltaSeconds);
  UpdateSternClimb(DeltaSeconds);
  if(!IsClimbingStern())UpdateSwimming(DeltaSeconds);
+ UpdateHorse(DeltaSeconds);
  ApplyPrecisionMovement(DeltaSeconds);
  if(IsLocallyControlled())
  {
@@ -504,7 +508,7 @@ void ACryptHero::Tick(float DeltaSeconds)
   const float AudioSpeed=GetVelocity().Size();
   // Driven gaits trigger their sounds from the animated footfall below.
   const bool bUseStepTimer=(!OceanIdle || OceanActionTime>0.f) && !MeleeMovement::isMove(MotionSkill);
-  if(!IsSneakingAboard() && StepAudioTime<=0.f && AudioSpeed>20.f && (bSwimming || (bUseStepTimer && GetCharacterMovement()->IsMovingOnGround())))
+  if(!IsRiding() && !IsSneakingAboard() && StepAudioTime<=0.f && AudioSpeed>20.f && (bSwimming || (bUseStepTimer && GetCharacterMovement()->IsMovingOnGround())))
   {
    if(USoundBase* StepSound=bSwimming?SwimSound:FootstepSound)
     UGameplayStatics::PlaySoundAtLocation(this,StepSound,GetActorLocation(),MasterVolume*(bSwimming?SwimmingVolume:FootstepVolume));
@@ -543,7 +547,8 @@ void ACryptHero::Tick(float DeltaSeconds)
  UAnimSequence* RunBlend=nullptr;
  float GaitWeight=0.f;
  bool bLoop=true;
- if(IsClimbingStern())Desired=OceanWalk?OceanWalk:OceanIdle;
+ if(IsRiding())Desired=OceanIdle;
+ else if(IsClimbingStern())Desired=OceanWalk?OceanWalk:OceanIdle;
  else if (bSwimmingPool && (OceanSwim || OceanTreadWater))
  {
   Desired=(FMath::Abs(SwimDepthInput)>.12f || Velocity.Size()>(ActiveOceanAnimation==OceanSwim?22.f:42.f))
@@ -673,7 +678,7 @@ void ACryptHero::PreviewAbility(int32 SkillIndex,int32 Tier)
 {
  if(!IsSkillTrial() || !bInventoryOpen || IsPreviewingSkill() || SkillIndex<0 ||
     SkillIndex>=CryptSkills::Count || Tier<0 || Tier>=3 || !GetMesh()) return;
- if(bSwimmingPool || SailingShip.IsValid() || IsSeated() || StrikeDuration>0.f ||
+ if(IsRiding() || bSwimmingPool || SailingShip.IsValid() || IsSeated() || StrikeDuration>0.f ||
     !GetCharacterMovement()->IsMovingOnGround())
  {
   AppendEvent(TEXT("Try the movement while standing on solid ground."));
@@ -746,6 +751,7 @@ bool ACryptHero::ArriveAtHost(const FVector& At,float Yaw)
   if(Spot!=At && (!GetWorld()->LineTraceSingleByChannel(Floor,Spot,Spot-FVector(0,0,160),ECC_Visibility,Query)
       || Floor.ImpactNormal.Z<.7))continue;
   if(!ClearHeroCapsule(this,Spot) || !TeleportTo(Spot,Facing,false,false))continue;
+  StableHorse();
   LeaveStern();
   GetCharacterMovement()->StopMovementImmediately();
   GetCharacterMovement()->SetMovementMode(MOVE_Falling);
@@ -773,6 +779,9 @@ void ACryptHero::SetupPlayerInputComponent(UInputComponent* Input)
  Input->BindAction("Attack",IE_Released,this,&ACryptHero::AttackReleased);
  Input->BindAction("Spin",IE_Pressed,this,&ACryptHero::SpinAttack);
  Input->BindAction("Interact",IE_Pressed,this,&ACryptHero::Interact);
+ Input->BindKey(EKeys::Up,IE_Pressed,this,&ACryptHero::PreviousJob);
+ Input->BindKey(EKeys::Down,IE_Pressed,this,&ACryptHero::NextJob);
+ Input->BindKey(EKeys::Escape,IE_Pressed,this,&ACryptHero::CloseGuild);
  Input->BindKey(EKeys::Enter,IE_Pressed,this,&ACryptHero::ConfirmRoom);
  Input->BindKey(EKeys::Escape,IE_Pressed,this,&ACryptHero::LeaveDesk);
  Input->BindKey(EKeys::Left,IE_Pressed,this,&ACryptHero::PreviousRoom);
@@ -867,7 +876,7 @@ void ACryptHero::UpdateSwimming(float DeltaSeconds)
 void ACryptHero::JumpOrSwim()
 {
  if(CoopMenu.IsOpen() || bLeaving)return;
- if(IsSeated() || MeleeMovement::isMove(SkillStrike.action.skill))return;
+ if(IsRiding() || IsSeated() || MeleeMovement::isMove(SkillStrike.action.skill))return;
  if(IsClimbingStern()){LeaveStern();return;}
  if(SailingShip.IsValid()) return;
  if(!bSwimmingPool)
@@ -1033,7 +1042,7 @@ void ACryptHero::AttackReleased()
 namespace { constexpr double SwordHoldSeconds=.32; }
 void ACryptHero::BeginSwordInput(int32 Finger)
 {
- if(SkillStrike.active() || bSwordInputHeld || bInventoryOpen || IsSeated() || bSwimmingPool || Health<=0.f || EquippedWeapon!=ECryptWeapon::Sword) return;
+ if(IsRiding() || SkillStrike.active() || bSwordInputHeld || bInventoryOpen || IsSeated() || bSwimmingPool || Health<=0.f || EquippedWeapon!=ECryptWeapon::Sword) return;
  bSwordInputHeld=true; bSwordHoldFired=false; SwordInputFinger=Finger;
  SwordInputStart=GetWorld()->GetRealTimeSeconds();
 }
@@ -1044,7 +1053,7 @@ void ACryptHero::CancelSwordInput()
 void ACryptHero::UpdateSwordInput()
 {
  if(!bSwordInputHeld) return;
- if(bInventoryOpen || IsSeated() || bSwimmingPool || Health<=0.f || EquippedWeapon!=ECryptWeapon::Sword) { CancelSwordInput(); return; }
+ if(IsRiding() || bInventoryOpen || IsSeated() || bSwimmingPool || Health<=0.f || EquippedWeapon!=ECryptWeapon::Sword) { CancelSwordInput(); return; }
  if(!bSwordHoldFired && GetWorld()->GetRealTimeSeconds()-SwordInputStart>=SwordHoldSeconds)
  {
   bSwordHoldFired=true;
@@ -1187,7 +1196,7 @@ void ACryptHero::CalcCamera(float DeltaTime,FMinimalViewInfo& OutResult)
 
 void ACryptHero::BeginBowAim(int32 Finger)
 {
- if(IsClimbingStern() || IsSeated() || bBowAiming || bInventoryOpen || AttackCooldown>0.f || !Controller) return;
+ if(IsRiding() || IsClimbingStern() || IsSeated() || bBowAiming || bInventoryOpen || AttackCooldown>0.f || !Controller) return;
  if(Arrows[ArrowType]<=0)
  {
   AppendEvent(TEXT("No arrows of this type."));
@@ -1224,7 +1233,7 @@ void ACryptHero::Attack()
 
 void ACryptHero::RequestSwordStrike(bool bFullSwing)
 {
- if(SkillStrike.active() || IsSeated() || bInventoryOpen || bSwimmingPool || Health<=0.f || EquippedWeapon!=ECryptWeapon::Sword) return;
+ if(IsRiding() || SkillStrike.active() || IsSeated() || bInventoryOpen || bSwimmingPool || Health<=0.f || EquippedWeapon!=ECryptWeapon::Sword) return;
  if(StrikeDuration>0.f && StrikeWeapon==ECryptWeapon::Sword && !bSpinStrike)
  {
   if(SwordComboStep+QueuedSwordModes.Num()<3) QueuedSwordModes.Add(bFullSwing);
@@ -1242,7 +1251,7 @@ void ACryptHero::SpinAttack()
 
 void ACryptHero::StartStrike(bool bSpin,bool bContinueSwordCombo,bool bFullSwing)
 {
- if(IsClimbingStern() || SkillStrike.active() || AttackCooldown>0.f || bInventoryOpen || (!bSpin && bBowAiming)) return;
+ if(IsRiding() || IsClimbingStern() || SkillStrike.active() || AttackCooldown>0.f || bInventoryOpen || (!bSpin && bBowAiming)) return;
  if(bSpin && (bSwimmingPool || SailingShip.IsValid())) return;
  if(EquippedWeapon==ECryptWeapon::Bow && !bSpin)
  {
@@ -1549,6 +1558,23 @@ ACryptTownActor* ACryptHero::GetInteractionTarget() const
 
 FString ACryptHero::GetInteractionLabel() const
 {
+ using HorseChoice=StableTrade::Action;
+ switch(HorseAction())
+ {
+  case HorseChoice::Offer:return TEXT("Buy a riding horse / 20 gold");
+  case HorseChoice::Confirm:return TEXT("Confirm purchase / 20 gold");
+  case HorseChoice::Short:return TEXT("Horse costs 20 gold");
+  case HorseChoice::Collect:return TEXT("Collect your horse / Free");
+  case HorseChoice::Mount:return TEXT("Mount your horse");
+  case HorseChoice::Dismount:return TEXT("Dismount on open ground");
+  case HorseChoice::None:break;
+ }
+ if(IsRiding())return {};
+ if(!IsSeated() && !IsClimbingStern() && !IsSailing() && !bSwimmingPool && !bBowAiming && !bInventoryOpen)
+ {
+  const int32 Desk=GuildHall::Nearest(GetActorLocation());
+  if(Desk!=INDEX_NONE)return FString::Printf(TEXT("Guild jobs  /  %s"),GuildHall::Clerk(Desk));
+ }
  if(IsClimbingStern())return TEXT("Let go of rope ladder");
  if(NearbyStern()!=INDEX_NONE)
  {
@@ -1605,14 +1631,14 @@ FString ACryptHero::GetQuestJournal() const
   if(QuestState[Index]==1)
   {
    if(QuestProgress[Index]>=Quest.Target)
-    Journal+=FString::Printf(TEXT("%s: return to %s\n"),Quest.Title,Quest.Giver);
+    Journal+=FString::Printf(TEXT("%s  /  Return to %s\n"),Quest.Title,*JobReturnName(Index));
    else
-    Journal+=FString::Printf(TEXT("%s (%d/%d)\n"),Quest.Objective,QuestProgress[Index],Quest.Target);
+    Journal+=FString::Printf(TEXT("%s  /  %s (%d/%d)\n"),Quest.Giver,Quest.Objective,QuestProgress[Index],Quest.Target);
   }
   else if(QuestState[Index]==2)
    Journal+=FString::Printf(TEXT("%s: complete\n"),Quest.Title);
  }
- return Journal.IsEmpty() ? FString(TEXT("Talk to a townsperson to begin.")) : Journal;
+ return Journal.IsEmpty() ? FString(TEXT("Visit the guild hall or talk to a quest giver.")) : Journal;
 }
 
 // A visit by ladder stays separate from piloting, including on the guest.
@@ -1620,7 +1646,7 @@ FString ACryptHero::GetQuestJournal() const
 // a frozen start position. Only the wet approach can start a new visit.
 int32 ACryptHero::NearbyStern() const
 {
- if(IsSailing() || IsClimbingStern() || Health<=0.f || bCoopProxy ||
+ if(IsRiding() || IsSailing() || IsClimbingStern() || Health<=0.f || bCoopProxy ||
     IsSeated() || bBowAiming || IsPreviewingSkill() || StrikeDuration>0.f ||
     (!bSwimmingPool && !SternVisit.active()))return INDEX_NONE;
  const auto* Mode=GetWorld()->GetAuthGameMode<ACryptGameMode>();
@@ -1821,6 +1847,7 @@ int32 ACryptHero::SailingIndex() const
 
 void ACryptHero::TakeStation(AActor* Ship)
 {
+ StableHorse();
  LeaveStern();
  Guns.reset();
  LastPier=INDEX_NONE;
@@ -1980,6 +2007,7 @@ void ACryptHero::ChooseLiftStop(int32 Index)
   AppendEvent(TEXT("The lift landing is blocked."));
   return;
  }
+ StableHorse();
  SetBase(nullptr);
  TravelView.reset();
  GetCharacterMovement()->StopMovementImmediately();
@@ -2055,6 +2083,14 @@ void ACryptHero::TickUndercroft()
 void ACryptHero::Interact()
 {
  if(CoopMenu.IsOpen() || bLeaving)return;
+ if(GuildDesk!=INDEX_NONE){ChooseGuildJob(GuildSelection);return;}
+ if(!bInventoryOpen && !bSpellBookOpen && !bReagentShop && !IsClimbingStern() && OpenGuild())return;
+ if(!bInventoryOpen && !bSpellBookOpen && !bReagentShop && UseHorse())
+ {
+  if(IsRiding())CancelSwordInput();
+  return;
+ }
+ if(IsRiding() && !bSpellBookOpen && !bReagentShop)return;
  if(IsClimbingStern()){LeaveStern();return;}
  if(!bInventoryOpen && !bSpellBookOpen && !bReagentShop)
  {
@@ -2138,21 +2174,11 @@ void ACryptHero::Interact()
   Dialogue=FString::Printf(TEXT("%s (%d/%d)"),Quest.Objective,QuestProgress[Index],Quest.Target);
   Target->SetCollected(true);
  }
- else if(QuestState[Index]==0)
- {
-  QuestState[Index]=1;
-  Dialogue=FString::Printf(TEXT("%s: %s"),Quest.Giver,Quest.Offer);
- }
- else if(QuestState[Index]==1 && QuestProgress[Index]>=Quest.Target)
- {
-  QuestState[Index]=2;
-  AddExperience(75);
-  AddTreasure(Quest.Treasure);
-  ActiveWeaponMask|=1<<static_cast<int32>(Quest.Reward);
-  Dialogue=FString::Printf(TEXT("%s: %s"),Quest.Giver,Quest.Thanks);
- }
  else
-  Dialogue=FString::Printf(TEXT("%s: %s"),Quest.Giver,QuestState[Index]==2?Quest.Thanks:Quest.Objective);
+ {
+  PresentJob(Index,INDEX_NONE);
+  return;
+ }
  AppendEvent(Dialogue);
  DialogueTime=7.f;
 }
@@ -2346,6 +2372,14 @@ void ACryptHero::SaveProgress()
  Save->HeroRotation=GetActorRotation();
  Save->ViewRotation=GetControlRotation();
  Save->Treasure=TreasureCount;
+ Save->bOwnsHorse=HorseTrade.owned;
+ if(const auto* Horse=PersonalHorse.Get(); Horse && HorseTrade.owned)
+ {
+  Save->bHorseOut=true;
+  Save->bRiding=IsRiding();
+  Save->HorseGround=Horse->GetActorLocation();
+  Save->HorseYaw=Horse->GetActorRotation().Yaw;
+ }
  Save->StagRoom=Inn.key;
  Save->SpellSupplies.Append(Ingredients.count,Spellcraft::PlantCount);
  Save->FieldMinutes=Ingredients.minutes;
@@ -2377,6 +2411,7 @@ void ACryptHero::SaveProgress()
  Save->Weapons=ActiveWeaponMask;
  Save->Equipped=static_cast<uint8>(EquippedWeapon);
  Save->QuestStates.Append(QuestState,CryptQuests::Count);
+ Save->JobOrigins.Append(JobOrigins,CryptQuests::Count);
  Save->QuestCounts.Append(QuestProgress,CryptQuests::Count);
  for(TActorIterator<ACryptTownActor> It(GetWorld());It;++It)
   if(It->ObjectiveId!=INDEX_NONE && It->bCollected) Save->CollectedObjectives.Add(It->ObjectiveId);
@@ -2433,7 +2468,19 @@ void ACryptHero::RestoreProgress()
   SaveStatus=TEXT("This save cannot be restored.");
   return;
  }
+ CloseGuild();
+ // Only a validated save can replace the active mount. Old saves default to unowned.
+ StableHorse();
+ HorseTrade.owned=Save->bOwnsHorse;
+ CancelSwordInput();
+ EndBowAim(false);
  ReturnVessel();
+ if(bSwimmingPool)
+ {
+  bSwimmingPool=false;
+  SwimDepthInput=SwimBurstTime=SwimBurstCooldown=0.f;
+  GetCharacterMovement()->SetMovementMode(MOVE_Falling);
+ }
  FVector Requested=Save->Version<7?SafeInnSpawn(this):Save->HeroLocation;
  if(Save->Version<10 && Frontier::Extent({Requested.X,Requested.Y})>(Save->Version==9?Frontier::Core:50500.))
  {
@@ -2538,6 +2585,8 @@ void ACryptHero::RestoreProgress()
  for(int32 Index=0;Index<CryptQuests::Count;++Index)
  {
   QuestState[Index]=FMath::Min<uint8>(Save->QuestStates[Index],2);
+  const int32 Origin=Save->JobOrigins.IsValidIndex(Index)?int32(Save->JobOrigins[Index]):0;
+  JobOrigins[Index]=QuestState[Index] && GuildHall::Valid(Origin-1)?uint8(Origin):0;
   QuestProgress[Index]=FMath::Clamp(Save->QuestCounts[Index],0,CryptQuests::Data[Index].Target);
  }
  for(TActorIterator<ACryptTownActor> It(GetWorld());It;++It)
@@ -2552,6 +2601,22 @@ void ACryptHero::RestoreProgress()
  Dialogue.Reset();
  TickUndercroft();
  bHasAdventure=true;
+ if(HorseTrade.owned && Save->bHorseOut && !bRecovered)
+ {
+  if(Save->bRiding)
+  {
+   // The capsule may have moved slightly when Unreal accepted the saved location.
+   const FVector Feet=GetActorLocation()-FVector(0,0,GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+   if(DeliverHorse(Feet,GetActorRotation().Yaw))
+   {
+    SetRiding(true);
+    UpdateHorse(0.f);
+   }
+  }
+  else if(!Save->HorseGround.ContainsNaN() && FMath::IsFinite(Save->HorseYaw) &&
+          Frontier::Inside({Save->HorseGround.X,Save->HorseGround.Y}))
+   DeliverHorse(Save->HorseGround,Save->HorseYaw);
+ }
  bProtectSave=bPendingClassSave=false;
  SaveStatus=TEXT("Adventure restored.");
 }
@@ -2561,9 +2626,18 @@ void ACryptHero::GetQuestMapMarkers(TArray<FCryptQuestMarker>& Markers) const
  for(TActorIterator<ACryptTownActor> It(GetWorld());It;++It)
  {
   const int32 Index=It->QuestIndex;
-  if(Index<0 || Index>=CryptQuests::Count || QuestState[Index]!=1 || It->bCollected) continue;
-  const bool bReturn=QuestProgress[Index]>=CryptQuests::Data[Index].Target;
-  if(It->bQuestGiver==bReturn) Markers.Add({It->GetActorLocation(),Index});
+  if(Index<0 || Index>=CryptQuests::Count || It->bCollected)continue;
+  const auto Stage=JobStage(Index);
+  if(!GuildJobs::marked(Stage,It->bQuestGiver))continue;
+  FVector Pin=It->GetActorLocation();
+  const int32 Issuer=int32(JobOrigins[Index])-1;
+  if(Stage==GuildJobs::Return && GuildHall::Valid(Issuer))
+  {
+   // Hall geometry can be streamed out when the final objective is reached.
+   const auto Site=GuildHall::Marker(Issuer);
+   Pin=FVector(Site.x,Site.y,GuildHall::Location(Issuer).ground);
+  }
+  Markers.Add({Pin,Index,uint8(Stage)});
  }
  if(QuestState[0]==1 && QuestProgress[0]<CryptQuests::Data[0].Target)
   for(TActorIterator<ACryptMonster> It(GetWorld());It;++It)
@@ -2645,6 +2719,7 @@ void ACryptHero::TravelToInn(int32 Destination)
   InspectedItem=TEXT("Entrance blocked. Choose another inn.");
   return;
  }
+ StableHorse();
  ReturnVessel();
  SailThrottle=HelmInput=ShipSpeed=SwimDepthInput=SwimBurstTime=SwimBurstCooldown=0.f;
  bSwimmingPool=false;
@@ -2683,6 +2758,11 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
  const FCryptHudLayout Layout(W,H);
  const FVector2D TouchPoint(Location.X,Location.Y);
  if(bLeaving || CoopPress(TouchPoint,W,H))return;
+ if(GuildDesk!=INDEX_NONE)
+ {
+  ChooseGuildJob(GuildJobs::Board(W,H).choice(TouchPoint.X,TouchPoint.Y,CryptQuests::Count));
+  return;
+ }
  if(IsClimbingStern())
  {
   if(Layout.Hit(TouchPoint,Layout.Interact) || Layout.Hit(TouchPoint,Layout.Jump))LeaveStern();
@@ -3168,6 +3248,7 @@ void ACryptHero::ReceiveCombatHit(float Rating,float Dexterity,ECryptDamage Elem
  if(Low) CryptSkills::Trigger(GetTraining(),Skill::Recovery,Block);
  const float Taken=FMath::Max(0.f,CryptCombat::Damage(Rating,GetArmorRating(),Element)*(1.f-Resist)-Blocked)*(WardTime>0.f?.6f:1.f);
  if(Taken>0.f && (bSpellBookOpen || bReagentShop))CloseBook();
+ if(Taken>0.f)CloseGuild();
  if(Inn.busy() && Taken>0.f)
  {
   // Interrupt the visit without taking the key or reviving a defeated hero.
@@ -3184,6 +3265,7 @@ void ACryptHero::ReceiveCombatHit(float Rating,float Dexterity,ECryptDamage Elem
   if(Low) TriggerSkill(Skill::Recovery,Source);
   return;
  }
+ StableHorse();
  EndBowAim(false);
  LeaveStern();
  if(IsSailing() && !bGuestSession)ReturnVessel();
@@ -3273,6 +3355,7 @@ float ACryptHero::ManaCost(int32 Index) const
 
 FString ACryptHero::CastIssue(int32 Index) const
 {
+ if(IsRiding())return TEXT("Dismount before casting.");
  if(!Spellcraft::known(Index))return TEXT("Unknown spell.");
  const auto& Art=Spellcraft::Spells[Index];
  if(Level<Art.level)return FString::Printf(TEXT("Reach level %d to learn this spell."),Art.level);
@@ -3860,7 +3943,7 @@ void ACryptHero::ToggleTorch()
 }
 void ACryptHero::UpdateTorch()
 {
- const bool bLit=bTorchEquipped && !IsClimbingStern() && MotionSkill==INDEX_NONE && !bSwimmingPool && !bBowAiming && !IsSeated() && !IsCastingMotion();
+ const bool bLit=bTorchEquipped && !IsRiding() && !IsClimbingStern() && MotionSkill==INDEX_NONE && !bSwimmingPool && !bBowAiming && !IsSeated() && !IsCastingMotion();
  if(!bLit)
  {
   if(TorchLight) TorchLight->SetVisibility(false);
@@ -3908,7 +3991,7 @@ void ACryptHero::UpdateTorch()
 void ACryptHero::UpdateGearVisuals()
 {
  // Free both palms without changing weapon ownership or attack stats.
- const bool HandsBusy=IsClimbingStern() || IsCastingMotion();
+ const bool HandsBusy=IsRiding() || IsClimbingStern() || IsCastingMotion();
  UpdateSwordVisual();
  if(SwordBlade)SwordBlade->SetHiddenInGame(HandsBusy);
  for(UStaticMeshComponent* Piece : {SwordVisual,WeaponHead,WeaponGrip})
@@ -4126,6 +4209,7 @@ void ACryptHero::BuyBomb()
 }
 void ACryptHero::UseBomb()
 {
+ if(IsRiding())return;
  if(IsSeated()) return;
  if(bInventoryOpen || BombCount<=0) { AppendEvent(TEXT("No bombs in backpack.")); return; }
  AActor* Seal=FindSecret();

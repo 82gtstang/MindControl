@@ -115,6 +115,7 @@ void ACryptHero::ResetSkillStrike()
 
 void ACryptHero::StartSkillStrike()
 {
+ if(IsRiding())return;
  using Skill=CryptSkills::Id;
  if(!AttackSlot.available(GetTraining()) || AttackCooldown>0.f || StrikeDuration>0.f ||
     IsSeated() || bInventoryOpen || bBowAiming || bSwimmingPool || SailingShip.IsValid() ||

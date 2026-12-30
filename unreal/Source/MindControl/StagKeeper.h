@@ -1,4 +1,5 @@
 #pragma once
+#include "TownLabels.h"
 
 #include "StagInn.h"
 #include "RavenMarket.h"
@@ -41,6 +42,7 @@ namespace StagInn
    return;
   }
   Person->Tags.Add(TEXT("StagInnkeeper"));
+  TownLabels::Register(Person,TownNames::Keeper,TEXT("Innkeeper"));
   Person->SetCanBeDamaged(false);
   auto* Body=Person->GetSkeletalMeshComponent();
   Body->SetCastShadow(true);

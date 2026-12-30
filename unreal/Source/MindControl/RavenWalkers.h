@@ -1,4 +1,5 @@
 #pragma once
+#include "TownLabels.h"
 #include "RavenBody.h"
 #include "RavenFootTraffic.h"
 #include "Animation/AnimSequence.h"
@@ -36,6 +37,8 @@ struct FStreetWalker
   Actor=Person;
   Person->Tags.Add(Watch?TEXT("TownPatrol"):TEXT("TownWalker"));
   Person->Tags.Add(FName(*Id));
+  static_assert(RavenPlan::WalkerCount==UE_ARRAY_COUNT(TownNames::Streets));
+  TownLabels::Register(Person,TownNames::Streets[Index],Watch?TEXT("Guard"):nullptr);
   Person->SetActorHiddenInGame(true);
   auto* Body=Person->GetSkeletalMeshComponent();
   Body->SetMobility(EComponentMobility::Movable);

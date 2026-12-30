@@ -1,6 +1,7 @@
 #include "CryptMobileHUD.h"
 #include "CryptHero.h"
 #include "CryptGameMode.h"
+#include "TownLabels.h"
 #include "BookTexture.h"
 #include "Async/Async.h"
 #include "CryptAbilities.h"
@@ -10,6 +11,8 @@
 #include "CryptDungeons.h"
 #include "CryptHudLayout.h"
 #include "TravelMapLayout.h"
+#include "StableSites.h"
+#include "GuildHall.h"
 #include "HAL/PlatformTime.h"
 #include "CryptWorldLayout.h"
 #include "FrontierTownPlan.h"
@@ -389,6 +392,55 @@ void ACryptMobileHUD::DrawHUD()
   DrawGrimoire(*Hero,W,H);
   return;
  }
+ if(Hero->GuildDesk!=INDEX_NONE)
+ {
+  const GuildJobs::Board Desk(W,H);
+  const int32 Hall=Hero->GuildDesk;
+  const FString Town=Hall>=0 && Hall<Frontier::Count?
+   FString(UTF8_TO_TCHAR(Frontier::Towns[Hall].name)):FString(TEXT("Ravenshollow"));
+  const FLinearColor Navy(.013f,.031f,.052f,.99f),Parchment(.94f,.86f,.70f),Mint(.35f,.94f,.66f);
+  DrawRect(FLinearColor(.004f,.009f,.018f,.73f),0,0,W,H);
+  MenuFrame(Desk.x,Desk.y,Desk.w,Desk.h,Navy,Gold);
+  UFont* Font=GEngine?GEngine->GetMediumFont():nullptr;
+  const auto Letter=[&](const FString& Text,double X,double Y,double Width,double Height,FLinearColor Tint,bool bCenter=false)
+  {
+   float TW=0.f,TH=0.f;
+   GetTextSize(Text,TW,TH,Font,1.f);
+   const float Fit=FMath::Min(float(Desk.w*Width)/FMath::Max(1.f,TW),float(Desk.h*Height)/FMath::Max(1.f,TH));
+   DrawText(Text,Tint,Desk.x+Desk.w*X-(bCenter?TW*Fit*.5:0.),Y-TH*Fit*.5,Font,Fit,false);
+  };
+  Letter(Town+TEXT(" Guild Hall"),.036,Desk.y+.073*Desk.h,.51,.072,Gold);
+  Letter(FString::Printf(TEXT("Guild clerk   /   %s"),GuildHall::Clerk(Hall)),.763,Desk.y+.075*Desk.h,.407,.044,Parchment,true);
+  for(int32 I=0;I<CryptQuests::Count;++I)
+  {
+   const auto& Job=CryptQuests::Data[I];
+   const auto Stage=Hero->JobStage(I);
+   const bool bHere=Stage==GuildJobs::Return && Hero->IsJobIssuer(I,Hall);
+   const bool bSelected=I==Hero->GuildSelection;
+   const double Top=Desk.top(I),A=Top+.31*Desk.row,B=Top+.69*Desk.row;
+   const FLinearColor Accent=bHere?Mint:bSelected?Gold:Bronze;
+   DrawRect(bSelected?FLinearColor(.152f,.085f,.031f):FLinearColor(.032f,.063f,.089f),
+            Desk.x+.016*Desk.w,Top+.025*Desk.row,.968*Desk.w,.95*Desk.row);
+   if(bSelected)DrawRect(Accent,Desk.x+.016*Desk.w,Top+.025*Desk.row,.006*Desk.w,.95*Desk.row);
+   Letter(Job.Title,.034,A,.283,.043,Gold);
+   Letter(Job.Giver,.034,B,.283,.035,Parchment);
+   Letter(Job.Objective,.337,A,.407,.039,FLinearColor::White);
+   const bool bAssigned=Stage==GuildJobs::Objective || Stage==GuildJobs::Return;
+   const FString Terms=bAssigned?FString::Printf(TEXT("Return to %s"),*Hero->JobReturnName(I)):
+    Stage==GuildJobs::Done?FString(TEXT("Reward received")):FString(TEXT("Turn in at this hall"));
+   Letter(Terms,.337,B,.407,.035,bHere?Mint:Parchment);
+   const TCHAR* Decision=Stage==GuildJobs::Available?TEXT("Accept"):
+    Stage==GuildJobs::Objective?TEXT("In progress"):
+    Stage==GuildJobs::Done?TEXT("Complete"):bHere?TEXT("Turn in"):TEXT("Return elsewhere");
+   Letter(Decision,.864,A,.207,.043,bHere?Mint:Stage==GuildJobs::Available?Gold:Parchment,true);
+   FString Reward=FString::Printf(TEXT("%d gold"),Job.Treasure);
+   if(Job.Reward!=ECryptWeapon::Unarmed)Reward+=FString::Printf(TEXT(" + %s"),WeaponName(Job.Reward));
+   Letter(Reward,.864,B,.207,.036,Gold,true);
+  }
+  Letter(TEXT("Tap a job or use Up / Down and Interact"),.5,Desk.y+.895*Desk.h,.93,.039,Gold,true);
+  Letter(TEXT("Tap outside the board to close"),.5,Desk.y+.948*Desk.h,.93,.034,Parchment,true);
+  return;
+ }
  if(Hero->bRavenLiftOpen)
  {
   const RavenTravel::Panel Lift(W,H);
@@ -422,6 +474,28 @@ void ACryptMobileHUD::DrawHUD()
  }
  // North is +X. Both scales use the same live roads, footprints, quest targets and walls.
  const auto HeroPosition=Hero->GetActorLocation();
+ if(auto* PC=GetOwningPlayerController(); PC && !Hero->bInventoryOpen && !Hero->IsSeated() &&
+    !Hero->IsBowAiming() && Hero->MapGesture.page==TravelMap::Page::Closed)
+ {
+  const double Now=GetWorld()->GetTimeSeconds();
+  if(Now>=NextResidentCheck)
+  {
+   NextResidentCheck=Now+.2;
+   TownLabels::Select(PC,Hero,W,H,LabelResident,ResidentCaption);
+  }
+  FVector Top;
+  FVector2D Pin;
+  if(TownLabels::Project(PC,LabelResident.Get(),W,H,Top,Pin))
+  {
+   UFont* Font=GEngine?GEngine->GetMediumFont():nullptr;
+   float TW=0.f,TH=0.f;
+   GetTextSize(ResidentCaption,TW,TH,Font,1.f);
+   const float Fit=FMath::Min(.26f*W/FMath::Max(TW,1.f),17.f*S/FMath::Max(TH,1.f));
+   const float X=Pin.X-.5f*TW*Fit,Y=Pin.Y-TH*Fit-6.f*S;
+   Frame(X-7*S,Y-3*S,TW*Fit+14*S,TH*Fit+6*S,Ink,Bronze);
+   DrawText(ResidentCaption,Gold,X,Y,Font,Fit,false);
+  }
+ }
  if(const auto* Ally=Hero->Partner(); Ally && !Hero->bInventoryOpen && !Hero->IsSeated() &&
     Hero->MapGesture.page==TravelMap::Page::Closed)
  {
@@ -451,6 +525,75 @@ void ACryptMobileHUD::DrawHUD()
  const FString PinStatus=bPinned?FString(TEXT("PINNED   /   Tap map to close")):
   FString::Printf(TEXT("Keep holding   /   %d s to pin"),RemainingSeconds);
  const TCHAR* PinHint=*PinStatus;
+  const auto Bearing=[](double X,double Y)
+  {
+   const TCHAR* Names[]={TEXT("N"),TEXT("NE"),TEXT("E"),TEXT("SE"),TEXT("S"),TEXT("SW"),TEXT("W"),TEXT("NW")};
+   return Names[(FMath::RoundToInt(std::atan2(Y,X)*4./PI)+8)%8];
+  };
+  const auto Range=[&](double X,double Y,double Cm)
+  {
+   const TCHAR* Dir=Bearing(X-HeroPosition.X,Y-HeroPosition.Y);
+   return Cm<100000.?FString::Printf(TEXT("%d m  %s"),int32(FMath::RoundToInt(Cm/100.)),Dir):
+                     FString::Printf(TEXT("%.1f km  %s"),Cm/100000.,Dir);
+  };
+ // One live list per HUD pass. A quest with several pickups has one
+ // destination on the realm chart, but every remaining pickup on foot.
+ TArray<FCryptQuestMarker> MapGoals;
+ if(Chart==INDEX_NONE && !Hero->bInventoryOpen && !Hero->IsBowAiming())Hero->GetQuestMapMarkers(MapGoals);
+ MapGoals.RemoveAll([](const FCryptQuestMarker& M)
+ {
+  return M.QuestIndex<0 || M.QuestIndex>=CryptQuests::Count || M.Stage>2 || M.Location.ContainsNaN();
+ });
+ const FCryptQuestMarker* Routes[CryptQuests::Count]={};
+ const FCryptQuestMarker* Tracked=nullptr;
+ const FCryptQuestMarker* Offer=nullptr;
+ const auto GoalDistance=[&](const FCryptQuestMarker& M){return FVector::DistSquared2D(M.Location,HeroPosition);};
+ for(const auto& M:MapGoals)
+ {
+  if(M.Stage==0)
+  {
+   if(GoalDistance(M)<FMath::Square(9000.) && (!Offer || GoalDistance(M)<GoalDistance(*Offer)))Offer=&M;
+   continue;
+  }
+  auto& Best=Routes[M.QuestIndex];
+  if(!Best || GoalDistance(M)<GoalDistance(*Best))Best=&M;
+  if(!Tracked || GoalDistance(M)<GoalDistance(*Tracked))Tracked=&M;
+ }
+ const auto GoalColor=[&](const FCryptQuestMarker& M)
+ {
+  return M.Stage==2?FLinearColor(.32f,1.f,.49f):M.Stage==1?FLinearColor(1.f,.61f,.07f):Gold;
+ };
+ const auto GoalLabel=[&](const FCryptQuestMarker& M)
+ {
+  const auto& Quest=CryptQuests::Data[M.QuestIndex];
+  if(M.Stage==1)return FString(Quest.Title);
+  return M.Stage==2?FString::Printf(TEXT("Return to %s"),*Hero->JobReturnName(M.QuestIndex)):FString::Printf(TEXT("Talk to %s"),Quest.Giver);
+ };
+ const auto GoalRoute=[&](const FCryptQuestMarker& M)
+ {
+  return Range(M.Location.X,M.Location.Y,FMath::Sqrt(GoalDistance(M)));
+ };
+ const auto MapBadge=[&](FVector2D V,float Radius,const FString& Symbol,FLinearColor Color)
+ {
+  Canvas->K2_DrawPolygon(nullptr,V,FVector2D(Radius,Radius),12,Color);
+  Canvas->K2_DrawPolygon(nullptr,V,FVector2D(.81*Radius,.81*Radius),12,Ink);
+  float TW=0,TH=0;GetTextSize(Symbol,TW,TH,nullptr,1.f);
+  const float Fit=FMath::Min(1.21f*Radius/FMath::Max(TW,1.f),1.55f*Radius/FMath::Max(TH,1.f));
+  DrawText(Symbol,Color,V.X-.5f*TW*Fit,V.Y-.5f*TH*Fit,nullptr,Fit,false);
+ };
+ const auto GoalBadge=[&](FVector2D V,float Radius,const FCryptQuestMarker& M)
+ {
+  const FString Symbol=M.Stage==0?FString(TEXT("!")):M.Stage==2?FString(TEXT("?")):FString::FromInt(M.QuestIndex+1);
+  MapBadge(V,Radius,Symbol,GoalColor(M));
+ };
+ const auto HallReady=[&](Frontier::Point Site)
+ {
+  for(const auto* Goal:Routes)
+   if(Goal && Goal->Stage==2 && Frontier::Span({Goal->Location.X,Goal->Location.Y},Site)<600.)return true;
+  return false;
+ };
+ const FLinearColor ReturnGreen(.32f,1.f,.49f);
+ const FLinearColor GuildBlue(.48f,.83f,1.f),StableTan(1.f,.77f,.41f);
  const auto RavenCompass=[&](bool bAtPoker,bool bAtlas=false)
  {
   const float R=PaperMap.radius,Inner=R-7*S;
@@ -718,7 +861,9 @@ void ACryptMobileHUD::DrawHUD()
    Pin(Planned(RavenPlan::Shops[2]),TEXT("Sorcerer"),134,-98,0,Shop);
    Pin(Planned(RavenPlan::Store),TEXT("General Store"),178,-115,2,Shop);
    Pin(At(CryptWorld::InnX,CryptWorld::InnY),TEXT("Stag Inn"),120,-14,-41,Key);
-   Pin(Planned(RavenPlan::Guild),TEXT("Guild Hall"),132,30,38,Service);
+   const auto GuildSpot=GuildHall::Marker(GuildHall::Raven),StableSpot=TownStables::Marker(TownStables::Raven);
+   Pin(At(GuildSpot.x,GuildSpot.y),HallReady(GuildSpot)?TEXT("Guild return"):TEXT("Guild Hall"),146,30,38,Service);
+   Pin(At(StableSpot.x,StableSpot.y),TEXT("Stables"),106,92,26,Service);
    Pin(Planned(RavenPlan::Temple),TEXT("Temple"),108,4,-38,Key);
    Pin(Square,TEXT("Market"),105,-95,-27,Key);
    Pin(Pub,TEXT("Gilded Crown"),168,118,29,Key);
@@ -757,14 +902,21 @@ void ACryptMobileHUD::DrawHUD()
     }
    }
   }
-  TArray<FCryptQuestMarker> Markers;
-  Hero->GetQuestMapMarkers(Markers);
-  for(const auto& M:Markers)
+  if(!bAtlas)
   {
-   if(!TravelMap::InRaven(M.Location.X,M.Location.Y)) continue;
+   const auto GuildSpot=GuildHall::Marker(GuildHall::Raven),StableSpot=TownStables::Marker(TownStables::Raven);
+   const auto G=At(GuildSpot.x,GuildSpot.y),B=At(StableSpot.x,StableSpot.y);
+   const bool bReady=HallReady(GuildSpot);
+   if(Inside(G,10*K))MapBadge(G,9*K,bReady?TEXT("G?"):TEXT("G"),bReady?ReturnGreen:GuildBlue);
+   if(Inside(B,10*K))MapBadge(B,9*K,TEXT("S"),StableTan);
+  }
+  for(const auto& M:MapGoals)
+  {
+   if(!TravelMap::InRaven(M.Location.X,M.Location.Y))continue;
+   if(M.Stage==2 && Frontier::Span({M.Location.X,M.Location.Y},GuildHall::Marker(GuildHall::Raven))<600.)continue;
    const auto V=At(M.Location.X,M.Location.Y);
-   if(!Inside(V,8*K)) continue;
-   Disk(V,(bAtlas?8:4)*K,Sepia);Disk(V,(bAtlas?5:2.5f)*K,Gold);
+   const float Radius=(bAtlas?14.f:8.f)*K;
+   if(Inside(V,Radius))GoalBadge(V,Radius,M);
   }
   if(const auto* Ally=Hero->Partner())
   {
@@ -1273,7 +1425,7 @@ void ACryptMobileHUD::DrawHUD()
   Button(Layout.Interact,EIcon::Talk,TEXT("LET GO"));
   return;
  }
- if(!Hero->bInventoryOpen)
+ if(!Hero->bInventoryOpen && !Hero->IsRiding())
  {
   const float R=Layout.Radius;
   Button(Layout.Attack,WeaponIcon(Hero->EquippedWeapon),Hero->IsBowAiming()?TEXT("RELEASE"):TEXT("ATTACK"),Strength>.1f || Hero->IsBowAiming());
@@ -1415,7 +1567,7 @@ void ACryptMobileHUD::DrawHUD()
    DrawText(Encounter[I],FLinearColor::White,BarX,(86+17*I)*S,nullptr,.92f*S,false);
  }
  Button(Layout.Bag,EIcon::Bag,TEXT("BAG"),Hero->bInventoryOpen);
- if(!Hero->bInventoryOpen && !Hero->IsBowAiming())
+ if(!Hero->bInventoryOpen && !Hero->IsBowAiming() && !Hero->IsRiding())
  {
   // Existing inventory art and actual owned items; never invent potion stocks.
   const int32 ArtSlots[]={0,2,9,8,10,11,5,INDEX_NONE,INDEX_NONE};
@@ -1762,17 +1914,6 @@ void ACryptMobileHUD::DrawHUD()
   {
    return Frontier::Span({HeroPosition.X,HeroPosition.Y},{X,Y});
   };
-  const auto Bearing=[](double X,double Y)
-  {
-   const TCHAR* Names[]={TEXT("N"),TEXT("NE"),TEXT("E"),TEXT("SE"),TEXT("S"),TEXT("SW"),TEXT("W"),TEXT("NW")};
-   return Names[(FMath::RoundToInt(std::atan2(Y,X)*4./PI)+8)%8];
-  };
-  const auto Range=[&](double X,double Y,double Cm)
-  {
-   const TCHAR* Dir=Bearing(X-HeroPosition.X,Y-HeroPosition.Y);
-   return Cm<100000.?FString::Printf(TEXT("%d m  %s"),int32(FMath::RoundToInt(Cm/100.)),Dir):
-                     FString::Printf(TEXT("%.1f km  %s"),Cm/100000.,Dir);
-  };
   double Closest=EldenChart::SpanY;
   FString Nearest,Route;
   bool bNearKeep=false;
@@ -1828,6 +1969,54 @@ void ACryptMobileHUD::DrawHUD()
    TownPin(Frontier::Castles[0],TEXT("Northwind Castle"),7);
    TownPin(Frontier::Castles[1],TEXT("Sunderfall Castle"),9);
   }
+  if(bInTown)
+  {
+   const auto GuildPin=OnAtlas(GuildHall::Marker(Ward)),StablePin=OnAtlas(TownStables::Marker(Ward));
+   const bool bReady=HallReady(GuildHall::Marker(Ward));
+   if(Inside(GuildPin,D*.049))MapBadge(GuildPin,D*.049f,bReady?TEXT("G?"):TEXT("G"),bReady?ReturnGreen:GuildBlue);
+   if(Inside(StablePin,D*.042))MapBadge(StablePin,D*.042f,TEXT("S"),StableTan);
+  }
+  if(!bShowWorld)
+  {
+   for(const auto& M:MapGoals)
+   {
+    if(!bInTown && (M.Stage==0 || &M!=Routes[M.QuestIndex]))continue;
+    if(bInTown && M.Stage==2 && Frontier::Span({M.Location.X,M.Location.Y},GuildHall::Marker(Ward))<600.)continue;
+    const auto V=OnAtlas({M.Location.X,M.Location.Y});
+    if(Inside(V,D*.041))GoalBadge(V,D*.041f,M);
+   }
+  }
+  else
+  {
+   // Most valley objectives fall in a single realm pixel. Draw separate
+   // numbered tabs with fine leader lines, away from the capital label.
+   int32 Used=0;
+   FVector2D Placed[CryptQuests::Count];
+   for(const auto* Goal:Routes)
+   {
+    if(!Goal)continue;
+    const auto Pin=OnAtlas({Goal->Location.X,Goal->Location.Y});
+    if(!Inside(Pin,0.))continue;
+    const double SideSign=Pin.X>C.X+D*.26?-1.:1.;
+    const double DropSign=Pin.Y>C.Y+ChartH*.36?-1.:1.;
+    auto TabPos=Pin+FVector2D(SideSign*.043*D,DropSign*.044*D);
+    for(int32 J=0;J<Used;++J)
+     if((TabPos-Placed[J]).SizeSquared()<FMath::Square(.032*D))TabPos.X=Placed[J].X+SideSign*.035*D;
+    if(!Inside(TabPos,.017*D))TabPos=Pin-FVector2D(.033*D,.032*D);
+    Placed[Used]=TabPos;
+    const auto Color=GoalColor(*Goal);
+    Stroke(Pin,TabPos,Color,1.25f);
+    MapBadge(TabPos,D*.016f,FString::FromInt(Goal->QuestIndex+1),Color);
+    const double RowHeight=H*.033;
+    const auto Readout=C+FVector2D((Used%2?1.:-1.)*D*.25,ChartH*.5+D*.053+RowHeight*(.5+Used/2));
+    DrawRect(Deep,Readout.X-D*.246,Readout.Y-.48*RowHeight,D*.492,.96*RowHeight);
+    const FString Destination=Goal->Stage==2?
+      FString::Printf(TEXT("%s  /  %s"),CryptQuests::Data[Goal->QuestIndex].Title,*Hero->JobReturnName(Goal->QuestIndex)):GoalLabel(*Goal);
+    AtlasText(FString::Printf(TEXT("%d  %s   /   %s"),Goal->QuestIndex+1,*Destination,*GoalRoute(*Goal)),
+              Readout,D*.47,RowHeight*.81,Color);
+    ++Used;
+   }
+  }
   int32 NearIsland=INDEX_NONE;
   if(!bInTown && Frontier::CoastDistance({HeroPosition.X,HeroPosition.Y})>-5000.)
    for(int32 I=0;I<UE_ARRAY_COUNT(CryptWorld::Islands);++I)
@@ -1877,12 +2066,24 @@ void ACryptMobileHUD::DrawHUD()
    {
     ActionLabel(Label,Origin+FVector2D(D+Column*.5f,V*Size.Y),Column*.92f,Size.Y*.135f,Tint);
    };
-   Row(.16f,bInTown?TEXT("Arrived"):NearIsland==INDEX_NONE?(bNearKeep?TEXT("Castle"):TEXT("Nearest town")):
+   Row(.16f,bInTown?TEXT("In town"):NearIsland==INDEX_NONE?(bNearKeep?TEXT("Castle"):TEXT("Nearest town")):
                    NearIsland==Frontier::BeaconIsle?TEXT("Lighthouse"):TEXT("Nearest isle"),Gold);
    Row(.31f,Nearest,FLinearColor::White);
-   if(bInTown && Closest>=1950.) Row(.47f,TEXT("To market"),Gold);
-   Row(bInTown?.61f:.52f,Route,FLinearColor::White);
-   if(!bInTown) Row(.67f,FString::Printf(TEXT("Facing %s"),Bearing(Forward.X,Forward.Y)),Gold);
+   if(Tracked)
+   {
+    Row(.48f,GoalLabel(*Tracked),GoalColor(*Tracked));
+    Row(.65f,GoalRoute(*Tracked),FLinearColor::White);
+   }
+   else if(bInTown)
+   {
+    Row(.48f,TEXT("G Guild  S Stables"),StableTan);
+    Row(.65f,Route,FLinearColor::White);
+   }
+   else
+   {
+    Row(.52f,Route,FLinearColor::White);
+    Row(.67f,FString::Printf(TEXT("Facing %s"),Bearing(Forward.X,Forward.Y)),Gold);
+   }
    Row(.84f,TEXT("Hold for world"),Gold);
   }
  }
@@ -2019,17 +2220,32 @@ void ACryptMobileHUD::DrawHUD()
  if(bOverview) Landmark(FVector2D(CryptWorld::RavenMarketX,0),TEXT("Ravenshollow"),7.f,EIcon::Town);
  DrawText(TEXT("N"),FLinearColor::White,Origin.X+9*S,Origin.Y+4*S,nullptr,.9f*S,false);
 
- TArray<FCryptQuestMarker> Markers;
- Hero->GetQuestMapMarkers(Markers);
- for(const FCryptQuestMarker& Marker : Markers)
+ const auto VillageStable=TownStables::Marker(TownStables::Original);
+ if(!bOverview)MapBadge(ToMap(FVector(VillageStable.x,VillageStable.y,0)),8*S,TEXT("S"),StableTan);
+ for(const auto& M:MapGoals)
  {
-  const FVector2D Point=ToMap(Marker.Location);
-  const FVector2D A=Point+FVector2D(0,-5*S),B=Point+FVector2D(5*S,0);
-  const FVector2D C=Point+FVector2D(0,5*S),D=Point+FVector2D(-5*S,0);
-  MapLine(A,B,Gold,1.5f);
-  MapLine(B,C,Gold,1.5f);
-  MapLine(C,D,Gold,1.5f);
-  MapLine(D,A,Gold,1.5f);
+  // MapPoint clamps distant positions. Cull them before projection, so
+  // a distant objective cannot be mistaken for one at the town wall.
+  const auto& L=M.Location;
+  if(bOverview?Frontier::Extent({L.X,L.Y})>ValleyLimit:
+      (L.X<CryptWorld::West || L.X>CryptWorld::East || L.Y<CryptWorld::South || L.Y>CryptWorld::North))continue;
+  if(bOverview && (M.Stage==0 || &M!=Routes[M.QuestIndex]))continue;
+  const auto V=ToMap(L);
+  if(!bOverview && M.Stage!=1)
+  {
+   // The five givers line the same short street, only four pixels apart.
+   // Fan their first names toward the interior instead of covering them.
+   const auto Tag=V+FVector2D(-56*S,(2-M.QuestIndex)*15*S);
+   const auto Color=GoalColor(M);
+   Stroke(V,Tag,Color,1.f);
+   DrawRect(Color,V.X-2*S,V.Y-2*S,4*S,4*S);
+   DrawRect(Ink,Tag.X-28*S,Tag.Y-8*S,56*S,16*S);
+   FString First=M.Stage==2?Hero->JobReturnName(M.QuestIndex):FString(CryptQuests::Data[M.QuestIndex].Giver);
+   int32 Comma=0;
+   if(First.FindChar(TCHAR(','),Comma))First=First.Left(Comma);
+   ActionLabel((M.Stage==2?FString(TEXT("? ")):FString(TEXT("! ")))+First,Tag,54*S,14*S,Color);
+  }
+  else GoalBadge(V,8*S,M);
  }
  const FVector Position=Hero->GetActorLocation();
  const FVector Forward=Hero->GetActorForwardVector();
@@ -2051,6 +2267,13 @@ void ACryptMobileHUD::DrawHUD()
 
  }
 
+ if(!bFrontier && !bCastleChart && Chart==INDEX_NONE && !bShowAtlas && (Tracked || Offer))
+ {
+  const auto& Guide=Tracked?*Tracked:*Offer;
+  const auto Center=Origin+FVector2D(Size.X*.5,Size.Y+13*S);
+  DrawRect(Ink,Origin.X,Center.Y-11*S,Size.X,22*S);
+  ActionLabel(GoalLabel(Guide)+TEXT("   /   ")+GoalRoute(Guide),Center,Size.X-10*S,17*S,GoalColor(Guide));
+ }
  if(Chart!=INDEX_NONE || (!bRaven && !bCastleChart && !bShowAtlas))
   DrawMapEdge(Origin.X,Origin.Y,Size.X,Size.Y);
  if(bShowDepths) return;
@@ -2442,7 +2665,7 @@ void ACryptMobileHUD::DrawHUD()
   if(Hero->bInventoryOpen) return;
  }
 
- if(!bExpandedMap && !Hero->bInventoryOpen && !Hero->IsBowAiming() && !Hero->IsSeated())
+ if(!bExpandedMap && !Hero->bInventoryOpen && !Hero->IsBowAiming() && !Hero->IsSeated() && !Hero->IsRiding())
   DrawBookShortcut(*Hero,W,H);
  const auto& Log=Hero->GetEventLog();
  const int32 Offset=Hero->GetLogOffset();
@@ -2490,8 +2713,38 @@ void ACryptMobileHUD::DrawHUD()
  const FString Nearby=Hero->GetInteractionLabel();
  if(!Nearby.IsEmpty())
  {
-  Button(Layout.Interact,EIcon::Talk,TEXT("INTERACT"));
-  DrawText(Nearby,Gold,38*S,Layout.Interact.Y+Layout.Radius+6*S,nullptr,1.05f*S,false);
+  using HorseChoice=StableTrade::Action;
+  const HorseChoice HorsePrompt=Hero->HorseAction();
+  if(HorsePrompt==HorseChoice::None)
+  {
+   Button(Layout.Interact,EIcon::Talk,TEXT("INTERACT"));
+   DrawText(Nearby,Gold,38*S,Layout.Interact.Y+Layout.Radius+6*S,nullptr,1.05f*S,false);
+  }
+  else
+  {
+   const TCHAR* Verb=HorsePrompt==HorseChoice::Offer?TEXT("BUY HORSE"):
+    HorsePrompt==HorseChoice::Confirm?TEXT("CONFIRM"):
+    HorsePrompt==HorseChoice::Mount?TEXT("MOUNT"):
+    HorsePrompt==HorseChoice::Dismount?TEXT("DISMOUNT"):
+    HorsePrompt==HorseChoice::Collect?TEXT("COLLECT"):TEXT("STABLES");
+   const auto P=Layout.Interact;
+   const float R=Layout.Radius;
+   const auto Rim=HorsePrompt==HorseChoice::Confirm?ReturnGreen:HorsePrompt==HorseChoice::Short?Bronze:Gold;
+   Frame(P.X-R,P.Y-R,2*R,2*R,Ink,Rim);
+   // Open horseshoe with heel caps, within the standard interaction hit box.
+   const auto Shoe=[&](double A){return P+FVector2D(.48*std::sin(A),.55*std::cos(A)-.23)*R;};
+   for(int32 I=-6;I<6;++I)Stroke(Shoe(I*.39),Shoe((I+1)*.39),Rim,.155f*R/S);
+   for(double Side:{-1.,1.})
+   {
+    const auto Heel=Shoe(2.34*Side);
+    DrawRect(Rim,Heel.X-.14*R,Heel.Y-.076*R,.28*R,.15*R);
+   }
+   ActionLabel(Verb,P+FVector2D(0,.69*R),1.83f*R,.41f*R,FLinearColor::White);
+   const float DetailWidth=FMath::Min(340.f*S,.37f*W);
+   const auto Mid=P+FVector2D(1.14*R+.5*DetailWidth,0);
+   DrawRect(Ink,Mid.X-.5*DetailWidth,Mid.Y-.36*R,DetailWidth,.72*R);
+   ActionLabel(Nearby,Mid,DetailWidth-.22f*R,.5f*R,Rim);
+  }
  }
 
  TArray<FString> Entries;

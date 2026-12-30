@@ -1,4 +1,5 @@
 #include "CryptHero.h"
+#include "GuildHall.h"
 #include "CrewPlan.h"
 #include "FleetPlan.h"
 #include "Components/CapsuleComponent.h"
@@ -46,6 +47,7 @@ void SetCoopDoor(AActor& Seal,bool bOpen,bool bAnimate)
 
 void ACryptHero::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+ StableHorse();
  CoopLobby.Stop();
  CoopLink.Stop();
  CoopOnline.Stop();
@@ -158,7 +160,7 @@ void ACryptHero::SendSnapshot()
                    (IsSailing()?CoopNet::Aboard:0);
  Data.weapon=uint8(EquippedWeapon);
  const float Speed=GetVelocity().Size2D();
- const Motion Clip=IsClimbingStern()?Motion::Walk:IsSeated()?Motion::Sit:IsCastingMotion()?Motion::Cast:
+ const Motion Clip=IsRiding()?Motion::Ride:IsClimbingStern()?Motion::Walk:IsSeated()?Motion::Sit:IsCastingMotion()?Motion::Cast:
   (OceanActionTime>0 || StrikeDuration>0 || SkillStrike.active())?(bSwordEquipped?Motion::Sword:Motion::Attack):
   bSwimmingPool?(Speed>15.f?Motion::Swim:Motion::Float):
   GetCharacterMovement()->IsFalling()?Motion::Leap:Speed>210.f?Motion::Run:Speed>8.f?Motion::Walk:Motion::Idle;
@@ -173,7 +175,7 @@ void ACryptHero::SendSnapshot()
   for(const auto Id:OpenSecrets)Data.breaches|=CoopNet::bit(Id);
   Data.doors=(bCastlePassageOpen?CoopNet::Floor:0)|(bBookshelfOpen?CoopNet::Shelf:0)|
    (Prison.opened?CoopNet::Stone:0)|(Prison.locked?CoopNet::Locked:0);
-  for(int32 I=0;I<CryptQuests::Count;++I){Data.states[I]=QuestState[I];Data.counts[I]=uint8(QuestProgress[I]);}
+  for(int32 I=0;I<CryptQuests::Count;++I){Data.states[I]=QuestState[I];Data.issuers[I]=JobOrigins[I];Data.counts[I]=uint8(QuestProgress[I]);}
   for(const auto& Weak:CoopObjectives)
    if(auto* Obj=Weak.Get(); Obj && Obj->bCollected)Data.objectives|=CoopNet::objective(Obj->ObjectiveId);
   Data.foes.reserve(CoopEnemies.Num());
@@ -298,6 +300,13 @@ bool ACryptHero::SetPartnerPose(const CoopNet::Frame& Data)
  }
  using Motion=CoopNet::Motion;
  const auto Clip=Motion(P.clip);
+ // A partner's mount is cosmetic. No money or ownership crosses the link.
+ if(Clip==Motion::Ride && !bPartnerOnDeck)
+ {
+  if(!Other->IsRiding() && Other->DeliverHorse(PartnerAt-FVector(0,0,Other->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()),P.yaw))
+   Other->SetRiding(true);
+ }
+ else if(Other->IsRiding())Other->StableHorse();
  Other->bSwimmingPool=Clip==Motion::Swim || Clip==Motion::Float;
  // Match the transmitted walk pose to a rung in world space. This is
  // cosmetic only. A remote pose can never board, claim or move a hull.
@@ -329,6 +338,7 @@ bool ACryptHero::SetPartnerPose(const CoopNet::Frame& Data)
  UAnimSequence* Animation=Other->OceanIdle;
  switch(Clip)
  {
+  case Motion::Ride:
   case Motion::Idle:break;
   case Motion::Walk: Animation=Other->OceanWalk;break;
   case Motion::Run: Animation=Other->OceanRun;break;
@@ -463,7 +473,7 @@ void ACryptHero::ApplyCoopWorld(const CoopNet::Frame& Data,bool bInitial)
    }
    AppendEvent(Data.states[I]==2?Quest.Thanks:Quest.Offer);
   }
-  QuestState[I]=Data.states[I];QuestProgress[I]=Data.counts[I];
+  QuestState[I]=Data.states[I];JobOrigins[I]=Data.issuers[I];QuestProgress[I]=Data.counts[I];
  }
  for(const auto& Weak:CoopObjectives)
   if(auto* Obj=Weak.Get();Obj && Obj->ObjectiveId!=INDEX_NONE)
@@ -501,6 +511,11 @@ void ACryptHero::ReceiveVisit(CoopNet::Action Action,int32 Target)
   if(IsCrewHelm() && bPartnerOnDeck &&
      CrewPlan::accepts(SailingIndex(),Target,Visitor->GetHealth()>0.f,CannonReload(Side)))
    LaunchBroadside(Side);
+  return;
+ }
+ if(Action==Event::Talk && Target>=0 && Target<CryptQuests::Count && GuildHall::Nearest(PartnerAt)!=INDEX_NONE)
+ {
+  PresentJob(Target,GuildHall::Nearest(PartnerAt));
   return;
  }
  if(Action==Event::Stone)
@@ -542,12 +557,7 @@ void ACryptHero::ReceiveVisit(CoopNet::Action Action,int32 Target)
    AppendEvent(Quest.Objective);return;
   }
   if(Action!=Event::Talk || !Obj->bQuestGiver || I!=Target)continue;
-  if(QuestState[I]==0){QuestState[I]=1;AppendEvent(Quest.Offer);}
-  else if(QuestState[I]==1 && QuestProgress[I]>=Quest.Target)
-  {
-   QuestState[I]=2;ActiveWeaponMask|=1<<int32(Quest.Reward);
-   AddTreasure(Quest.Treasure);AddExperience(75);AppendEvent(Quest.Thanks);
-  }
+  PresentJob(I,INDEX_NONE);
   return;
  }
 }

@@ -1,4 +1,5 @@
 #pragma once
+#include "TownLabels.h"
 #include "CoreMinimal.h"
 #include "MarketLife.h"
 #include "RavenBody.h"
@@ -155,7 +156,12 @@ struct FCompany
  FPlayer People[Stalls];
  void Init(UWorld* World,FacingFn Offset)
  {
-  for(int32 I=0;I<Stalls;++I) People[I].Spawn(World,Offset,Staff[I],I,true);
+  static_assert(Stalls==UE_ARRAY_COUNT(TownNames::Sellers));
+  for(int32 I=0;I<Stalls;++I)
+  {
+   People[I].Spawn(World,Offset,Staff[I],I,true);
+   TownLabels::Register(People[I].Actor.Get(),TownNames::Sellers[I],TEXT("Merchant"));
+  }
  }
  void Perform(FVector Eye,double Clock,double Z)
  {

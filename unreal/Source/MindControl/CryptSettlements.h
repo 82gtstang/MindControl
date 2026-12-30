@@ -1,6 +1,9 @@
 #pragma once
+#include "TownLabels.h"
 
 #include "CryptWorldLayout.h"
+#include "StableSites.h"
+#include "GuildHall.h"
 #include "ProceduralMeshComponent.h"
 #include "FleetShip.h"
 #include "RavenGardens.h"
@@ -98,6 +101,11 @@ namespace CryptSettlements
   Merchant->AddActorWorldOffset(FVector(0,0,(Bounds.BoxExtent.Z-Bounds.Origin.Z)*Scale));
   Merchant->Tags.Add(TEXT("TownMerchant"));
   Merchant->Tags.Add(FName(*FString::FromInt(Id)));
+  if(Id==20)
+  {
+   TownLabels::Register(Merchant,TownNames::Merchant,TEXT("Merchant"));
+   return;
+  }
   auto* Label=NewObject<UTextRenderComponent>(Merchant);
   Merchant->AddInstanceComponent(Label);
   Label->SetupAttachment(Body);
@@ -813,6 +821,7 @@ namespace CryptSettlements
   {
    const bool bDetailed=MedievalMesh(L.Asset,FVector(L.X,L.Y,Ground));
    if(!bDetailed) Building(FVector(L.X,L.Y,Ground),L.W,L.D,L.Style,true);
+   if(L.Style==1 && !Doors.IsEmpty()) GuildHall::LocateRaven(Doors.Last().Threshold,Doors.Last().Outside);
    if(bDetailed && L.Style==2)
    {
     // Follow the actual imported entrance, keeping the lights along the
@@ -1603,7 +1612,9 @@ namespace CryptSettlements
   }
   std::vector<RavenPlan::Plot> DistrictPlots;
   for(const auto& B:PlotBounds) DistrictPlots.push_back({{B.Min.X,B.Min.Y},{B.Max.X,B.Max.Y}});
+  DistrictPlots.push_back(TownStables::RavenReservation());
   RavenPlan::Streets Streets(DistrictPlots);
+  DistrictPlots.push_back(GuildHall::RavenReservation());
   if(!Streets.Arteries()) UE_LOG(LogTemp,Warning,TEXT("Check Ravenshollow avenue access"));
   int32 Routed=0;
   for(const auto& Door:Doors)

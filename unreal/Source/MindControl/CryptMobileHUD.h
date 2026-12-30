@@ -23,6 +23,9 @@ private:
  void DrawMapDiamond(float CenterX,float CenterY,float Radius);
  UPROPERTY(Transient) TObjectPtr<UTexture2D> MapDiamond;
  CompassMotion::Follow CompassView;
+ TWeakObjectPtr<AActor> LabelResident;
+ FString ResidentCaption;
+ double NextResidentCheck=0.;
  UPROPERTY(Transient) TObjectPtr<class UTexture2D> RealmChart;
  bool bAtlasRequested=false;
  UPROPERTY() TObjectPtr<class UTexture2D> SpellView;

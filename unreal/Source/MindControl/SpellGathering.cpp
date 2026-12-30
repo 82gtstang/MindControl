@@ -34,7 +34,7 @@ void ACryptHero::TickSpellcraft(float DeltaSeconds)
  if(SwiftTime>0.f)
  {
   SwiftTime=FMath::Max(0.f,SwiftTime-DeltaSeconds);
-  if(SwiftTime<=0.f)GetCharacterMovement()->MaxWalkSpeed=520.f;
+  if(SwiftTime<=0.f && !IsRiding())GetCharacterMovement()->MaxWalkSpeed=520.f;
  }
  WardTime=FMath::Max(0.f,WardTime-DeltaSeconds);
  CleanTime=FMath::Max(0.f,CleanTime-DeltaSeconds);
