@@ -56,7 +56,7 @@ namespace NavalCombat
  static_assert(Guns==2);
  struct Launch { FVector Start,Velocity; };
  template<class Rounds>
- static bool SpawnVolley(UWorld* SeaWorld,AActor* Ship,const Launch (&GunsFired)[Guns],Rounds& Active)
+ static bool SpawnVolley(UWorld* SeaWorld,AActor* Ship,const Launch (&GunsFired)[Guns],Rounds& Active,bool bWarning=false)
  {
   AActor* Balls[Guns]{};
   for(int32 I=0;I<Guns;++I)
@@ -72,11 +72,51 @@ namespace NavalCombat
    auto& Round=Active.AddDefaulted_GetRef();
    Round.Ball=Balls[I];
    Round.Source=Ship;
+   Round.bWarning=bWarning;
    Round.Origin=Shot.Start;
    Round.Initial=Shot.Velocity;
    Round.WaterTime=NavalPlan::SeaTime(Shot.Velocity.Z,Shot.Start.Z-CryptWorld::SeaLevel);
    NavalEffects::Muzzle(SeaWorld,Shot.Start,Shot.Velocity.GetSafeNormal());
   }
+  return true;
+ }
+
+ static CoopNet::Frame PackVolley(int32 Index,int32 Side,const Launch (&Shots)[Guns])
+ {
+  CoopNet::Frame Volley;
+  Volley.kind=CoopNet::Kind::Volley;
+  Volley.target=uint32(Index);
+  Volley.effect=Side>0?1:0;
+  for(int32 I=0;I<NavalCombat::Guns;++I)
+  {
+   const FVector& P=Shots[I].Start;
+   const FVector& V=Shots[I].Velocity;
+   Volley.shots[I]={float(P.X),float(P.Y),float(P.Z),float(V.X),float(V.Y),float(V.Z)};
+  }
+  return Volley;
+ }
+
+ // Only the crimson patrol opens fire. Give the player an opportunity to
+ // evade, stun it or slip out of the arc, without ever disabling the helm.
+ template<class Rounds>
+ static bool OpenFire(UWorld* SeaWorld,AActor* Patrol,AActor* Target,int32 Side,
+                      Rounds& Active,CoopNet::Frame& Message)
+ {
+  const FVector Bow=Patrol->GetActorForwardVector();
+  const FVector Out=Patrol->GetActorRightVector()*double(Side);
+  const FVector Rail=Patrol->GetActorLocation()+Out*NavalPlan::Lip+
+   FVector::UpVector*(FleetPlan::Deck+NavalPlan::Height);
+  const FVector Mark=Target->GetActorLocation()+FVector(0.,0.,106.*Target->GetActorScale3D().Z);
+  Launch Shots[Guns];
+  for(int32 I=0;I<Guns;++I)
+  {
+   const FVector Start=Rail+Bow*NavalPlan::Stations[I];
+   const FVector Delta=Mark-Start;
+   const auto Aim=NavalPlan::Aim(Delta|Bow,Delta|Out,0.,0.,Delta.Z);
+   Shots[I]={Start,Bow*Aim.along+Out*Aim.outward+FVector::UpVector*Aim.up};
+  }
+  if(!SpawnVolley(SeaWorld,Patrol,Shots,Active,true))return false;
+  Message=PackVolley(CaptainWarning::Crimson,Side,Shots);
   return true;
  }
 }
@@ -151,24 +191,24 @@ void ACryptHero::LaunchBroadside(int32 Side)
  ReloadTime[Side>0?1:0]=float(NavalPlan::Reload);
  if(PunchSound) UGameplayStatics::PlaySoundAtLocation(this,PunchSound,Rail,MasterVolume*EffectsVolume,.5f);
  if(!bCoopActive)return;
- CoopNet::Frame Volley;
- Volley.kind=CoopNet::Kind::Volley;
- Volley.target=uint32(Index);
- Volley.effect=Side>0?1:0;
- for(int32 I=0;I<NavalCombat::Guns;++I)
- {
-  const FVector& P=Shots[I].Start;
-  const FVector& V=Shots[I].Velocity;
-  Volley.shots[I]={float(P.X),float(P.Y),float(P.Z),float(V.X),float(V.Y),float(V.Z)};
- }
- SendCoop(Volley);
+ SendCoop(NavalCombat::PackVolley(Index,Side,Shots));
 }
 
 void ACryptHero::ReplayBroadside(const CoopNet::Frame& Data)
 {
  auto* Vessel=SailingShip.Get();
  if(!Vessel || !bCoopActive || !bGuestSession || bLeaving || Data.kind!=CoopNet::Kind::Volley ||
-    Data.effect>1 || Data.target>=CoopNet::ShipCount || int32(Data.target)!=SailingIndex())return;
+    Data.effect>1 || Data.target>=CoopNet::ShipCount)return;
+ const bool bIncoming=int32(Data.target)!=SailingIndex();
+ if(bIncoming)
+ {
+  // Only the host can send a Volley. An enemy volley originates at the
+  // patrol's own hull, never spends the guest's reload and cannot claim it.
+  auto* Mode=GetWorld()->GetAuthGameMode<ACryptGameMode>();
+  if(Data.target!=CaptainWarning::Crimson || !Mode || !Mode->Fleet.IsValidIndex(CaptainWarning::Crimson))return;
+  Vessel=Mode->Fleet[CaptainWarning::Crimson].Ship.Get();
+  if(!Vessel || Vessel->ActorHasTag(TEXT("ClaimedShip")))return;
+ }
  NavalCombat::Launch Shots[NavalCombat::Guns];
  for(int32 I=0;I<NavalCombat::Guns;++I)
  {
@@ -177,8 +217,8 @@ void ACryptHero::ReplayBroadside(const CoopNet::Frame& Data)
   if(Shots[I].Start.Z<=CryptWorld::SeaLevel ||
      FVector::DistSquared(Shots[I].Start,Vessel->GetActorLocation())>FMath::Square(4000.))return;
  }
- ReloadTime[Data.effect]=float(NavalPlan::Reload);
- if(!NavalCombat::SpawnVolley(GetWorld(),Vessel,Shots,FlyingShots))return;
+ if(!bIncoming)ReloadTime[Data.effect]=float(NavalPlan::Reload);
+ if(!NavalCombat::SpawnVolley(GetWorld(),Vessel,Shots,FlyingShots,bIncoming))return;
  if(PunchSound)UGameplayStatics::PlaySoundAtLocation(this,PunchSound,Shots[0].Start,MasterVolume*EffectsVolume,.5f);
 }
 
@@ -192,8 +232,36 @@ void ACryptHero::ClearCannonballs()
 void ACryptHero::UpdateCannonballs(float DeltaSeconds)
 {
  for(float& Remaining:ReloadTime) Remaining=FMath::Max(0.f,Remaining-DeltaSeconds);
- if(FlyingShots.IsEmpty() || DeltaSeconds<=0.f) return;
+ if(DeltaSeconds<=0.f)return;
  UWorld* SeaWorld=GetWorld();
+ if(auto* Mode=SeaWorld->GetAuthGameMode<ACryptGameMode>();Mode && Mode->Fleet.IsValidIndex(CaptainWarning::Crimson))
+ {
+  auto& Encounter=Mode->CrimsonEncounter;
+  const auto& Watch=Mode->Fleet[CaptainWarning::Crimson];
+  auto* Patrol=Watch.Ship.Get();
+  auto* Ours=SailingShip.Get();
+  const bool bSpotted=Patrol && !IsClimbingStern() && GetSneakShip()==Patrol && !IsVeiled() &&
+    !Patrol->ActorHasTag(TEXT("ClaimedShip")) && !bLeaving && Health>0.f;
+  const bool bExposed=Ours && Patrol && Patrol!=Ours && Watch.Route==0 &&
+    !Patrol->ActorHasTag(TEXT("ClaimedShip")) && !bLeaving && Health>0.f &&
+    !IsSneakingAboard() && !IsClimbingStern();
+  const bool bReading=bInventoryOpen || bSpellBookOpen || bReagentShop || bBowAiming || IsPreviewingSkill();
+  const FVector Gap=bExposed?Ours->GetActorLocation()-Patrol->GetActorLocation():FVector::ZeroVector;
+  Encounter.advance(bExposed || bSpotted,Gap.SizeSquared2D(),bReading?0.:DeltaSeconds);
+  if(bExposed && !bReading && !bGuestSession)
+  {
+   const int32 Side=Encounter.openingSide(Gap|Patrol->GetActorForwardVector(),Gap|Patrol->GetActorRightVector(),
+                                        SeaWorld->GetTimeSeconds()<Watch.StoppedUntil);
+   CoopNet::Frame Warning;
+   if(Side && NavalCombat::OpenFire(SeaWorld,Patrol,Ours,Side,FlyingShots,Warning))
+   {
+    Encounter.fired=true;
+    if(PunchSound)UGameplayStatics::PlaySoundAtLocation(this,PunchSound,Patrol->GetActorLocation(),MasterVolume*EffectsVolume,.5f);
+    if(bCoopActive)SendCoop(Warning);
+   }
+  }
+ }
+ if(FlyingShots.IsEmpty())return;
  for(int32 I=FlyingShots.Num()-1;I>=0;--I)
  {
   auto& Round=FlyingShots[I];
@@ -226,6 +294,7 @@ void ACryptHero::UpdateCannonballs(float DeltaSeconds)
    Ball->SetActorLocationAndRotation(Last,Tangent.Rotation());
    continue;
   }
+  const bool bWarningRound=Round.bWarning;
   Ball->Destroy();
   FlyingShots.RemoveAtSwap(I);
   if(!bSolid)
@@ -236,6 +305,13 @@ void ACryptHero::UpdateCannonballs(float DeltaSeconds)
   }
   NavalEffects::Hit(SeaWorld,Contact.ImpactPoint);
   if(PunchSound) UGameplayStatics::PlaySoundAtLocation(this,PunchSound,Contact.ImpactPoint,MasterVolume*EffectsVolume,.74f);
+  // The opening salvo cannot stun a passing neutral vessel or award
+  // the crew a patrol hit for a round they did not fire.
+  if(bWarningRound)
+  {
+   if(IsSailing() && Contact.GetActor()==SailingShip.Get())AppendEvent(TEXT("The crimson patrol hit our hull!"));
+   continue;
+  }
   // The guest shows the impact. Only the host may stop a patrol.
   if(bGuestSession)continue;
   if(auto* Mode=SeaWorld->GetAuthGameMode<ACryptGameMode>())

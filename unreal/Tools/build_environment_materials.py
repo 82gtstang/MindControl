@@ -209,8 +209,12 @@ with TemporaryDirectory() as directory:
         "T_MovementRing": "56fedcaebafa8b2db2de480013e1c7a87694014b7db8a641c18cb59f991f1b4c"
     }
     ui_checksums["T_PokerReference"] = "19e8366f7fe0c30230192dcb3195dc774ab3e404ac5a52a7c6f99f9d70476c5c"
+    # A single, fully baked 8 by 8 atlas keeps the 3-second cue off the mobile video decoder.
+    ui_checksums["T_Captain01"] = "1453f8176a3d14d880dc7afbfaf64591809300e142752d7ae4837f5d0e731179"
     for ui_name, checksum in ui_checksums.items():
-        if ui_name == "T_PokerReference":
+        if ui_name == "T_Captain01":
+            payload = (ui_source / "T_Captain01.jpg").read_bytes()
+        elif ui_name == "T_PokerReference":
             payload = (ui_source / "T_PokerReference.png").read_bytes()
         else:
             chunks = sorted(ui_source.glob(ui_name + ".*.b64"))
@@ -219,7 +223,7 @@ with TemporaryDirectory() as directory:
             payload = base64.b64decode("".join(chunk.read_text(encoding="ascii").strip() for chunk in chunks), validate=True)
         if hashlib.sha256(payload).hexdigest() != checksum:
             raise RuntimeError("Approved UI texture checksum mismatch: " + ui_name)
-        ui_file = Path(directory) / (ui_name + ".png")
+        ui_file = Path(directory) / (ui_name + (".jpg" if ui_name == "T_Captain01" else ".png"))
         ui_file.write_bytes(payload)
         ui_task = unreal.AssetImportTask()
         ui_task.filename = str(ui_file)
@@ -233,6 +237,13 @@ with TemporaryDirectory() as directory:
         if not isinstance(imported_ui, unreal.Texture2D):
             raise RuntimeError("Could not import fantasy UI texture: " + ui_name)
         imported_ui.set_editor_property("never_stream", True)
+        if ui_name == "T_Captain01":
+            # No filtering across adjacent poses at lower screen resolutions.
+            enum = getattr(unreal, "TextureMipGenSettings", None)
+            no_mips = next((getattr(enum, item) for item in dir(enum)
+                            if item.replace("_", "").upper() == "TMGSNOMIPMAPS"), None)
+            if no_mips is not None:
+                imported_ui.set_editor_property("mip_gen_settings", no_mips)
         # UE Python enum spelling differs across engine releases. Prefer the
         # UI compression mode when exposed; default texture compression preserves
         # the alpha channel and is a valid fallback for mobile.

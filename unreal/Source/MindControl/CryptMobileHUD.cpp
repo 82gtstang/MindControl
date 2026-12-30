@@ -1,5 +1,6 @@
 #include "CryptMobileHUD.h"
 #include "CryptHero.h"
+#include "CryptGameMode.h"
 #include "BookTexture.h"
 #include "Async/Async.h"
 #include "CryptAbilities.h"
@@ -1267,12 +1268,40 @@ void ACryptMobileHUD::DrawHUD()
   const float K=FMath::Min(1.14f*S,FMath::Min(MaxWidth/FMath::Max(1.f,TW),MaxHeight/FMath::Max(1.f,TH)));
   DrawText(Text,Tint,P.X-TW*K*.5f,P.Y-TH*K*.5f,nullptr,K,false);
  };
+ if(Hero->IsClimbingStern())
+ {
+  Button(Layout.Interact,EIcon::Talk,TEXT("LET GO"));
+  return;
+ }
  if(!Hero->bInventoryOpen)
  {
   const float R=Layout.Radius;
   Button(Layout.Attack,WeaponIcon(Hero->EquippedWeapon),Hero->IsBowAiming()?TEXT("RELEASE"):TEXT("ATTACK"),Strength>.1f || Hero->IsBowAiming());
   if(!Hero->IsBowAiming())
   {
+   // The portrait has no touch target. Steering, loading and firing stay live.
+   if(Hero->IsSailing() || (Hero->GetSneakShip() && !Hero->IsVeiled()))
+   {
+    const auto* SeaMode=GetWorld()->GetAuthGameMode<ACryptGameMode>();
+    const int32 Tile=SeaMode?SeaMode->CrimsonEncounter.frame():INDEX_NONE;
+    if(Tile>=0)
+    {
+     if(!bTriedCaptainPortrait)
+     {
+      bTriedCaptainPortrait=true;
+      CaptainPortrait=LoadObject<UTexture2D>(nullptr,TEXT("/Game/Environment/MindControl/T_Captain01.T_Captain01"));
+     }
+     if(CaptainPortrait)
+     {
+      constexpr int32 Columns=CaptainWarning::Tiles;
+      constexpr float Span=1.f/Columns, Inset=1.f/2048.f;
+      const float D=FMath::Min(H*.265f,W*.19f),X=W*.5f-D*.5f,Y=H*.087f;
+      Frame(X-3*S,Y-3*S,D+6*S,D+6*S,Ink,Gold);
+      DrawTexture(CaptainPortrait.Get(),X,Y,D,D,(Tile%Columns)*Span+Inset,(Tile/Columns)*Span+Inset,
+                  Span-2.f*Inset,Span-2.f*Inset,FLinearColor::White,BLEND_Opaque);
+     }
+    }
+   }
    if(Hero->IsCrewHelm())
    {
     const auto HelmAt=(Layout.CastSpell+Layout.Jump)*.5;
@@ -2152,7 +2181,9 @@ void ACryptMobileHUD::DrawHUD()
      for(int32 Tier=0;Tier<3;++Tier)
       DrawRect(OnSword && Tier==Assigned.tier?FLinearColor::White:Rank>=CryptSkills::Gates[Tier]?Gold:Bronze,At(.482f+.029f*Tier,Y).X,
        P.Y-.030f*RowUnit,.020f*SW,.019f*RowUnit);
-     const FString Detail=FString::Printf(TEXT("%s  +%.1f%s%s"),UTF8_TO_TCHAR(Entry.Effect),
+     const FString Detail=Key==CryptSkills::Id::Balance?
+      FString::Printf(TEXT("Climb %d%%  /  Spin stamina saved %.1f%%"),SternBoarding::chance(Rank),Hero->GetTraining().Value(Key)):
+      FString::Printf(TEXT("%s  +%.1f%s%s"),UTF8_TO_TCHAR(Entry.Effect),
       Rank?Hero->GetTraining().Value(Key):Entry.Step,Flat?TEXT(""):TEXT("%"),Rank?TEXT(""):TEXT(" per rank"));
      Caption(Detail,At(WeaponSkill?.355f:.317f,Y+.018f*RowScale),WeaponSkill?.423f:.50f,.95f,FLinearColor::White,LineLimit);
      if(Trial)
@@ -2181,7 +2212,9 @@ void ACryptMobileHUD::DrawHUD()
      const int32 Rank=Hero->GetTraining().Ranks[I];
      const FString Trigger=WeaponSkill || MovementDetail?FString(UTF8_TO_TCHAR(Track.Trigger)):
       FString(MagicPage?TEXT("Spellbook  /  "):TEXT("Activates on  /  "))+UTF8_TO_TCHAR(Track.Trigger);
-     Caption(Trigger,At(.50f,.440f),.87f,1.06f,Gold);
+     const FString Activation=I==int32(CryptSkills::Id::Balance)?
+      FString::Printf(TEXT("Spin hit  /  Ladder success %d%% (+1 point per rank)"),SternBoarding::chance(Rank)):Trigger;
+     Caption(Activation,At(.50f,.440f),.87f,1.06f,Gold);
      for(int32 Tier=0;Tier<3;++Tier)
      {
       const auto& Power=Track.Tiers[Tier];

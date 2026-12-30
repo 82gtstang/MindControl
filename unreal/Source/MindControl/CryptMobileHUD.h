@@ -43,6 +43,8 @@ private:
  UPROPERTY() class UTexture2D* FantasyControls=nullptr;
  UPROPERTY() class UTexture2D* PokerReference=nullptr;
  bool bPokerReferenceChecked=false;
+ UPROPERTY(Transient) TObjectPtr<UTexture2D> CaptainPortrait;
+ bool bTriedCaptainPortrait=false;
  bool bFantasyControlsChecked=false;
  bool bSatchelTextureChecked=false;
  float SatchelOpen=0.f;

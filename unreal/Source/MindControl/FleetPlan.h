@@ -1,6 +1,7 @@
 #pragma once
 #include <cmath>
 #include <initializer_list>
+#include "CrewPlan.h"
 
 // Ship space is in centimetres, +X to the bow, zero at the waterline.
 // The route planner already keeps a 19 m hull clear of the sea bed.
@@ -32,6 +33,40 @@ inline constexpr bool Carrack(int number){return number==0 || number==4 || numbe
 inline constexpr bool Patrol(int number){return number==2 || number==3;}
 inline constexpr double Stern(int number){return Carrack(number)?431.:Patrol(number)?392.:348.;}
 inline constexpr double Bow(int number){return Carrack(number)?321.:Patrol(number)?357.:262.;}
+
+// One rope ladder on the starboard half of the transom. Offset it by one
+// gallery bay so a swimmer clears the rudder and the mizzen on the way up.
+constexpr double LadderX=-944., LadderY=90.4, LadderHalfGate=56.;
+constexpr double LadderLow=LadderY-LadderHalfGate, LadderHigh=LadderY+LadderHalfGate;
+constexpr double LadderRiseEnd=.76;
+inline constexpr double LadderRungStep(int /*ship*/){return 30.;} // world cm
+inline constexpr double LadderTime(int ship,double scale)
+{
+ return (Stern(ship)*scale+100.)/(180.*LadderRiseEnd);
+}
+
+// Return the capsule centre in ship space. The hull scales, the hero does
+// not. Climb outside the overhang until both feet clear the sill, then step
+// forward onto the actual raised collision deck, clear of the mast. Use the
+// same curve in reverse to descend. Clamp the ends for the last tick.
+inline V LadderPath(int ship,double progress,double scale,double halfHeight,double radius)
+{
+ const double x=LadderX-(radius+5.)/scale;
+ const double landing=Stern(ship)+(halfHeight+2.)/scale;
+ const double crest=landing+10./scale;
+ if(progress<=0.) return {x,LadderY,0.};
+ if(progress>=1.) return {-805.,LadderY,landing};
+ if(progress<LadderRiseEnd)
+ {
+  const double t=progress/LadderRiseEnd;
+  // Slow into the turn without making the entire climb ease in and out.
+  const double lift=t<.9?t:.95-5.*(1.-t)*(1.-t);
+  return {x,LadderY,crest*(lift/.95)};
+ }
+ const double t=(progress-LadderRiseEnd)/(1.-LadderRiseEnd);
+ const double step=t*t*(3.-2.*t);
+ return {x+(-805.-x)*step,LadderY,crest-(10./scale)*step};
+}
 }
 
 #include "MedievalRig.h"
@@ -59,12 +94,16 @@ void Build(int number,Emit face)
   {
    const V p=rim(i),q=rim(i+1);
    face(a+p,a+q,b+q*taper,b+p*taper,paint,finish);
-   if(sides>=6)
-   {
-    face(a,a+q,a+p,a+p,paint,finish);
-    face(b,b+p*taper,b+q*taper,b+q*taper,paint,finish);
-   }
   }
+  // Triangulate each end from the first rim point. Two fewer triangles
+  // per cap leave room for the ladder without increasing the mobile budget.
+  if(sides>=6)
+   for(int i=1;i<sides-1;++i)
+   {
+    const V p=rim(i),q=rim(i+1);
+    face(a+u,a+q,a+p,a+p,paint,finish);
+    face(b+u*taper,b+p*taper,b+q*taper,b+q*taper,paint,finish);
+   }
  };
 
  // A deep, clinker-built belly and rising ends. The old waterline and
@@ -182,14 +221,37 @@ void Build(int number,Emit face)
    const V l=rim[j],r=rim[(j+1)%4],n=(r-l).cross(Up).unit();
    const V baseL=V{l.x*.965,l.y*.72,Deck},baseR=V{r.x*.965,r.y*.72,Deck};
    face(baseL,baseR,r,l,planking,Timber);
-   rod(l,r,14.,Pitch);
-   rod(l-Up*19.,r-Up*19.,7.,cap);
    const int bays=j==3?5:(aft?5:4);
+   const bool transom=aft && j==1;
+   // Cut the sill, rails and adjacent timber panels at the same jambs as
+   // the collision boxes. The other four bays retain their rail and trim.
+   const auto edge=[&](V start,V end,int k)
+   {
+    const double t=transom && (k==1 || k==2)
+      ? (l.y-(k==1?LadderHigh:LadderLow))/(l.y-r.y) : k/double(bays);
+    return start+(end-start)*t;
+   };
+   const auto beam=[&](V from,V to)
+   {
+    rod(from,to,14.,Pitch);
+    rod(from-Up*19.,to-Up*19.,7.,cap);
+   };
+   if(transom)
+   {
+    beam(l,edge(l,r,1));
+    beam(edge(l,r,2),r);
+   }
+   else beam(l,r);
    const double height=patrol?117.:aft?103.:86.;
    for(int k=0;k<bays;++k)
    {
-    const V p=l+(r-l)*(k/double(bays)),q=l+(r-l)*((k+1.)/bays);
-    const V foot=baseL+(baseR-baseL)*(k/double(bays));
+    const V p=edge(l,r,k),q=edge(l,r,k+1);
+    if(transom && k==1)
+    {
+     rod(p,p+Up*height,7.,Pitch);
+     continue;
+    }
+    const V foot=edge(baseL,baseR,k);
     if(j!=3)
     {
      rod(foot,p,8.,Pitch);
@@ -236,6 +298,28 @@ void Build(int number,Emit face)
    const V rung=foot+(sill-foot)*(k/9.);
    rod(rung-Across*37.,rung+Across*37.,5.,wax);
   }
+ }
+ // Two pale hemp falls with contrasting oak treads. Scale the fittings
+ // inversely to the hull so the double-size flagship gets twice the rungs,
+ // not twice the step or grip span. The lowest tails stay in the water.
+ const double size=CrewPlan::scale(number);
+ const V ladder{LadderX,LadderY,Stern(number)},hemp{.69,.47,.23};
+ for(double side:{-1.,1.})
+ {
+  const V eye=ladder+Across*(side*34./size);
+  const V cleat{-930.,LadderY+side*LadderHalfGate,Stern(number)+32./size};
+  rod({eye.x,eye.y,-22./size},eye,3.6/size,hemp,5);
+  rod(eye,cleat,3.6/size,hemp,5);
+  for(double turn:{-4.,4.})
+  {
+   const V knot=cleat+Up*(turn/size);
+   rod(knot-Up*(3./size),knot+Up*(3./size),8.,hemp,5);
+  }
+ }
+ for(double drop=15.;drop<=Stern(number)*size+18.;drop+=LadderRungStep(number))
+ {
+  const V rung=ladder-Up*(drop/size);
+  rod(rung-Across*(34./size),rung+Across*(34./size),4./size,wax,4,1.,Timber);
  }
  // Sternpost rudder and side tiller. Keep the steering capsule on the
  // original deck and outside the tiller's sweep.

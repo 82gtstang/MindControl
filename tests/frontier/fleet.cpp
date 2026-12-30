@@ -29,6 +29,65 @@ void checkFlagship()
  assert(inlay[0]>.18 && inlay[0]<.25 && red>0 && dark>0);
 }
 
+void checkClimb(int ship)
+{
+ const double size=CrewPlan::scale(ship),height=Stern(ship);
+ constexpr double radius=42.,half=96.;
+ const auto at=[&](double t){return LadderPath(ship,t,size,half,radius);};
+ const V bottom=at(0.),crest=at(LadderRiseEnd),top=at(1.);
+ assert(bottom.z==0. && bottom.y==LadderY && (at(-.1)-bottom).squared()==0.);
+ assert(std::abs((LadderX-bottom.x)*size-radius-5.)<1.e-6);
+ assert((at(1.1)-top).squared()==0. && top.x>-922.+radius/size && top.x<-523.-radius/size);
+ assert(std::abs((top.z-height)*size-half-2.)<1.e-6 && top.z<crest.z);
+ assert(LadderTime(ship,size)>0.);
+ // Sample both phases, including the instant the feet clear the transom.
+ // The same curve supports descending, so it has to join without a snap.
+ V previous=bottom;
+ for(int i=1;i<=1000;++i)
+ {
+  const double t=i/1000.;
+  const V p=at(t);
+  assert((p-previous).squared()*size*size<4.5);
+  assert(p.y-radius/size>LadderLow+7. && p.y+radius/size<LadderHigh-7.);
+  assert(std::abs(p.y)>17.+radius/size); // mizzen and rudder
+  if(t<LadderRiseEnd)
+   assert(p.z>=previous.z && p.x+radius/size<LadderX);
+  else
+   assert(p.x>=previous.x && p.z>=height+half/size);
+  previous=p;
+ }
+}
+
+struct Boarding
+{
+ int ship;
+ int faces=0;
+ double lowest=1000.,highest=-1000.;
+ void measure(V a,V b,V c,V d,Finish finish)
+ {
+  const double size=CrewPlan::scale(ship);
+  const V middle=(a+b+c+d)*.25;
+  // Opposite corners of each tread are a full hand span apart. No
+  // adjacent post, wall panel or cap should bridge the opening above.
+  if(finish==Timber && std::abs(middle.x-LadderX)<3./size &&
+     std::abs(middle.y-LadderY)<.01 && std::abs(std::abs(c.y-a.y)*size-68.)<.01)
+  {
+   ++faces;
+   lowest=std::min(lowest,middle.z*size);
+   highest=std::max(highest,middle.z*size);
+  }
+  if(std::abs(middle.x+930.)<32. && middle.z>Stern(ship)+18./size)
+   assert(std::abs(middle.y-LadderY)>42./size);
+ }
+ void check() const
+ {
+  const double step=LadderRungStep(ship);
+  assert(faces%4==0 && faces>=44);
+  assert(std::abs(lowest)<step && highest>Stern(ship)*CrewPlan::scale(ship)-step);
+  assert(std::abs(highest-lowest-4.-step*(faces/4-1))<.01);
+ }
+};
+
 struct Castle
 {
  double height,area=0.;
@@ -75,6 +134,8 @@ int main()
  assert(Footing[1].aft<-375. && Footing[1].fore>-375.);
  for(int ship=0;ship<=Merchant;++ship)
  {
+  checkClimb(ship);
+  Boarding boarding{ship};
   Castle stern{Stern(ship)},bow{Bow(ship)};
   assert(stern.height>=Deck+200. && bow.height>=Deck+120.);
   if(Carrack(ship)) assert(stern.height>400.);
@@ -97,6 +158,7 @@ int main()
    if(finish==Lantern) ++lamps;
    if(finish==Timber && a.z==Deck && b.z==Deck && c.z==Deck && d.z==Deck) ++deck;
    if(a.x<-500.) stern.measure(a,b,c,d,finish);
+   if(a.x<-890.) boarding.measure(a,b,c,d,finish);
    if(a.x>500.) bow.measure(a,b,c,d,finish);
    if(finish==Hardware && std::abs(a.y)==NavalPlan::Lip && a.y==b.y && b.y==c.y && c.y==d.y)
    {
@@ -122,6 +184,7 @@ int main()
    }
   };
   Build(ship,check);
+  boarding.check();
   assert(stern.area>150000. && bow.area>95000. && stern.rail>12 && bow.rail>12);
   for(int bank=0;bank<2;++bank)
   {

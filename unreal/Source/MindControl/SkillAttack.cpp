@@ -159,6 +159,7 @@ void ACryptHero::StartSkillStrike()
  StrikeAge=0.f;
  StrikeDuration=Travel?MeleeMovement::motion(Id).duration:SkillAnimation::Duration;
  AttackCooldown=StrikeDuration+.10f;
+ StopSneaking();
  VeilTime=0.f;
  SkillStrike.reset();
  SkillStrike.action=AttackSlot;

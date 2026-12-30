@@ -481,7 +481,8 @@ void ACryptHero::Tick(float DeltaSeconds)
  }
  if(!bHeardPubWelcome && IsLocallyControlled()) TryPubWelcome();
  UpdateSailing(DeltaSeconds);
- UpdateSwimming(DeltaSeconds);
+ UpdateSternClimb(DeltaSeconds);
+ if(!IsClimbingStern())UpdateSwimming(DeltaSeconds);
  ApplyPrecisionMovement(DeltaSeconds);
  if(IsLocallyControlled())
  {
@@ -503,7 +504,7 @@ void ACryptHero::Tick(float DeltaSeconds)
   const float AudioSpeed=GetVelocity().Size();
   // Driven gaits trigger their sounds from the animated footfall below.
   const bool bUseStepTimer=(!OceanIdle || OceanActionTime>0.f) && !MeleeMovement::isMove(MotionSkill);
-  if(StepAudioTime<=0.f && AudioSpeed>20.f && (bSwimming || (bUseStepTimer && GetCharacterMovement()->IsMovingOnGround())))
+  if(!IsSneakingAboard() && StepAudioTime<=0.f && AudioSpeed>20.f && (bSwimming || (bUseStepTimer && GetCharacterMovement()->IsMovingOnGround())))
   {
    if(USoundBase* StepSound=bSwimming?SwimSound:FootstepSound)
     UGameplayStatics::PlaySoundAtLocation(this,StepSound,GetActorLocation(),MasterVolume*(bSwimming?SwimmingVolume:FootstepVolume));
@@ -542,7 +543,8 @@ void ACryptHero::Tick(float DeltaSeconds)
  UAnimSequence* RunBlend=nullptr;
  float GaitWeight=0.f;
  bool bLoop=true;
- if (bSwimmingPool && (OceanSwim || OceanTreadWater))
+ if(IsClimbingStern())Desired=OceanWalk?OceanWalk:OceanIdle;
+ else if (bSwimmingPool && (OceanSwim || OceanTreadWater))
  {
   Desired=(FMath::Abs(SwimDepthInput)>.12f || Velocity.Size()>(ActiveOceanAnimation==OceanSwim?22.f:42.f))
    ?(OceanSwim?OceanSwim:OceanTreadWater):(OceanTreadWater?OceanTreadWater:OceanSwim);
@@ -617,7 +619,15 @@ void ACryptHero::Tick(float DeltaSeconds)
   if(BlendAnim) BlendAnim->SetTime(OceanJumpPhase*Desired->GetPlayLength());
   else if(auto* Player=GetMesh()->GetSingleNodeInstance()) Player->SetPosition(OceanJumpPhase*Desired->GetPlayLength(),false);
  }
- if (bLoop)
+ if(IsClimbingStern())
+ {
+  const float Phase=SternClimbPhase()/(2.f*PI);
+  const float Time=(Phase-FMath::FloorToFloat(Phase))*Desired->GetPlayLength();
+  SetOceanClipRate(0.f);
+  if(BlendAnim)BlendAnim->SetTime(Time);
+  else if(auto* Player=GetMesh()->GetSingleNodeInstance())Player->SetPosition(Time,false);
+ }
+ else if (bLoop)
  {
   const bool bRunning=Desired && (Desired==OceanRun || Desired==OceanRunDiagonal);
   float Rate=Desired==OceanSwim?FMath::Clamp(Velocity.Size()/230.f,.72f,1.8f):1.f;
@@ -639,7 +649,7 @@ void ACryptHero::Tick(float DeltaSeconds)
   const float FootPhase=OceanClipPosition()/FMath::Max(.01f,Desired->GetPlayLength());
   if((OceanFootPhase<0.f || (OceanFootPhase<.5f)!=(FootPhase<.5f)) && StepAudioTime<=0.f)
   {
-   if(FootstepSound)
+   if(FootstepSound && !IsSneakingAboard())
     UGameplayStatics::PlaySoundAtLocation(this,FootstepSound,GetActorLocation(),MasterVolume*FootstepVolume);
    StepAudioTime=.12f;
   }
@@ -736,6 +746,7 @@ bool ACryptHero::ArriveAtHost(const FVector& At,float Yaw)
   if(Spot!=At && (!GetWorld()->LineTraceSingleByChannel(Floor,Spot,Spot-FVector(0,0,160),ECC_Visibility,Query)
       || Floor.ImpactNormal.Z<.7))continue;
   if(!ClearHeroCapsule(this,Spot) || !TeleportTo(Spot,Facing,false,false))continue;
+  LeaveStern();
   GetCharacterMovement()->StopMovementImmediately();
   GetCharacterMovement()->SetMovementMode(MOVE_Falling);
   TravelView.reset();
@@ -766,7 +777,7 @@ void ACryptHero::SetupPlayerInputComponent(UInputComponent* Input)
  Input->BindKey(EKeys::Escape,IE_Pressed,this,&ACryptHero::LeaveDesk);
  Input->BindKey(EKeys::Left,IE_Pressed,this,&ACryptHero::PreviousRoom);
  Input->BindKey(EKeys::Right,IE_Pressed,this,&ACryptHero::NextRoom);
- Input->BindKey(EKeys::B,IE_Pressed,this,&ACryptHero::ToggleBook);
+ Input->BindKey(EKeys::B,IE_Pressed,this,&ACryptHero::BookShortcut);
  Input->BindKey(EKeys::Tab,IE_Pressed,this,&ACryptHero::ToggleInventory);
  Input->BindKey(EKeys::One,IE_Pressed,this,&ACryptHero::CastFire);
  Input->BindKey(EKeys::Two,IE_Pressed,this,&ACryptHero::CastStorm);
@@ -857,6 +868,7 @@ void ACryptHero::JumpOrSwim()
 {
  if(CoopMenu.IsOpen() || bLeaving)return;
  if(IsSeated() || MeleeMovement::isMove(SkillStrike.action.skill))return;
+ if(IsClimbingStern()){LeaveStern();return;}
  if(SailingShip.IsValid()) return;
  if(!bSwimmingPool)
  {
@@ -906,7 +918,7 @@ void ACryptHero::MoveRight(float V)
 
 void ACryptHero::ApplyPrecisionMovement(float DeltaSeconds)
 {
- if(bInventoryOpen || IsSeated() || bSwimmingPool || SailingShip.IsValid() || IsPreviewingSkill())
+ if(IsClimbingStern() || bInventoryOpen || IsSeated() || bSwimmingPool || SailingShip.IsValid() || IsPreviewingSkill())
  {
   TravelView.reset();
   return;
@@ -935,6 +947,7 @@ void ACryptHero::ApplyPrecisionMovement(float DeltaSeconds)
  const double RunPart=FMath::Max(0.,(Strength-.60)/.40);
  const double RunEase=RunPart*RunPart*(3.-2.*RunPart);
  Input*=((WalkPart+.66*RunEase)/Strength);
+ if(IsSneakingAboard() && Input.SizeSquared()>.27*.27)Input=Input.GetSafeNormal()*.27;
  const FRotationMatrix Facing(FRotator(0,MoveYaw,0));
  AddMovementInput(Facing.GetUnitAxis(EAxis::X),Input.Y);
  AddMovementInput(Facing.GetUnitAxis(EAxis::Y),Input.X);
@@ -984,6 +997,7 @@ bool ACryptHero::PressMap(int32 Finger,FVector2D Point,const FCryptHudLayout& La
 
 void ACryptHero::AttackPressed()
 {
+ if(IsClimbingStern())return;
  if(auto* PC=Cast<APlayerController>(GetController()))
  {
   float X=0.f,Y=0.f;
@@ -1173,7 +1187,7 @@ void ACryptHero::CalcCamera(float DeltaTime,FMinimalViewInfo& OutResult)
 
 void ACryptHero::BeginBowAim(int32 Finger)
 {
- if(IsSeated() || bBowAiming || bInventoryOpen || AttackCooldown>0.f || !Controller) return;
+ if(IsClimbingStern() || IsSeated() || bBowAiming || bInventoryOpen || AttackCooldown>0.f || !Controller) return;
  if(Arrows[ArrowType]<=0)
  {
   AppendEvent(TEXT("No arrows of this type."));
@@ -1228,7 +1242,7 @@ void ACryptHero::SpinAttack()
 
 void ACryptHero::StartStrike(bool bSpin,bool bContinueSwordCombo,bool bFullSwing)
 {
- if(SkillStrike.active() || AttackCooldown>0.f || bInventoryOpen || (!bSpin && bBowAiming)) return;
+ if(IsClimbingStern() || SkillStrike.active() || AttackCooldown>0.f || bInventoryOpen || (!bSpin && bBowAiming)) return;
  if(bSpin && (bSwimmingPool || SailingShip.IsValid())) return;
  if(EquippedWeapon==ECryptWeapon::Bow && !bSpin)
  {
@@ -1244,6 +1258,7 @@ void ACryptHero::StartStrike(bool bSpin,bool bContinueSwordCombo,bool bFullSwing
   if(!bContinueSwordCombo) QueuedSwordModes.Reset();
  }
  else { SwordComboStep=0; QueuedSwordModes.Reset(); }
+ StopSneaking();
  VeilTime=0.f;
  Stamina-=Cost;
  if(bSpin)
@@ -1534,6 +1549,12 @@ ACryptTownActor* ACryptHero::GetInteractionTarget() const
 
 FString ACryptHero::GetInteractionLabel() const
 {
+ if(IsClimbingStern())return TEXT("Let go of rope ladder");
+ if(NearbyStern()!=INDEX_NONE)
+ {
+  if(!bSwimmingPool)return TEXT("Climb down to the water");
+  return FString::Printf(TEXT("Climb quietly  /  Balance %d%%"),SternBoarding::chance(GetTraining()));
+ }
  if(NearCellStone()) return TEXT("Push loose stone");
  if(RavenLiftStop()!=INDEX_NONE) return TEXT("Ravenshollow lift");
  if(Inn.busy())return {};
@@ -1594,8 +1615,138 @@ FString ACryptHero::GetQuestJournal() const
  return Journal.IsEmpty() ? FString(TEXT("Talk to a townsperson to begin.")) : Journal;
 }
 
+// A visit by ladder stays separate from piloting, including on the guest.
+// Coordinates always use the actual current hull transform, not a berth or
+// a frozen start position. Only the wet approach can start a new visit.
+int32 ACryptHero::NearbyStern() const
+{
+ if(IsSailing() || IsClimbingStern() || Health<=0.f || bCoopProxy ||
+    IsSeated() || bBowAiming || IsPreviewingSkill() || StrikeDuration>0.f ||
+    (!bSwimmingPool && !SternVisit.active()))return INDEX_NONE;
+ const auto* Mode=GetWorld()->GetAuthGameMode<ACryptGameMode>();
+ if(!Mode)return INDEX_NONE;
+ const auto* Body=GetCapsuleComponent();
+ const double Half=Body->GetScaledCapsuleHalfHeight(),Radius=Body->GetScaledCapsuleRadius();
+ double Best=TNumericLimits<double>::Max();
+ int32 Nearest=INDEX_NONE;
+ if(Mode->Fleet.Num()!=FleetPlan::Merchant)return INDEX_NONE;
+ for(int32 Slot=0;Slot<=FleetPlan::Merchant;++Slot)
+ {
+  auto* Hull=Mode->BoardingHull(Slot);
+  if(!Hull || (SternVisit.active() && Hull!=SternVessel.Get()))continue;
+  const auto Pose=Hull->GetActorTransform();
+  const double Size=Pose.GetScale3D().X;
+  const auto End=FleetPlan::LadderPath(Slot,bSwimmingPool?0.:1.,Size,Half,Radius);
+  const FVector Rel=(Pose.InverseTransformPosition(GetActorLocation())-FVector(End.x,End.y,End.z))*Size;
+  const bool bReachable=bSwimmingPool?SternBoarding::atFoot(Rel.X,Rel.Y,Rel.Z):
+    GetCharacterMovement()->IsMovingOnGround() && SternBoarding::atHead(Rel.X,Rel.Y,Rel.Z);
+  if(!bReachable)continue;
+  if(Rel.SizeSquared()<Best){Nearest=Slot;Best=Rel.SizeSquared();}
+ }
+ return Nearest;
+}
+
+void ACryptHero::BeginSternClimb(int32 Slot)
+{
+ const auto* Mode=GetWorld()->GetAuthGameMode<ACryptGameMode>();
+ if(!Mode)return;
+ auto* Hull=Mode->BoardingHull(Slot);
+ if(!Hull)return;
+ SternStart=Hull->GetActorTransform().InverseTransformPosition(GetActorLocation());
+ SternLast=GetActorLocation();
+ SternVessel=Hull;
+ const int32 SkillRoll=bSwimmingPool?FMath::RandRange(1,100):0;
+ SternVisit.start(Slot,bSwimmingPool,SternBoarding::chance(GetTraining()),SkillRoll);
+ CancelSwordInput();
+ MapGesture.interrupt(FPlatformTime::Seconds());
+ StopJumping();
+ SetBase(nullptr);
+ GetCharacterMovement()->StopMovementImmediately();
+ GetCharacterMovement()->DisableMovement();
+ ConsumeMovementInputVector();
+ MoveAxes=FVector2D::ZeroVector;
+ TravelView.reset();
+ if(Controller)Controller->SetControlRotation(FRotator(-12.,Hull->GetActorRotation().Yaw,0.));
+ bSwimmingPool=false;
+ SwimBurstTime=SwimBurstCooldown=SwimDepthInput=OceanActionTime=0.f;
+}
+
+float ACryptHero::SternClimbPhase() const
+{
+ const auto* Hull=SternVessel.Get();
+ if(!IsClimbingStern() || !Hull || SternVisit.slot==INDEX_NONE)return 0.f;
+ const double Top=Hull->GetActorLocation().Z+FleetPlan::Stern(SternVisit.slot)*Hull->GetActorScale3D().Z-15.;
+ return float((GetActorLocation().Z-Top)*PI/FleetPlan::LadderRungStep(SternVisit.slot));
+}
+
+float ACryptHero::SternClimbWeight() const
+{
+ if(!IsClimbingStern())return 0.f;
+ if(bCoopProxy)return 1.f;
+ return float(SternVisit.grip()*FMath::Clamp((1.-SternVisit.progress)/(1.-FleetPlan::LadderRiseEnd),0.,1.));
+}
+
+void ACryptHero::LeaveStern()
+{
+ if(!SternVisit.active())return;
+ if(IsClimbingStern())
+ {
+  ConsumeMovementInputVector();
+  GetCharacterMovement()->SetMovementMode(MOVE_Falling);
+ }
+ SternVisit.clear();
+ SternVessel.Reset();
+}
+
+void ACryptHero::UpdateSternClimb(float DeltaSeconds)
+{
+ if(!SternVisit.active())return;
+ auto* Hull=SternVessel.Get();
+ if(!Hull || IsSailing() || Health<=0.f){LeaveStern();return;}
+ const auto Pose=Hull->GetActorTransform();
+ if(!IsClimbingStern())
+ {
+  // CharacterMovement carries walking passengers on the movable deck
+  // boxes. Never apply the ship transform twice or pin their feet in place.
+  const auto* Base=GetMovementBase();
+  const FVector Local=Pose.InverseTransformPosition(GetActorLocation());
+  if((Base && Base->GetOwner()!=Hull) || Local.Z<FleetPlan::Deck-5. ||
+     FMath::Abs(Local.Y)>315. || FMath::Abs(Local.X)>980.)LeaveStern();
+  return;
+ }
+ if(!GetActorLocation().Equals(SternLast,5.)){LeaveStern();return;} // external teleport
+ const auto* Body=GetCapsuleComponent();
+ const double Size=Pose.GetScale3D().X;
+ SternVisit.advance(DeltaSeconds,FleetPlan::LadderTime(SternVisit.slot,Size));
+ const auto P=FleetPlan::LadderPath(SternVisit.slot,SternVisit.progress,Size,
+    Body->GetScaledCapsuleHalfHeight(),Body->GetScaledCapsuleRadius());
+ const FVector Destination=Pose.TransformPosition(FMath::Lerp(SternStart,FVector(P.x,P.y,P.z),SternVisit.grip()));
+ // Don't force the capsule through a dock, another climber or an obstruction.
+ if(!ClearHeroCapsule(this,Destination)){LeaveStern();return;}
+ SternLast=Destination;
+ SetActorLocationAndRotation(Destination,Hull->GetActorRotation(),false,nullptr,ETeleportType::TeleportPhysics);
+ if(!SternVisit.arrived())return;
+ if(SternVisit.direction<0)
+ {
+  const bool bSlipped=SternVisit.slipping();
+  LeaveStern(); // Swimming resumes at the waterline without a fall or alarm.
+  if(bSlipped)AppendEvent(TEXT("You lost your grip. Try again or train Balance in Melee."));
+  return;
+ }
+ FHitResult Floor;
+ const FCollisionQueryParams Query(SCENE_QUERY_STAT(SternLanding),false,this);
+ if(!GetWorld()->LineTraceSingleByChannel(Floor,Destination,
+    Destination-FVector(0.,0.,Body->GetScaledCapsuleHalfHeight()+8.),ECC_Visibility,Query) ||
+    Floor.GetActor()!=Hull || Floor.ImpactNormal.Z<.75){LeaveStern();return;}
+ SternVisit.land();
+ GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+ SetBase(Floor.GetComponent());
+ AppendEvent(TEXT("Aboard quietly. Return to the stern ladder to climb down."));
+}
+
 AActor* ACryptHero::FindBoardableShip() const
 {
+ if(SternVisit.active())return nullptr;
  const FVector Position=GetActorLocation();
  if(Frontier::CoastDistance({Position.X,Position.Y})<-12000. ||
     FMath::Abs(Position.Z-CryptWorld::SeaLevel)>400.) return nullptr;
@@ -1607,6 +1758,10 @@ AActor* ACryptHero::FindBoardableShip() const
  {
   AActor* Ship=Entry.Ship.Get();
   if(!Ship)continue;
+  // Reserve the water at the stern for the rope. A swimmer tapping just
+  // after it moves out of reach must not accidentally take the helm.
+  // Pier boarding and the original broadside approach are unchanged.
+  if(bSwimmingPool && Ship->GetActorTransform().InverseTransformPosition(Position).X<-650.)continue;
   const double Distance=FVector::DistSquared2D(Position,Ship->GetActorLocation())/
     FMath::Square(CrewPlan::reach(Ship->GetActorScale3D().X));
   if(Distance>=Closest) continue;
@@ -1666,6 +1821,7 @@ int32 ACryptHero::SailingIndex() const
 
 void ACryptHero::TakeStation(AActor* Ship)
 {
+ LeaveStern();
  Guns.reset();
  LastPier=INDEX_NONE;
  EndBowAim(false);
@@ -1899,6 +2055,12 @@ void ACryptHero::TickUndercroft()
 void ACryptHero::Interact()
 {
  if(CoopMenu.IsOpen() || bLeaving)return;
+ if(IsClimbingStern()){LeaveStern();return;}
+ if(!bInventoryOpen && !bSpellBookOpen && !bReagentShop)
+ {
+  const int32 SternSlot=NearbyStern();
+  if(SternSlot!=INDEX_NONE){BeginSternClimb(SternSlot);return;}
+ }
  if(bRavenLiftOpen) {SetLiftMenu(false);return;}
  if(!bInventoryOpen && !bSpellBookOpen && !bReagentShop && !IsSeated())
  {
@@ -2166,7 +2328,7 @@ void ACryptHero::SaveProgress()
  if(Position.ContainsNaN() || (!bUnderground && (Position.Z < -1000.f || bMoat || bSea || bPool ||
     (CryptWorld::RavenWater(Position.X,Position.Y) && FeetZ<CryptWorld::RavenWaterZ+55))) ||
     CryptDungeons::ChartDungeon(Position)!=INDEX_NONE ||
-    bSwimmingPool || SailingShip.IsValid() ||
+    bSwimmingPool || SailingShip.IsValid() || SternVisit.active() ||
     !GetCharacterMovement()->IsMovingOnGround())
  {
   SaveStatus=TEXT("Save on dry surface ground. Previous save retained.");
@@ -2231,6 +2393,7 @@ void ACryptHero::SaveProgress()
 
 void ACryptHero::ReturnVessel()
 {
+ LeaveStern();
  LastPier=INDEX_NONE;
  Guns.reset();
  ClearCannonballs();
@@ -2414,7 +2577,7 @@ int32 ACryptHero::GetPackedObjectiveCount(int32 Index) const
 
 void ACryptHero::ToggleInventory()
 {
- if(CoopMenu.IsOpen() || bLeaving)return;
+ if(IsClimbingStern() || CoopMenu.IsOpen() || bLeaving)return;
  if(IsSeated() || IsPreviewingSkill()) return;
  if(bSpellBookOpen || bReagentShop){CloseBook();return;}
  SkillDrag.cancel();
@@ -2520,6 +2683,11 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
  const FCryptHudLayout Layout(W,H);
  const FVector2D TouchPoint(Location.X,Location.Y);
  if(bLeaving || CoopPress(TouchPoint,W,H))return;
+ if(IsClimbingStern())
+ {
+  if(Layout.Hit(TouchPoint,Layout.Interact) || Layout.Hit(TouchPoint,Layout.Jump))LeaveStern();
+  return;
+ }
  if(IsPreviewingSkill() || SkillDrag.finger!=INDEX_NONE)return;
  if(bRavenLiftOpen)
  {
@@ -3017,6 +3185,7 @@ void ACryptHero::ReceiveCombatHit(float Rating,float Dexterity,ECryptDamage Elem
   return;
  }
  EndBowAim(false);
+ LeaveStern();
  if(IsSailing() && !bGuestSession)ReturnVessel();
  const int32 Dungeon=CryptDungeons::Current(GetActorLocation());
  FVector Safe=FindInnBedroom(this);
@@ -3126,7 +3295,7 @@ void ACryptHero::CastSpell(ECryptDamage Element)
 
 void ACryptHero::CastFormula(int32 Index)
 {
- if(IsSeated() || bBowAiming || (bInventoryOpen && !bSpellBookOpen))return;
+ if(IsClimbingStern() || IsSeated() || bBowAiming || (bInventoryOpen && !bSpellBookOpen))return;
  const auto Fail=[&](const FString& Message)
  {
   // Transient shortages (mana and cooldown) are recomputed each draw.
@@ -3201,6 +3370,7 @@ void ACryptHero::CastFormula(int32 Index)
   TriggerSkill(Skill::Haste,nullptr);
   return;
  }
+ StopSneaking();
  VeilTime=0.f;
  const bool bDark=Index==Spellcraft::Venom || Index==Spellcraft::Drain;
  const ECryptDamage Element=bFire?ECryptDamage::Fire:bDark?ECryptDamage::Poison:ECryptDamage::Storm;
@@ -3690,7 +3860,7 @@ void ACryptHero::ToggleTorch()
 }
 void ACryptHero::UpdateTorch()
 {
- const bool bLit=bTorchEquipped && MotionSkill==INDEX_NONE && !bSwimmingPool && !bBowAiming && !IsSeated() && !IsCastingMotion();
+ const bool bLit=bTorchEquipped && !IsClimbingStern() && MotionSkill==INDEX_NONE && !bSwimmingPool && !bBowAiming && !IsSeated() && !IsCastingMotion();
  if(!bLit)
  {
   if(TorchLight) TorchLight->SetVisibility(false);
@@ -3738,7 +3908,7 @@ void ACryptHero::UpdateTorch()
 void ACryptHero::UpdateGearVisuals()
 {
  // Free both palms without changing weapon ownership or attack stats.
- const bool HandsBusy=IsCastingMotion();
+ const bool HandsBusy=IsClimbingStern() || IsCastingMotion();
  UpdateSwordVisual();
  if(SwordBlade)SwordBlade->SetHiddenInGame(HandsBusy);
  for(UStaticMeshComponent* Piece : {SwordVisual,WeaponHead,WeaponGrip})
@@ -3811,6 +3981,7 @@ void ACryptHero::FireBow(bool bPrecise,FVector ShotStart,FVector ShotDirection)
  const FVector Impact=bHit?Hit.ImpactPoint:Desired;
  const int32 FiredType=ArrowType;
  if(Bonus(CryptSkills::Id::Quiver)<=0.f || FMath::FRand()>=Bonus(CryptSkills::Id::Quiver)) --Arrows[FiredType];
+ StopSneaking();
  VeilTime=0.f;
  Stamina-=8.f*(1.f-Bonus(CryptSkills::Id::Breath));
  AttackCooldown=.62f*(1.f-Bonus(CryptSkills::Id::Draw));
@@ -3960,6 +4131,7 @@ void ACryptHero::UseBomb()
  AActor* Seal=FindSecret();
  if(!Seal) { AppendEvent(TEXT("Move closer to cracked stone. Bomb kept.")); return; }
  const bool bFloor=Seal->ActorHasTag(TEXT("CastleHiddenFloor"));
+ StopSneaking();
  VeilTime=0.f;
  --BombCount;
  if(bGuestSession)

@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/PlayerController.h"
+#include "CaptainWarning.h"
 #include "CryptGameMode.generated.h"
 class UMaterialInterface;
 class UStaticMesh;
@@ -38,6 +39,14 @@ public:
  // number of decorative static meshes in the streamed world.
  TArray<TWeakObjectPtr<AActor>> PassageSeals;
  TArray<FOceanVessel> Fleet;
+ // Register the moored trader for climbing only. It is never a sailing
+ // slot, a gunnery target or an extra ship in the co-op wire format.
+ TWeakObjectPtr<AActor> HarborTrader;
+ AActor* BoardingHull(int32 Slot) const
+ {
+  return Slot==Fleet.Num()?HarborTrader.Get():Fleet.IsValidIndex(Slot)?Fleet[Slot].Ship.Get():nullptr;
+ }
+ CaptainWarning::Encounter CrimsonEncounter;
  bool bFleetFromHost=false;
  TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent> PrisonGate,PrisonStone;
  void SetPrisonState(bool bLocked,bool bOpen);

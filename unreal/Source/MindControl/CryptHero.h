@@ -20,6 +20,7 @@
 #include "CoopOnline.h"
 #include "CoopPackets.h"
 #include "GunnerLoad.h"
+#include "SternBoarding.h"
 #include "CryptHero.generated.h"
 namespace SpellCastVisual { struct FPlayback; }
 
@@ -61,7 +62,13 @@ public:
  FString SpellFeedback;
  FString BookClock() const;
  bool IsMidnight() const { return Ingredients.midnight(); }
- bool IsVeiled() const { return VeilTime>0.f; }
+ bool IsVeiled() const { return VeilTime>0.f || IsSneakingAboard(); }
+ bool IsClimbingStern() const {return SternVisit.climbing() || (bCoopProxy && PartnerOnRope);}
+ bool IsSneakingAboard() const {return SternVisit.quiet && SternVessel.IsValid();}
+ AActor* GetSneakShip() const {return SternVessel.Get();}
+ float SternClimbPhase() const;
+ float SternClimbWeight() const;
+ void StopSneaking() {SternVisit.quiet=false;}
  float NightFactor() const;
  FString TrackHint() const;
  FString SpellEffects() const;
@@ -261,6 +268,15 @@ protected:
  float OrbitRate=0.f;
  FVector2D OrbitStart=FVector2D::ZeroVector;
  FVector2D BowDragPoint=FVector2D::ZeroVector;
+ SternBoarding::Passage SternVisit;
+ bool PartnerOnRope=false;
+ TWeakObjectPtr<AActor> SternVessel;
+ FVector SternStart=FVector::ZeroVector;
+ FVector SternLast=FVector::ZeroVector;
+ int32 NearbyStern() const;
+ void BeginSternClimb(int32 Slot);
+ void UpdateSternClimb(float DeltaSeconds);
+ void LeaveStern();
  bool InteractWithShip();
  int32 SailingIndex() const;
  void TakeStation(AActor* Vessel);
@@ -286,6 +302,7 @@ protected:
  struct FRoundShot
  {
   TWeakObjectPtr<AActor> Ball,Source;
+  bool bWarning=false;
   FVector Origin,Initial;
   double Age=0.,WaterTime=0.;
  };
@@ -436,6 +453,7 @@ protected:
  FVector TrackedSite=FVector::ZeroVector;
  bool bFoundSite=false;
  void ToggleBook();
+ void BookShortcut() {if(!IsClimbingStern())ToggleBook();}
  void CloseBook();
  void OpenReagents();
  void CampUntilMidnight();

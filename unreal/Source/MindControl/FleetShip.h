@@ -5,6 +5,8 @@
 #include "Materials/MaterialInterface.h"
 #include "ProceduralMeshComponent.h"
 #include "FleetPlan.h"
+#include "CryptGameMode.h"
+#include "Engine/World.h"
 
 namespace FleetPlan
 {
@@ -12,6 +14,8 @@ namespace FleetPlan
 // deck follows the actor, including while the autopilot is moving a patrol.
 inline void Fit(AStaticMeshActor* Ship,int32 Number)
 {
+ if(Number==Merchant)
+  if(auto* Mode=Ship->GetWorld()->GetAuthGameMode<ACryptGameMode>())Mode->HarborTrader=Ship;
  auto* Surface=NewObject<UProceduralMeshComponent>(Ship);
  Ship->AddInstanceComponent(Surface);
  Surface->SetupAttachment(Ship->GetRootComponent());
@@ -112,7 +116,9 @@ inline void Fit(AStaticMeshActor* Ship,int32 Number)
  // and keep the full centre aisle clear around the tiller.
  const double SternRail=Aft+(Patrol(Number)?117.:103.);
  const double BowRail=Fore+(Patrol(Number)?117.:86.);
- Solid(-938.,-922.,0.,226.,Aft,SternRail);
+ // Match the starboard boarding opening in the rendered stern rail.
+ Solid(-938.,-922.,(LadderLow-226.)*.5,(226.+LadderLow)*.5,Aft,SternRail);
+ Solid(-938.,-922.,(LadderHigh+226.)*.5,(226.-LadderHigh)*.5,Aft,SternRail);
  Solid(881.,897.,0.,116.,Fore,BowRail);
  for(const double Side:{-1.,1.})
  {

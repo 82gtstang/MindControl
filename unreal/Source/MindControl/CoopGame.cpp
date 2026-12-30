@@ -1,5 +1,7 @@
 #include "CryptHero.h"
 #include "CrewPlan.h"
+#include "FleetPlan.h"
+#include "Components/CapsuleComponent.h"
 #include "CryptGameMode.h"
 #include "CryptHeroAnimInstance.h"
 #include "CryptMonster.h"
@@ -156,7 +158,7 @@ void ACryptHero::SendSnapshot()
                    (IsSailing()?CoopNet::Aboard:0);
  Data.weapon=uint8(EquippedWeapon);
  const float Speed=GetVelocity().Size2D();
- const Motion Clip=IsSeated()?Motion::Sit:IsCastingMotion()?Motion::Cast:
+ const Motion Clip=IsClimbingStern()?Motion::Walk:IsSeated()?Motion::Sit:IsCastingMotion()?Motion::Cast:
   (OceanActionTime>0 || StrikeDuration>0 || SkillStrike.active())?(bSwordEquipped?Motion::Sword:Motion::Attack):
   bSwimmingPool?(Speed>15.f?Motion::Swim:Motion::Float):
   GetCharacterMovement()->IsFalling()?Motion::Leap:Speed>210.f?Motion::Run:Speed>8.f?Motion::Walk:Motion::Idle;
@@ -297,6 +299,33 @@ bool ACryptHero::SetPartnerPose(const CoopNet::Frame& Data)
  using Motion=CoopNet::Motion;
  const auto Clip=Motion(P.clip);
  Other->bSwimmingPool=Clip==Motion::Swim || Clip==Motion::Float;
+ // Match the transmitted walk pose to a rung in world space. This is
+ // cosmetic only. A remote pose can never board, claim or move a hull.
+ Other->PartnerOnRope=false;
+ Other->SternVessel.Reset();
+ Other->SternVisit.clear();
+ if(Clip==Motion::Walk && !bPartnerOnDeck)
+ {
+  const auto* SeaMode=GetWorld()->GetAuthGameMode<ACryptGameMode>();
+  if(SeaMode && SeaMode->Fleet.Num()==FleetPlan::Merchant)
+   for(int32 Slot=0;Slot<=FleetPlan::Merchant;++Slot)
+   {
+    const auto* Body=Other->GetCapsuleComponent();
+    auto* Hull=SeaMode->BoardingHull(Slot);
+    if(!Hull)continue;
+    const auto Pose=Hull->GetActorTransform();
+    const double Size=Pose.GetScale3D().X;
+    const FVector Local=Pose.InverseTransformPosition(PartnerAt);
+    const auto Foot=FleetPlan::LadderPath(Slot,0.,Size,Body->GetScaledCapsuleHalfHeight(),Body->GetScaledCapsuleRadius());
+    // Allow one snapshot of drift from the patrol which updates every 80 ms.
+    if(FMath::Abs(Local.X-Foot.x)*Size>76. || FMath::Abs(Local.Y-Foot.y)*Size>55. ||
+       Local.Z*Size< -20. || (Local.Z-FleetPlan::Stern(Slot))*Size>Body->GetScaledCapsuleHalfHeight()+10.)continue;
+    Other->PartnerOnRope=true;
+    Other->SternVessel=Hull;
+    Other->SternVisit.slot=Slot;
+    break;
+   }
+ }
  UAnimSequence* Animation=Other->OceanIdle;
  switch(Clip)
  {
