@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Eldenreach • Ravenshollow rooms, side stairs and bridges • Guilds and riding • Android test
+run-name: Eldenreach • Ravenshollow rooms, side stairs and bridges • Guilds and riding • Android test after map fix
 on:
   workflow_dispatch:
     inputs:

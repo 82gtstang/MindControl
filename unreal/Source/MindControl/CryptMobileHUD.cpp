@@ -919,8 +919,8 @@ void ACryptMobileHUD::DrawHUD()
    if(!TravelMap::InRaven(M.Location.X,M.Location.Y))continue;
    if(M.Stage==2 && Frontier::Span({M.Location.X,M.Location.Y},GuildHall::Marker(GuildHall::Raven))<600.)continue;
    const auto V=At(M.Location.X,M.Location.Y);
-   const float Radius=(bAtlas?14.f:8.f)*K;
-   if(Inside(V,Radius))GoalBadge(V,Radius,M);
+   const float GoalBadgeRadius=(bAtlas?14.f:8.f)*K;
+   if(Inside(V,GoalBadgeRadius))GoalBadge(V,GoalBadgeRadius,M);
   }
   if(const auto* Ally=Hero->Partner())
   {
