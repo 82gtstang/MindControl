@@ -18,6 +18,8 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 random.seed(3829)
 scene=bpy.context.scene
 palette=dict(stone='c9b698',trim='e9d5ac',shade='a28b72',tile='d7c9b9',marble='f1dfc6',coal='413936',oak='7d4928',wood='ad7040',dark='4d2c21',gold='efb64b',brass='b07633',blue='174493',navy='102856',sky='559ce1',iron='3b424c',steel='a0afbd',linen='ffedcb',red='a32e30',green='427537',leaf='83a64b',wine='701838',amber='ffa73a',flame='ffb527',glass='8ed8ff',white='fff8e9',black='1e1b20',clay='b76138',bread='e4a64f')
+sys.path.insert(0,str(base))
+import court_finishes as finish
 def srgb(m):
     h=palette.get(m,m.lstrip('#'))
     return tuple(bytes.fromhex(h))
@@ -34,6 +36,10 @@ def mat(m):
     nodes=item.node_tree.nodes
     p=nodes.get('Principled BSDF')
     p.inputs['Base Color'].default_value=color
+    if not wagon:
+        if studio:finish.studio_finish(item,m,color)
+        materials[m]=item
+        return item
     metal=m in ('gold','brass','iron','steel')
     p.inputs['Metallic'].default_value=.76 if metal else .0
     p.inputs['Roughness'].default_value=.28 if metal else (.46 if m in ('tile','marble','oak','wood') else .75)
@@ -142,6 +148,11 @@ else:
         if (base/src).is_file() or '--draft' not in args:loadpart(src)
     # The mobile stream is the triangulated source mesh. Use a single vertex
     # colour section and separate low-cost collision for the player capsule.
+    if not wagon:
+        level=16
+        loadpart("high_carving.py")
+        finish.dress(groups,palette,16)
+        lamps=finish.sources(groups,16)
     verts={}
     indices=[]
     collections={}
@@ -171,6 +182,7 @@ else:
             if tri.area<1e-10:continue
             m=ms[tri.polygon_index]
             col=srgb(m)+(255 if m=='flame' else (104 if m in ('glass','amber') else (42 if m=='sky' else (188 if m in ('steel','brass','iron','gold','tire','rim') else 0))),)
+            if not wagon:col=srgb(m)+(finish.treatment(m),)
             nx,ny,nz=tri.normal
             for idx in tri.vertices:
                 x,y,z=vs[idx]
@@ -180,7 +192,9 @@ else:
                 indices.append(verts.setdefault(key,len(verts)))
     with binary.open('wb') as f:
         f.write(struct.pack('<4sIII',b'RH01',len(verts),len(indices)//3,len(colliders)))
-        for v in verts:f.write(struct.pack('<6f4B',*v))
+        if wagon:
+            for v in verts:f.write(struct.pack('<6f4B',*v))
+        else:finish.write_vertices(f,verts,indices,lamps,True)
         f.write(struct.pack('<%dI'%len(indices),*indices))
         for c in colliders:f.write(struct.pack('<7f',*c))
     print(binary.name,len(groups),'objects',len(verts),'vertices',len(indices)//3,'triangles',len(colliders),'colliders',flush=True)

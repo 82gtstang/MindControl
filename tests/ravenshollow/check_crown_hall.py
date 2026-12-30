@@ -20,7 +20,15 @@ def read_hall(path):
         require(magic == b'RH01' and 3 <= nv <= 1000000 and
                 1 <= nt <= 2000000 and 1 <= nb <= 4096, 'Invalid RH01 header')
         require(path.stat().st_size == 16 + 28*nv + 12*nt + 28*nb, 'Wrong RH01 length')
-        for i, v in enumerate(struct.iter_unpack('<6f4B', f.read(28*nv))):
+        vertices = f.read(28*nv)
+        if path.name == 'Hall.bin' or path.stem.startswith('Floor'):
+            # The mobile shader reads the fourth color byte as a finish index.
+            finishes = set(vertices[27::28])
+            require(finishes <= {0, 8, 24, 42, 56, 72, 86, 104, 122, 142, 188, 200, 255},
+                    f'Unknown finish in {path.name}')
+            require({8, 56, 86, 142, 188} <= finishes,
+                    f'Missing castle surface finishes in {path.name}')
+        for i, v in enumerate(struct.iter_unpack('<6f4B', vertices)):
             if not all(abs(a) <= 100000 for a in v[:3]):
                 raise ValueError(f'Bad coordinates at vertex {i}')
             if not abs(sum(a*a for a in v[3:6]) - 1) <= 0.01:

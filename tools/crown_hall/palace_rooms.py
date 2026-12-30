@@ -40,6 +40,12 @@ def post(x,y,h,r=.32,collide=True):
     for z,d,t,m in [(.09,.18,1.41,'shade'),(.285,.21,1.19,'trim'),(.48,.09,1.1,'brass'),
                     (h-.53,.09,1.06,'gold'),(h-.32,.32,1.29,'trim'),(h-.09,.18,1.5,'stone')]:
         cyl(m,x,y,z,t*r,d,8)
+    if h>3.30:
+        # Raised ribs and layered capitals on tall posts.
+        for j in range(4):
+            a=pi/4+j*pi/2
+            cyl('trim',x+r*.895*cos(a),y+r*.895*sin(a),h*.5,r*.171,h-1.02,5,r*.139)
+        cyl('brass',x,y,h-.18,1.362*r,.06,8)
     if collide:block(x,y,h*.5,2.35*r,2.35*r,h)
 
 def arch(x,y,z,r,h,side=False,w=.22,m='trim',rounded=False):
@@ -58,21 +64,129 @@ def arch(x,y,z,r,h,side=False,w=.22,m='trim',rounded=False):
             beam('brass',at(j,0,-w-.006),at(j+1,0,-w-.006),.045)
     box('trim',x,y,z+h+.045,.27,.37,.34)
 
+# Enamels. Colour names also select the luminous glass shader in the mobile build.
+palette.update(rubyglass='ed2518', fireglass='ff6a17', sunpane='ffce5f',
+               moonpane='2650e7', frostpane='8dbbff', daypane='ffe6be',
+               velvet='800b1d', brocade='a61422', lead='352329', shadow='410915',
+               citron='e9a627', saffron='d69d4d', berry='a4494a', topaz='996938',
+               verdant='527e35', tea='809738')
+
+def cord(m,pts,width):
+    # Continuous narrow facing on a vertical surface. Band widths are in metres.
+    for a,b in zip(pts,pts[1:]):
+        dx,dz=b[0]-a[0],b[2]-a[2]
+        s=width/(2*hypot(dx,dz))
+        face(m,[(p[0]-k*s*dz,p[1],p[2]+k*s*dx) for p,k in ((a,-1),(b,-1),(b,1),(a,1))])
+
+def rose():
+    # Twelve lancets around the gold sun. A smaller hoop of quatrefoils
+    # occupies the space between petal tips and the outer reveal.
+    x,y,z=0,9.90,7.91
+    def P(u,v,d=0):return (x+u,y-d,z+v)
+    def ray(a,r,s=0,d=0):return P(r*cos(a)-s*sin(a),r*sin(a)+s*cos(a),d)
+    def ring(a,r,rad,m,d,n=12):
+        face(m,[ray(a,r+rad*cos(i*tau/n),rad*sin(i*tau/n),d) for i in range(n)])
+    ring(0,0,3.13,'lead',0,72)
+    for j in range(12):
+        a=tau*j/12
+        for s in (-1,1):
+            def petal(m,pts,d):
+                p=[ray(a,r,s*v,d) for r,v in pts]
+                face(m,p if s>0 else p[::-1])
+            petal('sunpane',[(.30,.015),(1.5,.016),(.95,.121),(.67,.11)],.018)
+            petal('fireglass',[(.65,.147),(.94,.161),(1.61,.028),(2.17,.025),(1.76,.31),(1.23,.278)],.021)
+            petal('rubyglass',[(1.44,.333),(1.78,.349),(2.26,.018),(2.48,.019),(2.35,.255),(2.03,.469)],.024)
+            petal('fireglass',[(2.57,.022),(2.93,.024),(2.86,.39),(2.62,.323),(2.39,.286)],.025)
+            petal('rubyglass',[(2.42,.323),(2.56,.36),(2.39,.528),(2.12,.521)],.027)
+            rod('brass',ray(a,.30,s*.063,.057),ray(a,2.11,s*.565,.057),.026,5)
+        b=a+pi/12
+        ring(b,2.65,.342,'lead',.039)
+        for i in range(4):
+            t=tau*i/4
+            face('fireglass' if i%2 else 'rubyglass',
+                 [ray(b,2.65+.146*cos(t)+.144*cos(t+k*pi/4),
+                       .146*sin(t)+.144*sin(t+k*pi/4),.049) for k in range(-3,4)])
+        ring(b,2.65,.075,'sunpane',.064,8)
+        ring(b,2.119,.055,'sunpane',.064,8)
+        ring(b,1.63,.098,'fireglass',.036,8)
+        ring(b,1.12,.053,'sunpane',.035,8)
+    for r,w,d,m in [(3.11,.19,.01,'trim'),(3.24,.07,.056,'shade'),(3,.095,.10,'brass'),(2.96,.036,.15,'gold'),(.325,.084,.127,'brass')]:
+        hoop(x,y-d,z,r,w,w,m,pi/2,n=48 if r>1 else 16)
+    ball('sunpane',x,y-.11,z,.285,.116,.285,16,6)
+
 def pane(x,y,z,w,h,side=False,azure=False):
-    # Twin leaded lights and a sapphire lancet above the centre mullion.
-    def P(u,v,d=0):return (x+d,y+u,z+v) if side else (x+u,y+d,z+v)
-    shoulder=h-w*.67
-    edge=[(-w/2,0),(w/2,0),(w/2,shoulder),(.38*w,h-.28*w),(0,h),(-.38*w,h-.28*w),(-w/2,shoulder)]
-    face('navy' if azure else 'glass',[P(u,v) for u,v in edge])
-    for a,b in zip(edge,edge[1:]+edge[:1]):beam('trim',P(*a),P(*b),.145)
-    beam('trim',P(0,0),P(0,h-.51*w),.105)
-    for s in (-1,1):
-        for t in (-1,1):beam('brass',P(s*.25*w,shoulder+.23*w),P((s+t)*.25*w,shoulder-.16*w),.061)
-        for i in range(6):
-            v=shoulder*(i+.5)/6
-            face(('blue' if i%2 else 'sky') if azure else ('linen' if i%2 else 'white'),
-                 [P(s*w*.25+u,v+k,-.022) for u,k in [(-.209*w,0),(0,-shoulder/12),(.209*w,0),(0,shoulder/12)]])
+    # Double lancets with quatrefoil tracery and small leaded panes. Face
+    # the recessed glass into the chamber on both the east and west walls.
+    s=1 if x<0 else -1
+    def P(u,v,d=0):return (x+s*d,y+s*u,z+v) if side else (x+u,y-d,z+v)
+    def rim(a,b,t,m='brass'):
+        dx,dz=b[0]-a[0],b[1]-a[1]
+        k=t/(2*hypot(dx,dz))
+        face(m,[P(q[0]-k*dz*j,q[1]+k*dx*j,.037) for q,j in ((a,-1),(b,-1),(b,1),(a,1))])
+    shoulder=h-w*.60
+    edge=[(-w/2,0),(w/2,0),(w/2,shoulder),(.42*w,h-.32*w),(.25*w,h-.13*w),
+          (0,h),(-.25*w,h-.13*w),(-.42*w,h-.32*w),(-w/2,shoulder)]
+    face('lead',[P(u,v) for u,v in edge])
+    for a,b in zip(edge,edge[1:]+edge[:1]):beam('trim',P(*a),P(*b),.15)
+    beam('trim',P(0,0),P(0,h-.51*w),.108)
+    for t in (-1,1):
+        u0=t*.239*w
+        def U(u,v,d=.017):return P(u0+u*w,v,d)
+        top=shoulder-.13*w
+        whole=[(-.191,0),(.191,0),(.191,top),(.146,top+.15*w),(0,top+.30*w),(-.146,top+.15*w),(-.191,top)]
+        face('moonpane' if azure else 'daypane',[U(a,b) for a,b in whole])
+        for a,b in zip(whole[2:],whole[3:]):rim((u0+a[0]*w,a[1]),(u0+b[0]*w,b[1]),.047)
+        n=max(2,round(top/(.24*w)))
+        stride=top/n
+        for i in range(n):
+            v=(i+.5)*stride
+            for j in (-1,1):
+                face(('frostpane' if i%3==1 else 'blue') if azure else ('linen' if i%2 else 'white'),
+                     [U(.096*j+a,v+b*stride,.029) for a,b in [(-.086,0),(0,-.46),(.086,0),(0,.46)]])
+            if i%4==1:rim((u0-.192*w,v),(u0+.192*w,v),.023,'lead')
+    for i in range(4):
+        a=i*pi/2
+        face(('moonpane' if i%2 else 'frostpane') if azure else 'daypane',
+             [P((.084*cos(a)+.081*cos(a+k*pi/4))*w,
+                h+(-.336+.084*sin(a)+.081*sin(a+k*pi/4))*w,.026) for k in range(-3,4)])
     beam('trim',P(-w*.60,0),P(w*.60,0),.27)
+
+def silk(x,y,top,low,w,swag,shade='velvet'):
+    # Half canopy. Use a scalloped fold surface, then the swept side panel.
+    side=1 if w>0 else -1
+    nx,ny=(30,20) if level==12 else (18,12)
+    def A(i,j):
+        f=i/nx
+        return (x+w*f,y-.086*sin(i*pi/3)-.18*sin(pi*j),
+                top-.23*f-swag*(.63+.42*j)*sin(f*pi)-.69*j)
+    for i in range(nx):
+        for j in range(3):
+            vs=[A(i+p,(j+q)/3) for p,q in ((0,0),(0,1),(1,1),(1,0))]
+            face(shade if j%2==0 else 'brocade',vs if side>0 else vs[::-1])
+        if i%2==0 and (i or side==1):
+            u,v,b=A(i,1)
+            cyl('gold',u,v-.04,b-.068,.022,.157,5,.013)
+    for j in (0,1):
+        cord('gold',[(u,v-.029,b) for u,v,b in (A(i,j) for i in range(nx+1))],.054)
+    def B(i,j):
+        a=i/ny
+        v=(1.02,1.035,1.015,1.0,1.012,1.078)[j]
+        b=(.66,.578,.391,.21,.248,.417)[j]
+        f=(1,.855,.622,.347,.261,0)[j]
+        return (x+w*(v-b*(1-a)),y+.12-.088*sin(i*1.57)-.21*f*f*(1-a),
+                low+(top-low-.23)*f+.084*sin(i*1.47) * (j==5))
+    for j in range(5):
+        for i in range(ny):
+            pts=[B(i+p,j+q) for p,q in ((0,0),(0,1),(1,1),(1,0))]
+            face((shade,'brocade',shade,'shadow')[i%4],pts if side>0 else pts[::-1])
+    for i in (0,1,ny):
+        cord('gold' if i!=1 else 'brass',[(u,v-.031,b) for u,v,b in (B(i,j) for j in range(6))],.05)
+    cord('gold',[(u,v-.036,b) for u,v,b in (B(i,5) for i in range(ny+1))],.055)
+    u,v,b=B(0,3)
+    rod('gold',(u,v-.125,b),B(20,3),.064,6)
+    cyl('gold',u,v-.125,b-.18,.018,.36,5)
+    ball('gold',u,v-.125,b-.316,.069,.072,.084,6,3)
+    cyl('brass',u,v-.125,b-.467,.104,.245,7,.043)
 
 def banner(x,y,z,w,h,m='navy',s=1):
     pts=[(x+a*w,y,z+b*h) for a,b in [(-.5,0),(-.5,-.78),(0,-1),(.5,-.78),(.5,0)]]
@@ -80,8 +194,9 @@ def banner(x,y,z,w,h,m='navy',s=1):
     for a,b in zip(pts,pts[1:]+pts[:1]):beam('gold',a,b,.047)
     rod('brass',(x-.61*w,y,z),(x+.61*w,y,z),.057)
     # The raven's tail, breast and beak are cut from a single appliqué.
-    face('black' if m=='red' else 'gold',[(x+s*a*w,y-.03,z-h*.424+b*w) for a,b in
-         [(-.37,-.39),(-.21,-.085),(-.128,.15),(.08,.27),(.145,.37),(.255,.38),(.36,.27),(.26,.265),(.23,.04),(.085,-.15),(.075,-.224),(.156,-.255),(-.02,-.257),(-.04,-.15)]])
+    silhouette=[(x+s*a*w,y-.03,z-h*.424+b*w) for a,b in
+         [(-.37,-.39),(-.21,-.085),(-.128,.15),(.08,.27),(.145,.37),(.255,.38),(.36,.27),(.26,.265),(.23,.04),(.085,-.15),(.075,-.224),(.156,-.255),(-.02,-.257),(-.04,-.15)]]
+    face('black' if m=='red' else 'gold',silhouette[::-1] if s==1 else silhouette)
 
 def lamp(x,y,z,chain=0):
     if chain:rod('iron',(x,y,z+.32),(x,y,z+chain),.021,5)
@@ -112,6 +227,11 @@ def bookcase(x,y,w=2.7):
             h=rng.uniform(.26,.462)
             box(rng.choice(['oak','wood','wine','navy','green','shade']),x-w*.5+.18+i*.176,y-.061,z+.043+h/2,.163,.349,h)
         box('brass',x,y-.30,z,w+.12,.024,.025)
+    box('dark',x,y,3.098,w+.27,.64,.118)
+    box('gold',x,y,3.021,w+.248,.615,.019)
+    for t in (-1,1):
+        box('brass',x+t*w/2,y-.295,1.48,.031,.035,2.951)
+        trefoil(x+t*w/2,y-.187,3.14,.126)
 
 def shell():
     # Leave a broad opening in each side wall for the outer stairs.
@@ -137,6 +257,105 @@ def shell():
         banner(3.10*s,-14.81,2.88,1.01,2.37,'navy',s)
     arch(0,-14.49,3.43,2.17,1.63,w=.35)
 
+def trefoil(x,y,z,r,d=0):
+    # Decorative finial on a raised metal or dark wood pin.
+    cyl('brass',x,y,z+.33*r,.71*r,.66*r,6,.46*r)
+    cyl('gold',x,y,z+1.08*r,.49*r,.92*r,6,r)
+    cyl('gold',x,y,z+2.25*r,r,1.42*r,6,.032*r)
+    if d:ball('rubyglass',x,y-r*.83,z+1.54*r,.36*r,.31*r,.49*r,6,3)
+
+def throne():
+    # Stitched, buttoned velvet, lancet back and chased arms.
+    box('brocade',0,8.658,2.34,1.44,.067,2.22)
+    for n in range(6):
+        for j in range(5):
+            x=(j-2+.46*(n%2))*.254
+            z=1.51+.34*n
+            if j==4 and n%2:continue
+            face('velvet',[(x,8.614,z-.165),(x+.122,8.614,z),(x,8.614,z+.165),(x-.122,8.614,z)])
+            ball('gold',x,8.608,z,.024,.028,.029,5,3)
+    for n in range(7):
+        x=(n-3)*.212
+        top=4.258-abs(x)*1.12
+        cyl('brass',x,8.72,(3.317+top)*.5,.066,top-3.317,6)
+        trefoil(x,8.716,top,.087 if n!=3 else .143,n==3)
+    for i in (-1,1):
+        for r in (.708,.57):
+            points=[(i*r,8.575,1.301),(i*r,8.575,2.83),
+                    (i*r*.88,8.575,3.21),(i*r*.51,8.575,3.51),(0,8.575,3.79)]
+            for a,b in zip(points,points[1:]):rod('gold' if r>.6 else 'brass',a,b,.039,7)
+        for y,z in [(7.84,1.69),(8.89,3.74)]:
+            x=.83*i
+            for v,r in [(.832,.19),(1.03,.145),(z-.133,.145),(z,.18)]:
+                cyl('brass',x,y,v,r,.084,8)
+            ball('gold',x,y,z+.117,.124,.124,.147,8)
+            ball('rubyglass',x,y-.162,z,.058,.027,.058,6,3)
+        for y in (8.07,8.24,8.41,8.58):
+            cyl('dark',.8*i,y,1.571,.079,.372,6)
+            cyl('gold',.8*i,y,1.61,.092,.065,6)
+        box('brocade',.8*i,8.311,1.742,.22,.753,.138)
+        for y in (7.93,8.69):cyl('gold',.81*i,y,1.768,.142,.06,7)
+        # Gold braid along each step and riser of the carpet.
+        for k in range(4):
+            v=5.43+.31*k
+            box('brass',2.44*i,v-.004,.131+k*.17,1.76-.22*k,.036,.051)
+            box('velvet',.719*i,v-.006,.079+k*.17,1.438,.021,.16)
+            for x in (1.237,1.347):
+                box('gold',x*i,v+.149,.184+k*.17,.029,.31,.006)
+                box('gold',x*i,v-.021,.087+k*.17,.029,.018,.174)
+    banner(0,8.499,3.28,.757,1.27,'red')
+
+def carpet():
+    for i in (-1,1):
+        for j in range(39):
+            x,y=i*1.332,-13.94+j*.49
+            for s in (-1,1):
+                line('gold',(x,y-.245),(x+s*.116,y),.022,.044)
+                line('gold',(x+s*.116,y),(x,y+.245),.022,.044)
+            star(x,y,.046,.081,'gold',4)
+            star(i*1.138,y+.235,.043,.088,'brass',4)
+            # Low-contrast damask in the centre of the runner.
+            if abs(y)>1.56:
+                for k in range(3):
+                    star((k+.5)*.335*i,y+.245*(k%2),.039,.164,'velvet',4)
+        tile('gold',1.212*i,-4.43,.042,.022,19.29)
+        tile('brass',1.074*i,-4.43,.041,.028,19.29)
+
+def choir(s,u):
+    # The high pointed backs face inward. All relief stays inside the stall.
+    x=s*6.825
+    box('dark',x,u,1.586,.081,.824,1.14)
+    for t in (-1,1):
+        a=(x-.042*s,u+.404*t,1.786)
+        b=(x-.042*s,u+.322*t,2.093)
+        c=(x-.042*s,u,2.438)
+        beam('wood',(a[0],a[1],.849),a,.046)
+        beam('brass',a,b,.053)
+        beam('brass',b,c,.053)
+        cyl('brass',6.92*s,u+.502*t,2.96,.082,.218,5,.001)
+        beam('oak',(6.807*s,u+.495*t,2.154),(6.807*s,u,2.904),.127)
+        beam('brass',(5.72*s,u+.48*t,.753),(6.78*s,u+.48*t,.882),.072)
+    cyl('brass',5.54*s,u,1.258,.113,.098,6,.055)
+    cyl('linen',5.54*s,u,1.407,.046,.226,6)
+    cyl('flame',5.54*s,u,1.588,.046,.14,5,.003)
+    box('dark',5.40*s,u,.596,.032,.964,.842)
+    for t in (-1,1):box('wood',5.38*s,u+.39*t,.596,.024,.045,.797)
+
+def scribes(x,y):
+    # Inked lines, wax seal, gilt codex, brass pen stand and folded map.
+    for k in range(7):
+        tile('dark',x-.016,y-.117+k*.036,.878,.316+(k%4)*.072,.0063)
+    cyl('red',x+.214,y+.121,.885,.041,.015,8)
+    box('green',x-.731,y+.056,.921,.398,.547,.103)
+    box('linen',x-.725,y+.043,.928,.392,.54,.074)
+    box('brass',x-.731,y+.056,.978,.225,.049,.006)
+    for k in (-1,1):
+        face('linen',[(x+.663,y-.01,1.044),(x+.8+.059*k,y-.01,1.239),
+                      (x+.882,y-.01,1.375),(x+.753+.063*k,y-.01,1.16)])
+    cyl('brass',x+.61,y,1.012,.086,.036,8)
+    box('dark',x,y-.711,.639,.7,.609,.09)
+    box('wine',x,y-.711,.71,.663,.584,.098)
+
 def court():
     item('Black and ivory pavement')
     for i in range(-6,7):
@@ -145,7 +364,8 @@ def court():
                 x,y=1.23*(i+a),1.23*(j+a)
                 if abs(x)>7.41:continue
                 face('coal' if a else 'marble',[(x+dx,y+dy,.021) for dx,dy in ((-.608,0),(0,-.608),(.608,0),(0,.608))])
-    rug(0,-3.23,3.38,22.1,'red')
+    rug(0,-3.23,3.38,22.1,'brocade')
+    carpet()
     item('Privy council chamber')
     solid('stone',0,14.64,3.83,37.61,.54,7.66)
     box('trim',0,14.64,7.72,37.65,.71,.19)
@@ -169,18 +389,7 @@ def court():
         for z in (1.26,2.11,3.76,5.22):box('trim',s*5.27,10.122,z,.99,.13,.087)
     arch(0,10.01,7.38,4.47,4.51,w=.36)
     item('Sunburst rose in ruby and amber glass')
-    def P(r,t,y=9.891):return (r*cos(t),y,7.91+r*sin(t))
-    for j in range(24):
-        a=tau*j/24
-        for k,m in enumerate(('amber','#fc732f','red','#db3815')):
-            r0,r1=(.14,.88,1.73,2.46,3.06)[k:k+2]
-            face(m,[P(r,a+t*tau/24) for r,t in [(r0,.06),(r1,.06),(r1,.94),(r0,.94)]])
-        beam('dark',P(.17,a),P(3.10,a),.069)
-        for rad,m,w in ((3.13,'trim',.19),(2.99,'brass',.068),(1.72,'dark',.042)):
-            beam(m,P(rad,a),P(rad,a+tau/24),w)
-        beam('dark',P(2.51,a),P(2.96,a+pi/24),.053)
-        beam('dark',P(2.96,a+pi/24),P(2.51,a+tau/24),.053)
-    ball('amber',0,9.91,7.91,.40,.16,.40,12,5)
+    rose()
     item('Raised court and canopy')
     for k in range(4):
         box('marble',0,7.63+.155*k,.085+.17*k,7.1-.29*k,4.4-.31*k,.17)
@@ -191,13 +400,7 @@ def court():
     box('wine',0,8.19,.696,2.86,3.05,.022)
     for s in (-1,1):
         post(2.43*s,8.88,5.33,.13)
-        for k in range(11):
-            x=s*(1.96+.061*k)
-            beam('red' if k%2==0 else 'wine',(x,8.78+.06*sin(2*k),.76),(x*.91,8.81,5.11),.175)
-        for i in range(12):
-            a=i/12
-            beam('red',(s*a*2.48,8.61,5.61-.72*sin(a*pi)),(s*(a+1/12)*2.48,8.61,5.61-.72*sin((a+1/12)*pi)),.36,.51)
-            cyl('gold',s*a*2.48,8.53,5.27-.72*sin(a*pi),.037,.268,5)
+        silk(0,8.56,5.79,.74,s*2.51,.71)
         for x,y,h in [(2.53*s,7.14,2.39),(3.89*s,6.25,3.46)]:candles(x,y,h)
     item('Crimson throne')
     block(0,8.39,1.84,1.72,1.36,2.37)
@@ -211,7 +414,7 @@ def court():
             cyl('gold',s*.83,y,(.67+h)*.5,.132,h-.67,8)
             cyl('gold',s*.83,y,h+.27,.17,.56,7,.009)
         beam('gold',(s*.83,8.68,3.29),(0,8.68,4.31),.142)
-    banner(0,8.63,3.35,.87,1.49,'red')
+    throne()
     for s in (-1,1):
         item('Side arcade '+str(s))
         for y in (-13,-7.3,-2.56,2.56,7.30):
@@ -223,6 +426,7 @@ def court():
             item('Carved choir stalls %s %s'%(s,y))
             for i in (-1,0,1):
                 u=y+i*1.17
+                choir(s,u)
                 box('dark',6.45*s,u,.35,1.21,1.112,.70)
                 box('oak',6.93*s,u,1.15,.173,1.146,2.29)
                 box('wine',6.37*s,u,.746,.90,1.03,.095)
@@ -240,6 +444,7 @@ def court():
                 item(('Scribe desk' if s<0 else 'Petitioner pew')+' %s %s'%(x,j))
                 if s<0:
                     table(-x,y,2.32,.886)
+                    scribes(-x,y)
                     tile('linen',-x,y,.875,.60,.365)
                     cyl('iron',-x+.61,y,.949,.079,.145,6)
                     rod('linen',(-x+.61,y,.95),(-x+.78,y+.03,1.32),.019,4)
@@ -247,7 +452,11 @@ def court():
                 else:
                     box('oak',x,y,.435,2.79,.61,.16)
                     box('dark',x,y-.26,.668,2.8,.11,.76)
-                    for t in (-1,1):box('wood',x+1.28*t,y,.447,.149,.711,.894)
+                    for t in (-1,1):
+                        box('wood',x+1.28*t,y,.447,.149,.711,.894)
+                        cyl('brass',x+1.28*t,y-.234,.993,.092,.21,5,.002)
+                    box('brass',x,y-.267,1.047,2.832,.128,.064)
+                    box('wine',x,y+.043,.542,2.334,.465,.063)
                     block(x,y,.494,2.8,.64,.987)
         for x in (11.4,15.17):
             item('Wing shelves '+str(x*s))
@@ -257,8 +466,15 @@ def candles(x,y,h):
     cyl('brass',x,y,.5*h,.085,h,7)
     cyl('brass',x,y,.123,.364,.236,8,.11)
     block(x,y,h/2,.44,.44,h)
-    for i in (-1,0,1):
-        u=x+.27*i
+    for z,r,m in [(.051,.39,'dark'),(.187,.279,'gold'),(.384,.164,'brass'),(h*.53,.118,'gold'),(h-.427,.132,'brass'),(h-.31,.175,'gold')]:
+        cyl(m,x,y,z,r,.076,8)
+    for i in (-2,-1,0,1,2):
+        u=x+.21*i
+        if i:
+            rod('brass',(x,y,h-.361),(u,y,h-.57),.03,5)
+            rod('gold',(u,y,h-.57),(u,y,h-.18*abs(i)),.025,6)
+        cyl('gold',u,y,h-.18*abs(i)-.033,.057,.089,7,.113)
+        cyl('brass',u,y,h-.18*abs(i)+.011,.145,.028,7)
         rod('gold',(x,y,h-.34),(u,y,h-.18*abs(i)),.039,5)
         cyl('linen',u,y,h+.13-.18*abs(i),.048,.29,6)
         cyl('flame',u,y,h+.37-.18*abs(i),.051,.19,5,.006)
@@ -274,8 +490,79 @@ def citrus(x,y):
         t=tau*k/9
         u,v=x+.45*cos(t),y+.45*sin(t)
         ball('leaf' if k%2 else 'green',u,v,2+.22*sin(3*t),.54,.54,.56,6,3)
-        ball('amber',x+.958*cos(t),y+.958*sin(t),2+.19*sin(3*t),.124,.124,.15,5,3)
+        ball('citron',x+.958*cos(t),y+.958*sin(t),2+.19*sin(3*t),.124,.124,.15,5,3)
     ball('green',x,y,2.44,.68,.68,.61,7,3)
+    # Serrated leaf sprays break up the silhouette of the foliage.
+    for i in range(32):
+        a=i*2.39996
+        k=(i%4)*.28
+        r=.934-.29*k
+        z=1.79+k+.11*sin(i*2)
+        q=Vector((x+r*cos(a),y+r*sin(a),z))
+        d=Vector((.32*cos(a),.32*sin(a),.22*cos(i*1.3)))
+        t=Vector((-.136*sin(a),.136*cos(a),.08))
+        vs=[tuple(p) for p in [q-d*.51,q+d*.21-t,q+d,q+d*.21+t,q+d*.38+Vector((0,0,.087))]]
+        poly(('verdant','tea','green')[i%3],vs,[(0,1,4),(1,2,4),(2,3,4),(3,0,4)])
+
+def showcase(x,y,kind):
+    # Small repoussé panels. Every shop has a different counter and
+    # curtain colour, with a medallion hanging below the vaulted fascia.
+    cover={'Silks':'brocade','Jewels':'velvet','Perfumer':'navy','Goldsmith':'dark'}[kind]
+    for k in range(-1,2):
+        u=x+k*1.202
+        box(cover,u,y+.744,.681,1.17,.041,.654)
+        for s in (-1,1):
+            box('brass',u+.562*s,y+.711,.679,.028,.036,.587)
+            box('brass',u,y+.711,.68+.269*s,1.128,.036,.024)
+        pts=[(u+.452*cos(t*pi/4),y+.687,.681+.217*sin(t*pi/4)) for t in range(9)]
+        cord('gold',pts,.022)
+        for j in range(6):
+            a=j*pi/3
+            face('gold',[(u+.403*cos(a)*p-.088*sin(a)*v,y+.678,.681+.169*sin(a)*p+.057*cos(a)*v)
+                         for p,v in ((.11,0),(.53,-1),(.94,0),(.53,1))])
+    rod('gold',(x,y-.152,5.17),(x,y-.152,5.922),.064,7)
+    ball('brass',x,y-.172,5.663,.261,.064,.274,8,3)
+    ball(cover,x,y-.208,5.663,.211,.074,.211,8,3)
+    for j in range(8):
+        a=j*pi/4
+        face('gold',[(x+.174*cos(a)*p-.034*sin(a)*v,y-.292,5.661+.174*sin(a)*p+.034*cos(a)*v)
+                     for p,v in ((.07,0),(.31,-1),(1,0),(.31,1))])
+    for k in range(3):
+        box('brass',x,y+3.552,.87+k*.825,4.96,.027,.031)
+    for k in range(4):
+        box('dark',x-2.45+k*4.9/3,y+4.176,1.909,.112,.198,3.717)
+
+def merchandise(a,b,z,m,i,kind):
+    if kind=='Goldsmith':
+        # Turned chalices with a gilt foot, stem, broad cup and dark interior.
+        for dh,r,rt,height,c in ((.041,.195,.071,.082,'gold'),(.197,.042,.056,.242,'brass'),
+                                 (.388,.088,.186,.159,'gold'),(.538,.186,.20,.147,'brass'),
+                                 (.613,.213,.213,.026,'gold'),(.626,.181,.181,.006,'dark')):
+            cyl(c,a,b,z+dh,r,height,8,rt)
+    if kind=='Perfumer':
+        # Cut-glass decanters with a brass label and a matching crystal stopper.
+        r=.167+.018*(i%3)
+        cyl('brass',a,b,z+.035,r,.07,8)
+        cyl(m,a,b,z+.214,r,.296,8,r*1.31)
+        cyl(m,a,b,z+.438,r*1.314,.152,8,.064)
+        cyl('gold',a,b,z+.556,.083,.092,7)
+        cyl(m,a,b,z+.668,.099,.132,6,.038)
+        face('gold',[(a+u,b-.257,z+.256+v) for u,v in ((-.103,0),(0,-.112),(.103,0),(0,.112))])
+    if kind=='Silks':
+        # A gold woven selvedge and embroidered band at each folded edge.
+        for n in range(4):
+            for t in (-1,1):
+                u=a+.212*t
+                c=z+.081+n*.149
+                face('gold',[(u+du,b-.337,c+dz) for du,dz in ((-.023,-.056),(.023,-.056),(.023,.056),(-.023,.056))])
+            for j in range(3):
+                face('brass',[(a+.123*(j-1)+du,b-.34,z+.078+n*.149+dz) for du,dz in ((-.042,0),(0,-.036),(.042,0),(0,.036))])
+    if kind=='Jewels':
+        cyl('gold',a,b,z+.023,.263,.046,8)
+        cyl('brass',a,b,z+.614,.298,.033,8)
+        for t in (-1,1):
+            rod('gold',(a,b-.291,z+.224),(a+.214*t,b-.266,z+.587),.016,5)
+            ball('glass',a+.17*t,b-.287,z+.486,.022,.024,.032,5,3)
 
 def stall(x,y,kind):
     item(kind+' stall '+str(x))
@@ -284,30 +571,36 @@ def stall(x,y,kind):
     for i in range(16):
         def p(j,z,d):return (x+width*cos(j*pi/16),y+d,3.32+z*sin(j*pi/16))
         for m,z1,z2,v in [('blue',1.96,2.69,-.035),('gold',2.69,2.75,-.035),('gold',1.91,1.96,-.036)]:
-            face(m,[p(j,z,v) for j,z in ((i,z1),(i+1,z1),(i+1,z2),(i,z2))])
-        face('stone' if i%2 else 'tile',[p(j,2.76,v) for j,v in [(i,0),(i,4.39),(i+1,4.39),(i+1,0)]])
-        beam('brass',p(i,2.34,-.086),p(i+.5,2.51,-.086),.049)
-        beam('brass',p(i+.5,2.51,-.086),p(i+1,2.34,-.086),.049)
+            face(m,[p(j,z,v) for j,z in ((i,z2),(i+1,z2),(i+1,z1),(i,z1))])
+        for k in range(6):
+            a,b=(k+.012)*4.39/6,(k+.988)*4.39/6
+            face(('stone','tile','stone','shade','tile')[(k+3*i)%5],
+                 [p(j,2.76,v) for j,v in ((i,a),(i+1,a),(i+1,b),(i,b))])
+        # Smooth underside and dressed roof seams.
+        face('shade',[p(j,2.74,v) for j,v in ((i,0),(i,4.39),(i+1,4.39),(i+1,0))])
+        for t in (-1,1):
+            cord('gold',[p(i+k*.25,2.33+t*.267*sin(pi*k/4),-.079) for k in range(5)],.039)
+        if 2<=i<=13:
+            face('gold',[p(i+.5+.179*cos(k*pi/3),2.325+.126*sin(k*pi/3),-.093) for k in range(6)][::-1])
     for s in (-1,1):
         solid('dark',x+s*2.68,y+2.24,1.74,.131,4.29,3.48)
-        for j in range(5):
-            beam('wine' if j%2 else 'red',(x+s*(2.12+j*.093),y+.66,.18),(x+s*(.63+j*.34),y+.66,4.73),.143)
-        beam('gold',(x+s*.21,y+.51,4.82),(x+s*2.18,y+.51,3.53),.142)
+        silk(x,y+.53,5.11,.094,s*2.40,.512)
     solid('oak',x,y+4.41,2.56,5.48,.22,5.12)
     post(x-2.74,y,3.51,.287)
     lamp(x,y+.11,3.72,2.36)
     rug(x,y+2.31,4.82,3.87,'wine')
     table(x,y+1.33,3.79,1.12,1.03)
-    box('wine',x,y+.769,.71,3.61,.029,.63)
-    for i in (-1,0,1):
-        box('gold',x+i*1.21,y+.74,.719,.28,.043,.28,0,45)
+    showcase(x,y,kind)
     for j in range(3):box('wood',x,y+3.89,.87+j*.825,4.95,.668,.11)
     for j in range(4):
         for i in range(5):
             a=x+(i-2)*(.656 if j==0 else .94)
             b=y+(1.29 if j==0 else 3.81)
             z=1.035 if not j else .925+(j-1)*.825
-            m=rng.choice(['red','green','blue','amber','#5e358c','sky','wine'])
+            m=rng.choice(['red','green','blue','saffron','#5e358c','berry','wine'])
+            if not j:
+                merchandise(a,b,z,m,i,kind)
+                if kind in ('Goldsmith','Perfumer'):continue
             if kind=='Silks':
                 for k in range(4):
                     box(m if k%2 else 'tile',a,b,z+.074+k*.149,.592,.559,.146,3*k)
@@ -331,7 +624,13 @@ def arcade():
         for i,(a,b) in enumerate(zip(xy,xy[1:])):
             for w,c,z in [(1.12,'brass',.023),(.994,'#196276',.025)]:
                 line(c,a,b,w,z)
-            if i%2==0:star(*a,.029,.348,'gold',4)
+            if i%2==0:
+                star(*a,.029,.348,'gold',4)
+                for s in (-1,1):
+                    line('gold',a,(b[0],b[1]+.29*s),.026,.032)
+            else:
+                for s in (-1,1):
+                    line('gold',(a[0],a[1]+.29*s),b,.026,.032)
     for j,(x,y,kinds) in enumerate([(-8.91,5.57,['Silks','Perfumer','Jewels','Goldsmith']),
                         (-14.73,-11.69,['Perfumer','Goldsmith']), (5.49,-11.69,['Jewels','Silks'])]):
         for i,kind in enumerate(kinds):stall(x+i*5.48,y,kind)
@@ -369,8 +668,8 @@ def arcade():
     block(11.36,-4.26,.49,2.34,2.34,.98)
     for s in (-1,1):
         solid('trim',11.36+2.09*s,-4.26,.36,.74,2.63,.72)
-        box('amber',11.36+2.09*s,-4.26,.769,.69,2.48,.129)
-    for i in range(7):ball('amber',11.36+.29*cos(i),-4.26+.29*sin(i),1.12,.154,.154,.161,6,3)
+        box('saffron',11.36+2.09*s,-4.26,.769,.69,2.48,.129)
+    for i in range(7):ball('citron',11.36+.29*cos(i),-4.26+.29*sin(i),1.12,.154,.154,.161,6,3)
 
 def hoop(x,y,z,r,w,t,m,tilt=0,angle=0,n=64):
     # Rectangular section in an arbitrary orbital plane.
@@ -389,17 +688,83 @@ def hoop(x,y,z,r,w,t,m,tilt=0,angle=0,n=64):
             faces.append((i*4+j,i*4+k,((i+1)%n)*4+k,((i+1)%n)*4+j))
     poly(m,vertices,faces)
 
+def atlas():
+    # Inlaid polar scale with enamel cabochons, cartouches and north points.
+    for i in range(24):
+        a=i*tau/24
+        def P(r,t,z=.036):
+            return (r*cos(a)-t*sin(a),r*sin(a)+t*cos(a),z)
+        face('brass',[P(r,s) for r,s in [(7.45,0),(8.27,-.219),(8.81,0),(8.27,.219)]])
+        face('navy',[P(r,s,.038) for r,s in [(7.61,0),(8.27,-.156),(8.74,0),(8.27,.156)]])
+        star(*P(8.27,0,.04),.138,'gold',4)
+        for j in range(3):
+            p=P(9.77+.11*j,0,.034)
+            star(*p,.075-.014*j,'gold',4)
+    prng=random.Random(7109)
+    for i in range(200):
+        a=prng.uniform(0,tau)
+        r=prng.uniform(2,9.15)
+        q=prng.uniform(.021,.084)
+        x,y=r*cos(a),r*sin(a)
+        face('frostpane' if i%5==0 else 'gold',[(x+u*q,y+v*q,.042)
+             for u,v in ((-1,0),(0,-1),(1,0),(0,1))])
+
+def ecliptic():
+    # Graduated ecliptic. Place the engravings on its outward, curved face.
+    a,t=.04,-.68
+    u=Vector((cos(a),sin(a),0))
+    v=Vector((-sin(a)*cos(t),cos(a)*cos(t),sin(t)))
+    axis=u.cross(v)
+    def P(i,dr,b):
+        p=(u*cos(i*tau/144)+v*sin(i*tau/144))*(4.503+dr)
+        return tuple(Vector((0,0,8.21))+p+axis*b)
+    for i in range(144):
+        h=.106 if i%6==0 else .052
+        w=.176 if i%6==0 else .077
+        face('gold',[P(i+q,0,b) for q,b in ((-w,-h),(w,-h),(w,h),(-w,h))])
+        if i%12==0:
+            x,y,z=P(i,.017,0)
+            ball('frostpane',x,y,z,.073,.073,.073,6,3)
+    for k in range(32):
+        t=tau*k/32
+        r=1.197
+        a=.48*sin(t*3)
+        x,y,z=r*cos(t)*cos(a),r*sin(t)*cos(a),8.21+r*sin(a)
+        ball('gold',x,y,z,.047,.047,.047,5,3)
+    for z in (4.13,6.74,9.78,12.76):
+        cyl('gold',0,0,z,.129,.117,10)
+        ball('brass',0,0,z+.14,.158,.158,.173,8,4)
+
+def spandrel(x,y,h):
+    # Bell-shaped pinnacles and inset stone tracery on each gothic arch.
+    for s in (-1,1):
+        for j in range(7):
+            a,b=.18*j,.18*(j+1)
+            def P(t):
+                return (x+s*(1.86-1.86*math.sin(t)),y-.201,h+.086+1.574*(1-math.cos(t)))
+            rod('brass',P(a),P(b),.043,5)
+        trefoil(x+s*1.86,y,h+.149,.147)
+    for k in range(4):
+        a=k*pi/2
+        face('moonpane',[(x+.18*cos(a)+.169*cos(a+t*pi/4),y-.218,
+                          h+1.786+.18*sin(a)+.169*sin(a+t*pi/4)) for t in range(-3,4)])
+    hoop(x,y-.218,h+1.786,.381,.058,.062,'gold',pi/2,n=16)
+
 def chart():
     item('Lapis tesserae')
+    for c in ('142952','1b2d57','142849','1b3255'):palette['silkstone_'+c]=c
     for i in range(-15,15):
         for j in range(-12,12):
             x=(i+.5)*1.224
             y=(j+.5)*1.203
-            tile(rng.choice(('#142952','#1b2d57','#142849','#1b3255')),x,y,.021,1.219,1.198)
+            tile(rng.choice(('silkstone_142952','silkstone_1b2d57','silkstone_142849','silkstone_1b3255')),x,y,.021,1.219,1.198)
     item('Celestial floor atlas')
     # Leave the central lift disc legible through the star chart.
+    # Flush gold leaf. Only the upward-facing inlay is visible.
     for r in (1.85,2.32,3.23,4.18,5.55,7.23,7.39,9.49,9.62):
-        hoop(0,0,.029,r,.039,.005,'gold',n=88)
+        for k in range(88):
+            face('gold',[(v*cos(j*tau/88),v*sin(j*tau/88),.029)
+                         for j,v in ((k,r+.021),(k+1,r+.021),(k+1,r-.021),(k,r-.021))])
     for i in range(32):
         t=i*tau/32
         def polar(r,a):return (r*cos(a),r*sin(a))
@@ -414,7 +779,9 @@ def chart():
         points=[polar(rng.uniform(5.59,9.3),a+.062*j) for j in range(7)]
         for p,q in zip(points,points[1:]):line('gold',p,q,.031,.032)
         for p in points:star(*p,.034,rng.uniform(.092,.244),'gold',4)
+    atlas()
     item('Suspended armillary')
+    ecliptic()
     for i,(r,t,a) in enumerate([(4.77,.26,.41),(4.41,-.68,.04),(3.96,1.44,.58),(3.71,1.61,2.21),(3.15,.08,1.92),(2.34,.84,.24),(1.72,1.56,1.09)]):
         hoop(0,0,8.21,r,.157 if i==1 else .082,.29 if i==1 else .098,'brass' if i in (1,3) else 'gold',t,a)
         k=.67+i*.92
@@ -422,8 +789,8 @@ def chart():
         u=r*cos(k)
         ball('gold',u*cos(a)-v*sin(a),u*sin(a)+v*cos(a),8.21+r*sin(k)*sin(t),.237,.237,.237,8,4)
     ball('navy',0,0,8.21,1.18,1.18,1.18,24,12)
-    for i in range(5):hoop(0,0,8.21,1.201,.037,.042,'gold',pi/2,i*pi/5)
-    for i in range(-2,3):hoop(0,0,8.21+i*.383,math.sqrt(1.204**2-(.383*i)**2),.04,.04,'brass')
+    for i in range(5):hoop(0,0,8.21,1.201,.037,.042,'gold',pi/2,i*pi/5,n=36)
+    for i in range(-2,3):hoop(0,0,8.21+i*.383,math.sqrt(1.204**2-(.383*i)**2),.04,.04,'brass',n=36)
     rod('gold',(0,0,4.13),(0,0,13.81),.059)
     for s in (-1,1):
         for t in (-1,1):
@@ -434,7 +801,9 @@ def chart():
             beam('gold',(s*7.33,t*7.33,8.28),(0,0,13.66),.087)
     item('Astronomers balcony')
     for x in (-5.68,-1.92,1.92,5.68):post(x,14.4,8.76,.356)
-    for x in (-3.80,0,3.80):arch(x,14.4,8.76,1.9,2.45)
+    for x in (-3.80,0,3.80):
+        arch(x,14.4,8.76,1.9,2.45)
+        spandrel(x,14.4,8.76)
     solid('stone',0,14.46,.566,11.26,.30,1.13)
     for s in (-1,1):
         item('Moonlit cathedral windows '+str(s))

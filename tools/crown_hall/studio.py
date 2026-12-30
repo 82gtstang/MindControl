@@ -67,6 +67,7 @@ scene.render.image_settings.color_mode='RGB'
 scene.view_settings.view_transform='AgX'
 scene.view_settings.look='AgX - Medium High Contrast'
 scene.view_settings.exposure=.18
+finish.studio_lights(scene,16,[])
 scene.use_nodes=True
 tree=scene.node_tree
 tree.nodes.clear()

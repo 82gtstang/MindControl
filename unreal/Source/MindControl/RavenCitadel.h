@@ -57,7 +57,12 @@ inline bool Spawn(UWorld* world,FVector centre,UMaterialInterface* stone,UMateri
   if(kind==F::Ramp) group->SetHiddenInGame(true);
   parts[static_cast<int32>(kind)]=group;
  };
- auto* blue=paint(FLinearColor(.021f,.065f,.28f));
+ // A finer, cooler stone course on the castle only. Older asset packs
+ // retain the original stone until the new material is available.
+ if(auto* ashlar=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Environment/MindControl/M_RavenAshlar.M_RavenAshlar")))
+  stone=ashlar;
+ auto* blue=paint(FLinearColor(.009f,.035f,.158f));
+ auto* slate=paint(FLinearColor(.018f,.043f,.093f));
  batch(F::Stone,cube,stone,325000,true);
  // The upper platforms span the old district. Keep the streets lit and
  // avoid submitting those huge slabs to the mobile shadow cascades.
@@ -74,9 +79,9 @@ inline bool Spawn(UWorld* world,FVector centre,UMaterialInterface* stone,UMateri
  batch(F::Trim,cube,limestone,226000,false);
  batch(F::Tread,cube,limestone,18000,false);
  batch(F::Ring,drum,stone,188000,false);
- batch(F::Slate,cone,blue,325000,true);
+ batch(F::Slate,cone,slate,325000,true);
  batch(F::Cloth,cube,blue,246000,false);
- batch(F::Gold,cube,paint(FLinearColor(.93f,.46f,.059f)),179000,false);
+ batch(F::Gold,cube,paint(FLinearColor(.86f,.47f,.092f)),179000,false);
  const auto add=[&](const Part& p)
  {
   auto* group=parts[static_cast<int32>(p.kind)];

@@ -98,7 +98,7 @@ def grass_material(color, normal):
     MATERIALS.recompile_material(asset)
 
 
-def projected_material(color, name, size):
+def projected_material(color, name, size, tint=(1.,1.,1.)):
     asset = material(name)
     position = node(asset, unreal.MaterialExpressionWorldPosition)
     normal = node(asset, unreal.MaterialExpressionPixelNormalWS)
@@ -116,10 +116,10 @@ def projected_material(color, name, size):
 float3 coordinates = P / TILING;
 float3 weights = pow(abs(N), 4.0);
 weights /= max(dot(weights, float3(1, 1, 1)), 0.001);
-return Texture2DSample(Stone, StoneSampler, coordinates.yz).rgb * weights.x
+return float3(TINT) * (Texture2DSample(Stone, StoneSampler, coordinates.yz).rgb * weights.x
      + Texture2DSample(Stone, StoneSampler, coordinates.xz).rgb * weights.y
-     + Texture2DSample(Stone, StoneSampler, coordinates.xy).rgb * weights.z;
-""".replace("TILING", str(float(size))))
+     + Texture2DSample(Stone, StoneSampler, coordinates.xy).rgb * weights.z);
+""".replace("TILING", str(float(size))).replace("TINT", ", ".join(map(str,tint))))
     for expression, input_name in ((position, "P"), (normal, "N"), (photo, "Stone")):
         connect(expression, "", projection, input_name)
     output(projection, "", unreal.MaterialProperty.MP_BASE_COLOR)
@@ -128,8 +128,8 @@ return Texture2DSample(Stone, StoneSampler, coordinates.yz).rgb * weights.x
 
 
 def crown_hall_material():
-    # One material for the Blender interior. The fourth vertex channel
-    # selects cloth and stone, coloured glazing, metal or open fire.
+    # Match tools/crown_hall/court_finishes.py. New finishes share one
+    # mobile section. The existing wagon still uses the legacy surface codes.
     folder = DESTINATION + "/Medieval"
     name = "M_CrownHall"
     path = folder + "/" + name
@@ -163,18 +163,48 @@ def crown_hall_material():
             connect(src, channel, expr, key)
         output(expr, "", prop)
 
-    surface(unreal.MaterialProperty.MP_BASE_COLOR,
-            "return Paint.rgb * (.83 + .30 * Grain.r + .06 * Grain.b);",
-            Paint=(tint, ""), Grain=(grain, "RGB"))
+    details = node(asset, unreal.MaterialExpressionTextureObject)
+    details.set_editor_property("texture", ASSETS.load_asset(f"{DESTINATION}/T_FordGrit"))
+    details.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
+    surface(unreal.MaterialProperty.MP_BASE_COLOR, """
+// The alpha channel is constant across each triangle, even on the tiny trim.
+float k = floor(Kind * 255.0 + 0.5);
+float timber = 1.0 - step(1.0, abs(k - 56.0));
+float wall = 1.0 - step(1.0, abs(k - 24.0));
+float cloth = (k == 72.0 || k == 86.0) ? 1.0 : 0.0;
+float stone = (k == 8.0 || k == 24.0) ? 1.0 : 0.0;
+float2 at = Coord * (1.76 + cloth * 5.5);
+at = lerp(at, Coord * float2(0.45, 5.2) + Grain.b * 0.026, timber);
+// Mask A contains staggered courses. Stretch it to blocks of approx 1 x 0.43 m.
+at = lerp(at, Coord * float2(0.175, 0.376), wall);
+float4 texel = Texture2DSample(PackedStone, PackedStoneSampler, at);
+float tone = .83 + .30 * Grain.r + .06 * Grain.b;
+tone = lerp(tone, .58 + .54 * Grain.r + .26 * Grain.b + .14 * texel.r, stone);
+tone *= lerp(1., .48 + .89 * texel.a, wall);
+tone = lerp(tone, .47 + .53 * texel.r + .53 * texel.b, timber);
+tone = lerp(tone, .56 + .47 * texel.r + .31 * Grain.b + .09 * Grain.r, cloth);
+float vein = abs(Grain.b + texel.b * .205 - .61);
+float marble = .84 + .31 * Grain.r - .215 * (1.0 - smoothstep(.002, .024, vein));
+return Paint.rgb * (k == 142.0 ? marble : tone);
+""", Paint=(tint, ""), Kind=(tint, "A"), Grain=(grain, "RGB"), Coord=(coord, ""),
+            PackedStone=(details, ""))
     surface(unreal.MaterialProperty.MP_EMISSIVE_COLOR, """
-float light = Kind > .91 ? 2.85 + .42 * sin(Tick * 10.) + .18 * sin(Tick * 19.) :
-             (Kind < .55 ? Kind * 1.24 : 0.);
+float k = floor(Kind * 255.0 + 0.5);
+float fire = 2.85 + .42 * sin(Tick * 10.) + .18 * sin(Tick * 19.);
+float light = k == 255. ? fire : k == 122. ? 1.42 : k == 104. ? .72 : k == 42. ? .28 : 0.;
 return Paint.rgb * (light + .065);
 """, Paint=(tint, ""), Kind=(tint, "A"), Tick=(clock, ""))
-    for prop, metal, matte in ((unreal.MaterialProperty.MP_METALLIC, .56, .0),
-                               (unreal.MaterialProperty.MP_ROUGHNESS, .31, .74)):
-        surface(prop, f"return Kind > .65 && Kind < .82 ? {metal} : {matte};",
-                scalar=True, Kind=(tint, "A"))
+    surface(unreal.MaterialProperty.MP_METALLIC, """
+float k = floor(Kind * 255.0 + 0.5);
+return k == 188. ? .56 : k == 200. ? .72 : 0.;
+""", scalar=True, Kind=(tint, "A"))
+    surface(unreal.MaterialProperty.MP_ROUGHNESS, """
+float k = floor(Kind * 255.0 + 0.5);
+float r = k == 188. ? .31 : k == 200. ? .36 : k == 142. ? .32 :
+          k == 56. ? .455 : (k == 72. || k == 86.) ? .835 :
+          (k == 42. || k == 104. || k == 122.) ? .22 : .74;
+return r + .095 * (Grain.r - .5);
+""", scalar=True, Kind=(tint, "A"), Grain=(grain, "RGB"))
     MATERIALS.recompile_material(asset)
     if not ASSETS.save_loaded_asset(asset, only_if_is_dirty=False):
         raise RuntimeError("Could not save Crown Hall material")
@@ -229,6 +259,7 @@ with TemporaryDirectory() as directory:
     cobble = texture(directory, "cobblestone_floor_001", "diff", "893d3e7b4506c5935cbc6aca5b914d637bd4464484bcaa5d69e2ee205bb9ae9c")
     dirt = texture(directory, "dirt", "diff", "6ce6ca7e28ed046f7f93fa60dcb29f8cf42cd5a539adc5676675acccfa34efd3")
     projected_material(stone, "M_CastleStone", 275)
+    projected_material(stone, "M_RavenAshlar", 236, (.84,.81,.83))
     projected_material(cobble, "M_Cobblestone", 210)
     projected_material(dirt, "M_Dirt", 320)
     import runpy

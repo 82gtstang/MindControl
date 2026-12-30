@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Eldenreach • Ravenhollow • 15 Blender interiors and continuous side stairs • Android test
+run-name: Eldenreach • Ravenhollow • Carved interiors, stained glass and castle materials • Android test
 on:
   workflow_dispatch:
     inputs:
@@ -866,6 +866,9 @@ jobs:
           }
           Write-Host 'Verified 38 cooked skills and five spell movements.'
           $pakTool = Join-Path $env:UE_ROOT 'Engine\Binaries\Win64\UnrealPak.exe'
+          if (!(Test-Path 'unreal\Saved\Cooked\Android*\MindControl\Content\Environment\MindControl\M_RavenAshlar.uasset')) {
+            throw 'Ravenhollow stone material missing from Android cook'
+          }
           if (!(Test-Path 'unreal\Saved\Cooked\Android*\MindControl\Content\Environment\MindControl\Medieval\M_CrownHall.uasset')) {
             throw 'Crown Hall material missing from Android cook'
           }

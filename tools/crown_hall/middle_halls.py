@@ -21,6 +21,110 @@ def middle_court(L):
             if axis=='y':return (x+u,y,z+v)
             return (x,y+u,z+v)
         for i in range(segments):edge(m,p(i),p(i+1),w,n=4)
+    # Inset bays. Local u is horizontal, d measures forward from the wall face.
+    # The reveal and mouldings have depth. The small leaded panes are one-sided
+    # coloured inlays on that backing, also present in the mobile triangle stream.
+    honey,ice,ruby,lapis='lunetteHoney lunetteIce lunetteRuby lunetteLapis'.split()
+    palette.update(lunetteHoney='ffcd7a',lunetteIce='c5e2fb',
+                   lunetteRuby='d23a29',lunetteLapis='3256a3')
+    def bay(x,y,w,z,h,vertical=False,side=1,timber=False):
+        def p(u,v,d):
+            return (x-side*d,y-side*u,z+v) if vertical else (x+side*u,y-side*d,z+v)
+        def strip(m,u,v,d,a,c,t):
+            box(m,*p(u,v,d),t if vertical else a,a if vertical else t,c)
+        sill,cap=(D,W) if timber else (H,T)
+        spring=h*.612
+        def arc(r,lift,base):
+            return [(-r,0)]+[(r*a*(1-(j/6)**2),base+lift*j/6)
+                    for a in pair for j in (range(7) if a<0 else range(5,-1,-1))]+[(r,0)]
+        path=arc(w*.5,h-spring,spring)
+        n=len(path)
+        poly(sill,[p(u,v,d) for d in (-.026,.039) for u,v in path],
+             [tuple(range(n)),tuple(reversed(range(n,2*n)))]+
+             [(i,n+i,n+(i+1)%n,(i+1)%n) for i in range(n)])
+        # Ribbed pointed hood with a brass inner fillet.
+        last=path
+        for m,r,d in ((cap,.94,.11),(B,.92,.113),(sill,.875,.059)):
+            following=arc(.5*w*r,h*r-spring,spring)
+            v0=.039 if m==cap else .11 if m==B else .113
+            poly(m,[p(u,v,v0) for u,v in last]+[p(u,v,d) for u,v in following],
+                 [(j,j+n,j+n+1,j+1) for j in range(n-1)])
+            last=following
+        for j in (-1,0,1):
+            half=w*.124
+            offset=w*.279*j
+            a=h*(.643 if not j else .51)
+            def pane(m,pts):
+                face(m,[p(offset+half*u,v,.044) for u,v in pts])
+            for i in range(4):
+                low,high=h*.055+(a-h*.055)*i*.25,h*.055+(a-h*.055)*(i+1)*.25
+                mid=(low+high)*.5
+                c=honey if L in (9,10) or (i+j)%3==1 else ice
+                for sign in pair:
+                    for dy in pair:
+                        end=low+.006 if dy<0 else high-.006
+                        vs=[(.98*sign,end),(.07*sign,end),(.965*sign,mid)]
+                        pane(c,vs if sign*dy>0 else vs[::-1])
+                pane((ice if i%2 else honey) if j else (ruby if L==10 else lapis),
+                     [(0,low+.008),(.865,mid),(0,high-.008),(-.865,mid)])
+            pane(ice if j else honey,[(-.94,a),(.94,a),(.69,a+h*.052),(0,a+h*.102),(-.69,a+h*.052)])
+            for t in pair:
+                face(B,[p(offset+u0*half,v,.05)
+                        for u0,v in ([(t,a),(t*1.09,a),(0,a+h*.12),(0,a+h*.103)] if t==1 else
+                                      [(t,a),(0,a+h*.103),(0,a+h*.12),(t*1.09,a)])])
+        # Six-lobed rose lights above the two shorter side windows.
+        for s in pair:
+            cx,cy=.222*s*w,.671*h
+            for i in range(6):
+                a=i*pi/3
+                face(honey if i%2 else ruby if L==10 else ice,
+                     [p(cx+w*.064*rad*cos(a+t),cy+h*.046*rad*sin(a+t),.048)
+                      for t,rad in ((0,.11),(-.48,.62),(0,1),(.48,.62))])
+        # Band the mullions and split the stone spandrel with a third rose.
+        for t in pair:
+            strip(B,.14*t*w,.332*h,.052,.022*w,.544*h,.035)
+            strip(cap,.14*t*w,.084*h,.064,.049*w,.077*h,.074)
+            strip(cap,.14*t*w,.574*h,.056,.041*w,.026*h,.061)
+            for j in range(3):
+                x0,z0=t*.289*w,(.245+j*.098)*h
+                face(B,[p(x0+w*.015*cos(i*pi/2),z0+h*.019*sin(i*pi/2),.051) for i in range(4)])
+        for i in range(8):
+            a=i*pi*.25
+            face(honey if i%2 else ice,[p(w*.054*f*cos(a+t),h*(.801+.048*f*sin(a+t)),.051)
+                     for t,f in ((0,.12),(-.31,.71),(0,1),(.31,.71))])
+        strip(sill,0,0,.066,w+.18,.141,.208)
+        strip(cap,0,.067,.074,w+.226,.052,.25)
+        for s in pair:
+            strip(cap,s*w*.483,spring,.088,w*.098,.081,.174)
+        strip(B,0,h*.955,.087,w*.068,h*.094,.107)
+    def quatrefoil(x,y,z,r,m=A):
+        for a in (0,pi*.5,pi,pi*1.5):
+            face(m,[(x+u*r*cos(a)-v*r*sin(a),y,z+u*r*sin(a)+v*r*cos(a))
+                    for u,v in ((.032,0),(.5,-.382),(1,0),(.5,.382))])
+    if L<11:
+        g('Gothic curtain | leaded glass and ashlar hoods')
+        X,Y,bays=[(20.5,21.2,4),(14.5,15.4,3),(12.3,12.9,2),(10.1,10.5,2)][L-7]
+        for sign in pair:
+            for i in range(bays):
+                pitch=(Y-1.9)/bays
+                y=sign*(1.9+(i+.5)*pitch)
+                for s in pair:
+                    bay(s*(X-.758),y,pitch-1.93,.875,3.061,True,s)
+                pitch=(X-1.9)/bays
+                u=sign*(1.9+(i+.5)*pitch)
+                # Keep the outermost stair runs and turn bays clear.
+                normal=-1 if L in (7,9) else 1
+                bay(u,normal*(Y-.758),pitch-1.97,.875,3.067,False,normal)
+    # A brocaded field on the stair markers and rich repeated borders on carpets.
+    def brocade(x,y,w,d):
+        for s in pair:
+            for axis in range(2):
+                count=max(2,int(((w if axis==0 else d)-.76)/.26))
+                for i in range(count):
+                    off=((i+.5)/count-.5)*((w if not axis else d)-.76)
+                    u,v=(x+off,y+s*(d*.5-.238)) if not axis else (x+s*(w*.5-.238),y+off)
+                    for j in pair:
+                        face(A if i%2 else B,[(u-.084*j,v,.026),(u,v-.052*j,.026),(u+.084*j,v,.026)])
     def pillar(x,y,h=3.31,timber=False):
         m,k=(O,W) if timber else (S,T)
         if timber:b(m,x,y,0,.254,.254,h)
@@ -123,6 +227,7 @@ def middle_court(L):
         for j,m in enumerate([color,A,color,B,color]):
             k=[0,.05,.079,.137,.157][j]
             b(m,x,y,.006+j*.003,w-2*k,d-2*k,.007)
+        brocade(x,y,w,d)
         for s in pair:
             for t in pair:b(A,x+s*(w/2-.245),y+t*(d/2-.245),.026,.094,.094,.003,45)
     def legend(x,y,w,base=.008):
@@ -147,11 +252,25 @@ def middle_court(L):
             u=p+j*.409
             face(cloth,[(u,y,h-1.442),(u,y,h-1.75),(p,y,h-1.442)])
             face(cloth,[(u,y,h-1.75),(u,y,h-1.442),(p,y,h-1.442)])
-            for a in (-1,1):
-                t=y+a*.027
-                edge(A,(p,t,h-.898),(p+j*.292,t,h-.661),.058,.006)
-                edge(A,(p,t,h-.924),(p+j*.228,t,h-.811),.04,.003)
-        ball(A,p,y,h-.849,.072,.046,.187)
+            edge(A,(u,y,h-1.444),(u,y,h-1.739),.011,n=4)
+            edge(A,(u,y,h-1.739),(p,y,h-1.444),.011,n=4)
+            for v in range(6):
+                quatrefoil(p+.339*j,y-.024,h-.298-v*.211,.039)
+            # Gilded house device. The bird faces the centre aisle on each side.
+            def motif(m,pts,d=.027):
+                contours=[(p+s*i,y+j*d,h-.823+v) for i,v in pts]
+                face(m,contours if s*j<0 else contours[::-1])
+            motif(A,[(-.274,-.292),(-.118,-.036),(.101,.17),(.166,.155),
+                     (.126,.038),(.09,-.068),(-.112,-.157)])
+            motif(A,[(.018,.151),(.049,.231),(.133,.257),(.182,.205),
+                     (.283,.172),(.169,.156),(.126,.06)],.03)
+            motif(N,[(.104,.207),(.132,.19),(.152,.215),(.125,.226)],.032)
+            for k in range(3):
+                motif(B,[(-.054+k*.044,-.086),(.038+k*.01,.122),(-.207+.052*k,-.213)],.033)
+            for t in pair:
+                edge(A,(p+t*.055,y+j*.028,h-.881),(p+t*.071,y+j*.028,h-1.014),.011,n=4)
+            b(A,p,y+j*.025,h-1.014,.44,.019,.021)
+        for k in range(5):b(B,p+.185*(k-2),y,h-.205,.046,.074,.078)
         hit(x,y,.273,.273,h)
     def cask(x,y,s=1):
         zc(O,x,y,0,.307*s,.462*s,.361*s,12)
@@ -234,23 +353,10 @@ def middle_court(L):
             ball(('#b98bd4','#a057a5',F)[i%3],X,Y,h,.104,.09,.117,6,3)
         hit(x,y,.689,.689,.771)
     def tracery(x,y,w=1.6):
-        b('glass',x,y,.626,w,.067,1.77)
-        b(T,x,y,.5,w+.2,.251,.16)
-        for i in range(5):
-            u=x+w*(i-2)/4
-            b(T if i%2==0 else H,u,y-.063,.654,.075 if i%2==0 else .028,.124,1.704)
-        for j in range(3):b(H,x,y-.046,1.033+.484*j,w,.058,.037)
-        for s in pair:
-            for i in range(5):
-                def at(a):return (x+s*w*.5*(1-a*a),y-.069,2.348+.755*a)
-                p,q=at(i/5),at((i+1)/5)
-                edge(T,p,q,.069)
-                vertices=[(x,y,2.312),p,q]
-                face('glass',vertices if s>0 else vertices[::-1])
-        ring(B,x,y-.108,2.576,.259,.026,'y',12)
-        for i in range(4):
-            a=i*pi/2
-            ring(T,x+.124*cos(a),y-.107,2.576+.124*sin(a),.111,.019,'y',8)
+        bay(x,y-.065,w,.6,2.53)
+        b(H,x,y,.006,w,.161,.573)
+        b(T,x,y,.009,w,.177,.121)
+        bay(x,y+.065,w,.6,2.53,side=-1)
         hit(x,y,w,.148,2.914)
     def arch_end(x,y,w):
         arcade(x,y,w)
@@ -511,18 +617,55 @@ def middle_court(L):
                     b(m,x,y-.064-i*.017,v+w*.68+.069+s*(w*.68+.069-.0325*i),wid,.087,.039)
             for j in range(7):
                 ball(A,x+(j-3)*w*.128,y-.102,v+w*1.36+.146,.045,.051,.071+.141*(j==3),6,3)
-            # Layers of shallow relief retain legibility with the mobile material.
-            for m,u,t,rx,rz,fwd in ((cloth,0,.391,.332,.327,.106),('brass',0,.597,.222,.089,.112),
-                ('clay',0,.89,.207,.265,.113),('bread',.019,.839,.155,.204,.122),
-                (O,-.017,1.002,.184,.112,.133),('linen',.052,.844,.044,.029,.142),
-                (D,.053,.844,.019,.017,.148),('clay',-.016,.702,.06,.021,.145)):
-                ball(m,x+u*w,y-fwd,v+t*w,rx*w,.011,rz*w,10,6)
+            # A separately cut cameo, pearl collar, mantle and diadem for each sitter.
+            # The hair, trim and eye line share the same local profile when reversed.
+            hand=1 if seed in (0,3) else -1
+            def panel(m,d,pts):
+                verts=[(x+hand*w*u,y-d,v+t*w) for u,t in pts]
+                if sum(a[0]*b[2]-b[0]*a[2] for a,b in zip(verts,verts[1:]+verts[:1]))<0:verts.reverse()
+                face(m,verts)
+            def spot(m,d,u,t,r,h):
+                panel(m,d,[(u+r*cos(i*pi/8),t+h*sin(i*pi/8)) for i in range(16)])
+            hair=(O,'#bc9463',D,'#d0c0a1')[seed]
+            skin=('#d59a64','#c89061','#a86f44','#d8aa83')[seed]
+            spot('#64432b',.082,0,.803,.37,.475)
+            spot('#35291f',.084,0,.803,.353,.459)
+            for k in range(16):
+                a=pi*k/15
+                spot(B,.085,.282*cos(a),.84+.352*sin(a),.011,.014)
+            spot(hair,.091,-.036,.888,.179,.168)
+            panel(skin,.095,[(-.061,.643),(-.051,.814),(.124,.798),(.089,.604)])
+            panel(cloth,.097,[(-.372,.148),(-.322,.535),(-.229,.662),(-.083,.704),
+                                (.018,.65),(.14,.692),(.291,.59),(.358,.15)])
+            for i in pair:
+                panel(B,.099,[(-.012,.474),(.201*i,.668),(.246*i,.63),(.009,.412)])
+                panel(D,.102,[(.19*i,.598),(.288*i,.157),(.198*i,.157)])
+                panel(hair,.107,[(.154*i,.901),(.212*i,.69),(.107*i,.736),(.073*i,.921)])
+            panel('#80472d',.108,[(-.121,.95),(.107,.981),(.155,.894),(.206,.819),
+                                    (.159,.805),(.126,.721),(.051,.701),(-.12,.835)])
+            panel(skin,.112,[(-.103,.97),(.084,.978),(.146,.921),(.133,.876),(.182,.832),
+                            (.129,.825),(.118,.75),(.076,.728),(-.019,.751),(-.089,.848)])
+            panel(hair,.115,[(-.115,.782),(-.177,.926),(-.132,1.047),(.087,1.038),
+                             (.137,.965),(.055,.952),(-.038,.89),(-.086,.885)])
+            spot(skin,.118,-.053,.846,.025,.036)
+            panel(hair,.116,[(.047,.895),(.082,.903),(.132,.892),(.085,.888)])
+            panel(D,.119,[(.049,.87),(.119,.878),(.098,.858)])
+            spot(F,.121,.098,.874,.004,.004)
+            panel('wine',.117,[(.067,.789),(.13,.787),(.102,.779)])
+            if seed%2==0:
+                panel(hair,.122,[(-.066,.814),(.051,.766),(.116,.768),(.086,.637),(-.011,.706)])
+            else:
+                spot(A,.127,-.059,.817,.016,.017)
+                spot(F,.129,-.054,.791,.013,.02)
+            for i in range(9):
+                a=pi*i/8
+                spot(F,.124,.195*cos(a),.625-.187*sin(a),.016,.019)
+            spot(A,.127,0,.393,.044,.053)
+            spot(ruby,.128,0,.39,.027,.033)
+            panel(B,.128,[(-.17,.986),(.14,.986),(.15,1.026),(-.182,1.026)])
             for i in range(5):
-                u=x+(i-2)*.067*w
-                zc(A,u,y-.141,v+1.052*w,.034,.124*w+.038*(i%2),.003,5)
-            for i in range(8):
-                a=i*pi/7
-                ball(A,x+.184*w*cos(a),y-.132,v+(.55-.237*sin(a))*w,.029,.016,.033,6,3)
+                u=-.149+.067*i
+                panel(A,.13,[(u-.029,1.021),(u+.029,1.021),(u,1.083+.047*(i%2))])
         def ship(x,y,v,i):
             g('Maritime cases | caravel '+str(i+1))
             desk(x,y,1.944,.853,v)
@@ -550,14 +693,6 @@ def middle_court(L):
                         face(F,vs[::-1])
                 edge(D,(u,y,h),(x+.668*(1 if j>0 else -1),y,v+.351),.006,n=4)
             face('red',[(x,y,v+1.255),(x,y,v+1.103),(x+.304,y,v+1.181)])
-        g('Inlaid marble promenade')
-        for i in range(-10,11):
-            for j in range(-7,10):
-                x,y=.758*i,.758*j
-                if abs(x)<.37 and abs(y)<.37:continue
-                if (x>0 and y>1.62) or (x<0 and y< -1.62) or x==0:continue
-                if abs(x)<1.139 and abs(y)<1.139:continue
-                b('coal' if (i+j)%2 else 'marble',x,y,.002,.748,.748,.013)
         g('Portrait court | wine damask screen')
         wall(-4.652,7.244,6.479,3.558,timber=True)
         for j in range(3):portrait(-7.105+2.362*j,7.058,.861,j)
@@ -592,7 +727,7 @@ def middle_court(L):
             b(N,x,y,.017,2.517,2.568,.034)
             for i in range(5):
                 for j in range(5):
-                    b(('glass','sky',C)[(i+j)%3],x+.485*(i-2),y+.493*(j-2),.051,.465,.476,.011)
+                    b(('#183c45','#214649','#21363d')[(i+j)%3],x+.485*(i-2),y+.493*(j-2),.051,.465,.476,.011)
             for t in pair:
                 b(T,x,y+1.255*t,.017,2.609,.125,.147)
                 b(T,x+1.255*t,y,.017,.125,2.609,.147)
@@ -621,6 +756,10 @@ def middle_court(L):
             ball(m,x+.169,y,v+.401,.098,.089,.083)
             for s in pair:
                 ball(k,x-.063,y+s*.072,v+.247,.193,.051,.083)
+                for i in range(5):
+                    edge('#ad8761' if white else '#2c303d',(x+.042-i*.036,y+s*.109,v+.271),
+                         (x-.088-i*.044,y+s*.103,v+.208-.008*i),.023,.004,5)
+                zc(B,x+.043*s,y,v+.057,.019,.028,n=6)
                 ball(A,x+.192,y+.082*s,v+.411,.017,.014,.015,6,3)
             edge(D if white else I,(x+.231,y,v+.39),(x+.357,y,v+.376),.044,.003,n=5)
             for j in range(3):
@@ -717,5 +856,227 @@ def middle_court(L):
                     ball('bread',x,-4.967,.182+j*.624,.252,.139,.107)
                     for k in pair:ball(F,x+k*.075,-5.019,.286+j*.624,.053,.042,.081,6,3)
             hit(x,-4.836,.8,.543,1.82)
+
+    if L==7:
+        g('Blacksmith | wrought copper hood and forge irons')
+        x,y=-11.069,9.703
+        for s in pair:
+            u=x+s*1.025
+            for j in range(3):
+                b(I,u,y-.667,.121+j*.423,.352,.055,.074)
+                for t in pair:ball(B,u+.111*t,y-.706,.156+j*.423,.026,.026,.026,5,3)
+            edge(I,(u,y-.647,2.182),(x+.402*s,y-.363,3.221),.051,n=5)
+            for i in (0,1):
+                edge(B,(x+s*(.75+i*.293),y-.57,2.203),
+                     (x+s*(.318+i*.105),y-.304,3.208),.023,n=5)
+        for i in range(7):
+            quatrefoil(x+.312*(i-3),y-.572,2.261,.094)
+        for v in (2.143,3.241):b(B,x,y,v,2.503 if v<3 else .93,1.153 if v<3 else .641,.052)
+        g('Warden | trophy shield and fluted helms')
+        for j in range(3):
+            x,y=6.239+1.141*j,9.455
+            for i in range(3):
+                zc(B if i%2 else I,x,y,1.046+.074*i,.284-i*.025,.057,.266-i*.025,10)
+            for s in pair:
+                for i in range(4):
+                    u=x+s*(.084+.036*i)
+                    edge(B,(x+.016*s,y-.222,1.385),(u,y-.205+.017*i,1.688),.012,n=5)
+                for i in range(3):b(I,x+s*(.027+.026*i),y-.154,1.888,.012,.023,.054)
+            b(B,x,y-.171,1.864,.017,.024,.208)
+            for i in range(7):
+                a=i*pi/11
+                edge('red',(x,y-.019,2.132),(x-.024*i,y+.23*sin(a),2.162+.178*cos(a)),.04,.01,6)
+        for i in range(4):
+            for j in range(2):
+                x=9.272+.828*i
+                y=10.132
+                for t in pair:
+                    for k in range(3):
+                        quatrefoil(x+.278*t,y,1.18+j*1.348+.153*k,.041)
+        g('Fletcher | wrapped grips and linen vanes')
+        for i in range(4):
+            for j in range(9):
+                edge(D if j%2 else B,(10.841+j*.035,-2.024,.951+.517*i),
+                     (10.873+j*.035,-2.024,.951+.517*i),.04,n=6)
+        for i in range(7):
+            y=-6.192+i*.106
+            for t in pair:
+                face(F if i%2 else 'red',[(8.421,y,.929),(8.531,y+.041*t,.929),
+                                         (8.693,y+.033*t,.929),(8.632,y,.929)][::(-t)])
+    if L==8:
+        g('Gate finials | watch and quartermaster')
+        for s in pair:
+            for x in (s*1.638,s*9.119,s*5.412):
+                y=-5.155
+                zc(H,x,y,.994,.214,.307,n=8)
+                zc(T,x,y,1.293,.253,.103,n=8)
+                zc(S,x,y,1.39,.184,.312,.095,8)
+                zc(A,x,y,1.689,.109,.205,.002,6)
+                quatrefoil(x,y-.213,1.157,.094)
+            g(('East' if s>0 else 'West')+' | bronze ballista windlass')
+            x,y=6.668*s,3.203
+            edge(B,(x-.817*s,y-.41,.936),(x-.817*s,y+.41,.936),.042,n=6)
+            for t in pair:
+                ring(B,x-.814*s,y+.326*t,.936,.174,.019,'y',10)
+                for j in range(5):
+                    a=2*pi*j/5
+                    edge(O,(x-.814*s,y+.326*t,.936),
+                         (x-.814*s+.174*cos(a),y+.326*t,.936+.174*sin(a)),.021,n=4)
+                edge(F,(x-.814*s,y+t*.073,.968),(x-.596*s,y,1.076),.016,n=5)
+            for i in range(12):
+                a=pi*i/6
+                zc(A,x+.464*cos(a),y+.464*sin(a),.288,.037,.041,n=6)
+        g('Compass route | double gold ribbon')
+        for s in pair:
+            for k in range(7):
+                for t in pair:
+                    x=s*(2.59+k*.97)
+                    for a in pair:
+                        face(A,[(x+.107*a,.335*t,.024),(x,.335*t+.067*a,.024),(x,.335*t-.067*a,.024)])
+    if L==9:
+        g('Dormitory | ribbed windows above the bunks')
+        for i in range(4):
+            x=-7.358+1.649*i
+            bay(x,3.618,1.059,1.031,1.612,timber=True)
+            for t in pair:
+                for k in range(3):
+                    b(A if k==1 else B,x,2.283+t*(.434+k*.041),.875,1.084,.022,.006)
+                b(O,x,2.637+t*.893,.16,1.046,.069,.204)
+            for j in range(7):
+                k=x+.162*(j-3)
+                b(W,k,1.74,.152,.152,.074,.418)
+                ball(B,k,1.683,.343,.021,.015,.021,5,3)
+        g('Bell tower | oak spandrels and original bronze foundry pattern')
+        x,y=4.19,2.387
+        for s in pair:
+            for j in range(7):
+                def crown(k):
+                    a=k*pi/14
+                    return x+s*1.117*cos(a),y-.154,2.286+.975*sin(a)
+                edge(D,crown(j),crown(j+1),.083,n=6)
+                a,b1,c=crown(j)
+                edge(B,(a,b1-.079,c),(crown(j+1)[0],b1-.079,crown(j+1)[2]),.021,n=4)
+            for v in (1.807,3.246,3.563):
+                quatrefoil(x+1.279*s,y-.213,v,.081)
+        for i in range(32):
+            a=pi*(i+.5)/16
+            def fleur(k,v):
+                r=.704-.164*(v-1.746)
+                return x+r*cos(k),y+r*sin(k),v
+            z=2.01+.16*(i%2)
+            face(A if i%2 else D,[fleur(a-.078,z),fleur(a,z-.137),fleur(a+.078,z),fleur(a,z+.137)])
+        g('Guard desk | writing implements and dispatch slips')
+        for j in range(3):
+            b('linen',-5.376,-3.21,.888+.016*j,.401,.304,.015,j*8-6)
+        zc('wine',-5.35,-3.208,.934,.058,.012,n=9)
+        zc(I,-5.424,-2.917,.889,.081,.127,.049,7)
+        edge(B,(-5.424,-2.917,1.007),(-5.505,-2.913,1.29),.011,n=4)
+        edge(F,(-5.444,-2.917,1.073),(-5.553,-2.91,1.384),.047,.009,6)
+    if L==10:
+        g('Gallery | gilded damask panels and lancets')
+        for j in range(3):
+            x=-7.105+2.362*j
+            b('wine',x,7.109,.061,1.45,.047,3.351)
+            for t in pair:
+                b(A,x+.707*t,7.071,.092,.028,.034,3.329)
+                for k in range(12):quatrefoil(x+.669*t,7.065,.203+.274*k,.038)
+                zc(B,x+t*.646,6.372,.614,.075,.145,.046,6)
+                candle(x+t*.646,6.372,.756)
+        for j in range(2):
+            x=-5.893+2.341*j
+            bay(x,7.113,.833,.514,2.873)
+        for i in range(3):
+            bay(7.863,-2.161-1.529*i,1.179,.667,2.023,True)
+            bay(-7.812,2.429+1.667*i,1.371,.553,2.124,True,-1)
+        g('Light courts | turned rails and corner fleurettes')
+        for s in pair:
+            x,y=-s*2.923,s*3.393
+            for t in pair:
+                for j in pair:
+                    X,Y=x+1.255*t,y+1.255*j
+                    zc(S,X,Y,.947,.125,.107,.088,8)
+                    zc(B,X,Y,1.049,.102,.072,.057,8)
+                    zc(A,X,Y,1.118,.078,.192,.003,6)
+                b(A,x,y+1.255*t,.963,2.449,.047,.013)
+                b(A,x+1.255*t,y,.963,.047,2.449,.013)
+                for k in range(6):
+                    a=(k-2.5)*.412
+                    for u,v in ((a,t*1.255),(t*1.255,a)):
+                        for j in pair:
+                            X,Y=(j*.156,0) if u==a else (0,j*.156)
+                            edge(T,(x+u+X,y+v+Y,.621),(x+u,y+v,.811),.031,n=4)
+        g('Shipwright | gunports, gilding and silk ensigns')
+        for i in range(3):
+            y=-2.091-i*1.496
+            for t in pair:
+                for k in range(10):
+                    b('black',6.218+(k-4.5)*.125,y+t*.169,1.069,.071,.027,.043)
+                b(A,6.218,y+t*.174,1.12,1.487,.019,.015)
+                for j in pair:
+                    zc(B,6.218+.894*j,y+t*.352,2.287,.056,.116,.004,6)
+    if L==11:
+        g('Rookery | brass azimuth scales')
+        for k in range(36):
+            a=k*pi/18
+            b(A,-3.894+.552*cos(a),3.351+.552*sin(a),.249,.082 if k%3==0 else .041,.016,.01,k*10)
+        for t in pair:
+            ring(B,-3.894,3.351+t*.212,1.509,.209,.018,'y',14)
+            for i in range(8):
+                angle=i*pi*.25
+                edge(B,(-3.894,3.351+t*.212,1.509),
+                     (-3.894+.208*cos(angle),3.351+t*.212,1.509+.208*sin(angle)),.012,n=4)
+        g('Dispatch wall | wax seals and tide table')
+        bay(6.723,5.057,1.306,.688,1.917,timber=True)
+        for j in range(7):
+            for k in range(5):
+                x,z=2.658+.454*j,.243+k*.427
+                edge(B,(x,4.697,z),(x,4.719,z),.056,n=6)
+                edge('wine' if (j+k)%3 else 'red',(x,4.681,z),(x,4.697,z),.041,n=6)
+        g('Rookery | scalloped eaves and nest ledges')
+        for j in range(5):
+            x=-7.083+j*.844
+            for t in pair:
+                box(O,x+t*.215,-4.869,1.93,.504,.641,.102,0,t*27)
+                edge(B,(x,-4.543,2.042),(x+t*.442,-4.543,1.82),.026,n=5)
+            quatrefoil(x,-4.492,1.765,.097)
+            for v in (.381,1.124):
+                ring(B,x,-4.492,v,.158,.019,'y',10)
+                edge('black',(x,-4.508,v),(x,-4.487,v),.146,n=12)
+    if L==10:
+        g('Light court | gilded leaves under the reflecting glass')
+        for s in pair:
+            x,y=-s*2.923,s*3.393
+            # Tiny gilt veins catch light between the balusters.
+            for i in range(8):
+                a=i*pi/4
+                def leaf(u,v,z):return (x+u*cos(a)-v*sin(a),y+u*sin(a)+v*cos(a),z)
+                face(B,[leaf(.098,0,.068),leaf(.673,-.188,.068),
+                        leaf(1.126,0,.068),leaf(.673,.188,.068)])
+                face('green' if i%2 else '#39554a',
+                     [leaf(.214,0,.071),leaf(.687,-.144,.071),
+                      leaf(1.046,0,.071),leaf(.687,.144,.071)])
+                face(A,[leaf(.19,0,.073),leaf(.593,-.019,.073),
+                        leaf(1.038,0,.073),leaf(.593,.019,.073)])
+            zc(A,x,y,.064,.149,.023,n=12)
+            zc('wine',x,y,.087,.106,.018,.067,8)
+    if L==11:
+        g('Astronomer | dial around the lift compass')
+        # Stop shy of the wood perches and keep the entire lift panel exposed.
+        for k in range(96):
+            a=pi*k/48
+            def pos(r,j):return (r*cos(a+j*pi/48),r*sin(a+j*pi/48),.011)
+            for u,v,c in ((1.881,1.906,A),(2.098,2.112,B)):
+                face(c,[pos(u,0),pos(v,0),pos(v,1),pos(u,1)])
+            face(A if not k%4 else N,[pos(1.918,.445),pos(2.084 if k%4==0 else 1.996,.32),
+                                       pos(2.084 if k%4==0 else 1.996,.68),pos(1.918,.555)])
+        g('Bird chambers | iron and amber sconces')
+        for s,y in ((1,-3.818),(-1,-5.216)):
+            x=7.649*s
+            for k in range(3):
+                zc(H,x,y,.91+k*.269,.201-k*.033,.265,.171-k*.033,8)
+            lamp(x,y,1.702)
+        for u in (2.174,5.918):
+            edge(B,(u,5.057,2.455),(u,4.606,2.455),.034,n=5)
+            lamp(u,4.606,1.849)
 
 middle_court(level)

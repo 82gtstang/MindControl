@@ -6,11 +6,13 @@ def lower_keep_furnishings(L):
     import random as rand
     R=rand.Random(7023+L)
     pi,s,c=m.pi,m.sin,m.cos
-    palette.update(garnet='722132',velvet='952941',damask='aa5246',wheat='daa04c',
-                   fern='36563b',sage='649047',laurel='617739',lilac='9954b6',
+    palette.update(garnet='6e1628',velvet='9c2033',damask='ad574d',wheat='c78736',
+                   fern='233e2b',sage='63863f',laurel='807f43',lilac='9559b1',
                    apple='f5ced7',peach='ffd29f',paper='d2ad75',ink='2f241d',
-                   ocean='325677',lake='5688a6',ivory='f8e8c8',onyx='374358',
-                   chestnut='9f5633',pine='16464a',pewter='7e898e',greenTile='276047')
+                   ocean='233b68',lake='316687',ivory='f8e8c8',onyx='35303a',
+                   chestnut='9f5633',pine='16464a',pewter='7e898e',greenTile='276047',
+                   stainedAmber='ef9d42',stainedJade='25988d',stainedRuby='b62432',
+                   stainedAzure='2d68cc',stainedPearl='ffe4ad')
     def label(txt):
         group(('%02d | '%L)+txt)
     def segment(mat,x,y,z,X,Y,Z,r,n=5,t=None):
@@ -21,6 +23,49 @@ def lower_keep_furnishings(L):
             segment(mat,x+r*c(a),y+r*s(a),z,x+r*c(b),y+r*s(b),z,w,4)
     def tile(mat,x,y,z,w,d,h=.007,deg=0.0):
         box(mat,x,y,z,w,d,h,deg)
+    def sunburst(x,y,z,r,petals=8,dye='brass',tip='gold'):
+        # Flat inlaid facets, light and dark on opposite sides of each ray.
+        def p(a,d):return (x+r*d*c(a),y+r*d*s(a),z)
+        for j in range(petals):
+            a=2*pi*j/petals
+            for f,col in ((1,dye),(-1,tip)):
+                ray=[p(0,0),p(a,1 if not j%2 else .74),p(a+f*pi/petals,.31)]
+                face(col,ray[::f])
+    def lancet(x,y,angle,base,h,w,dye):
+        # Leaded glass in two pointed lights and a small six-petal rose.
+        a=m.radians(angle)
+        def p(u,z,v=0):return (x+u*w*c(a)+v*s(a), y+u*w*s(a)-v*c(a),base+z*h)
+        def light(u,r,t,q,col,mat,v,th):
+            # Circular haunches ending at a sharp apex.
+            def nodes(f):
+                return [p(u+f*r,0,v)]+[p(u+f*r*(1-i*i/16),t+q*i/4,v) for i in range(5)]
+            left,right=nodes(-1),nodes(1)
+            face(col,right+left[-2::-1])
+            for side in (left,right):
+                for A,B in zip(side,side[1:]):rod(mat,A,B,th,4)
+        light(0,.5,.64,.36,'iron','trim',0,.047)
+        for f in (-1,1):
+            light(f*.243,.214,.54,.18,'stainedPearl','brass',.015,.023)
+            for row in range(4):
+                for j in range(2):
+                    u=f*(.144+j*.197)
+                    t=.077+row*.133
+                    face(dye if (row+j)%2 else 'stainedAmber',
+                         [p(u+du,t+dt,.023) for du,dt in ((0,-.062),(.091,0),(0,.062),(-.091,0))])
+        for i in range(6):
+            b=i*pi/3
+            def opal(phi,r):return p(r*c(phi),.803+r*w/h*s(phi),.012)
+            face('stainedRuby' if i%2 else 'stainedAmber',
+                 [opal(b,.018),opal(b-.42,.072),opal(b,.135),opal(b+.42,.072)])
+        box('trim',*p(0,0,.004),w+.135,.106,.087,angle)
+        box('gold',*p(0,0,.062),w+.067,.02,.026,angle)
+    def chapel_glass():
+        label("Keep | Jewel-glass lancets and rose lights")
+        dye={3:'stainedJade',4:'stainedRuby',5:'stainedAmber',6:'stainedAzure'}[L]
+        for f in (-1,1):
+            for u in (-2.7,2.7):lancet(f*6.694,u,-f*90,1.234,1.861,1.49,dye)
+        for u in ({3:(-4.24,0,4.24),4:(-5.21,4.24),5:(-3.93,0,5.13),6:(-4.24,0,4.24)})[L]:
+            lancet(u,7.145,0,.899,2.246,1.52,dye)
     def bordered(x,y,w,d,mat='garnet',trim='gold'):
         tile(mat,x,y,.017,w,d,.022)
         for dx in (.062,.14):
@@ -98,8 +143,17 @@ def lower_keep_furnishings(L):
         for f in (-1,1):
             box("oak",x+f*w*.258,y,z+.018,w*.56,w*.727,.032,pitch=-10*f)
             box("ivory",x+f*w*.25,y,z+.063,w*.494,w*.69,.059,pitch=-10*f)
-            for j in range(5):
-                box('ink',x+f*w*.25,y+(.18-j*.092)*w,z+.094,w*.356,.013,.005,pitch=-10*f)
+            def leaf(u,v):
+                return (x+u*w,y+v*w,z+.098+.176*(u*f-.25)*w)
+            for j in range(9):
+                u=.11 if j<2 and f<0 else .19
+                t=.257-j*.061
+                end=f*.25+.184
+                face('garnet' if j==8 else 'ink',[leaf(q,r) for q,r in (
+                    (end-.184-u,t),(end,t),(end,t+.012),(end-.184-u,t+.012))])
+            if f<0:
+                face('red',[leaf(u,v) for u,v in ((-.45,.167),(-.355,.167),(-.355,.274),(-.45,.274))])
+                face('gold',[(a,b,d+.001) for a,b,d in (leaf(u,v) for u,v in ((-.436,.18),(-.368,.18),(-.403,.26)))])
     def scroll(x,y,z,w=.45):
         for f in (-1,1):
             segment('paper',x+f*w*.46,y-.16,z+.039,x+f*w*.46,y+.16,z+.039,.038,7)
@@ -171,6 +225,21 @@ def lower_keep_furnishings(L):
             box('shade' if not stove else 'fern',x,y+.096*t,1.401+.137*i,w+.10-.45*w*t,.725-.218*t,.027)
         box(col,x,y+.11,2.76,w*.65,.419,1.221)
         box("brass",x,y-.352,1.383,w+.19,.064,.045)
+        # Bronze fire dogs and twisted grate bars, green tile chimney bosses.
+        for f in (-1,1):
+            u=x+f*w*.291
+            cyl('iron',u,y-.235,.43,.034,.49,7)
+            ball('brass',u,y-.235,.695,.066,.066,.081,7,3)
+        for j in range(-5,6):
+            u=x+j*w*.048
+            segment('iron',u-.033,y-.241,.214,u+.033,y-.241,.483,.016)
+        box('iron',x,y-.241,.483,w*.592,.043,.039)
+        for j in range(5):
+            for i in range(-1,2):
+                u=x+i*.173
+                box('brass' if stove else 'oak',u,y-.142+j*.034,1.5+j*.137,.093,.116,.093,pitch=45)
+        for h in (2.365,2.984):
+            box('brass' if stove else 'trim',x,y+.116,h,w*.70,.468,.091)
         for j in range(4):
             box("dark",x,y-.069,.235+j*.056,w*.52,.116,.123,yaw=(-1)**j*16)
         for j in range(9):
@@ -285,21 +354,33 @@ def lower_keep_furnishings(L):
                 base(x+f*.727,-.469,.301,3.866,.459)
             label("Refectory | checked linen "+str(j+1))
             tile("ivory",x,-.461,.802,.582,4.26,.014)
-            for k in range(6):tile("damask",x-.252+.099*k,-.461,.812,.049,4.26,.004)
-            for k in range(43):
-                y=-2.545+k*.099
-                tile("damask",x,y,.815,.581,.047,.003)
-                for q in range(6):tile("garnet",x-.252+.099*q,y,.818,.049,.047,.002)
+            # Single woven surface in place of hundreds of stacked boxes.
+            for k in range(80):
+                y0=-2.591+k*.05325
+                for q in range(11):
+                    u=x-.291+q*.582/11
+                    col=('ivory','damask','garnet')[(k%2)+(q%2)]
+                    face(col,[(u+dx,y0+dy,.812) for dx,dy in ((0,0),(.582/11,0),(.582/11,.05325),(0,.05325))])
             for f in (-1,1):
                 box("ivory",x,-.462+f*2.143,.613,.582,.012,.39)
-                for k in range(6):box("damask",x-.252+.099*k,-.462+f*2.154,.613,.047,.01,.39)
+                for k in range(5):box("damask",x-.212+.106*k,-.462+f*2.154,.613,.053,.01,.39)
             label("Refectory | plates, cups, orchard fruit and flowers "+str(j+1))
             for side in (-1,1):
                 for k in range(7):
                     y=-2.254+.592*k
-                    cyl('pewter',x+.398*side,y,.814,.097,.042,9,.127)
-                    cyl('steel',x+.398*side,y,.838,.095,.008,9)
-                    crock(x+.388*side,y+.199,.795,'brass',.049)
+                    X=x+.398*side
+                    cyl('pewter',X,y,.814,.097,.042,10,.127)
+                    cyl('brass',X,y,.837,.127,.006,10,.131)
+                    cyl('ivory',X,y,.842,.11,.006,10)
+                    # Cutlery, faceted goblet, wine and a serving at each place.
+                    box('steel',X,y-.157,.802,.15,.024,.014)
+                    box('dark',X+.079*side,y-.157,.802,.07,.02,.018)
+                    cyl('brass',X,y+.199,.801,.046,.018,7,.018)
+                    cyl('gold',X,y+.199,.838,.014,.064,6)
+                    cyl('brass',X,y+.199,.906,.029,.081,8,.061)
+                    cyl('wine',X,y+.199,.948,.052,.004,8)
+                    ball('bread',X-.031,y,.871,.051,.063,.033,6,3)
+                    for a in (-1,1):ball('red' if k%2 else 'sage',X+.044,y+a*.031,.869,.027,.025,.028,5,3)
                 produce(x,-.42+side*.783,.821)
                 lamp(x,-.433+side*1.668,.824)
             flower(x,-.389,.823,.858)
@@ -385,16 +466,26 @@ def lower_keep_furnishings(L):
             if j%2:lamp(x+1.47*c(a),y+1.47*s(a),.911,.82)
             else:scroll(x+1.44*c(a),y+1.44*s(a),.914,.243)
         label("Relief | carved coast and rivers")
-        for j in range(-9,10):
-            for k in range(-9,10):
-                u,v=.121*j,.121*k
-                if m.hypot(u,v)>1.205 or v<-.45+.236*s(5*u)+.05*s(12*u):continue
-                if abs(u-.21*s(6*v))<.06 and v<.61:continue
-                h=.031+.032*R.random()+.036*(v+.68)
-                box(R.choice(('sage','laurel','leaf','fern','paper')),x+u,y+v,.925+h*.5,.125,.125,h)
-                if R.random()<.27:
-                    for i in range(3):
-                        cyl("fern",x+u+R.uniform(-.06,.06),y+v+R.uniform(-.06,.06),.989+h,.041,.146,5,.002)
+        # Carve an irregular coast and winding valley into continuous terrain.
+        def land(j,k):
+            u,v=.058*j,.058*k
+            sea=v+.45-.236*s(5*u)-.05*s(12*u)
+            river=abs(u-.21*s(6*v))-.048+max(v-.61,0)
+            dist=min(1.216-m.hypot(u,v),sea,river)
+            h=.045+.016*s(13*u)*c(v*19)+.046*(v+.49)
+            return x+u,y+v,.9295+min(h,dist*.76)
+        for j in range(-21,21):
+            for k in range(-21,21):
+                pts=[land(j+i,k+t) for i,t in ((0,0),(1,0),(1,1),(0,1))]
+                if max(p[2] for p in pts)<.9295:continue
+                col='paper' if min(p[2] for p in pts)<.936 else R.choice(('sage','laurel','fern'))
+                face(col,pts)
+                X,Y,Z=pts[0]
+                if Z>.963 and R.random()<.11:
+                    cyl("fern",X,Y,Z+.045,.029,.119,5,.002)
+        for i in range(8):
+            a=pi*(i+.5)/4
+            sunburst(x+1.366*c(a),y+1.366*s(a),.914,.087)
         label("Relief | snow peaks, watchtowers and army standards")
         for j in range(17):
             u=R.uniform(-.803,.757)
@@ -417,9 +508,13 @@ def lower_keep_furnishings(L):
         label("High council | scarlet and slate medallion")
         for r,z,col in ((3.31,.012,'onyx'),(2.95,.023,'brass'),(2.908,.031,'garnet'),(2.757,.038,'gold'),(2.729,.047,'wine')):
             cyl(col,x,y,z,r,.011,12)
-        for j in range(54):
-            a=2*pi*j/54
-            tile('gold',x+2.793*c(a),y+2.793*s(a),.054,.069,.064,.009,m.degrees(a)+45)
+        for j in range(60):
+            a=2*pi*j/60
+            dist=2.84*c(pi/12)/c((a%(pi/6))-pi/12)
+            sunburst(x+dist*c(a),y+dist*s(a),.056,.117,6,'wheat','gold')
+        for f in (-1,1):
+            tile('brass',x+f*3.015,y,.008,.025,10.45)
+            tile('brass',x,y+f*5.215,.008,6.04,.025)
         relief(x,y)
         label("High council | woven map and chart chest")
         wall(-1.411,4.535,4.659,.16)
@@ -504,6 +599,38 @@ def lower_keep_furnishings(L):
             box(col,x,y+i*1.011,2.217,1.512,.109,.22)
             box(trim,x,y+i*1.011,2.106,1.516,.12,.038)
         box(col,x,y,2.353,1.53,2.042,.062)
+        # Folded scallops on all four canopy rails. The fringe follows the
+        # gathered velvet in three dimensions, clear of the bed curtains.
+        for a in (0,pi/2,pi,3*pi/2):
+            wide=abs(c(a))>.5
+            w,d=(1.511,1.098) if wide else (2.023,.816)
+            def point(i,frac):
+                u=(i/32-.5)*w
+                v=d+(.014+frac*.033)*c(i*pi/2)
+                return (x+u*c(a)+v*s(a),y+u*s(a)-v*c(a),2.404-frac*(.314+.192*abs(s(i*pi/16))))
+            for j in range(32):
+                face('velvet' if col=='garnet' else col,[point(j,1),point(j+1,1),point(j+1,0),point(j,0)])
+                rod('gold',point(j,1),point(j+1,1),.012,4)
+                if j%2==0:
+                    u,v,t=point(j,1)
+                    cyl(trim,u,v,t-.046,.013,.092,4,.021)
+        # Embroidered silk, turned corner posts, ribboned coverlet.
+        for f in (-1,1):
+            for e in (-1,1):
+                u,v=x+.735*f,y+e*1.008
+                for z in (.149,1.387,2.354):
+                    cyl('brass',u,v,z,.082,.094,8,.061)
+                ball('gold',u,v,2.512,.069,.069,.084,8,4)
+                sunburst(x+.552*f,y+.751*e,2.394,.118,8,trim,'ivory')
+            tile('gold',x+f*.641,y,2.391,.027,1.83,.008)
+            tile('gold',x,y+f*.896,2.39,1.277,.027,.009)
+        for i in range(16):
+            a=pi*i/8
+            sunburst(x+.386*c(a),y+.566*s(a),2.396,.068,6,trim,'ivory')
+        sunburst(x,y,2.396,.323,12,'brass','gold')
+        sunburst(x,y-.263,.693,.236,8,'gold','ivory')
+        for j in range(7):
+            sunburst(x+.154*(j-3),y-.914,.693,.056,6,'brass','ivory')
         block(x,y,2.28,1.539,2.053,.276)
         chest(x,y-1.391,.904)
     def orchard():
@@ -547,7 +674,14 @@ def lower_keep_furnishings(L):
             for j in range(25):
                 u,v=(i-10.5)*.403,(j-12)*.412+.51
                 if abs(u)<1.05 and abs(v+.74)<1.08:continue
-                tile('wood' if (j+2*i)%3 else 'oak',u,v,.007,.397,.405,.012)
+                # Basket weave parquet in hand-matched slats.
+                if v>5.02 and u>3.4:continue
+                for t in (-1,0,1):
+                    a=(i+j)%2
+                    col=('7c472f','995f3d','8b5438','784630')[(j+2*i+t)%4]
+                    face(col,[(u+(dx if a else dy),v+(dy if a else -dx),.014)
+                              for dx,dy in ((-.198,-.064+t*.134),(.198,-.064+t*.134),
+                                            (.198,.064+t*.134),(-.198,.064+t*.134))])
         for f in (-1,1):
             label(("Queen's" if f<0 else "King's")+" suite | four-poster and coffer")
             suite(f*3.329,-.729,'garnet' if f<0 else 'wheat','wheat' if f<0 else 'brass')
@@ -645,8 +779,20 @@ def lower_keep_furnishings(L):
                 w=(width-.177)/n*.929
                 col=R.choice(('wood','oak','chestnut','paper','pine','wine','ocean','red','dark'))
                 B(col,u,-.042,z+.031+t*.5,w,.229,t)
-                B('gold',u,-.161,z+.064+t*.61,w*.84,.012,.016)
+                # Vary gilt leather bindings and stamped title plates.
+                for o,th,mat in ((.14,.012,'brass'),(.72,.049,'paper'),(.89,.013,'gold')):
+                    v=-.159
+                    def point(X,Z):return (x+X*c(a)-v*s(a),y+X*s(a)+v*c(a),z+.031+t*o+Z)
+                    face(mat,[point(u+d*w*.398,k*th*.5) for d,k in ((-1,-1),(1,-1),(1,1),(-1,1))])
         B('brass',0,-.016,h-.106,width+.023,.428,.025)
+        B('dark',0,.005,h+.028,width+.017,.428,.055)
+        B('wood',0,.005,h+.071,width+.024,.433,.032)
+        for f in (-1,1):
+            u=f*.258
+            def pt(q,t):return (x+q*c(a)+.232*s(a),y+q*s(a)-.232*c(a),t)
+            rod('brass',pt(u,h-.366),pt(u*.67,h-.209),.016,4)
+            rod('brass',pt(u*.67,h-.209),pt(0,h-.121),.015,4)
+            cyl('gold',*pt(u,h+.149),.034,.176,6,.004)
     def library():
         label("Great library | compass rose and gold inlay")
         x,y=0,-.39
@@ -654,7 +800,10 @@ def lower_keep_furnishings(L):
             cyl(col,x,y,z,r,.014,46)
         for j in range(36):
             a=j*pi/18
-            box("gold",1.457*c(a),y+1.457*s(a),.057,.102,.093,.009,m.degrees(a)+45)
+            sunburst(1.457*c(a),y+1.457*s(a),.057,.085,6,'wheat','gold')
+            for f in (-1,1):
+                u,v=1.266*c(a),y+1.266*s(a)
+                tile('brass',u,v,.057,.177,.033,.006,m.degrees(a)+f*41)
         label("Great library | reading desk and illuminated book")
         cyl("oak",x,y,.404,.531,.807,8)
         cyl("brass",x,y,.766,.771,.082,8)
@@ -673,7 +822,7 @@ def lower_keep_furnishings(L):
                 ang=m.degrees(a)*f-90*f
                 # Local +Y goes outward. Curve faces inward.
                 stack(u,v,ang,.649,2.083)
-                if i%3==0:lamp(u,v,2.085,.766)
+                if i%3==0:lamp(u,v,2.172,.766)
             label(("West" if f<0 else "East")+" | inner cases")
             for i in range(3):
                 a=m.radians(12+18*i)
@@ -703,6 +852,22 @@ def lower_keep_furnishings(L):
         base(0,2.981,1.439,.577)
         book(.133,2.922,.792,.691)
         for f in (-1,1):lamp(.08+f*.613,2.976,.791,.957)
+        # The hidden shelf slides along the north side of the partition.
+        # All cabinet relief stays on the vault side, outside its path.
+        label("Treasure vault | Painted saints, folios and carpet")
+        for u in (-5.49,-4.02,2.029,3.591,5.171):
+            lancet(u,-4.055,0,.575,2.463,1.147,'stainedAzure' if u<3 else 'stainedRuby')
+        bordered(-1,-5.638,2.56,2.772,'garnet')
+        for f in (-1,1):
+            for j in range(5):sunburst(-1+f*.939,-4.71-j*.455,.037,.134,8,'ivory','gold')
+        for f in (-1,1):
+            x=-1+f*2.125
+            for k in range(4):
+                u=x+f*(.275+.753*k)
+                box('dark',u,-4.063,.247,.718,.111,.461)
+                box('wood',u,-4.128,.247,.62,.023,.369)
+                box('brass',u,-4.159,.247,.163,.031,.164,pitch=45)
+    chapel_glass()
     {3:refectory,4:war_room,5:chamber,6:library}[L]()
 
 lower_keep_furnishings(level)

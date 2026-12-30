@@ -26,15 +26,60 @@ if studio:
         box('shade',(a+b)/2,(c+d)/2,-.115,b-a,d-c,.23)
 # Original masonry, animated slab and shelf remain authoritative for collision.
 group('Paving | Hand laid floor')
-cols={1:('474955','575665','585866'),2:('998673','907f6e','a28d76'),3:('a36143','ad6c4d','9c5a3a'),4:('323340','443c49','353345'),5:('86553a','9a603b','70452f'),6:('865d42','855b41','916746'),7:('837567','998571','918471'),10:('d29e91','584254'),15:('273958','334971','23375e')}.get(level,('c8b9a0','bcaf9a','c2b3a1'))
-nx,ny=(20,22) if level<7 else (30,30)
+# A distinct quarry or parquet pattern for each landing. The dark joint
+# substrate remains below every tile and follows the original walkable slab.
+cols={
+    1:('34353e','454654','4c4953','393b47'),
+    2:('948474','a8937e','998979','8b7e74'),
+    3:('9c563e','a96247','944732','8e4931'),
+    4:('292937','353440','433442','302c3d'),
+    5:('76412d','8d5333','663d2d','7c432a'),
+    6:('68412a','71442b','794d37','804732'),
+    7:('696467','83756f','716965','847a75'),
+    8:('bfa991','b8a394','c8b39c','d4b99d'),
+    9:('968779','a59383','887e7a','ae9b83'),
+    11:('796e65','867975','8c7f77','928779'),
+    12:('9e8c80','958279','b09a85','9a897c'),
+    13:('d1bfa2','c9b498','cfbea5','bfae99'),
+    14:('dabe97','c7ad89','d0b391','cbb29b'),
+    15:('142449','1c3155','192c51','203862')}.get(level)
+nx,ny=(20,22) if level<7 else (34,38)
 if level in (5,6):nx,ny=12,44
-for j in range(ny):
-    for i in range(nx):
-        a,b,c,d=-X+2*X*i/nx,-X+2*X*(i+1)/nx,-Y+2*Y*j/ny,-Y+2*Y*(j+1)/ny
-        m=cols[(i+j)%2] if level==10 else rng.choice(cols)
-        for l,r,f,t in cut(a+.006,b-.006,c+.006,d-.006):
-            face(m,[(l,f,.003),(r,f,.003),(r,t,.003),(l,t,.003)])
+if level>=12:nx,ny=44,38
+if level==10:
+    # Pink veined marble and deep plum stone, laid on the diagonal.
+    # Crop partial lozenges along the slab edge and the actual stairwell.
+    def clip_tile(points,axis,sign,edge):
+        result=[]
+        for a,b in zip(points[-1:]+points[:-1],points):
+            va=(a[axis]-edge)*sign
+            vb=(b[axis]-edge)*sign
+            if va*vb<0:
+                t=va/(va-vb)
+                result.append(tuple(u+t*(v-u) for u,v in zip(a,b)))
+            if vb>=0:result.append(b)
+        return result
+    tile_regions=cut(-X,X,-Y,Y)
+    stones=(('e4c7b5','dfc2ab','ecd4c0'),('463a46','3e3540','50404b'))
+    for i in range(-14,15):
+        for j in range(-28,29):
+            x,y=.97*(i+.5*(j%2)),.485*j
+            for l,r,f,t in tile_regions:
+                if x+.48<l or x-.48>r or y+.48<f or y-.48>t:continue
+                points=[(x-.479,y),(x,y-.479),(x+.479,y),(x,y+.479)]
+                for axis,sign,edge in ((0,1,l),(0,-1,r),(1,1,f),(1,-1,t)):
+                    points=clip_tile(points,axis,sign,edge)
+                if len(points)>=3:
+                    face(stones[j%2][(i+2*j)%3],[(a,b,.003) for a,b in points])
+else:
+    for j in range(ny):
+        off=(j%2)*.5 if level in (1,2,3,5,6,7,8,9,11,12,14) else 0
+        for i in range(nx+int(bool(off))):
+            a,b=max(-X,-X+2*X*(i-off)/nx),min(X,-X+2*X*(i+1-off)/nx)
+            c,d=-Y+2*Y*j/ny,-Y+2*Y*(j+1)/ny
+            m=rng.choice(cols)
+            for l,r,f,t in cut(a+.006,b-.006,c+.006,d-.006):
+                face(m,[(l,f,.003),(r,f,.003),(r,t,.003),(l,t,.003)])
 def lantern(x,y,z):
     for dh,r in ((.19,.123),(-.19,.119)):cyl('brass',x,y,z+dh,r,.05,6)
     cyl('amber',x,y,z,.103,.35,6)
@@ -56,11 +101,18 @@ if level<=6:
                 pos=(j-6)*1.12+.26*(-1)**row
                 if wall and abs(abs(pos)-2.7)<1.20 and 2<=row<=6 and level>2:continue
                 x,y=(wall*6.793,pos) if wall else (pos,7.24)
-                box(rng.choice(['a89983','ab9a83','998975','bbaa94','a4937f'] if level>1 else ['514f56','6a6665','565359']),x,y,.21+h*row,.085 if wall else 1.11,1.11 if wall else .085,h-.013)
+                box(rng.choice(['857b71','8e837a','7d746e','99897c','827671'] if level>1 else ['514f56','6a6665','565359']),x,y,.21+h*row,.085 if wall else 1.11,1.11 if wall else .085,h-.013)
+        # Dressed baseboard and an upper carved stone string course.
+        for z,d,h,tone in [(.116,.12,.215,'shade'),(.259,.119,.056,'trim'),(3.008,.125,.069,'shade'),
+                           (3.087,.18,.085,'trim'),(3.17,.144,.033,'brass'),(3.245,.214,.095,'stone')]:
+            box(tone,wall*6.775,0 if wall else 7.211,z,d if wall else 13.58,14.39 if wall else d,h)
         for u in (-6.17,-2.08,2.08,6.17):
             x,y=(wall*6.72,u) if wall else (u,7.13)
             for z,r,h in [(1.59,.135,3.18),(.12,.19,.23),(3.11,.19,.15),(3.25,.23,.11)]:
                 cyl('stone' if level>1 else 'shade',x,y,z,r,h,8)
+            for z,h,r,m in [(.257,.064,.176,'trim'),(.322,.035,.166,'brass'),(2.826,.054,.154,'brass'),
+                              (2.922,.152,.155,'trim'),(3.026,.063,.177,'shade')]:
+                cyl(m,x,y,z,r,h,8)
             if wall==0:lantern(x,y-.23,2.2)
     if level>=3:
         group('Keep | Recessed diamond windows')

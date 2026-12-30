@@ -54,9 +54,18 @@ def setup():
         sc.collection.objects.link(obj)
         obj.location=loc
         obj.rotation_euler=(-Vector(loc)).to_track_quat('-Z','Y').to_euler()
+    finish.studio_lights(sc,level,lamps)
     size=[21,24,21,21,21,21,46,60,36,32,28,52,73,54,52][level-1]
     aim=1 if level<=11 else 3
     sc.camera=camera(label+' | Plan',(0,-size,size*1.32),(0,0,aim),size)
+    if level==12:
+        for nickname,place,target,lens in [
+                ('The canopied throne',(0,-5.65,3.1),(0,8.6,5.57),28),
+                ('Audience',(3.,-9.75,2.31),(-.74,7.91,4.02),29),
+                ('Goldwork',(-2.26,2.90,2.15),(.09,8.47,2.57),38)]:
+            c=camera(nickname,place,target,1.)
+            c.data.type='PERSP'
+            c.data.lens=lens
     if level==2:
         camera('02 | Drawbridge',(0,-42,38),(0,-6,1),36)
     if level==13:
@@ -85,7 +94,7 @@ def export():
         mesh.from_pydata(vs,[],fs)
         mesh.update()
         mesh.calc_loop_triangles()
-        lut={m:srgb(m)+(255 if m=='flame' else (104 if m in ('glass','amber') else (42 if m=='sky' else (188 if m in ('steel','brass','iron','gold') else 0))),) for m in dict.fromkeys(ms)}
+        lut={m:srgb(m)+(finish.treatment(m),) for m in dict.fromkeys(ms)}
         if not stage:
             for tri in mesh.loop_triangles:
                 if tri.area<1e-9:continue
@@ -112,6 +121,13 @@ def export():
             sc.collection.children.link(col)
             collections[section]=col
         collections[section].objects.link(obj)
+        if section not in ('Paving','Ascent','Existing'):
+            bevel=obj.modifiers.new('Worn arrises','BEVEL')
+            bevel.width=.0075 if level>6 else .004
+            bevel.segments=2
+            bevel.limit_method='ANGLE'
+            bevel.harden_normals=True
+            bevel.show_viewport=False
         center=sum((Vector(pt) for pt in obj.bound_box),Vector())*.125
         from mathutils import Matrix
         mesh.transform(Matrix.Translation(-center))
@@ -120,7 +136,7 @@ def export():
     target=out/f'Floor{level:02}.bin'
     with target.open('wb') as f:
         f.write(struct.pack('<4sIII',b'RH01',len(vertices),len(indices)//3,len(colliders)))
-        f.write(b''.join(struct.pack('<6f4B',*v) for v in vertices))
+        finish.write_vertices(f,vertices,indices,lamps)
         f.write(struct.pack('<%dI'%len(indices),*indices))
         # Base Crown Hall maps both axes negative. Reverse both centre coordinates
         # only. Floor tools supply pitch in the final UE convention.
@@ -150,6 +166,9 @@ for level in floors:
     module('floor_masonry')
     module('gate_and_wings' if level in (1,2,13) else 'keep_interiors' if level<=6 else 'middle_halls' if level<=11 else 'palace_rooms')
     if level>=13:module('crown_stairs')
+    if level==12:module('high_carving')
+    finish.dress(groups,palette,level)
+    lamps=finish.sources(groups,level)
     export()
 if studio:
     bpy.context.window.scene=next((ss for ss in bpy.data.scenes if ss.name.startswith('12 ')),bpy.data.scenes[0])
