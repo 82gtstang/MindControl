@@ -381,7 +381,11 @@ void ACryptHero::BeginPlay()
   SetActorLocation(SafeInnSpawn(this),false,nullptr,ETeleportType::TeleportPhysics);
    if(auto* PC=Cast<APlayerController>(GetController())) { PC->SetViewTarget(this); PC->SetControlRotation(FRotator(-15.f,GetActorRotation().Yaw,0.f)); PC->SetVirtualJoystickVisibility(false); }
   if(UGameplayStatics::DoesSaveGameExist(TEXT("MindControl_Adventure"),0))
+  {
    RestoreProgress();
+   bProtectSave=!bHasAdventure;
+  }
+  bHeroReady=true;
   int32 SavedSlot=0;
   if(GConfig && GConfig->GetInt(TEXT("MindControl.Controls"),TEXT("SkillAttack"),SavedSlot,GGameUserSettingsIni))
    AttackSlot.restore(GetTraining(),SavedSlot);
@@ -430,6 +434,14 @@ void ACryptHero::Tick(float DeltaSeconds)
   return;
  }
  if(!TickCoop(DeltaSeconds))return;
+ // Wait until the session has actually started. A joining guest never
+ // writes their local adventure, even when they picked a class first.
+ if(bPendingClassSave && !bGuestSession && IsLocallyControlled() && Health>0.f &&
+    GetCharacterMovement()->IsMovingOnGround())
+ {
+  bPendingClassSave=false;
+  SaveProgress();
+ }
  UpdateCannonballs(DeltaSeconds);
  TickUndercroft();
  const double MapNow=FPlatformTime::Seconds();
@@ -498,9 +510,9 @@ void ACryptHero::Tick(float DeltaSeconds)
  HurtCooldown=FMath::Max(0.f,HurtCooldown-DeltaSeconds);
  SpellCooldown=FMath::Max(0.f,SpellCooldown-DeltaSeconds);
  RecoveryDelay=FMath::Max(0.f,RecoveryDelay-DeltaSeconds);
- if(RecoveryDelay<=0.f) Health=FMath::Min(100.f,Health+DeltaSeconds*4.f*(1.f+Bonus(CryptSkills::Id::Recovery)));
- if(AttackCooldown<=0.f) Stamina=FMath::Min(100.f,Stamina+DeltaSeconds*19.f);
- if(SpellCooldown<=0.f) Mana=FMath::Min(75.f,Mana+DeltaSeconds*7.f);
+ if(RecoveryDelay<=0.f) Health=FMath::Min(100.f,Health+DeltaSeconds*4.f*(1.f+Bonus(CryptSkills::Id::Recovery))*(1.f+ClassBonus(HeroClasses::Trait::HealthRegen)));
+ if(AttackCooldown<=0.f) Stamina=FMath::Min(100.f,Stamina+DeltaSeconds*19.f*(1.f+ClassBonus(HeroClasses::Trait::StaminaRegen)));
+ if(SpellCooldown<=0.f) Mana=FMath::Min(75.f,Mana+DeltaSeconds*7.f*(1.f+ClassBonus(HeroClasses::Trait::ManaRegen)));
  UpdateStrike(DeltaSeconds);
  if(DialogueTime>0.f)
  {
@@ -2011,7 +2023,8 @@ float ACryptHero::WeaponDamageFor(ECryptWeapon Weapon) const
  using Skill=CryptSkills::Id;
  const auto Mastery=Weapon==ECryptWeapon::Axe?Skill::Axe:Weapon==ECryptWeapon::Spear?Skill::Spear:
   Weapon==ECryptWeapon::Unarmed?Skill::Fists:Weapon==ECryptWeapon::Bow?Skill::Bow:Skill::Sword;
- return ((Weapon==ECryptWeapon::Bow?22.f:Base)+(Weapon==EquippedWeapon?GearGrade(LootWeapon)*1.4f:0.f)+(Level-1)*.6f)*(1.f+Bonus(Mastery));
+ return ((Weapon==ECryptWeapon::Bow?22.f:Base)+(Weapon==EquippedWeapon?GearGrade(LootWeapon)*1.4f:0.f)+(Level-1)*.6f)
+        *(1.f+Bonus(Mastery))*HeroClasses::power(HeroClassId,int32(Weapon));
 }
 
 float ACryptHero::WeaponReach() const
@@ -2024,11 +2037,33 @@ namespace
  const TCHAR* SaveSlot=TEXT("MindControl_Adventure");
 }
 
+void ACryptHero::ChooseHeroClass(int32 Choice)
+{
+ using Starter=HeroClasses::Weapon;
+ static_assert(int32(Starter::Fists)==int32(ECryptWeapon::Unarmed) &&
+               int32(Starter::Sword)==int32(ECryptWeapon::Sword) &&
+               int32(Starter::Axe)==int32(ECryptWeapon::Axe) &&
+               int32(Starter::Spear)==int32(ECryptWeapon::Spear) &&
+               int32(Starter::Bow)==int32(ECryptWeapon::Bow));
+ if(!bHeroReady || bCoopProxy || bCoopActive || bGuestSession || bLeaving ||
+    CoopMenu.Screen!=CoopUI::Page::Classes)return;
+ if(!HeroClasses::choose(Choice,HeroClassId,bHasAdventure,Ingredients,Arrows[0],ActiveWeaponMask,SelectedSpell))return;
+ const auto& Chosen=HeroClasses::get(HeroClassId);
+ if(!bHasAdventure)EquipWeapon(static_cast<ECryptWeapon>(Chosen.weapon));
+ AppendEvent(FString(UTF8_TO_TCHAR(Chosen.name))+TEXT("  /  ")+UTF8_TO_TCHAR(Chosen.perk));
+ bPendingClassSave=true;
+}
+
 void ACryptHero::SaveProgress()
 {
  if(bCoopProxy || bGuestSession || CoopMenu.IsOpen() || bLeaving)
  {
   if(bGuestSession) SaveStatus=TEXT("The host saves the shared world. Your solo game is unchanged.");
+  return;
+ }
+ if(bProtectSave)
+ {
+  SaveStatus=TEXT("Save unreadable. Original adventure protected.");
   return;
  }
  if(IsSeated())return;
@@ -2058,6 +2093,8 @@ void ACryptHero::SaveProgress()
   return;
  }
  Save->HeroLocation=GetActorLocation();
+ Save->HeroClassId=HeroClassId;
+ Save->SelectedSpellId=SelectedSpell;
  Save->HeroRotation=GetActorRotation();
  Save->ViewRotation=GetControlRotation();
  Save->Treasure=TreasureCount;
@@ -2101,7 +2138,9 @@ void ACryptHero::SaveProgress()
   Save->EnemyHealth.Add(It->SaveId,It->GetRemainingHealth());
   Save->EnemyLocations.Add(It->SaveId,It->GetActorLocation());
  }
- SaveStatus=UGameplayStatics::SaveGameToSlot(Save,SaveSlot,0)?TEXT("Adventure saved."):TEXT("Could not write the save.");
+ const bool bWritten=UGameplayStatics::SaveGameToSlot(Save,SaveSlot,0);
+ if(bWritten){bHasAdventure=true;bPendingClassSave=false;}
+ SaveStatus=bWritten?TEXT("Adventure saved."):TEXT("Could not write the save.");
 }
 
 void ACryptHero::ReturnVessel()
@@ -2121,6 +2160,7 @@ void ACryptHero::ReturnVessel()
 
 void ACryptHero::RestoreProgress()
 {
+ if(bHeroReady && CoopMenu.IsOpen())return;
  if(bCoopProxy || bCoopActive || bLeaving)
  {
   SaveStatus=TEXT("Leave co-op before loading your solo adventure.");
@@ -2135,6 +2175,7 @@ void ACryptHero::RestoreProgress()
   return;
  }
  if((Save->Version<1 || Save->Version>10) || Save->QuestStates.Num()!=CryptQuests::Count ||
+    (Save->HeroClassId!=INDEX_NONE && !HeroClasses::valid(Save->HeroClassId)) ||
     Save->QuestCounts.Num()!=CryptQuests::Count || Save->HeroLocation.ContainsNaN() ||
     Save->HeroRotation.ContainsNaN() || Save->ViewRotation.ContainsNaN())
  {
@@ -2222,6 +2263,8 @@ void ACryptHero::RestoreProgress()
  HurtCooldown=1.f;
  RecoveryDelay=0.f;
  CryptSkills::RestoreLevel(Level,Experience,Save->HeroLevel,Save->HeroExperience,Save->Version<8);
+ HeroClassId=Save->HeroClassId;
+ SelectedSpell=Spellcraft::known(Save->SelectedSpellId)?Save->SelectedSpellId:Spellcraft::Ember;
  QuickSpells.load(Save->QuickSpellIds.GetData(),Save->QuickSpellIds.Num(),Level);
  Training.Restore(Level,Save->CombatRanks.GetData(),Save->Version>=8?Save->CombatRanks.Num():0);
  ArrowType=FMath::Clamp(Save->ArrowType,0,2);
@@ -2257,6 +2300,8 @@ void ACryptHero::RestoreProgress()
  }
  Dialogue.Reset();
  TickUndercroft();
+ bHasAdventure=true;
+ bProtectSave=bPendingClassSave=false;
  SaveStatus=TEXT("Adventure restored.");
 }
 
@@ -2777,12 +2822,12 @@ void ACryptHero::TouchReleased(ETouchIndex::Type FingerIndex,FVector Location)
 
 float ACryptHero::GetArmorRating() const
 {
- return 4.f+CompletedDungeonCount(ClearedDungeons)*1.5f+(Level-1)*.55f+GearGrade(LootArmor)*1.25f+GetTraining().Value(CryptSkills::Id::Armor);
+ return 4.f+CompletedDungeonCount(ClearedDungeons)*1.5f+(Level-1)*.55f+GearGrade(LootArmor)*1.25f+GetTraining().Value(CryptSkills::Id::Armor)+ClassBonus(HeroClasses::Trait::Armor);
 }
 
 float ACryptHero::GetDexterity() const
 {
- return 18.f+CompletedDungeonCount(ClearedDungeons)*.8f+(Level-1)*.5f+(SwiftTime>0.f?10.f:0.f);
+ return 18.f+CompletedDungeonCount(ClearedDungeons)*.8f+(Level-1)*.5f+(SwiftTime>0.f?10.f:0.f)+ClassBonus(HeroClasses::Trait::Dexterity);
 }
 
 FString ACryptHero::GetCombatTarget() const
@@ -2951,7 +2996,7 @@ void ACryptHero::ShowSpell(FVector From,FVector To,ECryptDamage Element,FLinearC
 
 float ACryptHero::ManaCost(int32 Index) const
 {
- return SkillBook::mana(GetTraining(),Index);
+ return SkillBook::mana(GetTraining(),Index)*(1.f+ClassBonus(HeroClasses::Trait::ManaCost));
 }
 
 FString ACryptHero::CastIssue(int32 Index) const
@@ -3022,7 +3067,7 @@ void ACryptHero::CastFormula(int32 Index)
  // checks including line of sight. Target failures never take ingredients.
  if(!Ingredients.spend(Index,Level,ManaCost(Index),Mana))return;
  if(bSpellBookOpen)CloseBook();
- SpellCooldown=SkillBook::baseCooldown(GetTraining());
+ SpellCooldown=SkillBook::baseCooldown(GetTraining())*(1.f+ClassBonus(HeroClasses::Trait::Cooldown));
  AttackCooldown=.42f;
  // Keep casting in place. The high-circle jump is a pelvis/feet motion
  // inside the baked clip, never an impulse on the player collision capsule.

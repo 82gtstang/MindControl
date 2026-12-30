@@ -11,6 +11,9 @@ class MINDCONTROL_API UCryptSaveGame : public USaveGame
 
 public:
  UPROPERTY(SaveGame) int32 Version=1;
+ // Optional tagged fields let older adventures choose a class without restarting.
+ UPROPERTY(SaveGame) int32 HeroClassId=INDEX_NONE;
+ UPROPERTY(SaveGame) int32 SelectedSpellId=0;
  UPROPERTY(SaveGame) FVector HeroLocation=FVector::ZeroVector;
  UPROPERTY(SaveGame) FRotator HeroRotation=FRotator::ZeroRotator;
  UPROPERTY(SaveGame) FRotator ViewRotation=FRotator::ZeroRotator;

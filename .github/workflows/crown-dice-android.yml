@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Eldenreach • Two-player co-op, opt-in hosts and gold menu trim • Android test
+run-name: Eldenreach • 12 starting classes and double gold map border 01 • Android test
 on:
   workflow_dispatch:
     inputs:
@@ -17,9 +17,9 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
-      - name: Check opt-in hosting, co-op packets, private joins and menu trim
+      - name: Check 12 starting classes, opt-in hosting, co-op packets, private joins and menu trim
         run: |
-          for test in link lobby menu packets trim; do
+          for test in classes link lobby menu packets trim; do
             g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/coop/$test.cpp -o /tmp/coop-$test
             /tmp/coop-$test
           done

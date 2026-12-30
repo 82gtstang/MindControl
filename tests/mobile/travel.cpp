@@ -1,4 +1,5 @@
 #include "TravelMapLayout.h"
+#include "MapTrim.h"
 #include <cassert>
 #include <iostream>
 using namespace TravelMap;
@@ -85,6 +86,30 @@ void targets(float w,float h)
  const FCryptHudLayout ui(w,h);
  const auto mini=ui.MapOrigin+ui.MapSize*.5;
  const Layout near(ui,0,0,false),town(ui,-20900,0,false),far(ui,0,-95000,false),dungeon(ui,0,0,true);
+ const auto border=[&](FVector2D center,FVector2D size)
+ {
+  const auto a=center-size*.5,b=center+size*.5;
+  int bars=0,gems=0;
+  MapTrim::rectangle(a.X,a.Y,size.X,size.Y,ui.Scale,[&](float x,float y,float width,float height,MapTrim::Metal)
+  {
+   ++bars;
+   assert(x>=0 && y>=0 && x+width<=w && y+height<=h);
+   assert(width>0 && height>0);
+   const float edge=3*ui.Scale;
+   assert(x+width<=a.X+edge || x>=b.X-edge || y+height<=a.Y+edge || y>=b.Y-edge);
+  },[&](float x,float y,float r)
+  {
+   ++gems;
+   assert(r>0 && x-r>=0 && x+r<=w && y-r>=0 && y+r<=h);
+   assert(x<=a.X || x>=b.X || y<=a.Y || y>=b.Y);
+   assert(r<=.05f*size.Y && r<=.05f*size.X);
+  });
+  assert(bars==12 && gems==8);
+ };
+ border(mini,ui.MapSize);
+ border(town.atlasCenter,FVector2D(1000,680)*town.atlasScale);
+ border(far.center,FVector2D(far.worldWidth*1.008,far.worldHeight+.094*far.worldWidth));
+ border(dungeon.center,dungeon.depthSize);
  assert(near.target(near.tab)==Page::Realm && near.target(mini)==Page::Realm);
  assert(town.target(town.tab)==Page::Realm && town.target(town.compass)==Page::Town);
  assert(town.target(town.hint)==Page::Town && town.atlasScale>0.);
@@ -111,6 +136,10 @@ void targets(float w,float h)
 
 int main()
 {
+ std::uint8_t pixels[MapTrim::Side*MapTrim::Side*4];
+ MapTrim::jewel(pixels);
+ const int m=MapTrim::Side/2;
+ assert(pixels[3]==0 && pixels[4*(m*MapTrim::Side+m)+3]==255);
  for(auto page:{Page::Realm,Page::Town,Page::Dungeon}) timing(page);
  for(int height:{360,480,540,720,900,1080,1440,1812})
   for(int ratio=100;ratio<=250;++ratio) targets(height*ratio/100.f,height);

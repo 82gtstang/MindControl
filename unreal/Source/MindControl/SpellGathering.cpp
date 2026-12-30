@@ -166,6 +166,7 @@ void ACryptHero::CampUntilMidnight()
 
 void ACryptHero::ToggleBook()
 {
+ if(CoopMenu.IsOpen() || bLeaving)return;
  if(bSpellBookOpen || bReagentShop){CloseBook();return;}
  if(IsSeated() || bInventoryOpen || bBowAiming)return;
  CancelSwordInput();

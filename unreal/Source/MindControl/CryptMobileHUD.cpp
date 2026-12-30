@@ -512,7 +512,10 @@ void ACryptMobileHUD::DrawHUD()
   else
   {
    Disk(C+FVector2D(2*S,3*S),R+2*S,FLinearColor(0,0,0,.7f));
-   Disk(C,R,FLinearColor(1.f,.65f,.13f));Disk(C,R-2*S,Gold);Disk(C,R-4*S,Sepia);
+   Disk(C,R,FLinearColor(1.f,.81f,.38f));
+   Disk(C,R-1.5f*S,Sepia);
+   Disk(C,R-4.f*S,FLinearColor(1.f,.48f,.065f));
+   Disk(C,R-5.5f*S,Sepia);
    Disk(C,Inner,FLinearColor(.19f,.27f,.105f));
   }
 
@@ -785,6 +788,11 @@ void ACryptMobileHUD::DrawHUD()
    Segment(Back+Side*3*D,Back-Side*3*D,FLinearColor::White,bAtlas?3.f:1.5f);
   }
   if(bAtlas){DrawMapEdge(Page.X,Page.Y,1000*K,680*K);return;}
+  // Leave the four compass labels clear. The diamonds sit halfway between them.
+  const float Offset=(R-2.75f*S)*.70710678f;
+  for(int32 I=-1;I<=1;I+=2)
+   for(int32 J=-1;J<=1;J+=2)
+    DrawMapDiamond(C.X+I*Offset,C.Y+J*Offset,5.f*S);
   const TCHAR* Compass[]={TEXT("N"),TEXT("E"),TEXT("S"),TEXT("W")};
   const FVector2D Axes[]={FVector2D(0,-1),FVector2D(1,0),FVector2D(0,1),FVector2D(-1,0)};
   for(int32 I=0;I<4;++I)
@@ -2063,7 +2071,8 @@ void ACryptMobileHUD::DrawHUD()
     MenuFrame(At(.02f,0).X,At(0,.033f).Y,.96f*SW,.96f*SH,Ink,Gold);
     const bool Trial=Hero->IsSkillTrial();
     const bool CanTest=Hero->IsSkillTrialAvailable();
-    const FString SkillTitle=Trial?FString(TEXT("Skill test")):FString::Printf(TEXT("Combat skills   /   Lv %d"),Hero->GetLevel());
+    const FString SkillTitle=Trial?FString(TEXT("Skill test")):FString::Printf(TEXT("%s   /   Lv %d"),
+     HeroClasses::valid(Hero->HeroClassId)?UTF8_TO_TCHAR(HeroClasses::get(Hero->HeroClassId).name):TEXT("Combat skills"),Hero->GetLevel());
     const FString SkillStatus=Trial?FString(TEXT("All skills temporarily maxed")):FString::Printf(TEXT("%d points left"),Hero->SkillPoints());
     Caption(SkillTitle,At(.234f,CanTest?.082f:.105f),.36f,1.33f,Gold);
     Caption(SkillStatus,CanTest?At(.234f,.130f):At(.60f,.105f),CanTest?.36f:.29f,CanTest?.98f:1.22f,FLinearColor::White);
@@ -2224,6 +2233,12 @@ void ACryptMobileHUD::DrawHUD()
     const FVector2D Bottom=Layout.InSatchel(.91f,.84f);
     MenuFrame(Top.X,Top.Y,Bottom.X-Top.X,Bottom.Y-Top.Y,Ink,Bronze);
     DrawText(Hero->GetEquippedGear(),Gold,Top.X+10*S,Top.Y+8*S,nullptr,.80f*S,false);
+    if(Hero->MerchantId==INDEX_NONE && HeroClasses::valid(Hero->HeroClassId))
+    {
+     const auto& HeroType=HeroClasses::get(Hero->HeroClassId);
+     ActionLabel(FString(UTF8_TO_TCHAR(HeroType.name))+TEXT("   /   ")+UTF8_TO_TCHAR(HeroType.perk),
+                 Layout.InSatchel(.5f,.47f),Layout.SatchelSize.X*.74f,Layout.SatchelSize.Y*.053f,Gold);
+    }
     if(Hero->MerchantId!=INDEX_NONE)
     {
      const FVector2D Stock=Layout.InSatchel(.13f,.40f);

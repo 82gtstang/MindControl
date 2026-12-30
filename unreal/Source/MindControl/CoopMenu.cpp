@@ -23,10 +23,15 @@ bool ACryptHero::CoopPress(FVector2D Point,float W,float H)
   if(bBag && !CoopMenu.IsOpen() && !Link.IsConnected() && CoopUI::Layout(W,H).leave.hit(Point.X,Point.Y))
    ToggleInventory();
   const auto Result=CoopMenu.Press(Point.X,Point.Y,W,H,Link.IsConnected(),
-                                  Link.IsBusy(),bBag,FPlatformTime::Seconds(),Lobby.Rooms().Num(),CoopOnline.Enabled());
+                                  Link.IsBusy(),bBag,FPlatformTime::Seconds(),Lobby.Rooms().Num(),CoopOnline.Enabled(),
+                                  {HeroClassId,bHasAdventure,bHeroReady});
   switch(Result)
   {
    case CoopUI::Action::Pass: return false;
+   case CoopUI::Action::ChooseClass:
+    ChooseHeroClass(CoopMenu.ClassIndex);
+    if(HeroClasses::valid(HeroClassId)) CoopMenu.ContinueFromTitle();
+    break;
    case CoopUI::Action::Host:
     Lobby.SetListed(false);
     Link.Host();
@@ -102,7 +107,8 @@ bool ACryptMobileHUD::DrawCoop(ACryptHero& Hero,float W,float H)
  const auto Button=[&](Box Area,const FString& Value,bool bPrimary=false)
  {
   Frame(Area,bPrimary?Teal:Blue,bPrimary?Gold:Bronze);
-  Label(Area.part(.06f,.275f,.88f,.45f),Value,bPrimary?Gold:Cream);
+  const float Inset=Menu.Screen==CoopUI::Page::Classes?.11f:.06f;
+  Label(Area.part(Inset,.275f,1.f-2.f*Inset,.45f),Value,bPrimary?Gold:Cream);
  };
 
  if(!Menu.IsOpen())
@@ -124,6 +130,63 @@ bool ACryptMobileHUD::DrawCoop(ACryptHero& Hero,float W,float H)
  {
   Label(Panel.part(.05f,Y,.90f,Height),Value,Color);
  };
+ if(!Hero.bHeroReady)
+ {
+  Line(.45f,.10f,TEXT("Loading hero..."),Gold);
+  return true;
+ }
+ if(Menu.Screen==CoopUI::Page::Classes)
+ {
+  Label(Panel.part(.236f,.017f,.528f,.067f),TEXT("CHOOSE YOUR CLASS"),Gold);
+  if(Hero.IsSaveProtected())Line(.087f,.039f,TEXT("Save unreadable. This session cannot be saved."),Warning);
+  else Line(.087f,.039f,TEXT("Your class is permanent once saved."),Dim);
+  Fill(Panel.part(.046f,.051f,.176f,.003f),Bronze);
+  Fill(Panel.part(.778f,.051f,.176f,.003f),Bronze);
+
+  // Sword, arrow and star mark the martial, agility and magic rows.
+  const float D=FMath::Min(Panel.h*.075f,Panel.w*.049f);
+  const float CX=Panel.x+Panel.w*.046f;
+  const auto Emblem=[&](int32 Row,float X,float Y,float U,float V)
+  {
+   const Box First=UI.heroClass(Row*CoopUI::ClassColumns);
+   const float CY=First.y+First.h*.5f;
+   DrawLine(CX+D*X,CY+D*Y,CX+D*U,CY+D*V,Gold,FMath::Max(1.4f,D*.069f));
+  };
+  Emblem(0,0.f,-.5f,0.f,.51f);
+  Emblem(0,-.29f,.19f,.29f,.19f);
+  Emblem(0,-.09f,.47f,.09f,.47f);
+  Emblem(1,-.42f,.42f,.42f,-.42f);
+  Emblem(1,-.40f,.40f,-.40f,.10f);
+  Emblem(1,-.40f,.40f,-.10f,.40f);
+  for(int32 Side=-1;Side<=1;Side+=2)
+  {
+   Emblem(0,0.f,-.5f,Side*.12f,-.32f);
+   Emblem(0,Side*.12f,-.32f,Side*.08f,.19f);
+   Emblem(2,0.f,-.50f,Side*.13f,-.13f);
+   Emblem(2,Side*.13f,-.13f,Side*.44f,0.f);
+   Emblem(2,Side*.44f,0.f,Side*.13f,.13f);
+   Emblem(2,Side*.13f,.13f,0.f,.50f);
+  }
+  Emblem(1,.42f,-.42f,.03f,-.36f);
+  Emblem(1,.42f,-.42f,.36f,-.03f);
+
+  for(int32 I=0;I<HeroClasses::Count;++I)
+  {
+   const auto& Entry=HeroClasses::get(I);
+   Button(UI.heroClass(I),UTF8_TO_TCHAR(Entry.name),I==Menu.ClassIndex);
+  }
+  const auto& Pick=HeroClasses::get(Menu.ClassIndex);
+  const FString ClassName=UTF8_TO_TCHAR(Pick.name);
+  Line(.561f,.064f,ClassName+TEXT("   /   ")+UTF8_TO_TCHAR(Pick.role),Gold);
+  Line(.636f,.055f,UTF8_TO_TCHAR(Pick.perk),Cream);
+  Line(.697f,.055f,UTF8_TO_TCHAR(Pick.kit),Cream);
+  Line(.764f,.042f,Hero.bHasAdventure?TEXT("Gear goes in your bag. You keep your weapon and quick slots."):
+       TEXT("You can still train in any skill."),Dim);
+  Button(UI.classBack(),TEXT("Back"));
+  if(Hero.bHasAdventure) Button(UI.skipClass(),TEXT("Skip for now"));
+  Button(UI.confirmClass(),FString(TEXT("Choose "))+ClassName,true);
+  return true;
+ }
  FString Status=Menu.bShowStatus?(bNet?Online.Status():Link.Status()):FString();
  if(Menu.Screen==CoopUI::Page::Title && Status.IsEmpty() && Online.Enabled()) Status=Online.Status();
  if(bBusy)
@@ -286,6 +349,11 @@ bool ACryptMobileHUD::DrawCoop(ACryptHero& Hero,float W,float H)
  {
   Choice(UI.left(),TEXT("Solo"),TEXT("Play on your own"),false);
   Choice(UI.right(),TEXT("Co-op"),TEXT("Play with a friend"),true);
+  if(Hero.IsSaveProtected()) Line(.784f,.055f,TEXT("Save unreadable. This session cannot be saved."),Warning);
+  else if(HeroClasses::valid(Hero.HeroClassId))
+   Line(.781f,.068f,FString(TEXT("Class   /   "))+UTF8_TO_TCHAR(HeroClasses::get(Hero.HeroClassId).name),Gold);
+  else Line(.784f,.055f,Hero.bHasAdventure?TEXT("Choose a class or keep your current hero."):
+            TEXT("Pick a class on the next screen."),Dim);
  }
  else
  {

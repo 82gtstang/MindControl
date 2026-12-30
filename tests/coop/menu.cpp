@@ -29,13 +29,64 @@ static void verify(float w,float h)
  check({u.leave});
  assert(u.leave.y>h*.915f);
 
+ std::vector<Box> classes{u.classBack(),u.skipClass(),u.confirmClass()};
+ for(int i=0;i<HeroClasses::Count;++i) classes.push_back(u.heroClass(i));
+ check(classes);
+ for(const auto& area:classes)
+ {
+  assert(area.w>=.17f*h && area.h>=.115f*h);
+  assert(area.x>u.panel.x && area.x+area.w<u.panel.x+u.panel.w);
+  assert(area.y>u.panel.y && area.y+area.h<u.panel.y+u.panel.h);
+ }
+
  FCoopMenu m;
+ HeroState hero{-1,false,false};
  bool online=false,busy=false,connected=false,bag=false;
  double now=1.;
  const auto tap=[&](Box b)
  {
-  return m.Press(b.x+.5*b.w,b.y+.5*b.h,w,h,connected,busy,bag,now,9,online);
+  return m.Press(b.x+.5*b.w,b.y+.5*b.h,w,h,connected,busy,bag,now,9,online,hero);
  };
+ // Startup events can precede the next-tick load of the player's save.
+ assert(tap(u.left())==Action::Consume && m.Screen==Page::Title);
+ assert(tap(u.right())==Action::Consume && m.Screen==Page::Title);
+ for(bool coop:{false,true})
+ {
+  const auto mode=coop?u.right():u.left();
+  const auto next=coop?Page::Mode:Page::Playing;
+  for(bool existing:{false,true})
+  {
+   hero={-1,existing,true};
+   m.Reset();
+   assert(tap(mode)==Action::Consume && m.Screen==Page::Classes);
+   assert(tap(u.heroClass(7))==Action::Consume && m.ClassIndex==7);
+   assert(tap(u.classBack())==Action::Consume && m.Screen==Page::Title);
+   assert(tap(mode)==Action::Consume && m.ClassIndex==0);
+   assert(tap(u.skipClass())==Action::Consume);
+   assert(m.Screen==(existing?next:Page::Classes));
+   for(int i=0;i<HeroClasses::Count;++i)
+   {
+    m.Reset();
+    assert(tap(mode)==Action::Consume && m.Screen==Page::Classes);
+    assert(tap(u.heroClass(i))==Action::Consume && m.ClassIndex==i);
+    assert(tap(u.heroClass(i))==Action::Consume && m.Screen==Page::Classes);
+    hero.ready=false;
+    assert(tap(u.confirmClass())==Action::Consume && m.Screen==Page::Classes);
+    hero.ready=true;
+    assert(tap(u.confirmClass())==Action::ChooseClass && m.ClassIndex==i);
+    assert(m.Screen==Page::Classes); // Wait for the hero to accept the choice.
+    hero.assigned=i;
+    assert(tap(u.confirmClass())==Action::Consume);
+    m.ContinueFromTitle();
+    assert(m.Screen==next);
+    m.Reset();
+    assert(tap(mode)==Action::Consume && m.Screen==next);
+    hero.assigned=-1;
+   }
+  }
+ }
+ hero={0,true,true};
+ m.Reset();
  assert(m.IsOpen());
  assert(tap(u.left())==Action::Consume && !m.IsOpen());
  assert(tap(u.right())==Action::Pass);
@@ -115,5 +166,5 @@ int main()
 {
  for(int h:{360,540,720,1080,1768,1968})
   for(int ratio=100;ratio<=280;++ratio) verify(h*ratio/100.f,float(h));
- std::cout<<"Co-op menus passed 1086 phone and foldable layouts.\n";
+ std::cout<<"Hero class and co-op menus passed 1086 phone and foldable layouts.\n";
 }

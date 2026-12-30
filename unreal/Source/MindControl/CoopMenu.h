@@ -2,11 +2,20 @@
 
 #include <algorithm>
 #include <string>
+#include "HeroClasses.h"
 
 // The renderer and touch handler share exactly the same viewport rectangles.
 namespace CoopUI
 {
 inline constexpr int Rows=4;
+inline constexpr int ClassColumns=4,ClassRows=3;
+static_assert(HeroClasses::Count==ClassColumns*ClassRows);
+
+struct HeroState
+{
+ int assigned;
+ bool hasAdventure,ready;
+};
 
 struct Box
 {
@@ -33,6 +42,13 @@ struct Layout
  }
  Box left() const {return panel.part(.065f,.435f,.42f,.245f);}
  Box right() const {return panel.part(.515f,.435f,.42f,.245f);}
+ Box heroClass(int index) const
+ {
+  return panel.part(.081f+.225f*(index%ClassColumns),.139f+.139f*(index/ClassColumns),.215f,.13f);
+ }
+ Box classBack() const {return panel.part(.034f,.826f,.192f,.139f);}
+ Box skipClass() const {return panel.part(.24f,.826f,.266f,.139f);}
+ Box confirmClass() const {return panel.part(.52f,.826f,.446f,.139f);}
  Box nearby() const {return panel.part(.18f,.195f,.31f,.135f);}
  Box internet() const {return panel.part(.51f,.195f,.31f,.135f);}
  Box back() const {return panel.part(.33f,.785f,.34f,.145f);}
@@ -54,8 +70,8 @@ struct Layout
  }
 };
 
-enum class Page { Title, Mode, Nearby, Entry, Playing };
-enum class Action { Pass, Consume, Host, Join, Stop, ToggleList, Browse, Manual, SelectRoom };
+enum class Page { Title, Classes, Mode, Nearby, Entry, Playing };
+enum class Action { Pass, Consume, ChooseClass, Host, Join, Stop, ToggleList, Browse, Manual, SelectRoom };
 }
 
 struct FCoopMenu
@@ -65,6 +81,8 @@ struct FCoopMenu
  bool bCode=false,bShowStatus=true,bOnline=false,bFromGame=false;
  double LeaveUntil=0.;
  int Offset=0,Selected=-1;
+ int ClassIndex=0;
+ bool bNextCoop=false;
  bool bResumeBrowse=false;
  std::string Displayed[CoopUI::Rows];
 
@@ -76,6 +94,11 @@ struct FCoopMenu
  bool IsOpen() const {return Screen!=CoopUI::Page::Playing;}
  void Reset() {*this=FCoopMenu{};}
  void Close() {const bool online=bOnline;Reset();bOnline=online;Screen=CoopUI::Page::Playing;}
+ void ContinueFromTitle()
+ {
+  if(bNextCoop){Screen=CoopUI::Page::Mode;bShowStatus=false;}
+  else Close();
+ }
  bool Ready() const
  {
   return !Address.empty() && Address.back()!='.' &&
@@ -108,10 +131,12 @@ struct FCoopMenu
   field.push_back(index==10?'0':char('1'+index));
  }
 
- CoopUI::Action Press(double x,double y,float w,float h,bool connected,bool busy,bool bag,double now,int rooms,bool internet)
+ CoopUI::Action Press(double x,double y,float w,float h,bool connected,bool busy,bool bag,double now,int rooms,bool internet,
+                      CoopUI::HeroState hero)
  {
   using namespace CoopUI;
   const Layout ui(w,h);
+  if(!hero.ready) return Action::Consume;
   if(!IsOpen())
   {
    if(bag && ui.leave.hit(x,y))
@@ -142,8 +167,22 @@ struct FCoopMenu
   }
   if(Screen==Page::Title)
   {
-   if(ui.left().hit(x,y)) Close();
-   else if(ui.right().hit(x,y)){Screen=Page::Mode;bShowStatus=false;}
+   if(ui.left().hit(x,y) || ui.right().hit(x,y))
+   {
+    bNextCoop=ui.right().hit(x,y);
+    if(HeroClasses::valid(hero.assigned)) ContinueFromTitle();
+    else Screen=Page::Classes;
+   }
+  }
+  else if(Screen==Page::Classes)
+  {
+   if(ui.classBack().hit(x,y)) Reset();
+   else if(hero.hasAdventure && ui.skipClass().hit(x,y)) ContinueFromTitle();
+   else if(ui.confirmClass().hit(x,y) && !HeroClasses::valid(hero.assigned) && HeroClasses::valid(ClassIndex))
+    return Action::ChooseClass;
+   else
+    for(int i=0;i<HeroClasses::Count;++i)
+     if(ui.heroClass(i).hit(x,y)) ClassIndex=i;
   }
   else if(Screen==Page::Mode)
   {

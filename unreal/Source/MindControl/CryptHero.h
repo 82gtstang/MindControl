@@ -9,6 +9,7 @@
 #include "GildedCrownDice.h"
 #include "StagStay.h"
 #include "Spellcraft.h"
+#include "HeroClasses.h"
 #include "QuickSpells.h"
 #include "TravelCamera.h"
 #include "TravelMap.h"
@@ -33,6 +34,10 @@ class MINDCONTROL_API ACryptHero : public ACharacter
  GENERATED_BODY()
 public:
  ACryptHero();
+ int32 HeroClassId=INDEX_NONE;
+ bool bHasAdventure=false,bHeroReady=false;
+ bool IsSaveProtected() const {return bProtectSave;}
+ void ChooseHeroClass(int32 Choice);
  FCoopMenu CoopMenu;
  FCoopLink CoopLink;
  FCoopLobby CoopLobby;
@@ -213,6 +218,8 @@ public:
  void SetAudioSetting(int32 Index,float Value);
 protected:
  virtual void BeginPlay() override;
+ bool bProtectSave=false,bPendingClassSave=false;
+ float ClassBonus(HeroClasses::Trait Kind) const {return HeroClasses::bonus(HeroClassId,Kind);}
  bool bCoopProxy=false,bCoopActive=false,bGuestSession=false,bGameShown=false,bLeaving=false;
  TWeakObjectPtr<ACryptHero> CoopPartner,CoopOwner;
  TMap<int32,TWeakObjectPtr<ACryptMonster>> CoopEnemies;

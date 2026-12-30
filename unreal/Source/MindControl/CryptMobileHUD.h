@@ -20,6 +20,8 @@ public:
  bool DrawSpellPreview(int32 Index,uint32 Revision,float X,float Y,float Width,float Height);
 
 private:
+ void DrawMapDiamond(float CenterX,float CenterY,float Radius);
+ UPROPERTY(Transient) TObjectPtr<UTexture2D> MapDiamond;
  CompassMotion::Follow CompassView;
  UPROPERTY(Transient) TObjectPtr<class UTexture2D> RealmChart;
  bool bAtlasRequested=false;
