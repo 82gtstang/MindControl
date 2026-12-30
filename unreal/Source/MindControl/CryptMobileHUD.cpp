@@ -1273,16 +1273,52 @@ void ACryptMobileHUD::DrawHUD()
   Button(Layout.Attack,WeaponIcon(Hero->EquippedWeapon),Hero->IsBowAiming()?TEXT("RELEASE"):TEXT("ATTACK"),Strength>.1f || Hero->IsBowAiming());
   if(!Hero->IsBowAiming())
   {
-   if(Hero->IsSailing())
+   if(Hero->IsCrewHelm())
+   {
+    const auto HelmAt=(Layout.CastSpell+Layout.Jump)*.5;
+    Frame(HelmAt.X-2.06f*R,HelmAt.Y-.85f*R,4.12f*R,1.70f*R,Ink,Bronze);
+    ActionLabel(TEXT("AT THE HELM"),HelmAt-FVector2D(0,.34f*R),3.7f*R,.54f*R,Gold);
+    ActionLabel(TEXT("Partner fires cannons"),HelmAt+FVector2D(0,.34f*R),3.86f*R,.42f*R,FLinearColor::White);
+   }
+   else if(Hero->IsSailing())
    {
     // Reuse the upper action row. The bag, quick slots, weapon, skill,
     // both sticks and pier interaction remain reachable while steering.
+    const bool bManual=Hero->IsCoopGuest() && Hero->Guns.manual;
+    if(Hero->IsCoopGuest())
+    {
+     const GunnerLoad::Switch ModeSwitch(Layout.CastSpell.X,Layout.CastSpell.Y,R);
+     const FVector2D Middle(ModeSwitch.x+.5*ModeSwitch.w,ModeSwitch.y+.5*ModeSwitch.h);
+     Frame(ModeSwitch.x,ModeSwitch.y,ModeSwitch.w,ModeSwitch.h,Ink,Gold);
+     ActionLabel(bManual?TEXT("MANUAL"):TEXT("QUICK FIRE"),Middle-FVector2D(0,.34f*R),2.99f*R,.56f*R,Gold);
+     ActionLabel(bManual?TEXT("Tap for quick fire"):TEXT("Tap for manual"),Middle+FVector2D(0,.34f*R),3.04f*R,.46f*R,FLinearColor::White);
+    }
     const auto GunButton=[&](FVector2D At,int32 Side)
     {
      const float Delay=Hero->CannonReload(Side);
      const FLinearColor Metal=Delay>0.f?Bronze:Gold;
      Frame(At.X-.91f*R,At.Y-.96f*R,1.82f*R,1.91f*R,Ink,Metal);
      const auto P=[&](double X,double Y){return At+FVector2D(X*Side*R,Y*R);};
+     if(bManual)
+     {
+      using Step=GunnerLoad::Step;
+      const Step Stage=Hero->Guns.step(Side);
+      ActionLabel(Side<0?TEXT("LEFT"):TEXT("RIGHT"),P(0.,-.66),1.54f*R,.35f*R,Metal);
+      if(Delay>0.f)
+      {
+       ActionLabel(FString::Printf(TEXT("%.1fs"),FMath::Max(.1f,Delay)),P(0.,-.05),1.53f*R,.53f*R,FLinearColor::White);
+       ActionLabel(TEXT("Cooling"),P(0.,.54),1.53f*R,.33f*R,Gold);
+       return;
+      }
+      const TCHAR* Prompt=Stage==Step::Load?TEXT("Tap"):Stage==Step::Ram?TEXT("Swipe up"):TEXT("Hold");
+      const TCHAR* Detail=Stage==Step::Load?TEXT("Powder + shot"):Stage==Step::Ram?TEXT("Ram shot"):TEXT("Light fuse");
+      ActionLabel(Prompt,P(0.,-.18),1.57f*R,.46f*R,FLinearColor::White);
+      ActionLabel(Detail,P(0.,.30),1.58f*R,.34f*R,Gold);
+      const float Fill=Hero->Guns.progress(Side);
+      DrawRect(Bronze,At.X-.74*R,At.Y+.62*R,1.48f*R,.12f*R);
+      if(Fill>0.f)DrawRect(Gold,At.X-.74*R,At.Y+.62*R,1.48f*R*Fill,.12f*R);
+      return;
+     }
      if(Delay>0.f)
       ActionLabel(FString::Printf(TEXT("%.1fs"),FMath::Max(.1f,Delay)),P(0.,-.31),1.5f*R,.65f*R,FLinearColor::White);
      else

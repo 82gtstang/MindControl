@@ -1,4 +1,5 @@
 #include "CryptHero.h"
+#include "CrewPlan.h"
 #include "CryptGameMode.h"
 #include "CryptHeroAnimInstance.h"
 #include "CryptMonster.h"
@@ -57,6 +58,7 @@ void ACryptHero::FinishCoop()
  CoopPartner.Reset();
  CoopEnemies.Reset();CoopObjectives.Reset();LastVisitorHit.Reset();
  bCoopActive=false;
+ bPartnerOnDeck=false;
  if(bGuestSession)
  {
   // No guest save, even if backgrounded during travel. Rebuilding the
@@ -112,7 +114,9 @@ bool ACryptHero::TickCoop(float DeltaSeconds)
    SendSnapshot();
    NextSnapshot=Now+1./15.;
   }
-  if(auto* Other=CoopPartner.Get())
+  // An embarked partner follows the local hull in PlaceCrew. Interpolating
+  // the player's older world position as well would drag them off the deck.
+  if(auto* Other=CoopPartner.Get();Other && !(IsSailing() && bPartnerOnDeck))
   {
    const auto Here=Other->GetActorLocation();
    const auto NewAt=FVector::DistSquared(Here,PartnerAt)>FMath::Square(950.)?PartnerAt:
@@ -148,7 +152,8 @@ void ACryptHero::SendSnapshot()
  CoopNet::Frame Data;
  Data.kind=bGuestSession?CoopNet::Kind::Guest:CoopNet::Kind::World;
  Data.player=CoopPose(*this,Health);
- Data.player.flags=(IsVeiled()?CoopNet::Veiled:0)|(bTorchEquipped?CoopNet::Torch:0);
+ Data.player.flags=(IsVeiled()?CoopNet::Veiled:0)|(bTorchEquipped?CoopNet::Torch:0)|
+                   (IsSailing()?CoopNet::Aboard:0);
  Data.weapon=uint8(EquippedWeapon);
  const float Speed=GetVelocity().Size2D();
  const Motion Clip=IsSeated()?Motion::Sit:IsCastingMotion()?Motion::Cast:
@@ -161,6 +166,7 @@ void ACryptHero::SendSnapshot()
  if(!bGuestSession)
  {
   static_assert(CryptQuests::Count==CoopNet::Quests);
+  CaptureVoyage(Data.sea);
   Data.minutes=float(Ingredients.minutes);Data.cleared=ClearedDungeons;
   for(const auto Id:OpenSecrets)Data.breaches|=CoopNet::bit(Id);
   Data.doors=(bCastlePassageOpen?CoopNet::Floor:0)|(bBookshelfOpen?CoopNet::Shelf:0)|
@@ -182,10 +188,89 @@ void ACryptHero::SendSnapshot()
  SendCoop(Data);
 }
 
+void ACryptHero::CaptureVoyage(CoopNet::Voyage& Sea) const
+{
+ const auto* Mode=GetWorld()->GetAuthGameMode<ACryptGameMode>();
+ if(!Mode || Mode->Fleet.Num()!=CoopNet::ShipCount)return;
+ const int32 Current=SailingIndex();
+ Sea.ship=Mode->Fleet.IsValidIndex(Current)?uint8(Current):CoopNet::NoShip;
+ Sea.dock=LastPier>=0 && LastPier<CryptWorld::DockCount?uint8(LastPier):CoopNet::NoShip;
+ Sea.left=CannonReload(-1);
+ Sea.right=CannonReload(1);
+ for(int32 I=0;I<CoopNet::ShipCount;++I)
+  if(const auto* Vessel=Mode->Fleet[I].Ship.Get())
+  {
+   const FVector At=Vessel->GetActorLocation();
+   Sea.fleet[I]={float(At.X),float(At.Y),float(At.Z),float(Vessel->GetActorRotation().Yaw),
+                 uint8(Vessel->ActorHasTag(TEXT("ClaimedShip")))};
+  }
+}
+
+bool ACryptHero::ApplyVoyage(const CoopNet::Frame& Data,bool bInitial)
+{
+ auto* Mode=GetWorld()->GetAuthGameMode<ACryptGameMode>();
+ if(!Mode || Mode->Fleet.Num()!=CoopNet::ShipCount)return false;
+ const auto& Sea=Data.sea;
+ Mode->bFleetFromHost=true;
+ // Use a stable slot for every hull, including stopped patrols and ships
+ // left at a different pier. Only the current vessel is interpolated.
+ for(int32 I=0;I<CoopNet::ShipCount;++I)
+ {
+  auto* Vessel=Mode->Fleet[I].Ship.Get();
+  if(!Vessel)continue;
+  const auto& Hull=Sea.fleet[I];
+  const FVector At(Hull.x,Hull.y,Hull.z);
+  if(Hull.claimed)Vessel->Tags.AddUnique(TEXT("ClaimedShip"));
+  else Vessel->Tags.Remove(FName(TEXT("ClaimedShip")));
+  if(I==Sea.ship)
+  {
+   RemoteHull=At;
+   RemoteHeading=Hull.yaw;
+   if(SailingShip.Get()==Vessel)continue;
+  }
+  Vessel->SetActorLocationAndRotation(At,FRotator(0.,Hull.yaw,0.),false,nullptr,ETeleportType::TeleportPhysics);
+ }
+ if(Sea.ship!=CoopNet::NoShip)
+ {
+  if(!Mode->Fleet.IsValidIndex(Sea.ship))return false;
+  auto* Vessel=Mode->Fleet[Sea.ship].Ship.Get();
+  if(!Vessel)return false;
+  if(SailingShip.Get()!=Vessel)
+  {
+   // A seated guest can finish a table or inn visit first. The next
+   // snapshot will seat them at the guns once that interaction ends.
+   if(IsSeated() || IsPreviewingSkill())return true;
+   if(!Mode->PrepareFrontier(RemoteHull))return false;
+   TakeStation(Vessel);
+   NextSnapshot=0.;
+  }
+  ReloadTime[0]=Sea.left;
+  ReloadTime[1]=Sea.right;
+  return true;
+ }
+ if(IsSailing())
+ {
+  NextSnapshot=0.;
+  if(Sea.dock<CryptWorld::DockCount)
+  {
+   if(!Mode->PrepareFrontier(CryptWorld::DockEnd(Sea.dock)))return false;
+   LandCrew(Sea.dock);
+   return true;
+  }
+  // A recall or respawn has no pier. Never return a guest's vessel to
+  // its previous berth since the host already supplied the fleet pose.
+  SailingShip.Reset();
+  SailThrottle=HelmInput=ShipSpeed=0.f;
+  return ArriveAtHost(CoopPoint(Data.player),Data.player.yaw);
+ }
+ return !bInitial || ArriveAtHost(CoopPoint(Data.player),Data.player.yaw);
+}
+
 bool ACryptHero::SetPartnerPose(const CoopNet::Frame& Data)
 {
  const auto& P=Data.player;
  PartnerAt=CoopPoint(P);PartnerYaw=P.yaw;
+ bPartnerOnDeck=(P.flags&CoopNet::Aboard)!=0;
  auto* Other=CoopPartner.Get();
  if(!Other)
  {
@@ -275,11 +360,17 @@ bool ACryptHero::ReadCoop(const CoopNet::Frame& Data)
   {
    const bool bInitial=!CoopPartner.IsValid();
    ApplyCoopWorld(Data,bInitial);
-   if(bInitial && !ArriveAtHost(CoopPoint(Data.player),Data.player.yaw))return false;
+   if(!ApplyVoyage(Data,bInitial))return false;
   }
   return SetPartnerPose(Data);
  }
  if(!CoopPartner.IsValid())return false;
+ if(Data.kind==Kind::Volley)
+ {
+  if(!bGuestSession)return false;
+  ReplayBroadside(Data);
+  return true;
+ }
  if(Data.kind==Kind::Use)
  {
   ReceiveVisit(CoopNet::Action(Data.effect),int32(Data.target));
@@ -375,6 +466,14 @@ void ACryptHero::ReceiveVisit(CoopNet::Action Action,int32 Target)
  using Event=CoopNet::Action;
  auto* Visitor=CoopPartner.Get();
  if(bGuestSession || !Visitor)return;
+ if(Action==Event::FirePort || Action==Event::FireStarboard)
+ {
+  const int32 Side=Action==Event::FirePort?-1:1;
+  if(IsCrewHelm() && bPartnerOnDeck &&
+     CrewPlan::accepts(SailingIndex(),Target,Visitor->GetHealth()>0.f,CannonReload(Side)))
+   LaunchBroadside(Side);
+  return;
+ }
  if(Action==Event::Stone)
  {
   if(Prison.push(Visitor->NearCellStone()))ApplyCellState();

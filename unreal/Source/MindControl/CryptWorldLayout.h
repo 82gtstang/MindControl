@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "RavenshollowPlan.h"
 #include "FrontierPlan.h"
+#include "CrewPlan.h"
 
 namespace CryptWorld
 {
@@ -102,9 +103,10 @@ namespace CryptWorld
   const auto& Island=Islands[Index-1];
   return FVector(Island.Center.X,Island.Center.Y,SeaLevel+90.f)+DockDirection(Index)*Island.Radius;
  }
- inline FVector ShipBerth(int32 Index)
+ inline FVector ShipBerth(int32 Index,double Size=1.)
  {
-  FVector Berth=DockEnd(Index)+DockDirection(Index)*1050.;
+  const auto Out=DockDirection(Index);
+  FVector Berth=DockEnd(Index)+Out*CrewPlan::berth(Size)+FVector(-Out.Y,Out.X,0.)*CrewPlan::side(Index,Size);
   Berth.Z=SeaLevel;
   return Berth;
  }

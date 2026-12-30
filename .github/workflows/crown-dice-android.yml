@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Eldenreach • 12 starting classes and double gold map border 01 • Android test
+run-name: Eldenreach • Pirate flagship, co-op helm and cannon loading • Android test
 on:
   workflow_dispatch:
     inputs:
@@ -19,8 +19,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Check 12 starting classes, opt-in hosting, co-op packets, private joins and menu trim
         run: |
-          for test in classes link lobby menu packets trim; do
-            g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/coop/$test.cpp -o /tmp/coop-$test
+          for test in classes gunner link lobby menu packets trim; do
+            g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Itests/mobile -Iunreal/Source/MindControl tests/coop/$test.cpp -o /tmp/coop-$test
             /tmp/coop-$test
           done
       - name: Verify shared Blender walk and serving tracks
@@ -29,7 +29,7 @@ jobs:
           python3 tests/market/test_roster.py
       - name: Verify eight towns, road times, old saves, island piers and sailing
         run: |
-          for test in towns routes country fleet naval passages; do
+          for test in towns routes country fleet naval crew passages; do
             g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/frontier/$test.cpp -o /tmp/frontier-$test
             /tmp/frontier-$test
           done

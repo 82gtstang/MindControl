@@ -21,7 +21,8 @@ struct V
 constexpr V Up{0,0,1}, Along{1,0,0}, Across{0,1,0};
 constexpr V Oak{.149,.054,.019}, Pitch{.037,.022,.016}, Gilt{.76,.40,.087};
 constexpr V Linen{.86,.77,.58}, Amber{1.,.54,.13};
-constexpr V Pennants[]={{.036,.115,.29},{.082,.27,.16},{.40,.022,.026},{.045,.052,.068},
+constexpr V BlackSail{.016,.019,.026},Crimson{.53,.019,.012};
+constexpr V Pennants[]={BlackSail,{.082,.27,.16},{.40,.022,.026},{.045,.052,.068},
                         {.022,.22,.23},{.29,.058,.17},{.52,.145,.04},{.034,.18,.37},{.19,.061,.30}};
 enum Finish { Timber, Cloth, Hardware, Lantern };
 struct Beam { double aft,fore,halfWidth; };
@@ -42,7 +43,7 @@ namespace FleetPlan
 template<class Emit>
 void Build(int number,Emit face)
 {
- const bool patrol=Patrol(number);
+ const bool patrol=Patrol(number),flagship=number==0;
  const V dye=Pennants[number];
 
  const auto rod=[&](V a,V b,double r,V paint,int sides=4,double taper=1.,Finish finish=Hardware)
@@ -88,7 +89,8 @@ void Build(int number,Emit face)
   return hull(a,8,side)*(1.-t)+hull(b,8,side)*t;
  };
  const V iron{.065,.064,.055},cedar{.322,.133,.042},wax{.47,.25,.097};
- const V wood[]={Pitch,Oak*.5,Oak*.77,Oak,Oak*1.35,Oak*.93,cedar,Oak};
+ const V planking=flagship?BlackSail*1.65:Oak,cap=flagship?Gilt:cedar;
+ const V wood[]={Pitch,Oak*.5,Oak*.77,planking,planking*1.35,planking*.93,flagship?Crimson*.58:cedar,planking};
  // Planks and beams are closed solids. Separate finishes keep grain on
  // the wood while the painted trim and iron strapping remain uninterrupted.
  const auto block=[&](V p,V size,V color,Finish finish=Timber)
@@ -115,7 +117,7 @@ void Build(int number,Emit face)
    const V a=rim[j],b=rim[(j+1)%8];
    const V left=at+a*.87+normal*(r*.033),right=at+b*.87+normal*(r*.033);
    face(at+b,at+a,left,right,Gilt,Hardware);
-   const V panel=(j/2+variant)%2?dye:(patrol?Linen:Gilt);
+   const V panel=(j/2+variant)%2?dye:(flagship?Crimson:patrol?Linen:Gilt);
    face(boss,right,left,left,panel,Hardware);
   }
  };
@@ -148,12 +150,12 @@ void Build(int number,Emit face)
    rod(p,q,11.,Pitch);
    const bool opening=i==4 || i==7;
    const V top=opening?p+Up*39.:t,end=opening?q+Up*39.:u;
-   face(p,top,end,q,Oak,Timber);
-   rod(top,end,8.,cedar);
+   face(p,top,end,q,planking,Timber);
+   rod(top,end,8.,cap);
    rod(p,top,7.,Pitch);
    if(!opening)
    {
-    rod(p+Up*27.,q+Up*27.,5.,dye);
+    rod(p+Up*27.,q+Up*27.,5.,flagship?Gilt:dye);
     if(i>=3 && i<=8)
     {
      const V n=(q-p).cross(Up).unit()*(-1.);
@@ -179,9 +181,9 @@ void Build(int number,Emit face)
   {
    const V l=rim[j],r=rim[(j+1)%4],n=(r-l).cross(Up).unit();
    const V baseL=V{l.x*.965,l.y*.72,Deck},baseR=V{r.x*.965,r.y*.72,Deck};
-   face(baseL,baseR,r,l,Oak,Timber);
+   face(baseL,baseR,r,l,planking,Timber);
    rod(l,r,14.,Pitch);
-   rod(l-Up*19.,r-Up*19.,7.,cedar);
+   rod(l-Up*19.,r-Up*19.,7.,cap);
    const int bays=j==3?5:(aft?5:4);
    const double height=patrol?117.:aft?103.:86.;
    for(int k=0;k<bays;++k)
@@ -191,8 +193,8 @@ void Build(int number,Emit face)
     if(j!=3)
     {
      rod(foot,p,8.,Pitch);
-     rod(foot*.48+p*.52,p+n*28.,6.,cedar);
-     rod(p+n*28.,q+n*28.,7.,Oak);
+     rod(foot*.48+p*.52,p+n*28.,6.,cap);
+     rod(p+n*28.,q+n*28.,7.,flagship?Crimson:Oak);
     }
     if(j==3 && k==2) continue;
     const V top=p+Up*height,end=q+Up*height;
@@ -206,9 +208,9 @@ void Build(int number,Emit face)
     }
     else
     {
-     face(p,q,end,top,(k%2 && aft)?Oak*1.3:Oak,Timber);
-     rod(top,end,9.,cedar);
-     rod(top-Up*19.,end-Up*19.,6.,dye);
+     face(p,q,end,top,(k%2 && aft)?planking*1.3:planking,Timber);
+     rod(top,end,9.,cap);
+     rod(top-Up*19.,end-Up*19.,6.,flagship?Crimson:dye);
     }
     if(j!=3 && (k%2==0 || j==1))
      arms((p+q)*.5+Up*(patrol?54.:45.)+n*12.,n,patrol?31.:34.,number+j+k);

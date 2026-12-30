@@ -9,6 +9,26 @@
 using namespace FleetPlan;
 namespace
 {
+void checkFlagship()
+{
+ // Lay the cloth flat to detect pinched seams, mirror errors and gaps.
+ const auto unroll=[](double u,double v){return V{0.,u,-v};};
+ double area=0.,inlay[2]={};
+ int red=0,dark=0;
+ BlackFlag(unroll,[&](V a,V b,V c,V d,V paint,Finish finish)
+ {
+  const double first=(b-a).cross(c-a).x,second=(c-a).cross(d-a).x;
+  assert(first>0. && second>0. && finish==Cloth);
+  const double patch=.5*(first+second);
+  area+=patch;
+  if(paint.x>.90 && paint.y>.78) inlay[a.y+b.y+c.y+d.y>0.]+=patch;
+  if(paint.x>.28 && paint.y<.05) ++red;
+  if(paint.x<.05) ++dark;
+ });
+ assert(std::abs(area-2.)<1.e-8 && std::abs(inlay[0]-inlay[1])<1.e-8);
+ assert(inlay[0]>.18 && inlay[0]<.25 && red>0 && dark>0);
+}
+
 struct Castle
 {
  double height,area=0.;
@@ -46,6 +66,7 @@ struct Station
 }
 int main()
 {
+ checkFlagship();
  static_assert(Merchant==4+std::size(Frontier::Ports));
  static_assert(std::size(Pennants)==Merchant+1);
  static_assert(Deck==139.);

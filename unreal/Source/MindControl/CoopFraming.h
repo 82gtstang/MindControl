@@ -9,7 +9,9 @@ constexpr int Port = 38971;
 constexpr int HeaderSize = 5;
 constexpr int MaxPayload = 65535;
 constexpr int TicketSize = 32;
-constexpr std::uint8_t Version = 1;
+// Ship snapshots change the wire format. Reject older clients at discovery
+// or handshake, before admitting them into a world they cannot read.
+constexpr std::uint8_t Version = 2;
 enum Kind : std::uint8_t { Hello = 1, Welcome, Heartbeat, Gameplay };
 
 inline void Header(std::uint8_t* Out, Kind Type, int Size)

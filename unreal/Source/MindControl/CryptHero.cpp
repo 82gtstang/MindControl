@@ -23,6 +23,7 @@
 #include "RavenCavePlan.h"
 #include "PassageBlast.h"
 #include "CryptWorldLayout.h"
+#include "FleetPlan.h"
 #include "RavenshollowBanks.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
@@ -391,6 +392,7 @@ void ACryptHero::BeginPlay()
    AttackSlot.restore(GetTraining(),SavedSlot);
   FCoreDelegates::ApplicationWillEnterBackgroundDelegate.AddWeakLambda(this,[this]()
   {
+   Guns.reset();
    CancelSwordInput();
    EndBowAim(false);
    TravelView.reset();
@@ -405,6 +407,7 @@ void ACryptHero::BeginPlay()
   });
   FCoreDelegates::ApplicationWillDeactivateDelegate.AddWeakLambda(this,[this]()
   {
+   Guns.reset();
    CancelSwordInput();
    EndBowAim(false);
    TravelView.reset();
@@ -433,7 +436,7 @@ void ACryptHero::Tick(float DeltaSeconds)
   UpdateGearVisuals(); UpdateTorch(); UpdateFlames(DeltaSeconds);
   return;
  }
- if(!TickCoop(DeltaSeconds))return;
+ if(!TickCoop(DeltaSeconds)){Guns.reset();return;}
  // Wait until the session has actually started. A joining guest never
  // writes their local adventure, even when they picked a class first.
  if(bPendingClassSave && !bGuestSession && IsLocallyControlled() && Health>0.f &&
@@ -443,6 +446,12 @@ void ACryptHero::Tick(float DeltaSeconds)
   SaveProgress();
  }
  UpdateCannonballs(DeltaSeconds);
+ if(IsSailing() && bGuestSession && !bInventoryOpen && !bSpellBookOpen && !bReagentShop && !bBowAiming && Health>0.f)
+ {
+  const int32 Bank=Guns.tick(DeltaSeconds,CannonReload(-1),CannonReload(1));
+  if(Bank)FireBroadside(Bank);
+ }
+ else Guns.reset();
  TickUndercroft();
  const double MapNow=FPlatformTime::Seconds();
  if(IsSeated() || bInventoryOpen || bSpellBookOpen || bReagentShop || bBowAiming || IsPreviewingSkill())
@@ -876,7 +885,7 @@ void ACryptHero::MoveForward(float V)
  }
  if(SailingShip.IsValid())
  {
-  SailThrottle=V;
+  SailThrottle=bGuestSession?0.f:V;
   return;
  }
  // Walking uses the combined radial input once per frame.
@@ -889,7 +898,7 @@ void ACryptHero::MoveRight(float V)
  if(IsSeated() || bInventoryOpen || ((bSpinStrike || SkillStrike.active()) && StrikeDuration>0.f)) return;
  if(SailingShip.IsValid())
  {
-  HelmInput=V;
+  HelmInput=bGuestSession?0.f:V;
   return;
  }
  if(bSwimmingPool && FMath::Abs(V)>.01f) AddMovementInput(FRotationMatrix(FRotator(0,GetControlRotation().Yaw,0)).GetUnitAxis(EAxis::Y),V);
@@ -1052,9 +1061,10 @@ void ACryptHero::CalcCamera(float DeltaTime,FMinimalViewInfo& OutResult)
   FRotator NavalView=GetControlRotation().GetNormalized();
   NavalView.Pitch=FMath::Clamp(NavalView.Pitch,-65.,-10.);
   NavalView.Roll=0.;
-  const FVector NavalLead=FRotator(0.,NavalView.Yaw,0.).Vector()*220.;
-  const FVector NavalPivot=PilotVessel->GetActorLocation()+NavalLead+FVector(0.,0.,665.);
-  constexpr double NavalRadius=3250.;
+  const double HullScale=PilotVessel->GetActorScale3D().X;
+  const FVector NavalLead=FRotator(0.,NavalView.Yaw,0.).Vector()*(220.*HullScale);
+  const FVector NavalPivot=PilotVessel->GetActorLocation()+NavalLead+FVector(0.,0.,665.*HullScale);
+  const double NavalRadius=3250.*HullScale;
   FCollisionQueryParams NavalQuery(SCENE_QUERY_STAT(SailingCamera),false,this);
   NavalQuery.AddIgnoredActor(PilotVessel);
   // A normal spring arm can retract inside a sail or the aftercastle.
@@ -1539,8 +1549,14 @@ FString ACryptHero::GetInteractionLabel() const
  if(FindAudienceSeat()) return TEXT("Sit and watch the stage");
  if(bPokerOpen) return bDiceGame?TEXT("Leave Crown Dice"):TEXT("Leave poker");
  if(const auto* Seat=FindPokerSeat()) return Seat->ActorHasTag(TEXT("GildedCrownDiceSeat"))?TEXT("Join Crown Dice (free)"):TEXT("Sit at poker table (50 gold)");
- if(SailingShip.IsValid()) return TEXT("Dock near a pier | fire left or right");
- if(FindBoardableShip()) return TEXT("Board sailing ship");
+ if(IsCrewHelm()) return TEXT("Helm  /  Interact at a pier to dock");
+ if(IsSailing()) return bGuestSession?TEXT("Gunner  /  Fire left or right"):TEXT("Dock near a pier | fire left or right");
+ if(const auto* Vessel=FindBoardableShip())
+ {
+  if(bGuestSession)return TEXT("Host boards to sail together");
+  if(Vessel->GetActorScale3D().X>1.)return bCoopActive?TEXT("Board pirate ship together"):TEXT("Board pirate flagship");
+  return bCoopActive?TEXT("Board together  /  You steer"):TEXT("Board sailing ship");
+ }
  if(const AActor* Seal=FindSecret())
  {
   if(Seal->ActorHasTag(TEXT("CastleHiddenFloor")))
@@ -1584,12 +1600,15 @@ AActor* ACryptHero::FindBoardableShip() const
  if(Frontier::CoastDistance({Position.X,Position.Y})<-12000. ||
     FMath::Abs(Position.Z-CryptWorld::SeaLevel)>400.) return nullptr;
  AActor* Nearest=nullptr;
- double Closest=FMath::Square(1375.);
- for(TActorIterator<AStaticMeshActor> It(GetWorld());It;++It)
+ double Closest=1.;
+ const auto* Mode=GetWorld()->GetAuthGameMode<ACryptGameMode>();
+ if(!Mode)return nullptr;
+ for(const auto& Entry:Mode->Fleet)
  {
-  AActor* Ship=*It;
-  if(!Ship->ActorHasTag(TEXT("OceanShip"))) continue;
-  const double Distance=FVector::DistSquared2D(Position,Ship->GetActorLocation());
+  AActor* Ship=Entry.Ship.Get();
+  if(!Ship)continue;
+  const double Distance=FVector::DistSquared2D(Position,Ship->GetActorLocation())/
+    FMath::Square(CrewPlan::reach(Ship->GetActorScale3D().X));
   if(Distance>=Closest) continue;
   Nearest=Ship;
   Closest=Distance;
@@ -1600,13 +1619,20 @@ AActor* ACryptHero::FindBoardableShip() const
 bool ACryptHero::InteractWithShip()
 {
  using namespace CryptWorld;
+ if(bGuestSession)
+ {
+  if(!IsSailing() && !FindBoardableShip())return false;
+  AppendEvent(IsSailing()?TEXT("Your captain steers and docks. You control both sides."):TEXT("Ask your captain to board."));
+  return true;
+ }
  if(auto* Ship=SailingShip.Get())
  {
+  const double HullScale=Ship->GetActorScale3D().X;
   int32 DockIndex=INDEX_NONE;
-  double Closest=FMath::Square(2400.);
+  double Closest=FMath::Square(2400.+(HullScale-1.)*1050.);
   for(int32 Index=0;Index<DockCount;++Index)
   {
-   const double Distance=FVector::DistSquared2D(Ship->GetActorLocation(),ShipBerth(Index));
+   const double Distance=FVector::DistSquared2D(Ship->GetActorLocation(),ShipBerth(Index,HullScale));
    if(Distance>=Closest) continue;
    Closest=Distance;
    DockIndex=Index;
@@ -1616,13 +1642,8 @@ bool ACryptHero::InteractWithShip()
    AppendEvent(TEXT("Sail closer to a pier before docking."));
    return true;
   }
-  Ship->SetActorLocationAndRotation(ShipBerth(DockIndex),DockDirection(DockIndex).Rotation());
-  if(Controller) Controller->SetControlRotation(FRotator(-16.,(-DockDirection(DockIndex)).Rotation().Yaw,0.));
-  SailingShip.Reset();
-  const FVector Landing=DockEnd(DockIndex)-DockDirection(DockIndex)*210.+FVector(0,0,130);
-  SetActorLocation(Landing,false,nullptr,ETeleportType::TeleportPhysics);
-  GetCharacterMovement()->SetMovementMode(MOVE_Falling);
-  AppendEvent(FString::Printf(TEXT("Docked at %s."),*DockName(DockIndex)));
+  Ship->SetActorLocationAndRotation(ShipBerth(DockIndex,HullScale),DockDirection(DockIndex).Rotation());
+  LandCrew(DockIndex);
   return true;
  }
  AActor* Ship=FindBoardableShip();
@@ -1630,6 +1651,28 @@ bool ACryptHero::InteractWithShip()
  Embarkation=Ship->GetActorTransform();
  bWasClaimed=Ship->ActorHasTag(TEXT("ClaimedShip"));
  Ship->Tags.AddUnique(TEXT("ClaimedShip"));
+ TakeStation(Ship);
+ return true;
+}
+
+int32 ACryptHero::SailingIndex() const
+{
+ if(!IsSailing())return INDEX_NONE;
+ if(const auto* Mode=GetWorld()->GetAuthGameMode<ACryptGameMode>())
+  for(int32 I=0;I<Mode->Fleet.Num();++I)
+   if(Mode->Fleet[I].Ship.Get()==SailingShip.Get()) return I;
+ return INDEX_NONE;
+}
+
+void ACryptHero::TakeStation(AActor* Ship)
+{
+ Guns.reset();
+ LastPier=INDEX_NONE;
+ EndBowAim(false);
+ CancelSwordInput();
+ ResetSkillStrike();
+ TravelView.reset();
+ SetBase(nullptr);
  SailingShip=Ship;
  if(Controller) Controller->SetControlRotation(FRotator(-53.,Ship->GetActorRotation().Yaw,0.));
  SailThrottle=HelmInput=ShipSpeed=0.f;
@@ -1638,9 +1681,42 @@ bool ACryptHero::InteractWithShip()
  StopJumping();
  GetCharacterMovement()->StopMovementImmediately();
  GetCharacterMovement()->DisableMovement();
- UpdateSailing(0.f);
- AppendEvent(TEXT("Left stick steers. Fire left or right. Interact at a pier to dock."));
- return true;
+ PlaceCrew();
+ if(bGuestSession)AppendEvent(TEXT("Gunner. Choose left or right. The captain steers."));
+ else AppendEvent(bCoopActive?TEXT("You steer. Your partner fires both sides. Interact at a pier to dock."):
+                  TEXT("Left stick steers. Fire left or right. Interact at a pier to dock."));
+}
+
+void ACryptHero::LandCrew(int32 Pier)
+{
+ using namespace CryptWorld;
+ if(Pier<0 || Pier>=DockCount)return;
+ Guns.reset();
+ LastPier=Pier;
+ SailingShip.Reset();
+ bPartnerOnDeck=false;
+ SailThrottle=HelmInput=ShipSpeed=0.f;
+ MoveAxes=FVector2D::ZeroVector;
+ const auto Out=DockDirection(Pier);
+ const auto Landing=DockEnd(Pier)-Out*210.+FVector(-Out.Y,Out.X,0.)*(bGuestSession?115.:0.)+FVector(0.,0.,130.);
+ SetActorLocation(Landing,false,nullptr,ETeleportType::TeleportPhysics);
+ if(Controller)Controller->SetControlRotation(FRotator(-16.,(-Out).Rotation().Yaw,0.));
+ GetCharacterMovement()->SetMovementMode(MOVE_Falling);
+ AppendEvent(FString::Printf(TEXT("Docked at %s."),*DockName(Pier)));
+}
+
+void ACryptHero::PlaceCrew()
+{
+ const auto* Vessel=SailingShip.Get();
+ if(!Vessel)return;
+ const auto At=[&](bool bGunner)
+ {
+  return Vessel->GetActorTransform().TransformPosition(FVector(CrewPlan::station(bGunner),0.,FleetPlan::Deck))+
+   FVector(0.,0.,GetCapsuleComponent()->GetScaledCapsuleHalfHeight()+2.);
+ };
+ SetActorLocationAndRotation(At(bGuestSession),Vessel->GetActorRotation(),false,nullptr,ETeleportType::TeleportPhysics);
+ if(auto* Other=CoopPartner.Get(); Other && bPartnerOnDeck)
+  Other->SetActorLocationAndRotation(At(!bGuestSession),Vessel->GetActorRotation(),false,nullptr,ETeleportType::TeleportPhysics);
 }
 
 void ACryptHero::UpdateSailing(float DeltaSeconds)
@@ -1650,7 +1726,9 @@ void ACryptHero::UpdateSailing(float DeltaSeconds)
  using namespace CryptWorld;
  if(bInventoryOpen || bSpellBookOpen || bReagentShop) SailThrottle=HelmInput=0.f;
  FRotator Heading=Ship->GetActorRotation();
- const double HelmDelta=HelmInput*38.f*DeltaSeconds;
+ const double HullScale=Ship->GetActorScale3D().X;
+ const double HelmDelta=bGuestSession?FRotator::NormalizeAxis(RemoteHeading-Heading.Yaw)*FMath::Min(1.f,DeltaSeconds*18.f):
+                         HelmInput*38.f*DeltaSeconds;
  Heading.Yaw+=HelmDelta;
  // Carry the chosen broadside view through turns. Keep the control pitch
  // at the same limits as the orbit so the view stick has no dead travel.
@@ -1662,12 +1740,21 @@ void ACryptHero::UpdateSailing(float DeltaSeconds)
   PilotLook.Roll=0.;
   Controller->SetControlRotation(PilotLook);
  }
+ if(bGuestSession)
+ {
+  const FVector Here=Ship->GetActorLocation();
+  const FVector To=FVector::DistSquared(Here,RemoteHull)>FMath::Square(1100.)?RemoteHull:
+                   FMath::VInterpTo(Here,RemoteHull,DeltaSeconds,18.f);
+  Ship->SetActorLocationAndRotation(To,Heading,false,nullptr,ETeleportType::TeleportPhysics);
+  PlaceCrew();
+  return;
+ }
  const double TargetSpeed=SailThrottle>=0.f?SailThrottle*2080.f:SailThrottle*650.f;
  ShipSpeed=FMath::FInterpTo(ShipSpeed,static_cast<float>(TargetSpeed),DeltaSeconds,1.35f);
  const FVector Current=Ship->GetActorLocation();
  const FVector Direction=Heading.Vector();
  FVector Next=Current+Direction*ShipSpeed*DeltaSeconds;
- const FVector Keel=Next+Direction*(ShipSpeed>=0.f?850.:-850.);
+ const FVector Keel=Next+Direction*((ShipSpeed>=0.f?850.:-850.)*HullScale);
  // Sailing is kinematic. Sweep the beam at the waterline as well as
  // checking seabed depth, so a lone rock or another hull stops the ship.
  FCollisionQueryParams HullQuery(SCENE_QUERY_STAT(SailingHull),false,this);
@@ -1676,18 +1763,17 @@ void ACryptHero::UpdateSailing(float DeltaSeconds)
  const FVector Waterline(0.,0.,46.);
  const bool bObstructed=FMath::Abs(ShipSpeed)>1.f && GetWorld()->SweepSingleByChannel(
   Hazard,Current+Waterline,Next+Waterline,Heading.Quaternion(),ECC_Visibility,
-  FCollisionShape::MakeBox(FVector(855.,215.,72.)),HullQuery) &&
+  FCollisionShape::MakeBox(FVector(855.,215.,72.)*HullScale),HullQuery) &&
   (!Hazard.bStartPenetrating || FVector::DotProduct(Hazard.Normal,Next-Current)<0.);
- if(bObstructed || !Frontier::Inside({Next.X,Next.Y},1450.) ||
-    CryptDungeons::GetGroundHeight(Keel.X,Keel.Y)>SeaLevel-125.f)
+ if(bObstructed || !Frontier::Inside({Next.X,Next.Y},1450.*HullScale) ||
+    CryptDungeons::GetGroundHeight(Keel.X,Keel.Y)>SeaLevel-125.f*HullScale)
  {
   Next=Current;
   ShipSpeed=0.f;
  }
  Next.Z=SeaLevel;
  Ship->SetActorLocationAndRotation(Next,Heading);
- SetActorLocation(Next-Direction*375.+FVector(0,0,230),false,nullptr,ETeleportType::TeleportPhysics);
- SetActorRotation(Heading);
+ PlaceCrew();
 }
 
 int32 ACryptHero::RavenLiftStop() const
@@ -2145,6 +2231,8 @@ void ACryptHero::SaveProgress()
 
 void ACryptHero::ReturnVessel()
 {
+ LastPier=INDEX_NONE;
+ Guns.reset();
  ClearCannonballs();
  if(!IsSailing()) return;
  // Leave a piloted vessel where it was boarded so no berth is lost.
@@ -2344,6 +2432,7 @@ void ACryptHero::ToggleInventory()
 
 void ACryptHero::TravelToInn(int32 Destination)
 {
+ if(bCoopActive && IsSailing()){InspectedItem=TEXT("Dock together before travelling.");return;}
  if(!ShowsInnList() || Destination<0 || Destination>Frontier::Count ||
     IsSeated() || Health<=0.f || IsPreviewingSkill()) return;
  auto* World=GetWorld();
@@ -2520,8 +2609,19 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
  {
   if(IsSailing())
   {
-   if(Layout.Hit(TouchPoint,Layout.CastSpell)) { FirePort(); return; }
-   if(Layout.Hit(TouchPoint,Layout.Jump)) { FireStarboard(); return; }
+   if(IsCoopGuest() && GunnerLoad::Switch(Layout.CastSpell.X,Layout.CastSpell.Y,Layout.Radius).hit(TouchPoint.X,TouchPoint.Y))
+   {
+    Guns.toggle();
+    return;
+   }
+   const int32 Bank=Layout.Hit(TouchPoint,Layout.CastSpell)?-1:Layout.Hit(TouchPoint,Layout.Jump)?1:0;
+   if(Bank)
+   {
+    if(IsCrewHelm())return;
+    if(!IsCoopGuest() || Guns.press(Bank,int32(FingerIndex),TouchPoint.X,TouchPoint.Y,Layout.Radius,CannonReload(Bank)))
+     FireBroadside(Bank);
+    return;
+   }
   }
   if(Layout.Hit(TouchPoint,Layout.Skill))
   {
@@ -2760,6 +2860,7 @@ void ACryptHero::SetAudioSetting(int32 Index,float Value)
 void ACryptHero::TouchMoved(ETouchIndex::Type FingerIndex,FVector Location)
 {
  if(CoopMenu.IsOpen() || bLeaving)return;
+ if(IsCoopGuest() && IsSailing() && Guns.move(int32(FingerIndex),Location.X,Location.Y))return;
  if(SkillDrag.finger==int32(FingerIndex))
  {
   SkillDrag.move(int32(FingerIndex),Location.X,Location.Y,SkillDragThreshold);
@@ -2793,6 +2894,7 @@ void ACryptHero::TouchMoved(ETouchIndex::Type FingerIndex,FVector Location)
 void ACryptHero::TouchReleased(ETouchIndex::Type FingerIndex,FVector Location)
 {
  if(CoopMenu.IsOpen() || bLeaving)return;
+ if(IsCoopGuest() && IsSailing() && Guns.release(int32(FingerIndex),Location.X,Location.Y))return;
  if(MapGesture.release(int32(FingerIndex),FPlatformTime::Seconds())) return;
  if(SkillDrag.finger==int32(FingerIndex))
  {
@@ -2915,6 +3017,7 @@ void ACryptHero::ReceiveCombatHit(float Rating,float Dexterity,ECryptDamage Elem
   return;
  }
  EndBowAim(false);
+ if(IsSailing() && !bGuestSession)ReturnVessel();
  const int32 Dungeon=CryptDungeons::Current(GetActorLocation());
  FVector Safe=FindInnBedroom(this);
  if(Dungeon!=INDEX_NONE) Safe=CryptDungeons::SurfaceArrival(Dungeon);

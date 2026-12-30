@@ -31,6 +31,81 @@ inline Embroidery Tracery(int motif,int row)
  return {.045,.069+.57*f,.292+.49*f};
 }
 
+// Embroider the flagship's skull and crossed bones directly into the curved
+// cloth. Each row specifies the drop and six seams in thousandths of the
+// half-sail. The mask gives the ivory inlay between each pair of seams.
+// Mirroring the panels also reverses their winding, with no overlaid decal.
+template<class Sail,class Emit>
+void BlackFlag(Sail sail,Emit face)
+{
+ struct Band { int drop,seam[6];const char* ink; };
+ constexpr Band pattern[]={
+  {   0,{ 45,110,210,320,466,628},"......"},
+  {  26,{ 40, 83,150,230,430,600},"......"},
+  {  86,{ 22, 45, 67, 93,327,565},"####.."},
+  { 105,{ 30, 78,136,191,382,594},"####.."},
+  { 148,{ 34,104,188,276,442,627},"####.."},
+  { 211,{ 38,175,243,339,493,670},"####.."},
+  { 261,{ 39,218,261,365,508,652},"##.#.."},
+  { 290,{ 33,140,294,377,527,680},"##.#.."},
+  { 322,{ 22, 66,300,376,517,655},"##.#.."},
+  { 357,{ 14, 68,284,359,514,651},".#.#.."},
+  { 392,{ 43, 99,245,327,504,666},".#.#.."},
+  { 408,{ 55,144,201,347,518,670},".###.."},
+  { 434,{ 66,142,234,344,511,672},"####.."},
+  { 462,{ 48,137,222,313,475,651},"####.."},
+  { 475,{ 44, 92,154,240,243,630},"#####."},
+  { 501,{ 42, 63,124,146,204,528},"#.#.#."},
+  { 554,{ 39, 62,121,145,199,501},"......"},
+  { 574,{ 63,142,254,451,526,673},"....#."},
+  { 588,{ 75,158,287,421,556,651},"....#."},
+  { 616,{ 66,151,258,342,565,574},"....##"},
+  { 630,{ 49,116,204,294,507,630},"....##"},
+  { 664,{ 39, 83,132,178,406,626},"....##"},
+  { 684,{ 23, 44, 81,109,342,526},"....#."},
+  { 716,{  2,  4,  6,  8,227,466},"#####."},
+  { 742,{ 12, 32, 54, 76,123,433},"#####."},
+  { 769,{  2,  4,  6,  8,225,460},"....#."},
+  { 803,{ 25, 48, 88,119,338,522},"....##"},
+  { 823,{ 38, 80,131,184,405,622},"....##"},
+  { 856,{ 60,118,202,294,507,626},"....##"},
+  { 871,{ 65,152,261,354,574,583},"....#."},
+  { 902,{ 68,158,281,424,557,653},"....#."},
+  { 917,{ 73,140,255,449,519,662},"......"},
+  { 974,{ 47,110,210,356,516,677},"......"},
+  {1000,{ 47,110,210,356,516,677},"......"}
+ };
+ constexpr int rows=int(sizeof(pattern)/sizeof(*pattern))-1;
+ constexpr V ivory{.98,.89,.69};
+ for(double side:{-1.,1.})
+ {
+  V edge[2][10];
+  for(int j=0;j<=rows;++j)
+  {
+   const Band& b=pattern[j];
+   auto& below=edge[j%2];
+   for(int i=0;i<10;++i)
+   {
+    const double u=i==0?0.:i<7?b.seam[i-1]*.001:i==7?.84:i==8?.96:1.;
+    // Counter the rising foot of the square sail under the coat of arms.
+    const double v=b.drop*.001;
+    const double f=j>1 && j<rows-1?v/(1.+u*u*.10):v;
+    below[i]=sail(side*u,f);
+   }
+   if(!j)continue;
+   const auto& above=edge[1-j%2];
+   for(int i=0;i<9;++i)
+   {
+    const int left=side>0?i:i+1,right=side>0?i+1:i;
+    V color=i<6 && pattern[j-1].ink[i]=='#'?ivory:BlackSail;
+    if(i==7)color=Crimson*.67;
+    if(i==8 || j==1 || j==rows)color=Gilt;
+    face(above[left],below[left],below[right],above[right],color*(i%2?.96:1.),Cloth);
+   }
+  }
+ }
+}
+
 template<class Emit,class Rod,class Rail>
 void Rig(int number,Emit face,Rod rod,Rail rail)
 {
@@ -58,7 +133,7 @@ void Rig(int number,Emit face,Rod rod,Rail rail)
    const double a=i<=9?.5:.5-.078*(i-9),b=i<9?.5:.5-.078*(i-8);
    const V field=i==2 || i==9?gold:dye;
    face(cut(i,0.),cut(i,a),cut(i+1,b),cut(i+1,0.),field,Cloth);
-   face(cut(i,1.-a),cut(i,1.),cut(i+1,1.),cut(i+1,1.-b),i<3?field:gold,Cloth);
+   face(cut(i,1.-a),cut(i,1.),cut(i+1,1.),cut(i+1,1.-b),i<3?field:number==0?Crimson:gold,Cloth);
   }
  };
 
@@ -108,7 +183,9 @@ void Rig(int number,Emit face,Rod rod,Rail rail)
    const V knot=axle+Across*(width*i/8.);
    rod(knot-Across*4.,knot+Across*4.,17.*size,i%4?flax:Gilt,5);
   }
-  if(main)
+  if(main && number==0)
+   BlackFlag(sail,face);
+  else if(main)
   {
    // Twelve cloths per side bend around the embroidered figure.
    constexpr int rows=22,panels=12;
@@ -165,7 +242,7 @@ void Rig(int number,Emit face,Rod rod,Rail rail)
    {
     const double u=i/8.-1.,v=j/12.;
     const int stripe=number==4?(i/4+j/3):number==5?j/2:i/2;
-    const V paint=j==0 || j==11?gold:stripe%2?dye:Linen;
+    const V paint=j==0 || j==11?gold:number==0?(i<2 || i>=14?Crimson:dye):stripe%2?dye:Linen;
     face(sail(u,v),sail(u,v+1./12.),sail(u+.125,v+1./12.),sail(u+.125,v),paint,Cloth);
    }
   }
@@ -225,7 +302,7 @@ void Rig(int number,Emit face,Rod rod,Rail rail)
    for(int j=0;j<10-i;++j)
    {
     const V edge=lateen(i,j+1);
-    const V ink=i==0 || j==0?dye:i==1 || j==1?gold:Linen;
+    const V ink=i==0 || j==0?dye:i==1 || j==1?gold:number==0?Crimson*.75:Linen;
     face(lateen(i,j),lateen(i+1,j),i+j<9?lateen(i+1,j+1):edge,edge,ink,Cloth);
    }
  }

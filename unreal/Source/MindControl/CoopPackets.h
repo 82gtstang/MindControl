@@ -1,4 +1,5 @@
 #pragma once
+#include "CoopFraming.h"
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -10,12 +11,14 @@ namespace CoopNet
 {
 using Byte=std::uint8_t;
 using Word=std::uint32_t;
-constexpr Byte Version=1;
+constexpr Byte Version=CoopFraming::Version;
 constexpr int Quests=5,MaxEnemies=96;
-enum class Kind : Byte { World=1, Guest, Strike, Hurt, Use };
-enum class Action : Byte { Talk, Collect, Passage, Stone, Shelf };
+inline constexpr Byte NoShip=255;
+constexpr int ShipCount=8;
+enum class Kind : Byte { World=1, Guest, Strike, Hurt, Use, Volley };
+enum class Action : Byte { Talk, Collect, Passage, Stone, Shelf, FirePort, FireStarboard };
 enum class Motion : Byte { Idle, Walk, Run, Leap, Swim, Float, Attack, Sword, Cast, Sit };
-enum Flags : Byte { Veiled=1,Torch=2 };
+enum Flags : Byte { Veiled=1,Torch=2,Aboard=4 };
 enum Doors : Byte { Floor=1,Shelf=2,Stone=4,Locked=8 };
 struct Pose
 {
@@ -27,6 +30,27 @@ struct Enemy
  Word id=0;
  Pose at;
 };
+// Only the host sends ship poses, reload clocks and accepted trajectories.
+// A guest can request a particular cannon bank, never an origin or velocity.
+struct Vessel
+{
+ float x=0,y=0,z=0,yaw=0;
+ Byte claimed=0;
+};
+struct Voyage
+{
+ Byte ship=NoShip,dock=NoShip;
+ float left=0,right=0;
+ Vessel fleet[ShipCount]{};
+};
+struct Shot
+{
+ float x=0,y=0,z=0,vx=0,vy=0,vz=0;
+};
+constexpr size_t VoyageBytes=10+17*ShipCount;
+constexpr size_t EnemyBytes=30;
+constexpr size_t WorldBytes=47+2*Quests+VoyageBytes;
+static_assert(WorldBytes+MaxEnemies*EnemyBytes<=4096);
 struct Frame
 {
  Kind kind=Kind::World;
@@ -39,6 +63,8 @@ struct Frame
  Word target=0;
  float rating=0,dex=0;
  Byte effect=0;
+ Voyage sea;
+ Shot shots[2]{};
 };
 inline Word bit(int index) {return index>=0 && index<32 ? Word(1)<<index : 0;}
 inline Word objective(int id)
@@ -65,7 +91,7 @@ inline std::vector<Byte> encode(const Frame& f)
 {
  if(f.foes.size()>MaxEnemies)return {};
  Writer w;
- w.bytes.reserve(64+f.foes.size()*30);
+ w.bytes.reserve(f.kind==Kind::World?WorldBytes+f.foes.size()*EnemyBytes:64);
  w.put(Version);w.put(Byte(f.kind));
  if(f.kind==Kind::World || f.kind==Kind::Guest)
  {
@@ -76,12 +102,25 @@ inline std::vector<Byte> encode(const Frame& f)
    for(int i=0;i<Quests;++i){w.put(f.states[i]);w.put(f.counts[i]);}
    w.put(Byte(f.foes.size()));
    for(const auto& foe:f.foes){w.put32(foe.id);w.pose(foe.at);}
+   w.put(f.sea.ship);w.put(f.sea.dock);
+   w.real(f.sea.left);w.real(f.sea.right);
+   for(const auto& v:f.sea.fleet)
+   {
+    w.real(v.x);w.real(v.y);w.real(v.z);w.real(v.yaw);w.put(v.claimed);
+   }
   }
  }
  else
  {
   w.put32(f.target);w.put(f.effect);
-  if(f.kind!=Kind::Use){w.real(f.rating);w.real(f.dex);}
+  if(f.kind==Kind::Volley)
+  {
+   for(const auto& s:f.shots)
+   {
+    w.real(s.x);w.real(s.y);w.real(s.z);w.real(s.vx);w.real(s.vy);w.real(s.vz);
+   }
+  }
+  else if(f.kind!=Kind::Use){w.real(f.rating);w.real(f.dex);}
  }
  return w.bytes;
 }
@@ -100,13 +139,17 @@ struct Reader
   if(!std::isfinite(value) || value<low || value>high)ok=false;
   return value;
  }
+ void position(float& x,float& y,float& z)
+ {
+  x=real(-5000000,5000000);y=real(-5000000,5000000);z=real(-500000,500000);
+ }
  Pose pose(bool player)
  {
   Pose p;
-  p.x=real(-5000000,5000000);p.y=real(-5000000,5000000);p.z=real(-500000,500000);
+  position(p.x,p.y,p.z);
   p.yaw=real(-360,360);p.hp=real(0,player?100:5000);p.phase=real(0,1);
   p.clip=get();p.flags=get();
-  if(p.clip>(player?Byte(Motion::Sit):8) || p.flags>(player?3:1))ok=false;
+  if(p.clip>(player?Byte(Motion::Sit):8) || p.flags>(player?7:1))ok=false;
   return p;
  }
 };
@@ -117,7 +160,7 @@ inline bool decode(const Byte* bytes,size_t length,bool asHost,Frame& f)
  if(r.get()!=Version)return false;
  f.kind=Kind(r.get());
  if(asHost ? (f.kind!=Kind::Guest && f.kind!=Kind::Strike && f.kind!=Kind::Use) :
-             (f.kind!=Kind::World && f.kind!=Kind::Hurt))return false;
+             (f.kind!=Kind::World && f.kind!=Kind::Hurt && f.kind!=Kind::Volley))return false;
  if(f.kind==Kind::World || f.kind==Kind::Guest)
  {
   f.player=r.pose(true); f.weapon=r.get();
@@ -133,7 +176,7 @@ inline bool decode(const Byte* bytes,size_t length,bool asHost,Frame& f)
     if(f.states[i]>2 || f.counts[i]>(i<2?3:1))return false;
    }
    const int count=r.get();
-   if(!r.ok || count>MaxEnemies || r.left!=size_t(count)*30)return false;
+   if(!r.ok || count>MaxEnemies || r.left!=size_t(count)*EnemyBytes+VoyageBytes)return false;
    f.foes.clear();f.foes.reserve(count);
    for(int i=0;i<count;++i)
    {
@@ -143,6 +186,16 @@ inline bool decode(const Byte* bytes,size_t length,bool asHost,Frame& f)
     for(const auto& seen:f.foes)if(seen.id==enemy.id)return false;
     f.foes.push_back(enemy);
    }
+   auto& sea=f.sea;
+   sea.ship=r.get();sea.dock=r.get();
+   if((sea.ship!=NoShip && sea.ship>=ShipCount) || (sea.dock!=NoShip && sea.dock>=12))return false;
+   sea.left=r.real(0,3);sea.right=r.real(0,3);
+   for(auto& v:sea.fleet)
+   {
+    r.position(v.x,v.y,v.z);
+    v.yaw=r.real(-360,360);v.claimed=r.get();
+    if(!r.ok || v.claimed>1)return false;
+   }
   }
  }
  else
@@ -151,7 +204,17 @@ inline bool decode(const Byte* bytes,size_t length,bool asHost,Frame& f)
   if(f.target>2000)return false;
   if(f.kind==Kind::Use)
   {
-   if(f.effect>Byte(Action::Shelf))return false;
+   if(f.effect>Byte(Action::FireStarboard))return false;
+   if(f.effect>=Byte(Action::FirePort) && f.target>=ShipCount)return false;
+  }
+  else if(f.kind==Kind::Volley)
+  {
+   if(f.target>=ShipCount || f.effect>1)return false;
+   for(auto& s:f.shots)
+   {
+    r.position(s.x,s.y,s.z);
+    s.vx=r.real(-20000,20000);s.vy=r.real(-20000,20000);s.vz=r.real(-20000,20000);
+   }
   }
   else
   {

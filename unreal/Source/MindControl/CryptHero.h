@@ -19,6 +19,7 @@
 #include "CoopLobby.h"
 #include "CoopOnline.h"
 #include "CoopPackets.h"
+#include "GunnerLoad.h"
 #include "CryptHero.generated.h"
 namespace SpellCastVisual { struct FPlayback; }
 
@@ -158,6 +159,8 @@ public:
  bool IsSwimmingInPool() const { return bSwimmingPool; }
  bool IsBowAiming() const { return bBowAiming; }
  bool IsSailing() const { return SailingShip.IsValid(); }
+ GunnerLoad::Controls Guns;
+ bool IsCrewHelm() const {return IsSailing() && bCoopActive && !bGuestSession;}
  float CannonReload(int32 Side) const {return ReloadTime[Side>0?1:0];}
  float GetHealth() const { return Health; }
  float GetStamina() const { return Stamina; }
@@ -259,12 +262,24 @@ protected:
  FVector2D OrbitStart=FVector2D::ZeroVector;
  FVector2D BowDragPoint=FVector2D::ZeroVector;
  bool InteractWithShip();
+ int32 SailingIndex() const;
+ void TakeStation(AActor* Vessel);
+ void PlaceCrew();
+ void LandCrew(int32 Pier);
+ void CaptureVoyage(CoopNet::Voyage& Sea) const;
+ bool ApplyVoyage(const CoopNet::Frame& Data,bool bInitial);
+ int32 LastPier=INDEX_NONE;
+ FVector RemoteHull=FVector::ZeroVector;
+ float RemoteHeading=0.f;
+ bool bPartnerOnDeck=false;
  AActor* FindBoardableShip() const;
  void UpdateSailing(float DeltaSeconds);
  void ReturnVessel();
- void FirePort() { FireBroadside(-1); }
- void FireStarboard() { FireBroadside(1); }
+ void FirePort() { if(!IsCoopGuest() || !Guns.manual) FireBroadside(-1); }
+ void FireStarboard() { if(!IsCoopGuest() || !Guns.manual) FireBroadside(1); }
  void FireBroadside(int32 Side);
+ void LaunchBroadside(int32 Side);
+ void ReplayBroadside(const CoopNet::Frame& Data);
  void UpdateCannonballs(float DeltaSeconds);
  void ClearCannonballs();
  float ReloadTime[2]={0.f,0.f};

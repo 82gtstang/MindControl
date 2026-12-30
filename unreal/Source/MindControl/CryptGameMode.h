@@ -38,6 +38,7 @@ public:
  // number of decorative static meshes in the streamed world.
  TArray<TWeakObjectPtr<AActor>> PassageSeals;
  TArray<FOceanVessel> Fleet;
+ bool bFleetFromHost=false;
  TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent> PrisonGate,PrisonStone;
  void SetPrisonState(bool bLocked,bool bOpen);
 private:

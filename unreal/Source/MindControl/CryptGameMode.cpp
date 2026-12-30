@@ -657,7 +657,8 @@ namespace
     for(const double Y : {-195.,195.})
      Part(Dock,Cylinder,FVector(X,Y,-130),FVector(42,42,480),Wood);
   }
-  Game->Fleet.Reserve(FleetPlan::Merchant);
+  static_assert(FleetPlan::Merchant==CoopNet::ShipCount && DockCount==12);
+  Game->Fleet.SetNum(FleetPlan::Merchant);
   // Keep the two original moorings and both patrols, and put a ship at
   // each port so a coastal journey can start locally.
   static_assert(FleetPlan::Merchant==4+int32(UE_ARRAY_COUNT(Frontier::Ports)));
@@ -665,13 +666,15 @@ namespace
   {
    const bool bPatrol=Index==2 || Index==3;
    const int32 Pier=Index<4?Index:FirstPort+Index-4;
-   const FVector Start=bPatrol?FVector(Frontier::PatrolLatitude(Index-2),-32000,SeaLevel):ShipBerth(Pier);
+   const double HullScale=CrewPlan::scale(Index);
+   const FVector Start=bPatrol?FVector(Frontier::PatrolLatitude(Index-2),-32000,SeaLevel):ShipBerth(Pier,HullScale);
    auto* Ship=World->SpawnActor<AStaticMeshActor>(Start,bPatrol?FRotator::ZeroRotator:DockDirection(Pier).Rotation());
    if(!Ship) continue;
    Ship->GetStaticMeshComponent()->SetMobility(EComponentMobility::Movable);
    Ship->Tags.Add(TEXT("OceanShip"));
    FleetPlan::Fit(Ship,Index);
-   auto& Vessel=Game->Fleet.AddDefaulted_GetRef();
+   Ship->SetActorScale3D(FVector(HullScale));
+   auto& Vessel=Game->Fleet[Index];
    Vessel.Ship=Ship;
    if(bPatrol) Vessel.Route=Index-2;
   }
@@ -679,6 +682,7 @@ namespace
   World->GetTimerManager().SetTimer(PatrolTimer,FTimerDelegate::CreateWeakLambda(Game,
    [Game]()
    {
+    if(Game->bFleetFromHost)return;
     const double Now=Game->GetWorld()->GetTimeSeconds();
     for(auto& Vessel:Game->Fleet)
     {
