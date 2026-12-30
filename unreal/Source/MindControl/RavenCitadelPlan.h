@@ -1,5 +1,6 @@
 #pragma once
 #include "RavenshollowPlan.h"
+#include "RavenHighStairs.h"
 #include <initializer_list>
 
 // World positions for the ward circuit. Everything emitted by Build is local
@@ -7,7 +8,7 @@
 namespace RavenCitadel
 {
 using RavenPlan::Point;
-enum class Finish { Stone, Paving, Drum, Rail, Ramp, Trim, Tread, Ring, Slate, Cloth, Gold, Count };
+enum class Finish { Stone, Paving, Drum, Rail, Oak, Ramp, Trim, Tread, Ring, Slate, Cloth, Gold, Leather, Linen, Timber, Count };
 inline constexpr bool Solid(Finish kind) {return kind<=Finish::Ramp;}
 struct Part
 {
@@ -21,7 +22,7 @@ inline constexpr double Degrees=57.29577951308232;
 inline constexpr double Scale=7.,WingNear=17500.,WingFar=32300.;
 
 // Central lift destinations use absolute world positions and floor heights.
-// The lower castle still has its working switchbacks and secret chamber.
+// The side stairs and the lift share these landings.
 struct Stop { double x,y,z; const char* name; };
 inline constexpr Stop LiftStops[]={
  {-8500.,0.,-360.,"Prison cellar"},
@@ -33,7 +34,7 @@ inline constexpr Stop LiftStops[]={
  {-8500.,0.,61880.,"Crown lookout"}};
 
 // Keep the earlier fort inside the new one. Both use the same silhouette
-// and joinery, but only the human-sized keep uses the switchback stairwell.
+// and joinery. The high stairs use a separate, unscaled run.
 namespace Inner
 {
 inline constexpr Point Ward[]={
@@ -42,9 +43,21 @@ inline constexpr Point Ward[]={
  RavenPlan::EastWall[10],RavenPlan::EastWall[9],RavenPlan::EastWall[8],RavenPlan::EastWall[7]};
 inline constexpr Link Links[]={{Ward[2],{Ward[2].x,-2050.}},{Ward[6],{Ward[6].x,2050.}}};
 inline constexpr double First=1800.,Rise=440.,Walk=First+3*Rise,Lookout=First+16*Rise;
-inline constexpr double FlightX(int step) {return step%2==0?635.:460.;}
-inline constexpr int FlightSign(int step) {return step%2==0?-1:1;}
 inline constexpr Tier Halls[]={{0,3,2120.,2050.},{3,8,1540.,1450.},{8,12,1290.,1230.},{12,16,1050.,1010.}};
+
+// Each floor above a stair has a level turning bay. All four tiers end
+// at the near turn, adjacent to the main crossing aisle.
+inline constexpr double Lane=216.,NearTurn=145.;
+inline constexpr int TierIndex(int i){return i<3?0:i<8?1:i<12?2:3;}
+inline constexpr double WallSign(int i){return TierIndex(i)%2?-1.:1.;}
+inline constexpr double FarTurn(int i){return i<3?1245.:i<8?1035.:i<12?880.:665.;}
+inline constexpr int FlightSign(int i){return (Halls[TierIndex(i)].to-i)%2?-1:1;}
+inline constexpr double FlightX(int i)
+{
+ const auto& h=Halls[TierIndex(i)];
+ const bool outer=(FlightSign(i)<0)==(h.from==0);
+ return WallSign(i)*(h.x-(outer?285.:525.));
+}
 
 template<class Emit>
 inline void Build(Emit emit,bool palace=false)
@@ -176,7 +189,11 @@ inline void Build(Emit emit,bool palace=false)
    piece(F::Stone,sx*(1200.+42.*i),sy*(1200.+34.*i),920.+i*106.,1032.+i*106.,width,width);
   }
   piece(F::Trim,sx*1215.,sy*645.,1300.,1510.,1530.,316.,sy*90.,-20.);
-  piece(F::Trim,sx*645.,sy*1215.,1300.,1510.,1530.,316.,0.,-sx*20.);
+  // Recut just the inward ends of the two abbey-side palace ribs.
+  // Their outer anchors stay put as the central passage opens up.
+  const double shorten=palace && sy>0.?184.:0.;
+  const double along=shorten*.5*std::cos(20./Degrees),drop=shorten*.5*std::sin(20./Degrees);
+  piece(F::Trim,sx*(645.+along),sy*1215.,1300.-drop,1510.-drop,1530.-shorten,316.,0.,-sx*20.);
  }
  // A full floor for each hall, with smaller intermediate galleries
  // overlooking it. Every slab has a real opening for both stair lanes.
@@ -188,56 +205,89 @@ inline void Build(Emit emit,bool palace=false)
    piece(F::Paving,(right+left)*.5,0,z-36.,z,right-left,2.*half);
    return;
   }
-  piece(F::Paving,(370.+left)*.5,0,z-36.,z,370.-left,2.*half);
-  piece(F::Paving,(740.+right)*.5,0,z-36.,z,right-740.,2.*half);
+  const double x=level?FlightX(level-1):460.,r=level?Lane*.5:95.;
+  const double lo=level?NearTurn:-500.,hi=level?FarTurn(level-1):500.;
+  const double end=level && FlightSign(level-1)<0?hi:lo;
+  piece(F::Paving,(left+x-r)*.5,0.,z-36.,z,x-r-left,2.*half);
+  piece(F::Paving,(right+x+r)*.5,0.,z-36.,z,right-x-r,2.*half);
+  piece(F::Paving,x,(hi+half)*.5,z-36.,z,2.*r,half-hi);
+  piece(F::Paving,x,(lo-half)*.5,z-36.,z,2.*r,half+lo);
   for(double side:{-1.,1.})
-  {
-   piece(F::Paving,555.,side*(half+500.)*.5,z-36.,z,370.,half-500.);
-   piece(F::Rail,side<0?371.:739.,0,z,z+112.,12.,920.);
-  }
-  if(level==16)
-  {
-   // Only the left lane arrives on the roof.
-   piece(F::Paving,643.,0,z-36.,z,194.,1000.);
-   piece(F::Rail,550.,0,z,z+112.,12.,980.);
-   piece(F::Rail,460.,-494.,z,z+112.,186.,12.);
-  }
+   piece(F::Rail,x+side*(level?r:r+8.),(lo+hi)*.5,z,z+107.,16.,hi-lo);
+  piece(F::Rail,x,end,z,z+107.,2.*r,16.);
  };
- if(!palace) for(int level=0;level<16;++level)
- {
-  const double x=FlightX(level),dir=FlightSign(level),z=First+level*Rise;
-  const double incline=std::atan2(Rise,1000.),length=std::hypot(Rise,1000.);
-  // Local up after pitch and yaw is (-sin(theta)*forward,cos(theta)).
-  // Offset half the ramp thickness so its top joins both floors flush.
-  emit(Part{F::Ramp,x,dir*6.*std::sin(incline),z+Rise*.5-6.*std::cos(incline),
-            length,162.,12.,dir*90.,incline*Degrees});
-  constexpr int count=24;
-  for(int step=0;step<count;++step)
-  {
-   const double h=z+Rise*(step+1)/count;
-   piece(F::Tread,x,dir*((step+.5)*1000./count-500.),h-21.,h,162.,1000./count+1.);
-  }
-  piece(F::Rail,547.5,0,z,z+Rise,9.,925.);
- }
  for(const Tier& hall:Halls)
  {
   const double z=First+Rise*hall.from,top=First+Rise*hall.to;
   if(!hall.from) floor(0,-hall.x,hall.x,hall.y);
   floor(hall.to,-hall.x,hall.x,hall.y);
-  // The corner piers carry the gallery landings through the open halls.
   if(!palace)
   {
-   for(double x:{165.,917.}) for(double y:{-786.,786.})
-    piece(F::Stone,x,y,z,top,64.,64.);
-   for(int level=hall.from+1;level<hall.to;++level)
+   // The flights hug alternate curtain walls. The spine and the arcade
+   // carry the gallery along the entire wall, beyond the stair turn.
+   const double side=WallSign(hall.from),outer=hall.x-285.,inner=outer-240.;
+   const double aisle=inner-255.,far=FarTurn(hall.from),depth=far+195.;
+   const double run=far-NearTurn,mid=(NearTurn+far)*.5;
+   const double pitch=std::atan2(Rise,run);
+   piece(F::Stone,side*(outer-120.),mid,z,top-36.,21.,run);
+   for(double y:{-depth+40.,-276.,far-208.})
    {
-    const double base=First+Rise*level;
-    floor(level,143.,939.,810.);
-    for(double side:{-1.,1.})
+    const double post=side*(aisle-15.);
+    piece(F::Stone,post,y,z,top-36.,64.,64.);
+    piece(F::Trim,post,y,top-180.,top-45.,104.,104.);
+   }
+   for(int level=hall.from;level<hall.to;++level)
+   {
+    const double x=FlightX(level),dir=FlightSign(level),base=First+Rise*level;
+    if(level!=hall.from)
     {
-     piece(F::Rail,side<0?153.:929.,0,base,base+108.,22.,1610.);
-     piece(F::Rail,541.,side*800.,base,base+108.,775.,22.);
+     const double edge=side*(hall.x-80.),lip=side*aisle;
+     floor(level,std::min(edge,lip),std::max(edge,lip),depth);
+     piece(F::Rail,lip,0.,base,base+108.,20.,2.*depth);
+     for(double sign:{-1.,1.})
+      piece(F::Rail,(lip+edge)*.5,sign*depth,base,base+108.,std::abs(edge-lip),20.);
+     piece(F::Rail,edge,0.,base,base+108.,18.,2.*depth);
     }
+    // Use a shallow final tread on the short upper runs so the leading
+    // edge of the capsule clears the seam at the next flat landing.
+    const auto flight=[&](double start,double low,double distance,double climb,int count)
+    {
+     const double angle=std::atan2(climb,distance);
+     emit(Part{F::Ramp,x,start+dir*(distance*.5+6.*std::sin(angle)),low+climb*.5-6.*std::cos(angle),
+                std::hypot(climb,distance),Lane,12.,dir*90.,angle*Degrees});
+     for(int step=0;step<count;++step)
+     {
+      const double h=low+climb*(step+.36)/count;
+      piece(F::Tread,x,start+dir*(step+.5)*distance/count,h-21.,h,Lane,distance/count+1.);
+     }
+    };
+    const double start=dir<0.?far:NearTurn;
+    if(hall.from<8)flight(start,base,run,Rise,24);
+    else
+    {
+     flight(start,base,run-60.,Rise-22.,hall.from==12?32:23);
+     flight(start+dir*(run-60.),base+Rise-22.,60.,22.,2);
+    }
+    const double exposed=x+side*(std::abs(x)==outer?120.:-120.);
+    piece(F::Rail,exposed,mid,base+Rise*.5-44.,base+Rise*.5+98.,
+          run,17.,dir*90.,pitch*Degrees);
+    piece(F::Gold,exposed,mid,base+Rise*.5+93.,base+Rise*.5+106.,run,20.,dir*90.,pitch*Degrees);
+    // A blue lintel and gold ascending steps identify each new stair bay.
+    if(level==hall.from)
+    {
+     piece(F::Cloth,x,start,base+275.,base+397.,248.,20.);
+     for(int step=0;step<4;++step)
+      piece(F::Gold,x+dir*(step-1.5)*34.,start-dir*12.,base+294.,base+315.+21.*step,34.,9.);
+    }
+    // On the quiet end, each floor has a small room and an open loggia.
+    const double room=side*(inner+120.),back=-depth+98.;
+    for(double jamb:{-1.,1.})
+     piece(F::Stone,room+jamb*211.,-300.,base,base+405.,174.,39.);
+    piece(F::Stone,room,-300.,base+262.,base+405.,270.,39.);
+    piece(F::Stone,room,back,base,base+405.,590.,34.);
+    piece(F::Cloth,room,back+21.,base+48.,base+333.,181.,9.);
+    piece(F::Gold,room,back+28.,base+82.,base+269.,26.,7.);
+    piece(F::Trim,room,-300.,base+247.,base+272.,321.,59.);
    }
   }
   // Real open lancets, a projecting belt course and a door to each
@@ -268,6 +318,11 @@ inline void Build(Emit emit,bool palace=false)
     parapet(-span,a-wa);parapet(a+wa,b-wb);parapet(b+wb,span);
    }
    else if(gate) {parapet(-span,opening-213.);parapet(opening+213.,span);}
+   else if(!palace && hall.to==16 && end && side>0.)
+   {
+    parapet(-span,-HighStairs::Half);
+    parapet(HighStairs::Half,span);
+   }
    else parapet(-span,span);
    wall(F::Stone,0,2*span,80.,top-215.,top-36.,-30.);
    wall(F::Trim,0,2*span+80.,128.,top-105.,top-48.,-20.);
@@ -337,6 +392,39 @@ inline void Build(Emit emit,bool palace=false)
    piece(F::Gold,x+95.,y,peak+116.,peak+138.,188.,19.);
   }
  }
+ // Blue runners and gold chevrons mark each change of direction from the lift,
+ // through the open side gates and out onto the two offset bridges.
+ if(!palace)
+ {
+  const auto mark=[&](double cx,double cy,double heading,double height=Walk)
+  {
+   for(double lean:{-1.,1.})
+   {
+    const double yaw=heading+lean*38.;
+    piece(F::Gold,cx-47.*std::cos(yaw/Degrees),cy-47.*std::sin(yaw/Degrees),
+          height+1.8,height+3.,114.,18.,yaw);
+   }
+  };
+  // The runner begins directly ahead of the lower stair, in the player's
+  // initial view, and turns around the outside of the first flight.
+  const double turn=FarTurn(0)+99.,x0=FlightX(0);
+  piece(F::Cloth,460.,(turn+510.)*.5,First+.3,First+1.,158.,turn-510.);
+  piece(F::Cloth,(460.+x0)*.5,turn,First+.4,First+1.1,x0-460.+158.,158.);
+  mark(460.,810.,90.,First);
+  mark(460.,1135.,90.,First);
+  for(double x:{805.,1270.,1630.})mark(x,turn,0.,First);
+  mark(x0,turn-51.,-90.,First);
+  for(const auto& link:Links)
+  {
+   const double x=link.b.x-RavenPlan::Castle.x,side=link.b.y>0.?1.:-1.;
+   piece(F::Cloth,0.,side*970.,Walk+.3,Walk+1.,175.,1500.);
+   piece(F::Cloth,x*.5,side*1730.,Walk+.3,Walk+1.,std::abs(x),175.);
+   piece(F::Cloth,x,side*1890.,Walk+.3,Walk+1.,175.,320.);
+   for(double along:{456.,985.,1410.})mark(0.,side*along,side*90.);
+   mark(x*.65,side*1730.,x>0.?0.:180.);
+   mark(x,side*1980.,side*90.);
+  }
+ }
 }
 }
 
@@ -383,8 +471,10 @@ inline void Build(Emit emit)
  {
   p.x*=Scale;p.y*=Scale;p.z*=Scale;
   p.dx*=Scale;p.dy*=Scale;p.dz*=Scale;
-  emit(p);
+  HighStairs::Slab(p,emit);
  },true);
+ static_assert(Inner::Lookout==HighStairs::Roof && First==HighStairs::Court && Walk==HighStairs::Bridges);
+ HighStairs::Build<Part>(emit);
  const auto block=[&](F kind,double x,double y,double bottom,double top,double dx,double dy,double yaw=0.,double pitch=0.)
  {
   emit(Part{kind,x,y,(bottom+top)*.5,dx,dy,top-bottom,yaw,pitch});
@@ -441,6 +531,32 @@ inline void Build(Emit emit)
   }
  }
 
+ // At palace scale the terrace is too long to see the whole turn from
+ // the lift. Place repeated waymarks at player scale on the actual route.
+ for(double side:{-1.,1.})
+ {
+  constexpr double terrace=11900.;
+  const auto mark=[&](double x,double y,double heading)
+  {
+   block(F::Cloth,x,y,Walk+.3,Walk+1.3,216.,216.);
+   for(double sign:{-1.,1.})
+   {
+    const double yaw=heading+sign*40.;
+    block(F::Gold,x-52.*std::cos(yaw/Degrees),y-52.*std::sin(yaw/Degrees),
+          Walk+1.4,Walk+3.8,137.,22.,yaw);
+   }
+  };
+  for(double y=550.;y<terrace;y+=960.)mark(0.,side*y,side*90.);
+  const double mainX=Links[side<0.?0:1].b.x-RavenPlan::Castle.x;
+  for(double x=side<0.?545.:1480.;x<std::abs(mainX)-180.;x+=894.)mark(side*x,side*terrace,side<0.?180.:0.);
+  if(side<0.)mark(840.,-terrace,0.);
+  for(const auto& link:Links)
+  {
+   if(side*link.b.y<0.)continue;
+   const double x=link.b.x-RavenPlan::Castle.x;
+   for(double y:{terrace+342.,terrace+1330.,terrace+2290.})mark(x,side*y,side*90.);
+  }
+ }
  // A four-bay nave inside each tier. The piers carry diagonal ribs and
  // suspended bronze chandeliers, leaving both crossing aisles clear.
  for(const auto& hall:Halls)

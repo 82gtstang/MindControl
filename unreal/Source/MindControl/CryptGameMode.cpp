@@ -1591,10 +1591,7 @@ void ACryptGameMode::BeginPlay()
   Masonry(FVector(X,Y,925),FVector(475,475,55));
   for(float Z:{100.f,430.f,750.f}) Masonry(FVector(X,Y,Z),FVector(435,435,25));
  }
- // Open courtyard with access from gate to keep.
- Masonry(FVector(-980,0,-3),FVector(400,540,34));
- // Visible stone steps have independent smooth walkable collision. Alternating
- // parallel flights never cross each other at head height.
+ // The cellar still uses individual stair pieces. The keep above is batched.
  auto* StairCube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
  const auto StairPiece=[&](FVector Center,FVector Size,FRotator Rot,bool bRamp)
  {
@@ -1622,66 +1619,23 @@ void ACryptGameMode::BeginPlay()
   const FVector Normal=FRotationMatrix(Angle).GetUnitAxis(EAxis::Z);
   StairPiece((Bottom+Top)*.5-Normal*6,FVector(Delta.Size(),Width,12),Angle,true);
  };
- // Real five floors with accessible switchback stairs; no solid block filling the keep.
- constexpr float Storey=360.f;
+ // Use the same lower plan if a palace mesh is missing. Keep the
+ // collision slopes and the cellar, but do not climb onto a sealed roof.
+ if(!bUpperKeep)
+ {
+  RavenKeep::Build([&](const RavenCitadel::Part& Part)
+  {
+   const FVector At(Part.x,Part.y,Part.z),Size(Part.dx,Part.dy,Part.dz);
+   const FRotator Facing(Part.pitch,Part.yaw,0.);
+   if(Part.kind==RavenCitadel::Finish::Ramp) StairPiece(At,Size,Facing,true);
+   else if(RavenCitadel::Solid(Part.kind)) Masonry(At,Size,Facing);
+   else if(Part.kind==RavenCitadel::Finish::Tread) StairPiece(At,Size,Facing,false);
+  },false);
+ }
+ constexpr float Storey=RavenKeep::Storey;
  for(int32 Level=0;Level<5;++Level)
  {
   const float Z=Level*Storey;
-  // External shell has a west doorway on level zero.
-  for(float Side:{-1.f,1.f})
-  {
-   // Actual narrow window embrasures on upper floors, with stone lintels/sills.
-   if(Level==0) Masonry(FVector(0,Side*700,Z+170),FVector(1500,40,340));
-   else
-   {
-    for(float X:{-540.f,0.f,540.f}) Masonry(FVector(X,Side*700,Z+170),FVector(X==0?400:420,40,340));
-    for(float X:{-270.f,270.f})
-    {
-     Masonry(FVector(X,Side*700,Z+62),FVector(150,40,124));
-     Masonry(FVector(X,Side*700,Z+291),FVector(150,40,98));
-     Masonry(FVector(X,Side*705,Z+125),FVector(190,65,18));
-    }
-   }
-   if(Level==0 && Side<0)
-   {
-    for(float S:{-1.f,1.f}) Masonry(FVector(-750,S*420,Z+170),FVector(45,560,340));
-    Masonry(FVector(-750,0,Z+285),FVector(45,280,110));
-   }
-   else Masonry(FVector(Side*750,0,Z+170),FVector(45,1400,340));
-   Masonry(FVector(Side*750,0,Z+350),FVector(65,1400,28));
-  }
-  // Main slab plus north/south landings. Reserve east stairwell and basement stair opening.
-  if(Level==0)
-  {
-   constexpr double Left=PassagePlan::StairX-PassagePlan::StairWidth*.5;
-   constexpr double Right=PassagePlan::StairX+PassagePlan::StairWidth*.5;
-   Masonry(FVector((Left-750.)*.5,0,Z-10),FVector(Left+750.,1400,20));
-   Masonry(FVector((Right+450.)*.5,0,Z-10),FVector(450.-Right,1400,20));
-   Masonry(FVector(PassagePlan::StairX,(PassagePlan::StairTop-700.)*.5,Z-10),
-           FVector(PassagePlan::StairWidth,700.+PassagePlan::StairTop,20));
-   Masonry(FVector(PassagePlan::StairX,(PassagePlan::StairBottom+700.)*.5,Z-10),
-           FVector(PassagePlan::StairWidth,700.-PassagePlan::StairBottom,20));
-   Masonry(FVector(600,0,Z-10),FVector(300,1400,20));
-  }
-  else
-  {
-   Masonry(FVector(-190,0,Z-10),FVector(1120,1400,20));
-   for(float Side:{-1.f,1.f}) Masonry(FVector(560,Side*600,Z-10),FVector(380,200,20));
-   Masonry(FVector(365,0,Z+50),FVector(12,890,100));
-  }
-  if(Level<4 || bUpperKeep)
-  {
-   const bool bAscendingNorth=Level%2==0;
-   const float Direction=bAscendingNorth?1.f:-1.f;
-   const float Lane=bAscendingNorth?460.f:635.f;
-   StairFlight(FVector(Lane,-Direction*500,Z),FVector(Lane,Direction*500,Z+Storey),162,22);
-  }
-  // Distinct room furnishings on each level, keeping all landings and corridors open.
-  for(float Y:{-330.f,330.f})
-  {
-   Masonry(FVector(-180,Y,Z+42),FVector(220,110,84));
-   Masonry(FVector(-180,Y,Z+89),FVector(240,125,12));
-  }
   if(auto* Light=GetWorld()->SpawnActor<APointLight>(CastleCenter+FVector(0,0,Z+245),FRotator::ZeroRotator))
   {
    auto* L=Cast<UPointLightComponent>(Light->GetLightComponent());
@@ -1755,9 +1709,6 @@ void ACryptGameMode::BeginPlay()
  }
  // Fifth-storey concealed chamber: divide the west side with a doorway.
  const float TopZ=4*Storey;
- Masonry(FVector(-380,-490,TopZ+170),FVector(40,420,340));
- Masonry(FVector(-380,390,TopZ+170),FVector(40,620,340));
- Masonry(FVector(-380,-100,TopZ+300),FVector(40,360,80));
  auto* Bookcase=MovingPiece(FVector(-380,-100,TopZ+130),FVector(42,360,260),FLinearColor(.20f,.09f,.035f));
  if(Bookcase)
  {
@@ -1822,8 +1773,8 @@ void ACryptGameMode::BeginPlay()
   }
  }
  // West drawbridge pivots about the wall-side hinge; automatic approach sensor.
- const FVector Hinge=CastleCenter+FVector(-1240,0,0);
- auto* Bridge=MovingPiece(FVector(-1610,0,0),FVector(740,440,25),FLinearColor(.24f,.12f,.045f));
+ const FVector Hinge=CastleCenter+FVector(RavenKeep::Hinge,0,0);
+ auto* Bridge=MovingPiece(FVector(RavenKeep::Hinge-RavenKeep::Span*.5,0,0),FVector(RavenKeep::Span,440,25),FLinearColor(.24f,.12f,.045f));
  if(Bridge)
  {
   FTimerHandle BridgeTimer;
@@ -1831,10 +1782,11 @@ void ACryptGameMode::BeginPlay()
   {
    auto* PC=GetWorld()->GetFirstPlayerController();APawn* Pawn=PC?PC->GetPawn():nullptr;
    const FVector P=Pawn?Pawn->GetActorLocation():FVector::ZeroVector;
-   const bool Near=Pawn && FMath::Abs(P.X-Hinge.X)<1250 && FMath::Abs(P.Y)<420 && P.Z>-220 && P.Z<360;
-   Angle=FMath::FInterpConstantTo(Angle,Near?0.f:82.f,.05f,32.f);
+   const bool Near=Pawn && RavenKeep::Approach(P.X-CryptWorld::Castle.X,P.Y,P.Z);
+   Angle=FMath::FInterpConstantTo(Angle,Near?0.f:82.f,.05f,float(RavenKeep::OpenSpeed));
    const float R=FMath::DegreesToRadians(Angle);
-   Bridge->SetActorLocationAndRotation(Hinge+FVector(-370*FMath::Cos(R),0,370*FMath::Sin(R)),FRotator(-Angle,0,0));
+   constexpr double Arm=RavenKeep::Span*.5;
+   Bridge->SetActorLocationAndRotation(Hinge+FVector(-Arm*FMath::Cos(R),0,Arm*FMath::Sin(R)),FRotator(-Angle,0,0));
   }),.05f,true);
  }
  // Three original comic gate wardens above the drawbridge, looking down toward arrivals.

@@ -20,6 +20,7 @@
 #include "RavenCitadelPlan.h"
 #include "RavenCavePlan.h"
 #include "InputCoreTypes.h"
+#include "Components/CapsuleComponent.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/Texture2D.h"
@@ -464,11 +465,14 @@ void ACryptMobileHUD::DrawHUD()
    const auto Slot=Lift.row(I);
    const auto& Stop=RavenCitadel::LiftStops[I];
    const bool bHere=I==Current;
+   const bool bBridges=Stop.z==RavenCitadel::Inner::Walk || Stop.z==RavenCitadel::Walk;
    MenuFrame(Slot.x,Slot.y,Slot.w,Slot.h,bHere?FLinearColor(.20f,.106f,.028f):FLinearColor(.035f,.075f,.129f),bHere?Gold:Bronze);
    const double Mid=Slot.x+.5*Slot.w;
    LiftText(UTF8_TO_TCHAR(Stop.name),{Mid,Slot.y+.35*Slot.h},Slot.w*.91,Slot.h*.45,bHere?Gold:FLinearColor::White);
-   const FString Caption=bHere?FString(TEXT("You are here")):FString::Printf(TEXT("%.1f m"),Stop.z*.01);
-   LiftText(Caption,{Mid,Slot.y+.755*Slot.h},Slot.w*.88,Slot.h*.27,Gold);
+   const FString Caption=bBridges?
+    FString::Printf(TEXT("%sBRIDGES  /  %.1f m"),bHere?TEXT("Here  /  "):TEXT(""),Stop.z*.01):
+    bHere?FString(TEXT("You are here")):FString::Printf(TEXT("%.1f m"),Stop.z*.01);
+   LiftText(Caption,{Mid,Slot.y+.755*Slot.h},Slot.w*.88,Slot.h*(bBridges?.33:.27),bBridges?FLinearColor(.35f,1.f,.77f):Gold);
   }
   return;
  }
@@ -516,7 +520,7 @@ void ACryptMobileHUD::DrawHUD()
   }
  }
  const int32 Chart=Hero->GetChartIndex();
- const bool bCastleChart=Hero->HasCastleChart();
+ const bool bCastleChart=Hero->HasCastleChart() || RavenTravel::KeepChart(HeroPosition.X,HeroPosition.Y,HeroPosition.Z);
  const TravelMap::Layout PaperMap(Layout,HeroPosition.X,HeroPosition.Y,Chart!=INDEX_NONE,bCastleChart);
  const double MapTime=FPlatformTime::Seconds();
  const bool bPinned=Hero->MapGesture.pinned(MapTime);
@@ -855,7 +859,7 @@ void ACryptMobileHUD::DrawHUD()
     DrawRect(Paper,V.X-K,V.Y-4*K,2*K,8*K);
    }
    Icon(EIcon::Castle,At(CryptWorld::Castle.X,CryptWorld::Castle.Y),32*K,Gold);
-   Pin(At(CryptWorld::Castle.X,CryptWorld::Castle.Y),TEXT("Ravenshollow Castle"),242,0,53,Key);
+   Pin(At(CryptWorld::Castle.X,CryptWorld::Castle.Y),TEXT("Castle / Bridge lift"),242,0,53,Key);
    Pin(Planned(RavenPlan::Shops[0]),TEXT("Armory"),116,-86,-8,Shop);
    Pin(Planned(RavenPlan::Shops[1]),TEXT("Blacksmith"),150,-106,0,Shop);
    Pin(Planned(RavenPlan::Shops[2]),TEXT("Sorcerer"),134,-98,0,Shop);
@@ -1731,31 +1735,77 @@ void ACryptMobileHUD::DrawHUD()
   }
   else
   {
-   Note(TEXT("RAVENSHOLLOW   /   UPPER CASTLE"),Local(.5,.085),.91*CW,.089*CH,Gold);
+   using Guide=RavenTravel::BridgeGuide;
+   const RavenPlan::Point Here{HeroPosition.X,HeroPosition.Y};
+   const Guide Route(Here,HeroPosition.Z-Hero->GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+   const bool bBridge=Route.step>=Guide::Door;
+   const FLinearColor Mint(.31f,1.f,.74f);
+   const TCHAR* Heading=Route.high?TEXT("Palace wings  /  Bridges"):TEXT("Town battlements  /  Bridges");
+   Note(bBridge?Heading:Route.step==Guide::HighFlight?TEXT("Palace bridge stairs"):TEXT("Castle lift to bridges"),
+        Local(.5,.087),CW*.92,CH*.109,Gold);
+   // Shared north-up projection. Scale both wards back to the inner
+   // plan, leaving separate rows for guidance and the pin control.
    const auto CrownAt=[&](RavenPlan::Point P)
    {
-    return Local(.5+(P.y-1400.)/182000.,.17+(19500.-P.x)/149000.);
+    const double ScaleFactor=Route.high?RavenCitadel::Scale:1.;
+    return Local(.5+(P.y/ScaleFactor-200.)/26800.,
+                 .325-(P.x-RavenPlan::Castle.x)/(ScaleFactor*36500.));
    };
-   const auto Beam=[&](RavenPlan::Point A,RavenPlan::Point B,FLinearColor Tint)
+   const auto Beam=[&](RavenPlan::Point A,RavenPlan::Point B,FLinearColor Tint,double Width)
    {
     const auto U=CrownAt(A),V=CrownAt(B);
-    DrawLine(U.X,U.Y,V.X,V.Y,Tint,CH*.022);
+    DrawLine(U.X,U.Y,V.X,V.Y,Tint,CH*Width);
    };
-   const auto& Nodes=RavenCitadel::Ward;
-   for(int32 I=1;I<int32(UE_ARRAY_COUNT(Nodes));++I) Beam(Nodes[I-1],Nodes[I],Azure);
-   for(const auto& Node:Nodes) Roundel(CrownAt(Node),.024*CH,Gold);
-   for(const auto& Span:RavenCitadel::Links) Beam(Span.a,Span.b,Gold);
+   const auto* Nodes=Route.high?RavenCitadel::Ward:RavenCitadel::Inner::Ward;
+   for(int32 I=0;I<int32(UE_ARRAY_COUNT(RavenCitadel::Ward));++I)
+   {
+    if(I)Beam(Nodes[I-1],Nodes[I],Azure,.014);
+    Roundel(CrownAt(Nodes[I]),CH*.017,Azure);
+   }
    const auto TowerBox=[&](double X,double Y,double DX,double DY)
    {
     const auto A=CrownAt({X+DX,Y-DY}),B=CrownAt({X-DX,Y+DY});
-    Frame(A.X,A.Y,B.X-A.X,B.Y-A.Y,Ink,Gold);
+    Frame(A.X,A.Y,B.X-A.X,B.Y-A.Y,Ink,Bronze);
    };
-   for(const auto& Wing:RavenCitadel::Wing)TowerBox(Wing.x,Wing.y,Wing.hx,Wing.hy);
-   const auto& Hall=RavenCitadel::Halls[0];
-   TowerBox(CryptWorld::Castle.X,0.,Hall.x,Hall.y);
-   Note(TEXT("Lift"),Local(.49,.57),.18*CW,.075*CH,Gold);
-   Roundel(CrownAt(RavenPlan::Castle),CH*.025,Gold);
-   Arrow=CrownAt({HeroPosition.X,HeroPosition.Y});
+   if(Route.high)
+    for(const auto& Wing:RavenCitadel::Wing)TowerBox(Wing.x,Wing.y,Wing.hx,Wing.hy);
+   const auto& Hall=Route.high?RavenCitadel::Halls[0]:RavenCitadel::Inner::Halls[0];
+   TowerBox(RavenPlan::Castle.x,0.,Hall.x,Hall.y);
+   for(int32 I=0;I<Route.count();++I)
+   {
+    const auto& Span=Route.link(I);
+    const double Side=Span.b.y<0.?-1.:1.;
+    const RavenPlan::Point Door{RavenPlan::Castle.x,Side*Route.terrace()},Turn{Span.b.x,Door.y};
+    const auto Color=bBridge && I==Route.index?Mint:Gold;
+    Beam(Span.a,Span.b,Color,.017);
+    if(bBridge)
+    {
+     Beam(RavenPlan::Castle,Door,Color,.009);
+     Beam(Door,Turn,Color,.009);
+     Beam(Turn,Span.b,Color,.009);
+    }
+    Roundel(CrownAt(Span.b),CH*.014,Color);
+   }
+   Roundel(CrownAt(RavenPlan::Castle),CH*.022,Gold);
+   Roundel(CrownAt(Route.target),CH*.029,Mint);
+   Roundel(CrownAt(Route.target),CH*.014,Ink);
+   Arrow=CrownAt(Here);
+   Arrow.Y=FMath::Clamp(double(Arrow.Y),TL.Y+CH*.18,TL.Y+CH*.615);
+   const double Distance=FMath::Sqrt(RavenPlan::Dist2(Here,Route.target));
+   const TCHAR* Destination=Route.step==Guide::Lift?TEXT("Lift"):
+    Route.step==Guide::StairExit?TEXT("Clear stairs"):
+    Route.step==Guide::Door?(Route.target.y<0.?TEXT("West door"):TEXT("East door")):
+    Route.step==Guide::Span?TEXT("Cross bridge"):TEXT("Bridge entry");
+   const FString Detail=Route.step==Guide::Stairs?FString(TEXT("Take stairs to a lift floor")):
+    Route.step==Guide::HighFlight?FString(TEXT("Follow the gold arrows up")):
+    Route.step==Guide::Lift && Hero->RavenLiftStop()!=INDEX_NONE?FString(TEXT("Interact to choose a bridge")):
+    Route.step==Guide::Outer && Distance<70.?FString(TEXT("At bridge entry")):
+    FString::Printf(TEXT("%s  /  %s"),Destination,*Range(Route.target.x,Route.target.y,Distance));
+   Note(Detail,Local(.5,.712),.94*CW,CH*.108,Mint);
+   if(bShowAtlas)
+    Note(bBridge?TEXT("Gold bridges   /   Green approach   /   White dot is you"):
+                 TEXT("Town battlements  31.2 m    /    Palace wings  218.4 m"),
+         Local(.5,.815),.94*CW,CH*.068,FLinearColor::White);
   }
   Roundel(Arrow,.036*CH,Ink);
   Roundel(Arrow,.024*CH,FLinearColor::White);

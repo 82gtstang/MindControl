@@ -5,6 +5,7 @@
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "RavenCitadelPlan.h"
+#include "RavenKeepPlan.h"
 
 namespace RavenCitadel
 {
@@ -62,6 +63,12 @@ inline bool Spawn(UWorld* world,FVector centre,UMaterialInterface* stone,UMateri
  batch(F::Paving,cube,paving?paving:stone,325000,false);
  batch(F::Drum,drum,limestone,325000,true);
  batch(F::Rail,cube,stone,232000,true);
+ auto* oak=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Environment/MindControl/Medieval/MobileMaterials/M_Raven_Oak.M_Raven_Oak"));
+ if(!oak) oak=paint(FLinearColor(.21f,.086f,.023f));
+ batch(F::Oak,cube,oak,8000,true);
+ batch(F::Timber,cube,oak,6500,false);
+ batch(F::Leather,cube,paint(FLinearColor(.35f,.051f,.021f)),5000,false);
+ batch(F::Linen,cube,paint(FLinearColor(.73f,.60f,.40f)),7500,false);
  batch(F::Ramp,cube,stone,18000,false);
  batch(F::Trim,cube,limestone,226000,false);
  batch(F::Tread,cube,limestone,18000,false);
@@ -69,11 +76,13 @@ inline bool Spawn(UWorld* world,FVector centre,UMaterialInterface* stone,UMateri
  batch(F::Slate,cone,blue,325000,true);
  batch(F::Cloth,cube,blue,246000,false);
  batch(F::Gold,cube,paint(FLinearColor(.93f,.46f,.059f)),179000,false);
- Build([&](const Part& p)
+ const auto add=[&](const Part& p)
  {
   auto* group=parts[static_cast<int32>(p.kind)];
   group->AddInstance(FTransform(FRotator(p.pitch,p.yaw,0.),FVector(p.x,p.y,p.z),FVector(p.dx,p.dy,p.dz)/100.),false);
- });
+ };
+ Build(add);
+ RavenKeep::Build(add);
  for(auto* group:parts)
  {
   group->bAutoRebuildTreeOnInstanceChanges=true;

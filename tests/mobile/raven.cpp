@@ -18,6 +18,62 @@ int main()
   assert(AtLift(p.x,p.y,p.z+68.)==-1);
   assert(HighChart(p.x,p.y,p.z+96.)==(p.z>=12600.));
  }
+ // The central lift leads through the west door at both scales.
+ // Each alternate entrance has its own turn and actual outer landing.
+ using Guide=BridgeGuide;
+ const auto center=RavenPlan::Castle;
+ for(const auto& stop:RavenCitadel::LiftStops)
+ {
+  if(stop.z>=0.)assert(KeepChart(stop.x,stop.y,stop.z+96.) || HighChart(stop.x,stop.y,stop.z+96.));
+  const Guide here(center,stop.z+6.);
+  if(stop.z!=RavenCitadel::Inner::Walk && stop.z!=RavenCitadel::Walk)
+  {
+   assert(here.step==Guide::Lift);
+   continue;
+  }
+  assert(here.step==Guide::Door && here.index==0 && here.target.y<0.);
+  assert(here.count()==(here.high?4:2));
+  for(int i=0;i<here.count();++i)
+  {
+   const auto& span=here.link(i);
+   const double terrace=span.b.y<0.?-here.terrace():here.terrace();
+   assert(Guide({center.x,terrace},stop.z).step==Guide::Turn);
+   const Guide turn({span.b.x,terrace},stop.z),gate(span.b,stop.z),outer(span.a,stop.z);
+   assert(turn.step==Guide::Entry && turn.index==i && RavenPlan::Dist2(turn.target,span.b)<.01);
+   assert(gate.step==Guide::Span && gate.index==i && RavenPlan::Dist2(gate.target,span.a)<.01);
+   assert(outer.step==Guide::Outer && outer.index==i);
+  }
+  Guide route=here;
+  for(int step=0;step<4;++step)
+  {
+   route=Guide(route.target,stop.z);
+   assert(route.index==0);
+  }
+  assert(route.step==Guide::Outer);
+ }
+ // The streets under the ward retain their regular town compass.
+ for(auto p:RavenCitadel::Inner::Ward)
+ {
+  assert(!KeepChart(p.x,p.y,96.));
+  assert(KeepChart(p.x,p.y,RavenCitadel::Inner::Walk+96.));
+ }
+ namespace S=RavenCitadel::HighStairs;
+ for(int i=0;i<S::OuterRuns;++i)
+ {
+  const double feet=S::Roof+(i+.5)*S::OuterRise;
+  const double y=S::Y(i)+S::RunY*.5;
+  assert(KeepChart(center.x,y,feet+96.));
+  assert(Guide({center.x,y},feet).step==Guide::HighFlight);
+ }
+ for(int i=0;i<S::SideRuns;++i)
+  assert(Guide({center.x+(S::Left+S::Right)*.5,S::Lane(i)},S::Court+(i+.5)*S::SideRise).step==Guide::HighFlight);
+ // The best line to the nearest entrance crosses an open stairwell.
+ // Exit at the landing first, then follow the stone aisle.
+ const Guide landing({center.x+S::Left,S::Far},S::Bridges);
+ assert(landing.step==Guide::StairExit && landing.target.x<center.x+S::Left);
+ const Guide turn(landing.target,S::Bridges);
+ assert(turn.step==Guide::StairExit && turn.target.y<landing.target.y);
+ assert(Guide(turn.target,S::Bridges).step==Guide::Turn);
  int layouts=0;
  for(double h:{360.,480.,720.,900.,1080.,1812.,1968.})
   for(int ratio=100;ratio<=250;++ratio)

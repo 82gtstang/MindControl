@@ -1000,7 +1000,7 @@ bool ACryptHero::PressMap(int32 Finger,FVector2D Point,const FCryptHudLayout& La
 {
  if(IsSeated() || bInventoryOpen || bSpellBookOpen || bReagentShop || bBowAiming || IsPreviewingSkill()) return false;
  const auto P=GetActorLocation();
- const TravelMap::Layout Area(Layout,P.X,P.Y,ChartIndex!=INDEX_NONE,HasCastleChart());
+ const TravelMap::Layout Area(Layout,P.X,P.Y,ChartIndex!=INDEX_NONE,HasCastleChart() || RavenTravel::KeepChart(P.X,P.Y,P.Z));
  return MapGesture.press(Finger,Area.target(Point),Area.onSheet(MapGesture.page,Point),FPlatformTime::Seconds());
 }
 
@@ -1582,7 +1582,7 @@ FString ACryptHero::GetInteractionLabel() const
   return FString::Printf(TEXT("Climb quietly  /  Balance %d%%"),SternBoarding::chance(GetTraining()));
  }
  if(NearCellStone()) return TEXT("Push loose stone");
- if(RavenLiftStop()!=INDEX_NONE) return TEXT("Ravenshollow lift");
+ if(RavenLiftStop()!=INDEX_NONE) return TEXT("Castle lift  /  Bridges");
  if(Inn.busy())return {};
  const int32 Here=InnTarget();
  if(Here==StagStay::Desk)return Inn.booked()?TEXT("Speak to innkeeper"):TEXT("Rent a room");
@@ -2001,7 +2001,8 @@ void ACryptHero::ChooseLiftStop(int32 Index)
   return;
  }
  const FVector Arrival=Hit.ImpactPoint+FVector(0,0,GetCapsuleComponent()->GetScaledCapsuleHalfHeight()+6.);
- const FRotator Facing(0.,Index==0?81.:180.,0.);
+ const bool bBridgeStop=Stop.z==RavenCitadel::Inner::Walk || Stop.z==RavenCitadel::Walk;
+ const FRotator Facing(0.,bBridgeStop?-90.:(Index==0?81.:180.),0.);
  if(!ClearHeroCapsule(this,Arrival) || !TeleportTo(Arrival,Facing,false,false))
  {
   AppendEvent(TEXT("The lift landing is blocked."));
@@ -2018,6 +2019,7 @@ void ACryptHero::ChooseLiftStop(int32 Index)
  TickUndercroft();
  UpdateChart();
  AppendEvent(FString(TEXT("Ravenshollow / "))+UTF8_TO_TCHAR(Stop.name));
+ if(bBridgeStop)AppendEvent(TEXT("Go west through the door, then turn left to the bridge."));
  if(Index==0)AppendEvent(TEXT("Go around the stone rail and down the prison stairs."));
 }
 
