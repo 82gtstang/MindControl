@@ -20,7 +20,7 @@ scene=bpy.context.scene
 palette=dict(stone='c9b698',trim='e9d5ac',shade='a28b72',tile='d7c9b9',marble='f1dfc6',coal='413936',oak='7d4928',wood='ad7040',dark='4d2c21',gold='efb64b',brass='b07633',blue='174493',navy='102856',sky='559ce1',iron='3b424c',steel='a0afbd',linen='ffedcb',red='a32e30',green='427537',leaf='83a64b',wine='701838',amber='ffa73a',flame='ffb527',glass='8ed8ff',white='fff8e9',black='1e1b20',clay='b76138',bread='e4a64f')
 sys.path.insert(0,str(base))
 import court_finishes as finish
-import object_index
+import object_index,prop_refine
 def srgb(m):
     h=palette.get(m,m.lstrip('#'))
     return tuple(bytes.fromhex(h))
@@ -72,7 +72,8 @@ colliders=[]
 def group(name):
     global g
     g=groups[name]
-def poly(m,verts,faces):
+def poly(m,verts,faces,shape=None):
+    if not wagon and shape:prop_refine.mark(verts,faces,shape)
     if not wagon:object_index.record(g,verts,faces,m)
     v,f,c=g
     start=len(v)
@@ -89,7 +90,7 @@ def box(m,x,y,z,w,d,h,yaw=0,pitch=0,roll=0):
         rot=Euler((radians(roll),radians(pitch),radians(yaw)),'XYZ').to_matrix()
         verts=[tuple(loc+rot@Vector(p)) for p in verts]
     else:verts=[(x+u,y+v,z+s) for u,v,s in verts]
-    poly(m,verts,[(3,2,1,0),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)])
+    poly(m,verts,[(3,2,1,0),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)],('box',w,d,h))
 def circles(m,A,B,r,n,rt):
     line=B-A
     if line.length<1e-6:return
@@ -98,7 +99,7 @@ def circles(m,A,B,r,n,rt):
     v=line.cross(u)
     sun=[u*cos(i*2*pi/n)+v*sin(i*2*pi/n) for i in range(n)]
     pts=[tuple(A+t*r) for t in sun]+[tuple(B+t*max(.00015,rt)) for t in sun]
-    poly(m,pts,[tuple(reversed(range(n))),tuple(range(n,2*n))]+[(i,(i+1)%n,n+(i+1)%n,n+i) for i in range(n)])
+    poly(m,pts,[tuple(reversed(range(n))),tuple(range(n,2*n))]+[(i,(i+1)%n,n+(i+1)%n,n+i) for i in range(n)],('rod',A,B,r,n,rt))
 def rod(m,a,b,radius,n=6,rt=None):
     circles(m,Vector(a),Vector(b),radius,n,rt if rt is not None else radius)
 def cyl(m,x,y,z,radius,height,n=10,rt=None):
@@ -120,7 +121,7 @@ def ball(m,x,y,z,rx,ry,rz,n=8,rings=4):
             fs.append((t+i,t+k,t+k+n,t+i+n))
         t=1+n*(rings-2)
         fs.append((t+i,t+k,len(vs)-1))
-    poly(m,vs,fs)
+    poly(m,vs,fs,('ball',x,y,z,rx,ry,rz,n,rings))
 def block(x,y,z,width,depth,height,pitch=0):
     assert min(width,depth,height)>0
     if wagon:
@@ -154,6 +155,7 @@ else:
         level=16
         loadpart("high_carving.py")
         object_index.split(globals(),16)
+        prop_refine.refine(groups,palette,16)
         finish.dress(groups,palette,16)
         lamps=finish.sources(groups,16)
     verts={}
@@ -167,6 +169,7 @@ else:
         for m in slots:mesh.materials.append(mat(m))
         mesh.polygons.foreach_set('material_index',[slots[m] for m in ms])
         mesh.update()
+        smooth=prop_refine.normals(name,mesh) if not wagon else None
         mesh.calc_loop_triangles()
         obj=bpy.data.objects.new(name,mesh)
         section=name.split(' | ')[0].split(' / ')[0]
@@ -187,17 +190,22 @@ else:
             col=srgb(m)+(255 if m=='flame' else (104 if m in ('glass','amber') else (42 if m=='sky' else (188 if m in ('steel','brass','iron','gold','tire','rim') else 0))),)
             if not wagon:col=srgb(m)+(finish.treatment(m),)
             nx,ny,nz=tri.normal
-            for idx in tri.vertices:
+            uvplane=prop_refine.projection(nx,ny,nz)
+            for loop,idx in zip(tri.loops,tri.vertices):
+                if smooth is not None:
+                    i=3*loop
+                    nx,ny,nz=smooth[i],smooth[i+1],smooth[i+2]
+                    if nx*nx+ny*ny+nz*nz<.99:nx,ny,nz=tri.normal
                 x,y,z=vs[idx]
                 # Both axes conventions switch handedness once for Unreal.
                 key=((-x*100,y*100,z*100,-nx,ny,nz,*col) if wagon else
-                     (-y*100,-x*100,z*100,-ny,-nx,nz,*col))
+                     (-y*100,-x*100,z*100,-ny,-nx,nz,*col,uvplane))
                 indices.append(verts.setdefault(key,len(verts)))
     with binary.open('wb') as f:
         f.write(struct.pack('<4sIII',b'RH01',len(verts),len(indices)//3,len(colliders)))
         if wagon:
             for v in verts:f.write(struct.pack('<6f4B',*v))
-        else:finish.write_vertices(f,verts,indices,lamps,True)
+        else:finish.write_vertices(f,prop_refine.stream(verts),indices,lamps,True)
         f.write(struct.pack('<%dI'%len(indices),*indices))
         for c in colliders:f.write(struct.pack('<7f',*c))
     print(binary.name,len(groups),'objects',len(verts),'vertices',len(indices)//3,'triangles',len(colliders),'colliders',flush=True)

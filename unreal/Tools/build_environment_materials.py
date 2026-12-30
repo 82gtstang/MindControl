@@ -127,7 +127,7 @@ return float3(TINT) * (Texture2DSample(Stone, StoneSampler, coordinates.yz).rgb 
     MATERIALS.recompile_material(asset)
 
 
-def crown_hall_material():
+def crown_hall_material(stone, surfaces):
     # Match tools/crown_hall/court_finishes.py. New finishes share one
     # mobile section. The existing wagon still uses the legacy surface codes.
     folder = DESTINATION + "/Medieval"
@@ -142,16 +142,13 @@ def crown_hall_material():
     asset.set_editor_property("two_sided", True)
     tint = node(asset, unreal.MaterialExpressionVertexColor)
     coord = node(asset, unreal.MaterialExpressionTextureCoordinate)
-    grain = node(asset, unreal.MaterialExpressionTextureSample)
-    grain.set_editor_property("texture", ASSETS.load_asset(f"{DESTINATION}/T_FordGrit"))
-    grain.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
-    connect(coord, "", grain, "")
     clock = node(asset, unreal.MaterialExpressionTime)
 
     def surface(prop, code, scalar=False, **ports):
         expr = node(asset, unreal.MaterialExpressionCustom)
         kind = unreal.CustomMaterialOutputType
-        expr.set_editor_property("output_type", kind.CMOT_FLOAT1 if scalar else kind.CMOT_FLOAT3)
+        result_type = kind.CMOT_FLOAT1 if scalar else kind.CMOT_FLOAT3
+        expr.set_editor_property("output_type", kind.CMOT_FLOAT4 if prop is None else result_type)
         pins = []
         for key in ports:
             pin = unreal.CustomInput()
@@ -161,50 +158,93 @@ def crown_hall_material():
         expr.set_editor_property("code", code)
         for key, (src, channel) in ports.items():
             connect(src, channel, expr, key)
-        output(expr, "", prop)
+        if prop is not None:
+            output(expr, "", prop)
+        return expr
 
-    details = node(asset, unreal.MaterialExpressionTextureObject)
-    details.set_editor_property("texture", ASSETS.load_asset(f"{DESTINATION}/T_FordGrit"))
-    details.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
-    surface(unreal.MaterialProperty.MP_BASE_COLOR, """
-// The alpha channel is constant across each triangle, even on the tiny trim.
-float k = floor(Kind * 255.0 + 0.5);
-float timber = 1.0 - step(1.0, abs(k - 56.0));
-float wall = 1.0 - step(1.0, abs(k - 24.0));
-float cloth = (k == 72.0 || k == 86.0) ? 1.0 : 0.0;
-float stone = (k == 8.0 || k == 24.0) ? 1.0 : 0.0;
-float2 at = Coord * (1.76 + cloth * 5.5);
-at = lerp(at, Coord * float2(0.45, 5.2) + Grain.b * 0.026, timber);
-// Mask A contains staggered courses. Stretch it to blocks of approx 1 x 0.43 m.
-at = lerp(at, Coord * float2(0.175, 0.376), wall);
-float4 texel = Texture2DSample(PackedStone, PackedStoneSampler, at);
-float tone = .83 + .30 * Grain.r + .06 * Grain.b;
-tone = lerp(tone, .58 + .54 * Grain.r + .26 * Grain.b + .14 * texel.r, stone);
-tone *= lerp(1., .48 + .89 * texel.a, wall);
-tone = lerp(tone, .47 + .53 * texel.r + .53 * texel.b, timber);
-tone = lerp(tone, .56 + .47 * texel.r + .31 * Grain.b + .09 * Grain.r, cloth);
-float vein = abs(Grain.b + texel.b * .205 - .61);
-float marble = .84 + .31 * Grain.r - .215 * (1.0 - smoothstep(.002, .024, vein));
-return Paint.rgb * (k == 142.0 ? marble : tone);
-""", Paint=(tint, ""), Kind=(tint, "A"), Grain=(grain, "RGB"), Coord=(coord, ""),
-            PackedStone=(details, ""))
+    def source(tile, sampler=unreal.MaterialSamplerType.SAMPLERTYPE_MASKS):
+        obj = node(asset, unreal.MaterialExpressionTextureObject)
+        obj.set_editor_property("texture", tile)
+        obj.set_editor_property("sampler_type", sampler)
+        return obj, ""
+
+    wood, cloth, rock, trim = surfaces
+    # Use one shared calculation for tangent relief, albedo and roughness.
+    # Mip-dependent samples stay outside the finish branches for mobile GPUs.
+    finish = surface(None, """
+float k = floor(Kind * 255.0 + .5);
+bool metal = k == 188. || k == 200.;
+// All repeat counts are integral in a 12 m span. Adjacent undercroft
+// sections can use small local UVs without introducing a seam.
+float2 span = Coord / 12.;
+float4 oak = Texture2DSample(Timber, TimberSampler, span*float2(9.,22.));
+float4 weave = Texture2DSample(Fabric, FabricSampler, span*73.);
+float4 rock = Texture2DSample(Limestone, LimestoneSampler, span*10.);
+float4 decor = Texture2DSample(Ornament, OrnamentSampler, span*(metal ? 38. : 7.));
+// The project's CC0 stone_wall photograph has 1024 texels per side.
+// Sample neighbours two texels away to follow the photographed joints.
+float2 wall = span * float2(5., -5.);
+float3 lum = float3(.27, .64, .09);
+float l = dot(Texture2DSample(Ashlar, AshlarSampler, wall).rgb, lum);
+float u = dot(Texture2DSample(Ashlar, AshlarSampler, wall + float2(.001953125, 0.)).rgb, lum);
+float v = dot(Texture2DSample(Ashlar, AshlarSampler, wall - float2(0., .001953125)).rgb, lum);
+float2 n = (rock.rg*2.-1.)*.13;
+float tone = .905+.19*rock.b;
+float rough = .674+.24*(rock.a-.75);
+if(k == 8. || k == 9. || k == 24. || k == 25.) {
+    n = (rock.rg*2.-1.)*.92;
+    tone = .219 + 1.51*rock.b;
+    rough = rock.a;
+    if(k == 24. || k == 25.) {
+        n = n*.67 + clamp(float2(l-u, l-v)*2.46, -.59, .59);
+        tone = (.136 + 1.57*l/(.167+l)) * (.69+.57*rock.b);
+        rough += .116*(.28-l);
+    }
+} else if(k == 56.) {
+    n = (oak.rg*2.-1.)*float2(.43,.81);
+    tone = (.245 + 1.41*oak.b)*(.87+.25*decor.b);
+    rough = oak.a;
+} else if(k == 72. || k == 86.) {
+    n = (weave.rg*2.-1.)*.82;
+    tone = (.45+1.13*weave.b)*(.84+.30*decor.b);
+    rough = weave.a;
+} else if(k == 142.) {
+    n = (decor.rg*2.-1.)*.184;
+    tone = .218 + 1.51*decor.b;
+    rough = .14+.47*decor.a;
+} else if(metal) {
+    n = (decor.rg*2.-1.)*(k == 188. ? .44 : .87);
+    tone = .81+.344*decor.b;
+    rough = decor.a + (k == 188. ? -.045 : .117);
+} else if(k == 42. || k == 104. || k == 122. || k == 255.) {
+    n = (decor.rg*2.-1.)*.11;
+    tone = 1.;
+    rough = .169+.08*decor.a;
+}
+return float4(n, tone, clamp(rough,.14,.96));
+""", Kind=(tint, "A"), Coord=(coord, ""), Timber=source(wood), Fabric=source(cloth),
+                     Limestone=source(rock), Ornament=source(trim),
+                     Ashlar=source(stone, unreal.MaterialSamplerType.SAMPLERTYPE_COLOR))
+    surface(unreal.MaterialProperty.MP_BASE_COLOR,
+            "return saturate(Paint.rgb * Detail.z);", Paint=(tint, ""), Detail=(finish, ""))
+    surface(unreal.MaterialProperty.MP_NORMAL, """
+float2 xy = Detail.xy;
+return normalize(float3(xy, sqrt(max(.05,1.-dot(xy,xy)))));
+""", Detail=(finish, ""))
     surface(unreal.MaterialProperty.MP_EMISSIVE_COLOR, """
 float k = floor(Kind * 255.0 + 0.5);
 float fire = 2.85 + .42 * sin(Tick * 10.) + .18 * sin(Tick * 19.);
-float light = k == 255. ? fire : k == 122. ? 1.42 : k == 104. ? .72 : k == 42. ? .28 : 0.;
-return Paint.rgb * (light + .065);
-""", Paint=(tint, ""), Kind=(tint, "A"), Tick=(clock, ""))
+float light = k == 255. ? fire : k == 122. ? 1.42 : k == 104. ? .72 : k == 42. ? .28 : .018;
+// The cave generator bakes local bounce into its stone vertex colours.
+if(k == 9. || k == 25.) light += .13*Detail.z;
+return Paint.rgb * light;
+""", Paint=(tint, ""), Kind=(tint, "A"), Tick=(clock, ""), Detail=(finish, ""))
     surface(unreal.MaterialProperty.MP_METALLIC, """
 float k = floor(Kind * 255.0 + 0.5);
-return k == 188. ? .56 : k == 200. ? .72 : 0.;
+return k == 188. ? .71 : k == 200. ? .76 : 0.;
 """, scalar=True, Kind=(tint, "A"))
-    surface(unreal.MaterialProperty.MP_ROUGHNESS, """
-float k = floor(Kind * 255.0 + 0.5);
-float r = k == 188. ? .31 : k == 200. ? .36 : k == 142. ? .32 :
-          k == 56. ? .455 : (k == 72. || k == 86.) ? .835 :
-          (k == 42. || k == 104. || k == 122.) ? .22 : .74;
-return r + .095 * (Grain.r - .5);
-""", scalar=True, Kind=(tint, "A"), Grain=(grain, "RGB"))
+    surface(unreal.MaterialProperty.MP_ROUGHNESS,
+            "return Detail.w;", scalar=True, Detail=(finish, ""))
     MATERIALS.recompile_material(asset)
     if not ASSETS.save_loaded_asset(asset, only_if_is_dirty=False):
         raise RuntimeError("Could not save Crown Hall material")
@@ -271,7 +311,8 @@ with TemporaryDirectory() as directory:
     frontier = runpy.run_path(str(Path(__file__).with_name("frontier_ground.py")))
     frontier["build"](unreal, DESTINATION, node, connect, output, grass, grass_normal, dirt)
     fleet_material()
-    crown_hall_material()
+    finishes = runpy.run_path(str(Path(__file__).with_name("raven_finishes.py")))
+    crown_hall_material(stone, finishes["build"](unreal, directory, DESTINATION))
     satchel_task = unreal.AssetImportTask()
     satchel_task.filename = str(Path(__file__).resolve().parents[1] / "Art" / "T_Satchel.png")
     satchel_task.destination_path = DESTINATION

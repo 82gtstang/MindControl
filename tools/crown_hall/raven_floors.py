@@ -56,6 +56,11 @@ def setup():
         obj.rotation_euler=(-Vector(loc)).to_track_quat('-Z','Y').to_euler()
     finish.studio_lights(sc,level,lamps)
     size=[21,24,21,21,21,21,46,60,36,32,28,52,73,54,52][level-1]
+    from central_plan import plan
+    spec=plan(level)
+    sc['Original centre (m)']=tuple(2*t for t in spec.core)
+    sc['New centre (m)']=tuple(2*t for t in spec.outer)
+    size=max(size,2.58*max(spec.outer))
     aim=1 if level<=11 else 3
     sc.camera=camera(label+' | Plan',(0,-size,size*1.32),(0,0,aim),size)
     if level==12:
@@ -93,6 +98,7 @@ def export():
         mesh=bpy.data.meshes.new(label[:2]+' '+name)
         mesh.from_pydata(vs,[],fs)
         mesh.update()
+        smooth=prop_refine.normals(name,mesh)
         mesh.calc_loop_triangles()
         lut={m:srgb(m)+(finish.treatment(m),) for m in dict.fromkeys(ms)}
         if not stage:
@@ -101,9 +107,14 @@ def export():
                 nx,ny,nz=tri.normal
                 if nx*nx+ny*ny+nz*nz<.99:continue
                 col=lut[ms[tri.polygon_index]]
-                for k in tri.vertices:
+                uvplane=prop_refine.projection(nx,ny,nz)
+                for loop,k in zip(tri.loops,tri.vertices):
+                    if smooth is not None:
+                        i=3*loop
+                        nx,ny,nz=smooth[i],smooth[i+1],smooth[i+2]
+                        if nx*nx+ny*ny+nz*nz<.99:nx,ny,nz=tri.normal
                     x,y,z=vs[k]
-                    key=(y*100,x*100,z*100,ny,nx,nz,*col)
+                    key=(y*100,x*100,z*100,ny,nx,nz,*col,uvplane)
                     indices.append(vertices.setdefault(key,len(vertices)))
             stats[name]=len(fs)
         if not studio:
@@ -136,7 +147,7 @@ def export():
     target=out/f'Floor{level:02}.bin'
     with target.open('wb') as f:
         f.write(struct.pack('<4sIII',b'RH01',len(vertices),len(indices)//3,len(colliders)))
-        finish.write_vertices(f,vertices,indices,lamps)
+        finish.write_vertices(f,prop_refine.stream(vertices),indices,lamps)
         f.write(struct.pack('<%dI'%len(indices),*indices))
         # Base Crown Hall maps both axes negative. Reverse both centre coordinates
         # only. Floor tools supply pitch in the final UE convention.
@@ -168,6 +179,7 @@ for level in floors:
     if level>=13:module('crown_stairs')
     if level==12:module('high_carving')
     object_index.split(globals(),level)
+    prop_refine.refine(groups,palette,level)
     finish.dress(groups,palette,level)
     lamps=finish.sources(groups,level)
     export()

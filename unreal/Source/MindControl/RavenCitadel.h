@@ -7,6 +7,7 @@
 #include "RavenCitadelPlan.h"
 #include "RavenKeepPlan.h"
 #include "CrownHall.h"
+#include "RavenPhotos.h"
 
 namespace RavenCitadel
 {
@@ -89,21 +90,22 @@ inline bool Spawn(UWorld* world,FVector centre,UMaterialInterface* stone,UMateri
  };
  // Stairs-only rooms 03-06 lie between the entrance and lower keep.
  // Offsets come from the gameplay plan, so fast travel and climbing agree.
- unsigned roomMask=0,ascentMask=0;
+ unsigned roomMask=0,ascentMask=0,galleryMask=0;
  bool furnishedCourt=false;
  for(int32 level=1;level<=15;++level)
  {
   const double baseZ=level<=2?LiftStops[level-1].z:
                      level<=6?(level-2)*RavenKeep::Storey:LiftStops[level-5].z;
   const FString assetPath=FString::Printf(TEXT("CrownHall/Floor%02d.bin"),level);
-  const float range=level==13?38000.f:level>=12?12500.f:level>=7?6400.f:3400.f;
+  const float range=level==13?38000.f:level>=12?12500.f:level>=7?15600.f:9200.f;
   if(!BlenderScenery::Spawn(fort,root,*assetPath,FVector(0.,0.,baseZ),range,BlenderScenery::Kind::Interior))
    continue;
   if(level>=2 && level<=6)roomMask|=1u<<(level-2);
+  if(level>=7 && level<=11)galleryMask|=1u<<(level-7);
   if(level==12)furnishedCourt=true;
   if(level>=13)ascentMask|=1u<<(level-13);
  }
- Build(add,ascentMask,furnishedCourt);
+ Build(add,ascentMask,furnishedCourt,galleryMask);
  RavenKeep::Build(add,true,roomMask);
  CrownHall::Spawn(fort,root);
  for(auto* group:parts)
@@ -112,6 +114,7 @@ inline bool Spawn(UWorld* world,FVector centre,UMaterialInterface* stone,UMateri
   group->RegisterComponent();
   group->BuildTreeIfOutdated(true,true);
  }
+ RavenPhotos::Start(world,centre);
  return true;
 }
 }

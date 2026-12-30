@@ -227,6 +227,7 @@ template<class Emit> inline void Build(Emit emit)
    box(F::Trim,side*206.,y,z-35.,z+378.,26.,42.);
    box(F::Trim,side*195.,y,z+266.,z+313.,48.,60.);
    box(F::Trim,side*186.,y,z+312.,z+362.,71.,65.);
+   if(side>0.)box(F::Vault,0.,y,z+254.,z+363.,414.,44.);
    if(rib<2 && side<0.) torch(-182.,y,z+207.,-18.,0.);
    if(rib>=2)
    {

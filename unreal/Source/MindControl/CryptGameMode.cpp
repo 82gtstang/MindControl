@@ -127,7 +127,7 @@ namespace
    FMath::Max(TownGround,TownRoad),RuinGround));
   // Flatten the castle island and carve a continuous square moat into actual terrain.
   const double CR=CryptWorld::CastleRadius(X,Y);
-  const double Blend=1.-FMath::SmoothStep(2100.,2850.,CR);
+  const double Blend=1.-FMath::SmoothStep(2835.,3190.,CR);
   Height=FMath::Lerp(Height,-20.f,static_cast<float>(Blend));
   const double Trench=FMath::SmoothStep(1320.,1380.,CR)*(1.-FMath::SmoothStep(1940.,2040.,CR));
   Height=FMath::Lerp(Height,-470.f,static_cast<float>(Trench));
@@ -260,7 +260,7 @@ namespace
   for(float Y:{-69390.f,-68600.f,float(RavenMouth::End),float(RavenMouth::Lip),float(RavenMouth::Start),-64500.f})
    Northings.AddUnique(Y);
   // Include precise moat banks and the keep basement cutout in the terrain grid.
-  for(float Offset=-2100;Offset<=2100;Offset+=100)
+  for(float Offset=-2900;Offset<=2900;Offset+=100)
   {
    Eastings.AddUnique(static_cast<float>(CryptWorld::Castle.X)+Offset);
    Northings.AddUnique(Offset);
@@ -1568,7 +1568,11 @@ void ACryptGameMode::BeginPlay()
  // Curtain walls, leaving a single guarded western gateway.
  for(float Side:{-1.f,1.f})
  {
-  Masonry(FVector(0,Side*1200,330),FVector(2400,135,700));
+  // The old curtain wall now sits inside the two lower cross halls.
+  // Keep piers, a stone lintel, and two 4 m clear aisles on both floors.
+  for(float Along:{-890.f,0.f,890.f})
+   Masonry(FVector(Along,Side*1200,330),FVector(Along==0.f?360.f:620.f,135,700));
+  for(float Z:{308.f,662.f}) Masonry(FVector(0,Side*1200,Z),FVector(2400,135,64));
   Masonry(FVector(0,Side*1200,685),FVector(2400,180,35));
   for(int32 I=-10;I<=10;I++)
    Masonry(FVector(I*110,Side*1200,750),FVector(60,165,110));
@@ -1662,7 +1666,9 @@ void ACryptGameMode::BeginPlay()
  for(float Side:{-1.f,1.f})
  {
   Masonry(FVector(Side*750,0,-190),FVector(45,1400,380));
-  Masonry(FVector(0,Side*700,-190),FVector(1500,45,380));
+  // The gaol stair already has carved cheeks. Leave both cellar aisles open.
+  if(bUpperKeep) Masonry(FVector(0,Side*700,-45),FVector(1500,45,90));
+  else Masonry(FVector(0,Side*700,-190),FVector(1500,45,380));
  }
  StairFlight(FVector(PassagePlan::StairX,PassagePlan::StairBottom,-PassagePlan::Drop),
              FVector(PassagePlan::StairX,PassagePlan::StairTop,-2),PassagePlan::StairWidth,24);
@@ -1751,20 +1757,20 @@ void ACryptGameMode::BeginPlay()
    TArray<FVector2D> UV;
    TArray<int32> Faces;
    TArray<FLinearColor> Depth;
+   // Keep water in the exposed forecourt and out of the expanded cellar.
    for(double Radius:{1320.,1380.,1560.,1770.,1940.,2040.})
    {
     const int32 Base=V.Num();
-    for(int32 Corner=0;Corner<4;++Corner)
+    for(int32 Corner=0;Corner<2;++Corner)
     {
-     const double X=(Corner==0 || Corner==3)?-Radius:Radius;
-     const double Y=Corner<2?-Radius:Radius;
+     const double X=-Radius;
+     const double Y=Corner==0?-415.:415.;
      V.Add(CastleCenter+FVector(X,Y,CryptWorld::MoatSurface));
      N.Add(FVector::UpVector);
      UV.Emplace(X/800.,Y/800.);
      Depth.Emplace(0.f,(Radius<1380. || Radius>1940.) ? 0.f : 1.f,0.f,1.f);
-     if(Base==0) continue;
-     const int32 A=Base+Corner,B=Base+(Corner+1)%4;
-     Faces.Append({A-4,B-4,A,A,B-4,B});
+     if(Base==0 || Corner!=0) continue;
+     Faces.Append({Base-2,Base-1,Base,Base,Base-1,Base+1});
     }
    }
    Moat->CreateMeshSection_LinearColor(0,V,Faces,N,UV,Depth,{},false);

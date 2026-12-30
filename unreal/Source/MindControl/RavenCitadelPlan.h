@@ -60,7 +60,7 @@ inline constexpr double FlightX(int i)
 }
 
 template<class Emit>
-inline void Build(Emit emit,bool palace=false)
+inline void Build(Emit emit,bool palace=false,unsigned galleryMask=0)
 {
  using F=Finish;
  const double parapetHeight=palace?16.:110.;
@@ -323,6 +323,12 @@ inline void Build(Emit emit,bool palace=false)
     parapet(-span,-HighStairs::Half);
     parapet(HighStairs::Half,span);
    }
+   else if(!palace && !end && (galleryMask & (1u<<(TierIndex(hall.from)+1))))
+   {
+    // Doors through the outer edge of the original setback. Both sides
+    // beyond the gate are on the new stepped-on slab at the same height.
+    parapet(-span,-180.);parapet(180.,span);
+   }
    else parapet(-span,span);
    wall(F::Stone,0,2*span,80.,top-215.,top-36.,-30.);
    wall(F::Trim,0,2*span+80.,128.,top-105.,top-48.,-20.);
@@ -336,7 +342,9 @@ inline void Build(Emit emit,bool palace=false)
    const double sill=palace?16.:137.;
    if(!hall.from)
    {
-    wall(F::Stone,0,2*span,80.,z,z+sill,-30.);
+    if(!palace && (galleryMask&1u) && end)
+     for(double sign:{-1.,1.}) wall(F::Stone,sign*(span+180.)*.5,span-180.,80.,z,z+sill,-30.);
+    else wall(F::Stone,0,2*span,80.,z,z+sill,-30.);
     // Three stepped courses transfer the outer walls to the island piers.
     for(int i=0;i<3;++i)
      wall(F::Trim,0,2*span-134.*i,277.+91.*i,z-115.-i*96.,z-15.-i*96.,-95.-i*167.);
@@ -463,10 +471,10 @@ inline constexpr Footing Foundations[]={
 inline constexpr double WingGallery=Walk+2420.;
 
 template<class Emit>
-inline void Build(Emit emit,unsigned ascentMask=0,bool furnishedCourt=false)
+inline void Build(Emit emit,unsigned ascentMask=0,bool furnishedCourt=false,unsigned galleryMask=0)
 {
  using F=Finish;
- Inner::Build(emit);
+ Inner::Build(emit,false,galleryMask);
  Inner::Build([&](Part p)
  {
   p.x*=Scale;p.y*=Scale;p.z*=Scale;

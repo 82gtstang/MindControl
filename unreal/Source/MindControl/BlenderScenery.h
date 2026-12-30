@@ -21,6 +21,30 @@ struct Vertex { float x,y,z,nx,ny,nz; uint8 r,g,b,kind; };
 struct CollisionBox { float x,y,z,dx,dy,dz,pitch; };
 static_assert(sizeof(Header)==16 && sizeof(Vertex)==28 && sizeof(CollisionBox)==28);
 
+// M_CrownHall uses metres on both procedural cave walls and RH01 meshes.
+// Keep V vertical on walls and project relief onto the actual shaded face.
+// The handedness changes across opposite faces with the same projection.
+inline void FinishFrame(const FVector& point,const FVector& normal,uint8 axis,
+                        FVector2D& uv,FProcMeshTangent& tangent)
+{
+ const FVector u=axis==0?FVector::RightVector:FVector::ForwardVector;
+ const FVector v=axis==2?FVector::RightVector:FVector::UpVector;
+ FVector x=FVector::CrossProduct(v,normal);
+ if(FVector::DotProduct(x,u)<0.) x=-x;
+ if(!x.Normalize()) x=(u-normal*FVector::DotProduct(normal,u)).GetSafeNormal();
+ const bool flip=FVector::DotProduct(FVector::CrossProduct(normal,x),v)<0.;
+ tangent=FProcMeshTangent(x,flip);
+ uv=FVector2D((axis==0?point.Y:point.X)*.01,(axis==2?point.Y:point.Z)*.01);
+}
+
+inline uint8 FinishAxis(const FVector& face)
+{
+ const double a=FMath::Abs(face.X),b=FMath::Abs(face.Y),c=FMath::Abs(face.Z);
+ const double eps=.0001*face.Size();
+ if(c+eps>=FMath::Max(a,b)) return 2;
+ return a+eps>=b?0:1;
+}
+
 inline bool Spawn(AActor* owner,USceneComponent* root,const TCHAR* asset,const FVector& offset,
                   float cullDistance,Kind kind)
 {
@@ -72,11 +96,6 @@ inline bool Spawn(AActor* owner,USceneComponent* root,const TCHAR* asset,const F
     return fail(TEXT("invalid vertex or normal"));
    positions.Add(point);
    normals.Add(normal);
-   const FVector axis=FMath::Abs(normal.Z)>.91?FVector::RightVector:FVector::UpVector;
-   tangents.Emplace(FVector::CrossProduct(axis,normal).GetSafeNormal(),false);
-   // Dominant-axis UVs give both floors and vertical stonework a grain.
-   if(FMath::Abs(normal.Z)>.67) uvs.Emplace(point.X/210.,point.Y/210.);
-   else uvs.Emplace((FMath::Abs(normal.X)>FMath::Abs(normal.Y)?point.Y:point.X)/210.,point.Z/210.);
    // VertexColor expects linear RGB. Alpha selects the surface treatment.
    colors.Add(FLinearColor::FromSRGBColor(FColor(v.r,v.g,v.b,v.kind)));
   }
@@ -87,6 +106,67 @@ inline bool Spawn(AActor* owner,USceneComponent* root,const TCHAR* asset,const F
  if(source->IsError()) return fail(TEXT("unreadable triangle list"));
  for(const int32 index:indices)
   if(index<0 || index>=count) return fail(TEXT("invalid triangle index"));
+ {
+  // The exporter splits vertices at projection boundaries. Find connected
+  // charts before choosing an axis, since quantized 45-degree faces may
+  // otherwise disagree when two runs of triangles meet at the far edge.
+  TArray<int32> links;
+  links.Init(-1,count);
+  const auto rootIndex=[&links](int32 i)
+  {
+   while(links[i]>=0)
+   {
+    if(links[links[i]]>=0) links[i]=links[links[i]];
+    i=links[i];
+   }
+   return i;
+  };
+  const auto merge=[&links,&rootIndex](int32 a,int32 b)
+  {
+   a=rootIndex(a);
+   b=rootIndex(b);
+   if(a==b)return;
+   if(links[b]<links[a])Swap(a,b);
+   links[a]+=links[b];
+   links[b]=a;
+  };
+  for(int32 i=0;i<indices.Num();i+=3)
+  {
+   merge(indices[i],indices[i+1]);
+   merge(indices[i],indices[i+2]);
+  }
+  TArray<uint8> planes;
+  planes.Init(3,count);
+  TArray<float> weights;
+  weights.Init(0.f,count);
+  for(int32 i=0;i<indices.Num();i+=3)
+  {
+   const int32 a=indices[i],b=indices[i+1],c=indices[i+2];
+   const int32 chart=rootIndex(a);
+   const FVector face=FVector::CrossProduct(positions[b]-positions[a],positions[c]-positions[a]);
+   const float area=static_cast<float>(face.SizeSquared());
+   if(area>weights[chart])
+   {
+    planes[chart]=FinishAxis(face);
+    weights[chart]=area;
+   }
+  }
+  weights.Empty();
+  for(int32 i=0;i<count;++i)
+  {
+   const int32 chart=rootIndex(i);
+   FVector2D uv;
+   FProcMeshTangent tangent;
+   FinishFrame(positions[i],normals[i],planes[chart],uv,tangent);
+   // The shader repeats every 12 m. Preserve sub-centimetre detail on
+   // small props hundreds of metres from the lift, even with half UVs.
+   const FVector& pivot=positions[chart];
+   uv.X-=12.*FMath::RoundToDouble((planes[chart]==0?pivot.Y:pivot.X)/1200.);
+   uv.Y-=12.*FMath::RoundToDouble((planes[chart]==2?pivot.Y:pivot.Z)/1200.);
+   uvs.Add(uv);
+   tangents.Add(tangent);
+  }
+ }
  TArray<CollisionBox> boxes;
  boxes.SetNumUninitialized(static_cast<int32>(h.boxes));
  source->Serialize(boxes.GetData(),int64(boxes.Num())*28);

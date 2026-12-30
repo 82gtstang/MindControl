@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Eldenreach • Castle Ravenhollow • 368 modeled items and 16 interiors • Android test
+run-name: Eldenreach • Expanded Ravenhollow halls and prison escape • Game PNGs and Android test
 on:
   workflow_dispatch:
     inputs:
@@ -45,7 +45,7 @@ jobs:
           /tmp/raven-town
           g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/ravenshollow/citadel.cpp -o /tmp/raven-citadel
           /tmp/raven-citadel
-          for source in ravenshollow/prison ravenshollow/cave mobile/raven; do
+          for source in ravenshollow/prison ravenshollow/cave ravenshollow/karst mobile/raven; do
             g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Itests/mobile -Iunreal/Source/MindControl "tests/$source.cpp" -o /tmp/raven-escape
             /tmp/raven-escape
           done
@@ -62,6 +62,7 @@ jobs:
           python3 tests/ravenshollow/canal.py
           python3 tests/ravenshollow/sea.py
           python3 unreal/Tools/ford_ground.py
+          python3 unreal/Tools/raven_finishes.py
       - name: Test Red Maggie's roadside encounter
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -Iunreal/Source/MindControl tests/ambush/test.cpp -o /tmp/red-ambush
@@ -495,7 +496,7 @@ jobs:
           $process = Start-Process -FilePath $editor -ArgumentList $arguments -PassThru
           # Wait for Unreal itself; Android tooling can leave a child process running.
           $process.WaitForExit()
-          $missing = @('M_Grass','M_CastleStone','M_Cobblestone','M_Dirt','M_River','M_Waterfall','M_FordGround','M_FrontierGround','T_FordGrit','T_FordRelief','M_RavenCanal','M_OpenSea','M_FleetLivery','T_RavenRippleField','T_RavenWind','T_Satchel','T_FantasyControls','T_MovementRing','T_MovementKnob','T_ActionRing','T_ActionKnob','M_MobileAtmosphereSky') | Where-Object {
+          $missing = @('M_Grass','M_CastleStone','M_Cobblestone','M_Dirt','M_River','M_Waterfall','M_FordGround','M_FrontierGround','T_FordGrit','T_FordRelief','T_RavenOak','T_RavenWeave','T_RavenStone','T_RavenOrnament','M_RavenCanal','M_OpenSea','M_FleetLivery','T_RavenRippleField','T_RavenWind','T_Satchel','T_FantasyControls','T_MovementRing','T_MovementKnob','T_ActionRing','T_ActionKnob','M_MobileAtmosphereSky') | Where-Object {
             !(Test-Path (Join-Path $materials "$_.uasset"))
           }
           if ($process.ExitCode -ne 0 -or $missing -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'MOBILE_SKY_MATERIAL_SUCCESS' -Quiet) -or !(Select-String -Path $log -Pattern 'FANTASY_CONTROLS_IMPORT_SUCCESS' -Quiet)) {
@@ -591,6 +592,20 @@ jobs:
           GILDED_CROWN_NATIVE_TEXTURES: '1'
           MC_CUP_INPUT: ${{ runner.temp }}/cup-${{ github.run_id }}-${{ github.run_attempt }}
         run: ./tools/import_gilded_crown.ps1
+      - name: Capture Ravenhollow game views
+        id: ravenviews
+        shell: powershell
+        continue-on-error: true
+        run: .\tools\capture_raven.ps1
+      - name: Save Ravenhollow game PNGs
+        if: ${{ always() && steps.ravenviews.outcome != 'skipped' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ravenhollow-Game-Photos
+          path: unreal/Saved/RavenPhotos/${{ github.run_id }}-${{ github.run_attempt }}-*.png
+          if-no-files-found: warn
+          compression-level: 0
       - name: Install verified MindControl startup artwork and Android launcher icon
         shell: powershell
         run: |
@@ -831,7 +846,7 @@ jobs:
             }
           }
           Write-Host 'Verified mobile meshes, walk clips and costume textures for all 50 residents and Crown fire.'
-          foreach ($asset in @('M_FordGround','M_FrontierGround','T_FordGrit','T_FordRelief','M_RavenCanal','M_OpenSea','M_FleetLivery','T_RavenRippleField','T_RavenWind')) {
+          foreach ($asset in @('M_FordGround','M_FrontierGround','T_FordGrit','T_FordRelief','T_RavenOak','T_RavenWeave','T_RavenStone','T_RavenOrnament','M_RavenCanal','M_OpenSea','M_FleetLivery','T_RavenRippleField','T_RavenWind')) {
             if (!(Test-Path "unreal\Saved\Cooked\Android*\MindControl\Content\Environment\MindControl\$asset.uasset")) {
               throw "Missing cooked water or ground asset $asset"
             }

@@ -83,4 +83,5 @@ def split(api,level):
         name=title(level,int(code[-2:]))
         if name in groups and groups[name][1]:count+=1
         else:raise ValueError('Unassigned item '+name)
+    exec(compile((root/'great_rooms.py').read_text(encoding='utf-8'),'great_rooms.py','exec'),dict(api,level=level))
     print('Catalog',level,count,'placed items',flush=True)

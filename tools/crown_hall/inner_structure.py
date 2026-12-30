@@ -116,7 +116,10 @@ def inner_shell(L):
         count=max(1,int((r-l)/2.12))
         for j in range(count):segment(l+(j+.5)*(r-l)/count,.99,1.12,.93,.76,T)
     for s in pair:
-        parapet(-X,X,s,False)
+        if ix:
+            parapet(-X,-1.8,s,False)
+            parapet(1.8,X,s,False)
+        else:parapet(-X,X,s,False)
         if ix==1 or (ix==4 and s>0):
             opening=(-3 if s<0 else 11) if ix==1 else 0
             span=2.13 if ix==1 else 2.

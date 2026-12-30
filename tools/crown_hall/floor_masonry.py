@@ -90,10 +90,10 @@ if level<=6:
     group('Existing | Coursed wall shell')
     if studio:
         for side in (-1,1):
-            box('shade',side*6.99,0,1.65,.38,14.7,3.30)
+            box('shade',side*6.99,0,3.12,.38,14.7,.36)
         box('shade',0,7.40,1.65,14.28,.32,3.30)
         for side in (-1,1):box('shade',side*4.34,-7.38,.40,5.64,.33,.8)
-    for wall in (-1,0,1):
+    for wall in (0,):
         group('Keep | '+['North','East','West'][wall]+' masonry and lamps')
         for row in range(8):
             h=.401
@@ -118,12 +118,14 @@ if level<=6:
         group('Keep | Recessed diamond windows')
         for s in (-1,1):
             for p in (-2.7,2.7):
-                box('sky',6.797*s,p,1.875,.04,1.46,1.21)
-                for dy in (-.74,0,.74):box('trim',s*6.751,p+dy,1.86,.095,.07,1.33)
-                for dz in (-.62,.62):box('trim',s*6.751,p,1.86+dz,.095,1.56,.09)
+                from central_plan import plan
+                offset=plan(level).outer[0]-.19
+                box('sky',offset*s,p,1.875,.04,1.46,1.21)
+                for dy in (-.74,0,.74):box('trim',s*(offset-.046),p+dy,1.86,.095,.07,1.33)
+                for dz in (-.62,.62):box('trim',s*(offset-.046),p,1.86+dz,.095,1.56,.09)
                 for k in range(4):
                     for j in range(3):
-                        x=s*6.765;y=p-.531+k*.355;z=1.86+(j-1)*.38
+                        x=s*(offset-.046);y=p-.531+k*.355;z=1.86+(j-1)*.38
                         for sy in (-1,1):
                             for sz in (-1,1):rod('brass',(x,y+sy*.177,z),(x,y,z+sz*.19),.009,4)
     if level==6:

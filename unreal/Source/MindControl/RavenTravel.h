@@ -16,8 +16,14 @@ inline bool KeepChart(double x,double y,double z)
 {
  if(z<0. || z>=RavenCitadel::First-100.) return false;
  const double dx=std::abs(x-RavenPlan::Castle.x),dy=std::abs(y);
- if(z<RavenCitadel::Inner::First) return dx<=1270. && dy<=1140.;
+ if(z<RavenCitadel::Inner::First) return dx<=2820. && dy<=2820.;
  if(dx<2180. && dy<2110.) return true;
+ for(int i=0;i<5;++i)
+ {
+  constexpr double halfX[]={4030.,2560.,2465.,2810.,2065.};
+  constexpr double halfY[]={5220.,3555.,3225.,3105.,2380.};
+  if(std::abs(z-RavenCitadel::LiftStops[2+i].z)<280. && dx<=halfX[i] && dy<=halfY[i]) return true;
+ }
  if(z>RavenCitadel::HighStairs::Roof && dx<=RavenCitadel::HighStairs::Half && y>=0. && y<=RavenCitadel::HighStairs::LastY)return true;
  return std::abs(z-RavenCitadel::Inner::Walk-96.)<300. &&
         x>=-18650. && x<=-4050. && y>=-11600. && y<=12000.;

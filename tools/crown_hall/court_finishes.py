@@ -31,7 +31,7 @@ def treatment(m):
     if m in ('ashlar','ashlarDark'):return 24
     if m in ('oak','wood','dark','chestnut','woodLine','ebony') or m.startswith('board_'):return 56
     if m in ('red','navy','blue','velvet','damask','wine','garnet','shadow','brocade'):return 86
-    if m in ('linen','paper','rope'):return 72
+    if m in ('linen','paper','rope','ae814b','d3ac77','bd9768','satin'):return 72
     if m in ('tile','marble','coal','lapis','onyx','ivory','enamel') or m.startswith('silkstone_'):return 142
     if m in ('trim','stone','shade','basalt','joint') or m.startswith('block_'):return 8
     return 0
@@ -159,7 +159,8 @@ def studio_finish(item,m,color):
         p.inputs['Emission Color'].default_value=color
         p.inputs['Emission Strength'].default_value=GLAZE[m]
         return
-    if code==0:return
+    # Even unclassified swatches get a fine physical surface.
+    if code==0:code=8
     def node(t,x,y):
         o=nodes.new('ShaderNode'+t)
         o.location=(x,y)
@@ -215,7 +216,30 @@ def studio_finish(item,m,color):
     bump.inputs['Strength'].default_value=.39 if code==24 else .23
     bump.inputs['Distance'].default_value={8:.036,24:.12,56:.009,142:.005}.get(code,.002)
     link(height,bump.inputs['Height'])
-    link(bump.outputs[0],p.inputs['Normal'])
+    # Second-scale pores and scuffs modulate reflected highlights independently
+    # of the visible planks, veining and masonry bonds.
+    fine=node('TexNoise',-768,-528)
+    link(coord,fine.inputs['Vector'])
+    fine.inputs['Scale'].default_value={8:132.,24:148.,56:184.,72:396.,86:328.,142:84.,188:238.,200:106.}.get(code,120.)
+    fine.inputs['Detail'].default_value=3.
+    pore=node('Bump',-168,-405)
+    pore.inputs['Strength'].default_value=.27 if code in (8,24,72,86) else .126
+    pore.inputs['Distance'].default_value={24:.007,8:.0045,72:.0018,86:.0016,56:.0012}.get(code,.00076)
+    link(fine.outputs['Fac'],pore.inputs['Height'])
+    link(bump.outputs[0],pore.inputs['Normal'])
+    link(pore.outputs[0],p.inputs['Normal'])
+    gloss=node('MapRange',-430,-648)
+    base_rough=p.inputs['Roughness'].default_value
+    gloss.inputs['From Min'].default_value=.24
+    gloss.inputs['From Max'].default_value=.76
+    gloss.inputs['To Min'].default_value=max(.095,base_rough-.16)
+    gloss.inputs['To Max'].default_value=min(.96,base_rough+.13)
+    link(fine.outputs['Fac'],gloss.inputs['Value'])
+    link(gloss.outputs['Result'],p.inputs['Roughness'])
+    if code in (56,142):
+        p.inputs['Coat Weight'].default_value=.17
+        p.inputs['Coat Roughness'].default_value=.23
+    if code==86:p.inputs['Sheen Weight'].default_value=.41
 
 def studio_lights(sc,level,lamps):
     import bpy

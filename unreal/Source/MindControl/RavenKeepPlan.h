@@ -61,7 +61,11 @@ inline void Build(Emit emit,bool upper=true,unsigned roomMask=0)
   const double z=level*Storey;
   for(double side:{-1.,1.})
   {
-   if(level==0) box(F::Stone,0.,side*700.,z,1500.,40.,340.);
+   // The furnished storey carries its own two open stone arcades.
+   // Keep the solid outside walls on an older, unfurnished fallback.
+   if(roomMask & (1u<<level))
+    box(F::Stone,0.,side*700.,z+294.,1500.,40.,46.);
+   else if(level==0) box(F::Stone,0.,side*700.,z,1500.,40.,340.);
    else
    {
     for(double x:{-540.,0.,540.}) box(F::Stone,x,side*700.,z,x==0.?400.:420.,40.,340.);
