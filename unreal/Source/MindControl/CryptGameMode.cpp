@@ -19,6 +19,8 @@
 #include "FrontierBeacons.h"
 #include "CryptSettlements.h"
 #include "RavenCitadel.h"
+#include "RavenMouth.h"
+#include "RavenUndercroft.h"
 #include "GatheringWorld.h"
 #include "CryptDungeons.h"
 #include "PassagePlan.h"
@@ -149,7 +151,8 @@ namespace
    }
   Height=FMath::Lerp(Height,-420.f,static_cast<float>(1.-FMath::SmoothStep(.72,1.12,CryptWorld::PoolRadius(X,Y))));
   // Every edge vertex must agree with the adjoining streamed tiles.
-  return float(Frontier::Mix(Height,Frontier::TownZ,Frontier::Smooth(62500.,Frontier::Core,Reach)));
+  const double Natural=Frontier::Mix(Height,Frontier::TownZ,Frontier::Smooth(62500.,Frontier::Core,Reach));
+  return float(RavenMouth::Grade(X-CryptWorld::Castle.X,Y,Natural));
  }
 
  UProceduralMeshComponent* CreateSurface(UWorld* World,const TCHAR* Name,bool bCollision)
@@ -249,6 +252,10 @@ namespace
    Northings.AddUnique(Side*MainRoadHalfWidth);
    Northings.AddUnique(Side*CastleApronHalfWidth);
   }
+  for(float X:{-1400.f,-900.f,-300.f,0.f,300.f,900.f,1400.f})
+   Eastings.AddUnique(float(CryptWorld::Castle.X)+X);
+  for(float Y:{-69390.f,-68600.f,float(RavenMouth::End),float(RavenMouth::Lip),float(RavenMouth::Start),-64500.f})
+   Northings.AddUnique(Y);
   // Include precise moat banks and the keep basement cutout in the terrain grid.
   for(float Offset=-2100;Offset<=2100;Offset+=100)
   {
@@ -350,6 +357,7 @@ namespace
       const float TileX=(X+Eastings[Column+1])*.5f;
       const float TileY=(Y+Northings[Row+1])*.5f;
       if((FMath::Abs(TileX-CryptWorld::Castle.X)<750 && FMath::Abs(TileY)<700) ||
+         RavenMouth::Cut(TileX-CryptWorld::Castle.X,TileY) ||
          CryptDungeons::IsRampCell(TileX,TileY)) continue;
       const int32 A=(Row-FirstRow)*Stride+Column;
       const int32 B=A+1;
@@ -433,7 +441,7 @@ namespace
       (X>-40800.f && X<-3100.f && FMath::Abs(Y)<12700.f) ||
       (X>510.f && X<4280.f && Y>CryptWorld::TownNorth-1770.f && Y<CryptWorld::TownNorth+1700.f) ||
       (FMath::Abs(X-CryptWorld::TownRoadX)<550.f && Y>0 && Y<CryptWorld::TownNorth) ||
-      (CryptWorld::CastleRadius(X,Y)<2100.) ||
+      (CryptWorld::CastleRadius(X,Y)<2100.) || RavenMouth::Clear(X-CryptWorld::Castle.X,Y) ||
       (FMath::Abs(X-(1000.f+CryptWorld::RuinOffsetX))<2000.f && FMath::Abs(Y-3200.f)<1660.f) ||
       CryptWorld::PoolRadius(X,Y)<1.11 || CryptWorld::RavenWater(X,Y) || IsDirt(X,Y)) return true;
    for(const auto& Mouth : CryptDungeons::EntrancePoints)
@@ -816,6 +824,18 @@ namespace
    }
   }
  }
+}
+
+void ACryptGameMode::SetPrisonState(bool bLocked,bool bOpen)
+{
+ const auto SetPiece=[](UHierarchicalInstancedStaticMeshComponent* Mesh,bool bPresent)
+ {
+  if(!Mesh) return;
+  Mesh->SetHiddenInGame(!bPresent);
+  Mesh->SetCollisionEnabled(bPresent?ECollisionEnabled::QueryAndPhysics:ECollisionEnabled::NoCollision);
+ };
+ SetPiece(PrisonGate.Get(),bLocked);
+ SetPiece(PrisonStone.Get(),!bOpen);
 }
 
 double CryptDungeons::GetGroundHeight(double X,double Y)
@@ -1668,7 +1688,16 @@ void ACryptGameMode::BeginPlay()
  // at the secret chamber. Otherwise the sixth floor has a real stair opening.
  if(!bUpperKeep) Masonry(FVector(0,0,1800),FVector(1540,1440,45));
  // The hidden stair ends before the back wall so a full capsule can turn on the landing.
- Masonry(FVector(0,0,-380),FVector(1500,1400,40));
+ // The second flight descends through the cellar floor. Its landing
+ // clears the old south wall, which remains intact as the lintel above.
+ constexpr double PrisonLeft=RavenPrison::StairX-RavenPrison::StairWidth*.5;
+ constexpr double PrisonRight=RavenPrison::StairX+RavenPrison::StairWidth*.5;
+ Masonry(FVector((PrisonLeft-750.)*.5,0,-380),FVector(PrisonLeft+750.,1400,40));
+ Masonry(FVector((PrisonRight+750.)*.5,0,-380),FVector(750.-PrisonRight,1400,40));
+ Masonry(FVector(RavenPrison::StairX,(700.+RavenPrison::StairStart)*.5,-380),
+         FVector(RavenPrison::StairWidth,700.-RavenPrison::StairStart,40));
+ RavenUnder::Spawn(GetWorld(),CastleCenter,Stone,Cobble,PrisonGate,PrisonStone);
+ SetPrisonState(false,false);
  for(float Side:{-1.f,1.f})
  {
   Masonry(FVector(Side*750,0,-190),FVector(45,1400,380));

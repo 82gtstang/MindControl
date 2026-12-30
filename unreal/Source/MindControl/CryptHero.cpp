@@ -19,6 +19,8 @@
 #include "CryptMonster.h"
 #include "CryptDungeons.h"
 #include "PassagePlan.h"
+#include "RavenPrisonPlan.h"
+#include "RavenCavePlan.h"
 #include "PassageBlast.h"
 #include "CryptWorldLayout.h"
 #include "RavenshollowBanks.h"
@@ -412,6 +414,7 @@ void ACryptHero::Tick(float DeltaSeconds)
 {
  Super::Tick(DeltaSeconds);
  UpdateCannonballs(DeltaSeconds);
+ TickUndercroft();
  const double MapNow=FPlatformTime::Seconds();
  if(IsSeated() || bInventoryOpen || bSpellBookOpen || bReagentShop || bBowAiming || IsPreviewingSkill())
   MapGesture.interrupt(MapNow);
@@ -908,7 +911,7 @@ bool ACryptHero::PressMap(int32 Finger,FVector2D Point,const FCryptHudLayout& La
 {
  if(IsSeated() || bInventoryOpen || bSpellBookOpen || bReagentShop || bBowAiming || IsPreviewingSkill()) return false;
  const auto P=GetActorLocation();
- const TravelMap::Layout Area(Layout,P.X,P.Y,ChartIndex!=INDEX_NONE);
+ const TravelMap::Layout Area(Layout,P.X,P.Y,ChartIndex!=INDEX_NONE,HasCastleChart());
  return MapGesture.press(Finger,Area.target(Point),Area.onSheet(MapGesture.page,Point),FPlatformTime::Seconds());
 }
 
@@ -919,6 +922,12 @@ void ACryptHero::AttackPressed()
   float X=0.f,Y=0.f;
   int32 W=0,H=0;
   PC->GetViewportSize(W,H);
+  if(bRavenLiftOpen)
+  {
+   if(W>0 && H>0 && PC->GetMousePosition(X,Y))
+    ChooseLiftStop(RavenTravel::Panel(W,H).choice(X,Y));
+   return;
+  }
   if(W>0 && H>0 && PC->GetMousePosition(X,Y) &&
      PressMap(TravelMap::Mouse,FVector2D(X,Y),FCryptHudLayout(W,H))) return;
  }
@@ -1450,6 +1459,8 @@ ACryptTownActor* ACryptHero::GetInteractionTarget() const
 
 FString ACryptHero::GetInteractionLabel() const
 {
+ if(NearCellStone()) return TEXT("Push loose stone");
+ if(RavenLiftStop()!=INDEX_NONE) return TEXT("Ravenshollow lift");
  if(Inn.busy())return {};
  const int32 Here=InnTarget();
  if(Here==StagStay::Desk)return Inn.booked()?TEXT("Speak to innkeeper"):TEXT("Rent a room");
@@ -1614,8 +1625,134 @@ void ACryptHero::UpdateSailing(float DeltaSeconds)
  SetActorRotation(Heading);
 }
 
+int32 ACryptHero::RavenLiftStop() const
+{
+ const FVector At=GetActorLocation();
+ return RavenTravel::AtLift(At.X,At.Y,At.Z-GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+}
+
+void ACryptHero::SetLiftMenu(bool bOpen)
+{
+ if(bOpen==bRavenLiftOpen)return;
+ bRavenLiftOpen=bOpen;
+ MapGesture.interrupt(FPlatformTime::Seconds());
+ if(bOpen)
+ {
+  CancelSwordInput();
+  EndBowAim(false);
+  StopJumping();
+  MoveAxes=FVector2D::ZeroVector;
+  ConsumeMovementInputVector();
+  GetCharacterMovement()->StopMovementImmediately();
+ }
+ if(auto* PC=Cast<APlayerController>(GetController()))
+  PC->SetVirtualJoystickVisibility(!bOpen && !bInventoryOpen);
+}
+
+void ACryptHero::ChooseLiftStop(int32 Index)
+{
+ if(!bRavenLiftOpen || Index<0)return;
+ const int32 From=RavenLiftStop();
+ SetLiftMenu(false);
+ if(From==INDEX_NONE || Index>=RavenTravel::Count || From==Index || Health<=0.f)return;
+ const auto& Stop=RavenCitadel::LiftStops[Index];
+ const FVector Pad(Stop.x,Stop.y,Stop.z);
+ FHitResult Hit;
+ const FCollisionQueryParams Query(SCENE_QUERY_STAT(LiftArrival),false,this);
+ const FVector Up(0,0,65.);
+ if(!GetWorld()->LineTraceSingleByChannel(Hit,Pad+Up,Pad-Up,ECC_Visibility,Query) ||
+    FMath::Abs(Hit.ImpactPoint.Z-Stop.z)>20. || Hit.ImpactNormal.Z<.88)
+ {
+  AppendEvent(TEXT("That lift landing is unavailable."));
+  return;
+ }
+ const FVector Arrival=Hit.ImpactPoint+FVector(0,0,GetCapsuleComponent()->GetScaledCapsuleHalfHeight()+6.);
+ const FRotator Facing(0.,Index==0?81.:180.,0.);
+ if(!ClearHeroCapsule(this,Arrival) || !TeleportTo(Arrival,Facing,false,false))
+ {
+  AppendEvent(TEXT("The lift landing is blocked."));
+  return;
+ }
+ SetBase(nullptr);
+ TravelView.reset();
+ GetCharacterMovement()->StopMovementImmediately();
+ GetCharacterMovement()->SetMovementMode(MOVE_Falling);
+ if(Controller)Controller->SetControlRotation(FRotator(-15.,Facing.Yaw,0.));
+ Dialogue.Reset();
+ DialogueTime=0.f;
+ TickUndercroft();
+ UpdateChart();
+ AppendEvent(FString(TEXT("Ravenshollow / "))+UTF8_TO_TCHAR(Stop.name));
+ if(Index==0)AppendEvent(TEXT("Go around the stone rail and down the prison stairs."));
+}
+
+void ACryptHero::ApplyCellState()
+{
+ if(auto* Mode=GetWorld()->GetAuthGameMode<ACryptGameMode>())
+  Mode->SetPrisonState(Prison.locked,Prison.opened);
+}
+
+bool ACryptHero::NearCellStone() const
+{
+ const auto At=GetActorLocation();
+ return !Prison.opened && RavenPrison::NearStone(At.X-CryptWorld::Castle.X,At.Y,
+  At.Z-GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+}
+
+void ACryptHero::TickUndercroft()
+{
+ const FVector At=GetActorLocation();
+ const double X=At.X-CryptWorld::Castle.X,Y=At.Y,Feet=At.Z-GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+ if(bRavenLiftOpen && (RavenLiftStop()==INDEX_NONE || Health<=0.f))SetLiftMenu(false);
+ if(Prison.update(RavenPrison::InCell(X,Y,Feet),RavenPrison::Trigger(X,Y,Feet)))
+ {
+  ApplyCellState();
+  if(Prison.locked)AppendEvent(TEXT("The bars slam shut. A draught stirs the loose stone."));
+ }
+ const bool bBelow=RavenCave::Inside(X,Y,At.Z);
+ if(!bInEscapeCave && bBelow)AppendEvent(TEXT("The crystal caverns lead beyond the castle wall."));
+ if(bInEscapeCave && !bBelow && Y<RavenCave::ExitY && Y>RavenCave::ExitY-700. && FMath::Abs(X)<600.)
+  AppendEvent(TEXT("You emerge beyond Ravenshollow's walls."));
+ if(bInEscapeCave && !bBelow && Y<RavenCave::ExitY && MapGesture.page==TravelMap::Page::Town)
+  MapGesture.changeLevel(false,FPlatformTime::Seconds());
+ bInEscapeCave=bBelow;
+ bInPrison=RavenPrison::InPrison(X,Y,Feet);
+ if(!bInPrison && !bInEscapeCave)
+ {
+  if(UndercroftLight)UndercroftLight->SetVisibility(false);
+  return;
+ }
+ // A single local light keeps every bend visible on a phone, including
+ // when the hero is locked in without an equipped torch.
+ if(!UndercroftLight)
+ {
+  UndercroftLight=NewObject<UPointLightComponent>(this);
+  AddInstanceComponent(UndercroftLight);
+  UndercroftLight->SetupAttachment(GetRootComponent());
+  UndercroftLight->SetMobility(EComponentMobility::Movable);
+  UndercroftLight->SetCastShadows(false);
+  UndercroftLight->SetAttenuationRadius(1570.f);
+  UndercroftLight->RegisterComponent();
+ }
+ UndercroftLight->SetVisibility(true);
+ UndercroftLight->SetLightColor(bBelow?FLinearColor(.42f,.84f,1.f):FLinearColor(1.f,.61f,.28f));
+ UndercroftLight->SetIntensity(bBelow?8100.f:4300.f);
+ UndercroftLight->SetWorldLocation(At+FVector(0,0,116.)+GetActorForwardVector()*48.);
+}
+
 void ACryptHero::Interact()
 {
+ if(bRavenLiftOpen) {SetLiftMenu(false);return;}
+ if(!bInventoryOpen && !bSpellBookOpen && !bReagentShop && !IsSeated())
+ {
+  if(Prison.push(NearCellStone()))
+  {
+   ApplyCellState();
+   AppendEvent(TEXT("A passage opens beneath the cell. Follow the blue crystals."));
+   return;
+  }
+  if(RavenLiftStop()!=INDEX_NONE){ SetLiftMenu(true);return; }
+ }
  if(bSpellBookOpen || bReagentShop){CloseBook();return;}
  if(Inn.desk()){LeaveDesk();return;}
  if(Inn.sleeping() || InteractAtInn()) return;
@@ -1829,9 +1966,12 @@ void ACryptHero::SaveProgress()
   Floor<CryptWorld::PoolSurface-35.f && FeetZ<CryptWorld::PoolSurface+55.f;
  const double CR=CryptWorld::CastleRadius(Position.X,Position.Y);
  const bool bMoat=CR>CryptWorld::MoatInner && CR<CryptWorld::MoatOuter && FeetZ<CryptWorld::MoatSurface+55;
- if(Position.ContainsNaN() || Position.Z < -1000.f || bMoat || (CryptWorld::RavenWater(Position.X,Position.Y) && FeetZ<CryptWorld::RavenWaterZ+55) ||
+ const bool bUnderground=RavenPrison::InPrison(Position.X-CryptWorld::Castle.X,Position.Y,FeetZ) ||
+    RavenCave::Inside(Position.X-CryptWorld::Castle.X,Position.Y,Position.Z);
+ if(Position.ContainsNaN() || (!bUnderground && (Position.Z < -1000.f || bMoat || bSea || bPool ||
+    (CryptWorld::RavenWater(Position.X,Position.Y) && FeetZ<CryptWorld::RavenWaterZ+55))) ||
     CryptDungeons::ChartDungeon(Position)!=INDEX_NONE ||
-    bSwimmingPool || bSea || bPool || SailingShip.IsValid() ||
+    bSwimmingPool || SailingShip.IsValid() ||
     !GetCharacterMovement()->IsMovingOnGround())
  {
   SaveStatus=TEXT("Save on dry surface ground. Previous save retained.");
@@ -1855,6 +1995,8 @@ void ACryptHero::SaveProgress()
  Save->QuickSpellIds.Append(QuickSpells.ids,SpellShortcuts::Count);
  Save->BombCount=BombCount;
  Save->bCastlePassageOpen=bCastlePassageOpen;
+ Save->bPrisonLocked=Prison.locked;
+ Save->bPrisonStoneOpen=Prison.opened;
  Save->bBookshelfOpen=bBookshelfOpen;
  Save->bBookshelfGoldClaimed=bBookshelfGoldClaimed;
  Save->Version=10;
@@ -1937,6 +2079,10 @@ void ACryptHero::RestoreProgress()
  }
  // A restored traveller can be kilometres beyond the current streaming ring.
  auto* Mode=GetWorld()->GetAuthGameMode<ACryptGameMode>();
+ // Apply both doors before checking a save in the breached wall.
+ SetLiftMenu(false);
+ Prison={Save->bPrisonLocked,Save->bPrisonStoneOpen};
+ ApplyCellState();
  // Remove an already-breached slab before testing a save on its stairs.
  if(Mode)
   for(const auto& WeakSeal:Mode->PassageSeals)
@@ -2031,6 +2177,7 @@ void ACryptHero::RestoreProgress()
    It->RestoreState(Save->Version==1?(*SavedEnemyHealth/3.f)*It->Stats().Health:*SavedEnemyHealth,Save->Version<5 && It->SaveId>=1000 ? It->GetActorLocation() : *Location);
  }
  Dialogue.Reset();
+ TickUndercroft();
  SaveStatus=TEXT("Adventure restored.");
 }
 
@@ -2141,6 +2288,7 @@ void ACryptHero::TravelToInn(int32 Destination)
  Dialogue.Reset();
  DialogueTime=0.f;
  ToggleInventory();
+ TickUndercroft();
  // Carry a pinned chart to the destination without showing the old town.
  if(Destination!=0 && MapGesture.page==TravelMap::Page::Town)
   MapGesture.changeLevel(false,FPlatformTime::Seconds());
@@ -2158,6 +2306,11 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
  const float W=ViewSize.X,H=ViewSize.Y;
  const FCryptHudLayout Layout(W,H);
  const FVector2D TouchPoint(Location.X,Location.Y);
+ if(bRavenLiftOpen)
+ {
+  ChooseLiftStop(RavenTravel::Panel(W,H).choice(TouchPoint.X,TouchPoint.Y));
+  return;
+ }
  if(Inn.sleeping())return;
  if(Inn.desk())
  {

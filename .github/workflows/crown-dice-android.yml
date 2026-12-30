@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Eldenreach • Inn teleports, pinned maps and Ravenshollow Castle • Android test
+run-name: Eldenreach • Sevenfold Ravenshollow Castle, prison and escape cave • Android test
 on:
   workflow_dispatch:
     inputs:
@@ -33,6 +33,10 @@ jobs:
           /tmp/raven-town
           g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/ravenshollow/citadel.cpp -o /tmp/raven-citadel
           /tmp/raven-citadel
+          for source in ravenshollow/prison ravenshollow/cave mobile/raven; do
+            g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Itests/mobile -Iunreal/Source/MindControl "tests/$source.cpp" -o /tmp/raven-escape
+            /tmp/raven-escape
+          done
           g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/market/test.cpp -o /tmp/market-life
           /tmp/market-life
           g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/market/gestures.cpp -o /tmp/fair-gestures

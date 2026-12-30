@@ -8,19 +8,19 @@ namespace TravelMap
 struct Layout
 {
  const FCryptHudLayout& ui;
- const bool town,frontier,dungeon;
+ const bool town,frontier,dungeon,castle;
  float radius,tabW,tabH,atlasScale,worldWidth,worldHeight;
  FVector2D compass,tab,hint,center,atlasCenter,depthSize;
 
- Layout(const FCryptHudLayout& hud,double x,double y,bool below)
-  :ui(hud),town(InRaven(x,y)),frontier(Frontier::Extent({x,y})>Frontier::Core),dungeon(below)
+ Layout(const FCryptHudLayout& hud,double x,double y,bool below,bool fortress=false)
+  :ui(hud),town(InRaven(x,y)),frontier(Frontier::Extent({x,y})>Frontier::Core),dungeon(below),castle(fortress)
  {
   const float w=ui.ScreenWidth,h=ui.ScreenHeight,s=ui.Scale;
   radius=FMath::Min(FMath::Min(float(ui.MapSize.Y)*.5f,h*.119f),w*.09f);
   compass=FVector2D(ui.RightThumbCenter.X,radius+15*s);
   tabW=FMath::Min(124*s,w*.125f);
   tabH=FMath::Min(48*s,h*.063f);
-  const float edge=town?compass.X-radius:ui.MapOrigin.X;
+  const float edge=town && !castle?compass.X-radius:ui.MapOrigin.X;
   tab=FVector2D(edge-8*s-tabW*.5f,FMath::Max(float(ui.MapOrigin.Y+ui.MapSize.Y*.58f),96*s+tabH*.5f));
   hint=tab-FVector2D(0,tabH*.93f);
   center=FVector2D(w*.5,h*.49);
@@ -37,7 +37,8 @@ struct Layout
  {
   const bool mini=ui.HitSkillControl(p,ui.MapOrigin+ui.MapSize*.5,ui.MapSize);
   if(dungeon) return mini?Page::Dungeon:Page::Closed;
-  if(town && ((p-compass).SizeSquared()<=radius*radius ||
+  if(castle && mini) return Page::Town;
+  if(!castle && town && ((p-compass).SizeSquared()<=radius*radius ||
               ui.HitSkillControl(p,hint,FVector2D(tabW,.7f*tabH)))) return Page::Town;
   if((!town && mini) || (!frontier && ui.HitSkillControl(p,tab,FVector2D(tabW,tabH)))) return Page::Realm;
   return Page::Closed;

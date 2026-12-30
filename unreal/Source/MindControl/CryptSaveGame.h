@@ -24,6 +24,8 @@ public:
  UPROPERTY(SaveGame) int32 TrackedIngredient=INDEX_NONE;
  UPROPERTY(SaveGame) int32 BombCount=0;
  UPROPERTY(SaveGame) bool bCastlePassageOpen=false;
+ UPROPERTY(SaveGame) bool bPrisonLocked=false;
+ UPROPERTY(SaveGame) bool bPrisonStoneOpen=false;
  UPROPERTY(SaveGame) bool bBookshelfOpen=false;
  UPROPERTY(SaveGame) bool bBookshelfGoldClaimed=false;
  UPROPERTY(SaveGame) float HeroHealth=100.f;

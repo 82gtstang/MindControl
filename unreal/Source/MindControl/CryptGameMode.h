@@ -6,6 +6,7 @@
 class UMaterialInterface;
 class UStaticMesh;
 struct FFrontierStream;
+class UHierarchicalInstancedStaticMeshComponent;
 
 // The patrol timer and the gunners share the same motion estimate. Berths
 // and ships under player control have no patrol velocity.
@@ -37,6 +38,8 @@ public:
  // number of decorative static meshes in the streamed world.
  TArray<TWeakObjectPtr<AActor>> PassageSeals;
  TArray<FOceanVessel> Fleet;
+ TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent> PrisonGate,PrisonStone;
+ void SetPrisonState(bool bLocked,bool bOpen);
 private:
  TSharedPtr<FFrontierStream> Country;
 protected:

@@ -12,6 +12,7 @@
 #include "QuickSpells.h"
 #include "TravelCamera.h"
 #include "TravelMap.h"
+#include "RavenTravel.h"
 #include "CryptHero.generated.h"
 namespace SpellCastVisual { struct FPlayback; }
 
@@ -56,7 +57,18 @@ public:
  void DefeatedRoadRaider();
  bool bPokerOpen=false;
  bool bWatchingStage=false;
- bool IsSeated() const { return bPokerOpen || bWatchingStage || Inn.busy(); }
+ bool IsSeated() const { return bPokerOpen || bWatchingStage || Inn.busy() || bRavenLiftOpen; }
+ bool bRavenLiftOpen=false;
+ int32 RavenLiftStop() const;
+ bool IsInEscapeCave() const { return bInEscapeCave; }
+ bool HasCastleChart() const
+ {
+  const auto At=GetActorLocation();
+  return bInPrison || bInEscapeCave || RavenTravel::HighChart(At.X,At.Y,At.Z);
+ }
+ bool IsInPrison() const { return bInPrison; }
+ bool IsCellLocked() const { return Prison.locked; }
+ bool IsStoneOpen() const { return Prison.opened; }
  const StagStay::Stay& GetInnStay() const {return Inn;}
  static const TCHAR* RoomName(int32 Number);
  int32 InnTarget() const;
@@ -269,6 +281,14 @@ protected:
  uint8 QuestState[CryptQuests::Count] = {};
  void AppendEvent(const FString& Message);
  void UpdateChart();
+ RavenTravel::Cell Prison;
+ bool bInEscapeCave=false,bInPrison=false;
+ UPROPERTY(Transient) class UPointLightComponent* UndercroftLight=nullptr;
+ void TickUndercroft();
+ void ApplyCellState();
+ bool NearCellStone() const;
+ void SetLiftMenu(bool bOpen);
+ void ChooseLiftStop(int32 Index);
  AActor* FindSecret() const;
  void ScrollLog(int32 Delta);
  TSet<int32> ChartTiles;

@@ -56,17 +56,19 @@ inline bool Spawn(UWorld* world,FVector centre,UMaterialInterface* stone,UMateri
   parts[static_cast<int32>(kind)]=group;
  };
  auto* blue=paint(FLinearColor(.021f,.065f,.28f));
- batch(F::Stone,cube,stone,128000,true);
- batch(F::Paving,cube,paving?paving:stone,128000,true);
- batch(F::Drum,drum,limestone,128000,true);
- batch(F::Rail,cube,stone,80000,true);
+ batch(F::Stone,cube,stone,325000,true);
+ // The upper platforms span the old district. Keep the streets lit and
+ // avoid submitting those huge slabs to the mobile shadow cascades.
+ batch(F::Paving,cube,paving?paving:stone,325000,false);
+ batch(F::Drum,drum,limestone,325000,true);
+ batch(F::Rail,cube,stone,232000,true);
  batch(F::Ramp,cube,stone,18000,false);
- batch(F::Trim,cube,limestone,100000,false);
+ batch(F::Trim,cube,limestone,226000,false);
  batch(F::Tread,cube,limestone,18000,false);
- batch(F::Ring,drum,stone,78000,false);
- batch(F::Slate,cone,blue,128000,true);
- batch(F::Cloth,cube,blue,90000,false);
- batch(F::Gold,cube,paint(FLinearColor(.93f,.46f,.059f)),67000,false);
+ batch(F::Ring,drum,stone,188000,false);
+ batch(F::Slate,cone,blue,325000,true);
+ batch(F::Cloth,cube,blue,246000,false);
+ batch(F::Gold,cube,paint(FLinearColor(.93f,.46f,.059f)),179000,false);
  Build([&](const Part& p)
  {
   auto* group=parts[static_cast<int32>(p.kind)];

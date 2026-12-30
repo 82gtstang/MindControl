@@ -14,6 +14,7 @@
 #include "FrontierTownPlan.h"
 #include "RavenshollowPlan.h"
 #include "RavenCitadelPlan.h"
+#include "RavenCavePlan.h"
 #include "InputCoreTypes.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -380,10 +381,42 @@ void ACryptMobileHUD::DrawHUD()
   DrawGrimoire(*Hero,W,H);
   return;
  }
+ if(Hero->bRavenLiftOpen)
+ {
+  const RavenTravel::Panel Lift(W,H);
+  const int32 Current=Hero->RavenLiftStop();
+  DrawRect(FLinearColor(.006f,.012f,.017f,.69f),0,0,W,H);
+  Frame(Lift.x,Lift.y,Lift.w,Lift.h,FLinearColor(.018f,.033f,.069f),Gold);
+  const auto LiftText=[&](const FString& Label,FVector2D Mid,double Width,double Height,FLinearColor Tint)
+  {
+   UFont* Font=GEngine?GEngine->GetMediumFont():nullptr;
+   float TW=0.f,TH=0.f;
+   GetTextSize(Label,TW,TH,Font,1.f);
+   const float Fit=FMath::Min(float(Width)/FMath::Max(TW,1.f),float(Height)/FMath::Max(TH,1.f));
+   DrawText(Label,Tint,Mid.X-TW*Fit*.5,Mid.Y-TH*Fit*.5,Font,Fit,false);
+  };
+  LiftText(TEXT("RAVENSHOLLOW   /   CASTLE LIFT"),{Lift.x+.398*Lift.w,Lift.y+.073*Lift.h},Lift.w*.69,Lift.h*.059,Gold);
+  const auto CloseBox=Lift.close();
+  Frame(CloseBox.x,CloseBox.y,CloseBox.w,CloseBox.h,Ink,Bronze);
+  LiftText(TEXT("Close"),{CloseBox.x+.5*CloseBox.w,CloseBox.y+.5*CloseBox.h},CloseBox.w*.85,CloseBox.h*.49,Gold);
+  for(int32 I=0;I<RavenTravel::Count;++I)
+  {
+   const auto Slot=Lift.row(I);
+   const auto& Stop=RavenCitadel::LiftStops[I];
+   const bool bHere=I==Current;
+   Frame(Slot.x,Slot.y,Slot.w,Slot.h,bHere?FLinearColor(.20f,.106f,.028f):FLinearColor(.035f,.075f,.129f),bHere?Gold:Bronze);
+   const double Mid=Slot.x+.5*Slot.w;
+   LiftText(UTF8_TO_TCHAR(Stop.name),{Mid,Slot.y+.35*Slot.h},Slot.w*.91,Slot.h*.45,bHere?Gold:FLinearColor::White);
+   const FString Caption=bHere?FString(TEXT("You are here")):FString::Printf(TEXT("%.1f m"),Stop.z*.01);
+   LiftText(Caption,{Mid,Slot.y+.755*Slot.h},Slot.w*.88,Slot.h*.27,Gold);
+  }
+  return;
+ }
  // North is +X. Both scales use the same live roads, footprints, quest targets and walls.
  const auto HeroPosition=Hero->GetActorLocation();
  const int32 Chart=Hero->GetChartIndex();
- const TravelMap::Layout PaperMap(Layout,HeroPosition.X,HeroPosition.Y,Chart!=INDEX_NONE);
+ const bool bCastleChart=Hero->HasCastleChart();
+ const TravelMap::Layout PaperMap(Layout,HeroPosition.X,HeroPosition.Y,Chart!=INDEX_NONE,bCastleChart);
  const double MapTime=FPlatformTime::Seconds();
  const bool bPinned=Hero->MapGesture.pinned(MapTime);
  const double PinTimeLeft=TravelMap::PinSeconds-(MapTime-Hero->MapGesture.started);
@@ -586,10 +619,10 @@ void ACryptMobileHUD::DrawHUD()
    Segment(U,V,Sepia,bAtlas?8.f:4.f);
    Segment(U,V,bBridge?Gold:FLinearColor(.28f,.51f,.75f),bAtlas?5.f:2.f);
   };
-  for(int32 I=1;I<int32(UE_ARRAY_COUNT(RavenCitadel::Ward));++I)
-   CitadelLine(RavenCitadel::Ward[I-1],RavenCitadel::Ward[I],false);
-  for(const auto& Span:RavenCitadel::Links) CitadelLine(Span.a,Span.b,true);
-  const auto& Hall=RavenCitadel::Halls[0];
+  for(int32 I=1;I<int32(UE_ARRAY_COUNT(RavenCitadel::Inner::Ward));++I)
+   CitadelLine(RavenCitadel::Inner::Ward[I-1],RavenCitadel::Inner::Ward[I],false);
+  for(const auto& Span:RavenCitadel::Inner::Links) CitadelLine(Span.a,Span.b,true);
+  const auto& Hall=RavenCitadel::Inner::Halls[0];
   for(double Sign:{-1.,1.})
   {
    const auto X=CryptWorld::Castle.X;
@@ -1328,7 +1361,7 @@ void ACryptMobileHUD::DrawHUD()
    const FVector2D Tab=PaperMap.tab,Hint=PaperMap.hint;
    Frame(Tab.X-TabW*.5f,Tab.Y-TabH*.5f,TabW,TabH,Ink,Bronze);
    ActionLabel(TEXT("Hold for world"),Tab,TabW*.90f,TabH*.65f,Gold);
-   if(bRaven)
+   if(bRaven && !bCastleChart)
    {
     DrawRect(Ink,Hint.X-TabW*.5f,Hint.Y-TabH*.32f,TabW,TabH*.64f);
     ActionLabel(TEXT("Hold for town"),Hint,TabW*.88f,TabH*.50f,FLinearColor::White);
@@ -1374,6 +1407,94 @@ void ACryptMobileHUD::DrawHUD()
    const FVector2D Across(-Direction.Y,Direction.X);
    Stroke(Point+Direction*5*S,Point-Direction*3*S+Across*3*S,FLinearColor::White);
    Stroke(Point+Direction*5*S,Point-Direction*3*S-Across*3*S,FLinearColor::White);
+  }
+ }
+ else if(bCastleChart && !bShowWorld)
+ {
+  const double Magnification=PaperMap.atlasScale;
+  const auto ChartBox=bShowAtlas?FVector2D(1000.,680.)*Magnification:Size;
+  const auto TL=bShowAtlas?PaperMap.atlasCenter-ChartBox*.5:Origin;
+  const double CW=ChartBox.X,CH=ChartBox.Y;
+  const auto Local=[&](double U,double V){return TL+FVector2D(U*CW,V*CH);};
+  const FLinearColor Azure(.26f,.76f,1.f);
+  const FLinearColor Navy(.012f,.037f,.066f,.97f);
+  Frame(TL.X,TL.Y,CW,CH,Navy,Bronze);
+  const auto Note=[&](const FString& Text,FVector2D Mid,double Width,double Height,FLinearColor Tint)
+  {
+   UFont* Font=GEngine?GEngine->GetMediumFont():nullptr;
+   float TW=0,TH=0;
+   GetTextSize(Text,TW,TH,Font,1.f);
+   const float Fit=FMath::Min(float(Width)/FMath::Max(1.f,TW),float(Height)/FMath::Max(1.f,TH));
+   DrawText(Text,Tint,Mid.X-TW*Fit*.5,Mid.Y-TH*Fit*.5,Font,Fit,false);
+  };
+  const auto Roundel=[&](FVector2D P,double Radius,FLinearColor Tint)
+  {
+   Canvas->K2_DrawPolygon(nullptr,P,FVector2D(Radius,Radius),20,Tint);
+  };
+  FVector2D Arrow;
+  if(Hero->IsInEscapeCave() || Hero->IsInPrison())
+  {
+   Note(Hero->IsInPrison()?TEXT("PRISON   /   BENEATH THE KEEP"):TEXT("CRYSTAL CAVERNS"),Local(.5,.092),CW*.92,.095*CH,Gold);
+   const auto CaveAt=[&](double X,double Y)
+   {
+    return Local(.07+.86*FMath::Clamp((Y+68000.)/68000.,0.,1.),.62-.36*X/10500.);
+   };
+   auto Last=CaveAt(0.,0.);
+   const bool bReveal=Hero->IsStoneOpen() || Hero->IsInEscapeCave();
+   if(bReveal)
+   {
+    for(const auto& Node:RavenCave::Route)
+    {
+     const auto Next=CaveAt(Node.x,-Node.distance);
+     DrawLine(Last.X,Last.Y,Next.X,Next.Y,Azure,CH*.025);
+     Last=Next;
+    }
+    Roundel(Last,.034*CH,Gold);
+    Note(TEXT("Exit"),Local(.096,.47),.155*CW,.092*CH,Gold);
+   }
+   else
+   {
+    Note(Hero->IsCellLocked()?TEXT("Bars locked"):TEXT("Ravenshollow"),Local(.385,.37),.66*CW,.13*CH,Gold);
+    Note(Hero->IsCellLocked()?TEXT("Push the loose stone"):TEXT("Prison stairs"),Local(.39,.56),.68*CW,.107*CH,FLinearColor::White);
+   }
+   Note(TEXT("Cell"),Local(.891,.45),.15*CW,.085*CH,Gold);
+   Arrow=CaveAt(HeroPosition.X-CryptWorld::Castle.X,HeroPosition.Y);
+  }
+  else
+  {
+   Note(TEXT("RAVENSHOLLOW   /   UPPER CASTLE"),Local(.5,.085),.91*CW,.089*CH,Gold);
+   const auto CrownAt=[&](RavenPlan::Point P)
+   {
+    return Local(.5+(P.y-1400.)/182000.,.17+(19500.-P.x)/149000.);
+   };
+   const auto Beam=[&](RavenPlan::Point A,RavenPlan::Point B,FLinearColor Tint)
+   {
+    const auto U=CrownAt(A),V=CrownAt(B);
+    DrawLine(U.X,U.Y,V.X,V.Y,Tint,CH*.022);
+   };
+   const auto& Nodes=RavenCitadel::Ward;
+   for(int32 I=1;I<int32(UE_ARRAY_COUNT(Nodes));++I) Beam(Nodes[I-1],Nodes[I],Azure);
+   for(const auto& Node:Nodes) Roundel(CrownAt(Node),.024*CH,Gold);
+   for(const auto& Span:RavenCitadel::Links) Beam(Span.a,Span.b,Gold);
+   const auto TowerBox=[&](double X,double Y,double DX,double DY)
+   {
+    const auto A=CrownAt({X+DX,Y-DY}),B=CrownAt({X-DX,Y+DY});
+    Frame(A.X,A.Y,B.X-A.X,B.Y-A.Y,Ink,Gold);
+   };
+   for(const auto& Wing:RavenCitadel::Wing)TowerBox(Wing.x,Wing.y,Wing.hx,Wing.hy);
+   const auto& Hall=RavenCitadel::Halls[0];
+   TowerBox(CryptWorld::Castle.X,0.,Hall.x,Hall.y);
+   Note(TEXT("Lift"),Local(.49,.57),.18*CW,.075*CH,Gold);
+   Roundel(CrownAt(RavenPlan::Castle),CH*.025,Gold);
+   Arrow=CrownAt({HeroPosition.X,HeroPosition.Y});
+  }
+  Roundel(Arrow,.036*CH,Ink);
+  Roundel(Arrow,.024*CH,FLinearColor::White);
+  Note(bShowAtlas?PinHint:TEXT("Hold 4 s to pin"),Local(.5,.911),.89*CW,.078*CH,Azure);
+  if(bShowAtlas)
+  {
+   PinProgress(Local(.095,.97),CW*.81);
+   return;
   }
  }
  else if(bShowWorld || (bFrontier && !bShowAtlas))
