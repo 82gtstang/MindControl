@@ -3,6 +3,7 @@
 #include <cassert>
 #include <limits>
 #include <iostream>
+#include <string>
 
 namespace
 {
@@ -94,6 +95,79 @@ void regional(int index)
  }
 }
 
+void wagon()
+{
+ static_assert(Stonebrook==0 && HasWagon(Stonebrook));
+ assert(std::string(Frontier::Towns[Stonebrook].name)=="Stonebrook");
+ for(int i=-1;i<=Count;++i)assert(HasWagon(i)==(i==Stonebrook));
+
+ // Cart, tongue, wheels and loose bale, plus one full player diameter
+ // for circulation. The stable's +X axis points toward the avenue.
+ constexpr double pad=2.*R, hx=(405.+172.)*.5+pad, hy=(258.+123.)*.5+pad;
+ constexpr double cx=WagonX+(405.-172.)*.5, cy=WagonY+(123.-258.)*.5;
+ const auto clear=[&](double x,double y,double dx,double dy)
+ {
+  return std::abs(cx-x)>hx+dx || std::abs(cy-y)>hy+dy;
+ };
+ Build(Stonebrook,[&](const Part& b)
+ {
+  const double t=b.roll*.017453292519943295;
+  const double width=std::abs(std::cos(t))*b.dy+std::abs(std::sin(t))*b.dz;
+  assert(clear(b.x,b.y,b.dx*.5,width*.5));
+ });
+ for(double y:{-StallY,StallY})assert(clear(StallX,y,140.,55.));
+ assert(clear(104.,0.,261.,108.) && clear(280.,0.,85.,337.));
+ // Delivery to the avenue, including both pairs of StepDown offsets.
+ const auto site=Location(Stonebrook);
+ const auto town=Frontier::Towns[Stonebrook].center;
+ assert(site.front.x==-1. && site.front.y==0.);
+ const double avenue=site.center.x-town.x;
+ assert(avenue>DeliveryX);
+ const double mid=.5*(DeliveryX+avenue), half=.5*(avenue-DeliveryX);
+ assert(clear(mid,0.,half+140.,55.));
+ for(double y:{118.,-118.,158.,-158.})assert(clear(mid,y,half+R,R));
+
+ const auto p=site.at(cx,cy);
+ const Point q{p.x-town.x,p.y-town.y};
+ for(double x:{-hx,hx})for(double y:{-hy,hy})
+ {
+  assert(Frontier::Span({p.x+x,p.y+y},town)<Frontier::TownRadius);
+  assert(ShopAt(p.x+x,p.y+y,site.floor+96.)==-1);
+ }
+ // Every terrain triangle touching the footprint must be flat. The
+ // wagon sits on the ground itself, 18 cm below the stable floor.
+ constexpr double step=Frontier::Step;
+ for(double x=std::floor((p.x-hx)/step)*step;x<=std::ceil((p.x+hx)/step)*step;x+=step)
+  for(double y=std::floor((p.y-hy)/step)*step;y<=std::ceil((p.y+hy)/step)*step;y+=step)
+   assert(Frontier::Elevation({x,y})==site.floor-18.);
+
+ const auto& district=Frontier::Borough::Plan(Stonebrook);
+ const auto gap=[&](Point a)
+ {
+  return std::hypot(std::max(0.,std::abs(a.x-q.x)-hx),std::max(0.,std::abs(a.y-q.y)-hy));
+ };
+ for(const auto& lot:district.lots)
+ {
+  const auto& kit=Frontier::Borough::Models[lot.kind];
+  assert(gap(lot.base)>std::hypot(kit.halfWidth,kit.halfDepth));
+  assert(gap(Frontier::Borough::ShopSign(lot))>210.);
+ }
+ for(const auto& plant:district.garden)
+  assert(gap(plant.at)>(plant.tree?Ford::Radius[plant.kind]*plant.scale:120.));
+ for(const auto& sign:district.signs)assert(gap(sign.foot)>210.);
+ for(const auto& lane:district.roads)
+ {
+  // Project the entire expanded rectangle onto the path axes.
+  const auto c=Frontier::Borough::Shift(lane.start,lane.axis,.5*lane.length);
+  const auto apart=[&](Point axis,double extent)
+  {
+   return std::abs((q.x-c.x)*axis.x+(q.y-c.y)*axis.y)>
+          extent+hx*std::abs(axis.x)+hy*std::abs(axis.y);
+  };
+  assert(apart(lane.axis,.5*lane.length) || apart(Frontier::Borough::Right(lane.axis),.5*lane.width));
+ }
+}
+
 void local()
 {
  const auto base=Location(Original);
@@ -135,6 +209,7 @@ int main()
  assert(ShopAt(0.,0.,std::numeric_limits<double>::quiet_NaN())==-1);
  for(int i=0;i<Count;++i)access(i);
  for(int i=0;i<Frontier::Count;++i)regional(i);
+ wagon();
  local();
- std::cout<<"Ten stables passed access, horse clearance, shop trigger and placement checks.\n";
+ std::cout<<"Ten stables passed access, horse clearance, shop trigger and placement checks, including the Stonebrook wagon.\n";
 }

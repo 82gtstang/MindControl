@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "StableSites.h"
+#include "BlenderScenery.h"
 #include "RidingHorse.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
@@ -93,6 +94,13 @@ inline void Spawn(UWorld* World,int32 Index)
  Sign->SetTextRenderColor(FColor(255,227,163));
  Sign->SetCullDistance(10600.f);
  Sign->RegisterComponent();
+ if(HasWagon(Index))
+ {
+  // The stable floor is raised above the yard. Keep both the visible
+  // wheels and the blockers on the ground, relative to this same root.
+  const FVector HitchSite(WagonX,WagonY,Frontier::TownZ-Here.floor);
+  BlenderScenery::Spawn(Stable,Root,TEXT("CrownHall/StonebrookWagon.bin"),HitchSite,11000.f,BlenderScenery::Kind::Prop);
+ }
  RidingHorse::Spawn(World,Display(Index,0),Yaw(Index));
 }
 }

@@ -30,6 +30,11 @@ inline constexpr Site Location(int index)
 }
 inline constexpr Frontier::Point Marker(int index){return Location(index).center;}
 inline constexpr double Yaw(int index){return Location(index).yaw;}
+// Keep this load to the right when looking in from Stonebrook's avenue.
+// Local +X points towards the street, with the drawbar facing out.
+inline constexpr int Stonebrook=0;
+inline constexpr double WagonX=70.,WagonY=-650.;
+inline constexpr bool HasWagon(int index){return index==Stonebrook;}
 inline constexpr double DeliveryX=640., StallX=-30., StallY=231.;
 inline constexpr double YardLift(int index){return index==Original?24.:5.;}
 inline constexpr RavenPlan::Plot RavenReservation()
