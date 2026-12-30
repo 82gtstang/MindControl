@@ -66,7 +66,10 @@ struct BridgeGuide
   for(int i=0;i<(central?2:count());++i)
   {
    const auto& candidate=link(i);
-   const double d=std::min(RavenPlan::Dist2(pos,candidate.a),RavenPlan::Dist2(pos,candidate.b));
+   // All six spans run east-west. Measure to the deck along its full
+   // length so a short wing's landing cannot divert a long crossing.
+   const double y=std::clamp(pos.y,std::min(candidate.a.y,candidate.b.y),std::max(candidate.a.y,candidate.b.y));
+   const double d=RavenPlan::Dist2(pos,{candidate.b.x,y});
    if(d<nearest){nearest=d;index=i;}
   }
   const auto& bridge=link(index);

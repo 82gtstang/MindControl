@@ -42,6 +42,17 @@ int main()
    assert(turn.step==Guide::Entry && turn.index==i && RavenPlan::Dist2(turn.target,span.b)<.01);
    assert(gate.step==Guide::Span && gate.index==i && RavenPlan::Dist2(gate.target,span.a)<.01);
    assert(outer.step==Guide::Outer && outer.index==i);
+   // A nearby wing's landing must never steal the marker mid-crossing.
+   assert(span.a.x==span.b.x);
+   for(double offset:{-75.,0.,75.})
+    for(int sample=0;sample<=1000;++sample)
+    {
+     const double y=span.b.y+(span.a.y-span.b.y)*sample/1000.;
+     const Guide crossing({span.b.x+offset,y},stop.z);
+     assert(crossing.index==i);
+     assert(crossing.step==Guide::Span || crossing.step==Guide::Outer);
+     assert(RavenPlan::Dist2(crossing.target,span.a)<.01);
+    }
   }
   Guide route=here;
   for(int step=0;step<4;++step)

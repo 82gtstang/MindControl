@@ -244,7 +244,7 @@ protected:
  StableTrade::Contract HorseTrade;
  TWeakObjectPtr<AActor> PersonalHorse;
  bool bMounted=false;
- FVector StandingMesh=FVector::ZeroVector;
+ FVector PreRideMeshLocation=FVector::ZeroVector;
  FVector FootCamera=FVector::ZeroVector;
  float FootArm=0.f;
  double HorseTravel=0.;

@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Eldenreach • Stern rope ladders and skeleton captain reveal • Android test
+run-name: Eldenreach • Ravenshollow rooms, side stairs and bridges • Guilds and riding • Android test
 on:
   workflow_dispatch:
     inputs:
@@ -8,7 +8,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [feature/gilded-crown-dice-table]
+    branches: [feature/gilded-crown-dice-table, feature/eldenreach-guilds-and-riding]
     paths: ['.github/workflows/crown-dice-android.yml']
 jobs:
   crown-dice-rules:
@@ -30,6 +30,12 @@ jobs:
       - name: Verify eight towns, road times, old saves, island piers and sailing
         run: |
           for test in towns routes country fleet naval crew boarding captain passages; do
+            g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/frontier/$test.cpp -o /tmp/frontier-$test
+            /tmp/frontier-$test
+          done
+      - name: Check guild access, original quest issuers, co-op turn-ins and riding
+        run: |
+          for test in guild guild_jobs guild_sync stables riding; do
             g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/frontier/$test.cpp -o /tmp/frontier-$test
             /tmp/frontier-$test
           done

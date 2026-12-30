@@ -103,11 +103,11 @@ void ACryptHero::SetRiding(bool bRide)
  }
  if(bRide)
  {
-  StandingMesh=GetMesh()->GetRelativeLocation();
+  PreRideMeshLocation=GetMesh()->GetRelativeLocation();
   FootCamera=CameraBoom->GetRelativeLocation();
   FootArm=CameraBoom->TargetArmLength;
  }
- GetMesh()->SetRelativeLocation(StandingMesh+FVector(0.,0.,bRide?72.:0.));
+ GetMesh()->SetRelativeLocation(PreRideMeshLocation+FVector(0.,0.,bRide?72.:0.));
  if(bCoopProxy)return;
  CameraBoom->SetRelativeLocation(FootCamera+FVector(0.,0.,bRide?88.:0.));
  CameraBoom->TargetArmLength=FootArm+(bRide?155.f:0.f);
