@@ -168,7 +168,7 @@ def crown_hall_material(stone, surfaces):
         obj.set_editor_property("sampler_type", sampler)
         return obj, ""
 
-    wood, cloth, rock, trim = surfaces
+    wood, cloth, rock, trim, forged, embroidered = surfaces
     # Use one shared calculation for tangent relief, albedo and roughness.
     # Mip-dependent samples stay outside the finish branches for mobile GPUs.
     finish = surface(None, """
@@ -180,7 +180,9 @@ float2 span = Coord / 12.;
 float4 oak = Texture2DSample(Timber, TimberSampler, span*float2(9.,22.));
 float4 weave = Texture2DSample(Fabric, FabricSampler, span*73.);
 float4 rock = Texture2DSample(Limestone, LimestoneSampler, span*10.);
-float4 decor = Texture2DSample(Ornament, OrnamentSampler, span*(metal ? 38. : 7.));
+float4 decor = Texture2DSample(Ornament, OrnamentSampler, span*7.);
+float4 ironwork = Texture2DSample(Forge, ForgeSampler, span*31.);
+float4 stitch = Texture2DSample(Brocade, BrocadeSampler, span*29.);
 // The project's CC0 stone_wall photograph has 1024 texels per side.
 // Sample neighbours two texels away to follow the photographed joints.
 float2 wall = span * float2(5., -5.);
@@ -192,8 +194,8 @@ float2 n = (rock.rg*2.-1.)*.13;
 float tone = .905+.19*rock.b;
 float rough = .674+.24*(rock.a-.75);
 if(k == 8. || k == 9. || k == 24. || k == 25.) {
-    n = (rock.rg*2.-1.)*.92;
-    tone = .219 + 1.51*rock.b;
+    n = (rock.rg*2.-1.)*.96;
+    tone = (.202 + 1.57*rock.b)*(.81+.35*decor.b);
     rough = rock.a;
     if(k == 24. || k == 25.) {
         n = n*.67 + clamp(float2(l-u, l-v)*2.46, -.59, .59);
@@ -201,21 +203,24 @@ if(k == 8. || k == 9. || k == 24. || k == 25.) {
         rough += .116*(.28-l);
     }
 } else if(k == 56.) {
-    n = (oak.rg*2.-1.)*float2(.43,.81);
-    tone = (.245 + 1.41*oak.b)*(.87+.25*decor.b);
+    n = (oak.rg*2.-1.)*float2(.51,.87);
+    tone = (.181 + 1.56*oak.b)*(.85+.28*decor.b);
     rough = oak.a;
 } else if(k == 72. || k == 86.) {
-    n = (weave.rg*2.-1.)*.82;
-    tone = (.45+1.13*weave.b)*(.84+.30*decor.b);
-    rough = weave.a;
+    // The coarser raised motif crosses the underlying warp and weft.
+    // Low relief on pale cloth also keeps lettering legible on paper.
+    float depth = k == 86. ? 1. : .16;
+    n = (weave.rg*2.-1.)*.74 + (stitch.rg*2.-1.)*(depth*.74);
+    tone = (.41+1.19*weave.b)*(.78+.38*decor.b) * (1.+depth*.37*stitch.b);
+    rough = lerp(weave.a, stitch.a, depth*.88);
 } else if(k == 142.) {
     n = (decor.rg*2.-1.)*.184;
     tone = .218 + 1.51*decor.b;
     rough = .14+.47*decor.a;
 } else if(metal) {
-    n = (decor.rg*2.-1.)*(k == 188. ? .44 : .87);
-    tone = .81+.344*decor.b;
-    rough = decor.a + (k == 188. ? -.045 : .117);
+    n = (ironwork.rg*2.-1.)*(k == 188. ? .46 : .91);
+    tone = k == 188. ? .618+.76*ironwork.b : .277+1.41*ironwork.b;
+    rough = ironwork.a + (k == 188. ? -.074 : .085);
 } else if(k == 42. || k == 104. || k == 122. || k == 255.) {
     n = (decor.rg*2.-1.)*.11;
     tone = 1.;
@@ -223,10 +228,29 @@ if(k == 8. || k == 9. || k == 24. || k == 25.) {
 }
 return float4(n, tone, clamp(rough,.14,.96));
 """, Kind=(tint, "A"), Coord=(coord, ""), Timber=source(wood), Fabric=source(cloth),
-                     Limestone=source(rock), Ornament=source(trim),
+                     Limestone=source(rock), Ornament=source(trim), Forge=source(forged),
+                     Brocade=source(embroidered),
                      Ashlar=source(stone, unreal.MaterialSamplerType.SAMPLERTYPE_COLOR))
-    surface(unreal.MaterialProperty.MP_BASE_COLOR,
-            "return saturate(Paint.rgb * Detail.z);", Paint=(tint, ""), Detail=(finish, ""))
+    surface(unreal.MaterialProperty.MP_BASE_COLOR, """
+float k = floor(Kind * 255. + .5);
+float3 dyed = Paint.rgb * Detail.z;
+if(k == 86.) {
+    // Worked gilt thread on a dyed field. Keep the highlights in shadow
+    // when the baked contact light or the original colour is dark.
+    float braid = 1.-smoothstep(.54,.79,Detail.w);
+    float value = max(Paint.r,max(Paint.g,Paint.b));
+    dyed = lerp(dyed, float3(.64,.382,.117) * (.12+.83*sqrt(value)), braid*.74);
+} else if(k == 188. || k == 200.) {
+    // Oxides collect in pits and recede over burnished spots.
+    float film = smoothstep(.456,.741,Detail.w);
+    float3 oxide = k == 188. ? float3(.17,.31,.21) : float3(.169,.056,.021);
+    dyed = lerp(dyed, oxide * (.47+Detail.z*.38), film*.79);
+} else if(k == 9. || k == 25.) {
+    float mineral = smoothstep(1.13,1.63,Detail.z);
+    dyed *= lerp(float3(.93,.973,1.),float3(1.102,1.049,.947),mineral);
+}
+return saturate(dyed);
+""", Paint=(tint, ""), Kind=(tint, "A"), Detail=(finish, ""))
     surface(unreal.MaterialProperty.MP_NORMAL, """
 float2 xy = Detail.xy;
 return normalize(float3(xy, sqrt(max(.05,1.-dot(xy,xy)))));
@@ -241,13 +265,66 @@ return Paint.rgb * light;
 """, Paint=(tint, ""), Kind=(tint, "A"), Tick=(clock, ""), Detail=(finish, ""))
     surface(unreal.MaterialProperty.MP_METALLIC, """
 float k = floor(Kind * 255.0 + 0.5);
-return k == 188. ? .71 : k == 200. ? .76 : 0.;
-""", scalar=True, Kind=(tint, "A"))
+float clean = 1.-smoothstep(.452,.736,Detail.w);
+if(k == 86.) return .19*(1.-smoothstep(.54,.79,Detail.w));
+return (k == 188. ? .78 : k == 200. ? .79 : 0.) * (.12+.88*clean);
+""", scalar=True, Kind=(tint, "A"), Detail=(finish, ""))
     surface(unreal.MaterialProperty.MP_ROUGHNESS,
             "return Detail.w;", scalar=True, Detail=(finish, ""))
     MATERIALS.recompile_material(asset)
     if not ASSETS.save_loaded_asset(asset, only_if_is_dirty=False):
         raise RuntimeError("Could not save Crown Hall material")
+
+
+def gate_material(iron):
+    # The grille switches collision and visibility independently of the walls.
+    # Its stretched instanced bars have no vertex finish code or metrical UVs.
+    # Project onto their true faces at 39 cm per repeat, including the lock.
+    asset = material("M_RavenGateIron")
+    relief = node(asset, unreal.MaterialExpressionTextureObject)
+    relief.set_editor_property("texture", iron)
+    relief.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
+    pos = node(asset, unreal.MaterialExpressionWorldPosition)
+    normal = node(asset, unreal.MaterialExpressionPixelNormalWS)
+    kind = unreal.CustomMaterialOutputType
+
+    def custom(dtype, code, **ports):
+        expr = node(asset, unreal.MaterialExpressionCustom)
+        expr.set_editor_property("output_type", dtype)
+        pins = []
+        for key in ports:
+            pin = unreal.CustomInput()
+            pin.set_editor_property("input_name", key)
+            pins.append(pin)
+        expr.set_editor_property("inputs", pins)
+        expr.set_editor_property("code", code)
+        for key, source in ports.items():
+            connect(source, "", expr, key)
+        return expr
+
+    data = custom(kind.CMOT_FLOAT4, """
+float3 w = abs(N);
+w = w*w*w*w;
+w /= max(.001, w.x+w.y+w.z);
+float3 p = P / 39.;
+return Texture2DSample(Forge, ForgeSampler, p.yz)*w.x
+     + Texture2DSample(Forge, ForgeSampler, p.xz)*w.y
+     + Texture2DSample(Forge, ForgeSampler, p.xy)*w.z;
+""", P=pos, N=normal, Forge=relief)
+    tint = custom(kind.CMOT_FLOAT3, """
+float film = smoothstep(.35,.668,Surface.a);
+float3 iron = lerp(float3(.089,.092,.099),float3(.162,.059,.023),film);
+return iron*(.231+1.39*Surface.b+.095*(Surface.g-Surface.r));
+""", Surface=data)
+    roughness = custom(kind.CMOT_FLOAT1, "return clamp(.08+Surface.a,.25,.93);", Surface=data)
+    metallic = custom(kind.CMOT_FLOAT1, "return .79-.71*smoothstep(.35,.668,Surface.a);", Surface=data)
+    output(tint, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    output(roughness, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    output(metallic, "", unreal.MaterialProperty.MP_METALLIC)
+    MATERIALS.set_material_usage(asset, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
+    MATERIALS.recompile_material(asset)
+    if not ASSETS.save_loaded_asset(asset, only_if_is_dirty=False):
+        raise RuntimeError("Could not save the Ravenhollow gate material")
 
 
 def fleet_material():
@@ -312,7 +389,9 @@ with TemporaryDirectory() as directory:
     frontier["build"](unreal, DESTINATION, node, connect, output, grass, grass_normal, dirt)
     fleet_material()
     finishes = runpy.run_path(str(Path(__file__).with_name("raven_finishes.py")))
-    crown_hall_material(stone, finishes["build"](unreal, directory, DESTINATION))
+    castle_surfaces = finishes["build"](unreal, directory, DESTINATION)
+    crown_hall_material(stone, castle_surfaces)
+    gate_material(castle_surfaces[4])
     satchel_task = unreal.AssetImportTask()
     satchel_task.filename = str(Path(__file__).resolve().parents[1] / "Art" / "T_Satchel.png")
     satchel_task.destination_path = DESTINATION

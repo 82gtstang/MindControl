@@ -11,7 +11,7 @@
 
 namespace RavenUnder
 {
-// Submit one locally culled visual mesh per 36 metres. Restrict UV positions
+// Submit one locally culled visual mesh per sector. Restrict UV positions
 // to the local neighbourhood for phones using half-precision coordinates.
 inline void Dress(AActor* actor,USceneComponent* root,const TArray<Part>& layout,
                   UMaterialInterface* material)
@@ -23,10 +23,10 @@ inline void Dress(AActor* actor,USceneComponent* root,const TArray<Part>& layout
  TArray<FLinearColor> colors;
  TArray<int32> indices;
  constexpr double length=3600.;
- for(int32 cell=0;cell<=int32(-RavenCave::ExitY/length);++cell)
+ for(int32 cell=0;cell<RavenKarst::Cells;++cell)
  {
   positions.Reset();normals.Reset();tangents.Reset();uvs.Reset();colors.Reset();indices.Reset();
-  const double y=-(cell+.5)*length;
+  const double y=RavenKarst::AnchorY(cell);
   const FVector anchor(cell==0?0.:1200.*std::round(RavenCave::CenterX(y)/1200.),y,0.);
   // Bake the existing torch and mineral positions into nearby vertices. No
   // movable point light needs to be submitted for each crystal on mobile.
@@ -81,7 +81,7 @@ inline void Dress(AActor* actor,USceneComponent* root,const TArray<Part>& layout
    indices.Add(index);indices.Add(index+2);indices.Add(index+1);
   };
   for(const auto& item:layout)
-   if(FMath::Max(0,int32(-item.y/length))==cell)RavenKarst::Build(item,append);
+   if(RavenKarst::Cell(item.y)==cell)RavenKarst::Build(item,append);
   if(indices.Num()==0)continue;
   auto* mesh=NewObject<UProceduralMeshComponent>(actor);
   actor->AddInstanceComponent(mesh);
@@ -120,8 +120,14 @@ inline void Spawn(UWorld* world,FVector origin,UMaterialInterface* stone,UMateri
    TEXT("/Game/Environment/MindControl/Medieval/M_CrownHall.M_CrownHall"));
  auto* sealFace=LoadObject<UMaterialInterface>(nullptr,
    TEXT("/Game/Environment/MindControl/M_RavenAshlar.M_RavenAshlar"));
- auto* iron=UMaterialInstanceDynamic::Create(base,actor);
- if(iron)iron->SetVectorParameterValue(TEXT("Color"),FLinearColor(.065f,.059f,.053f));
+ auto* iron=LoadObject<UMaterialInterface>(nullptr,
+   TEXT("/Game/Environment/MindControl/M_RavenGateIron.M_RavenGateIron"));
+ if(!iron)
+ {
+  auto* fallback=UMaterialInstanceDynamic::Create(base,actor);
+  if(fallback)fallback->SetVectorParameterValue(TEXT("Color"),FLinearColor(.065f,.059f,.053f));
+  iron=fallback;
+ }
  using H=UHierarchicalInstancedStaticMeshComponent;
  using F=Finish;
  const auto batch=[&](bool moving,UMaterialInterface* material)

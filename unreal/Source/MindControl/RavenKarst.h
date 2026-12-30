@@ -10,6 +10,18 @@ namespace RavenKarst
 {
 using RavenUnder::Part;
 using F=RavenUnder::Finish;
+// Finer cells close to the prison keep the dense ironwork below 16-bit
+// section limits. All cells use the same 12 metre UV repeat.
+inline constexpr int Cells=25;
+inline int Cell(double y)
+{
+ const double d=std::max(0.,-y);
+ return d<5400.?int(d/900.)+int(d>=2180.):6+int(d/3600.);
+}
+inline double AnchorY(int i)
+{
+ return i<7?-1200.*std::round((i+.5-int(i>=3))*.75):-(i-6)*3600.-2400.;
+}
 constexpr double Tau=6.283185307179586;
 struct Pt
 {
@@ -44,6 +56,7 @@ struct Tint
   return {scale(r),scale(g),scale(b),finish};
  }
 };
+constexpr Tint Bronze{181,134,68,188},Hemp{166,128,74,86},Damask{113,27,31,72};
 constexpr Tint Slate{122,119,111,8},Ashlar{121,115,106,24},Lime{157,146,127,8},
   Oak{107,65,39,56},Iron{74,73,71,200},Rust{101,69,48,200},Straw{173,138,83,86};
 struct Grain
@@ -218,9 +231,155 @@ struct Surface
    Quad(p[i][j],p[i][(j+1)%5],p[(i+1)%12][(j+1)%5],p[(i+1)%12][j],Iron);
  }
  // A sprung ring of individually laid wedge stones below the stair soffit.
+ // Tapered hand-forged rod between two points, with closed ends. A low
+ // section count keeps an octagonal hammer finish on the ironwork.
+ void Rod(Pt a,Pt b,double r,double t,Tint metal,int n=6,bool closeEnds=true)
+ {
+  Pt w=b-a;
+  w=w*(1./std::sqrt(w.Dot(w)));
+  Pt u=w.Cross(std::abs(w.z)>.91?Pt{1.,0.,0.}:Pt{0.,0.,1.});
+  u=u*(1./std::sqrt(u.Dot(u)));
+  const Pt v=w.Cross(u);
+  const auto d=[&](int i){return u*std::cos(i*Tau/n)+v*std::sin(i*Tau/n);};
+  for(int i=0;i<n;++i)
+  {
+   const Pt l=d(i),h=d(i+1);
+   Quad(a+l*r,a+h*r,b+h*t,b+l*t,metal);
+   if(closeEnds){Tri(a,a+h*r,a+l*r,metal);Tri(b,b+l*t,b+h*t,metal.Shade(1.14));}
+  }
+ }
+ // A wrought basket on the torch bracket, with a flared lip, hooked bars
+ // and an ash-blackened central socket.
+ void Basket()
+ {
+  Rod({0.,0.,-30.},{0.,0.,-14.},4.3,10.,Iron,10);
+  Rod({0.,0.,-20.},{0.,0.,-17.},9.,9.,Bronze,10);
+  Rod({0.,0.,-14.},{0.,0.,-8.},9.,14.,Rust,12);
+  for(int j=0;j<10;++j)
+  {
+   const auto p=[](int i,double r,double z){return Pt{r*std::cos(i*Tau/10.),r*std::sin(i*Tau/10.),z};};
+   Rod(p(j,10.,-13.),p(j,17.,6.),1.54,1.05,Iron,5);
+   Rod(p(j,17.,6.),p(j,19.,10.),1.55,.09,Bronze,5);
+   Rod(p(j,15.,1.),p(j+1,15.,1.),1.47,1.47,Rust,5);
+  }
+ }
+ void Rail()
+ {
+  const double slope=piece.dz-65.,sign=piece.x<0.?-1.:1.;
+  for(double s:{-1.,1.})
+  {
+   if(s>0. && piece.y<-3000.)continue; // The previous run already has this post.
+   const double z=s*slope*.5;
+   Rod({sign*22.,s*142.,z-10.},{0.,s*142.,z},2.5,3.1,Iron);
+   Rod({0.,s*142.,z-7.},{0.,s*142.,z+7.},5.,5.,Bronze);
+   Rod({0.,s*142.,z+7.},{0.,s*142.,z+16.},5.,.3,Iron);
+  }
+  // A shallow catenary, with alternating turns of twisted hemp.
+  for(int j=0;j<28;++j)
+  {
+   const auto point=[&](int i)
+   {
+    const double t=i/28.;
+    return Pt{0.,284.*(t-.5),slope*(t-.5)-15.*std::sin(.5*Tau*t)};
+   };
+   Rod(point(j),point(j+1),3.,3.,j%2?Hemp:Hemp.Shade(.79),5,false);
+  }
+ }
+ void Forging()
+ {
+  Box(0.,2.,0.,13.,6.,216.,Iron);
+  for(int row=0;row<3;++row)
+  {
+   const double z=-70.+70.*row;
+   Box(0.,1.,z,103.,7.,10.,Iron);
+   for(double s:{-1.,1.})
+   {
+    Rod({s*43.,4.,z},{s*43.,9.,z},3.8,2.3,Bronze,8);
+    for(double end:{-1.,1.})
+    {
+     const auto point=[&](int i)
+     {
+      const double t=i/10.,a=t*Tau*.941,r=18.-t*14.;
+      return Pt{s*(22.+r*std::sin(a)),4.,z+end*(18.-r*std::cos(a))};
+     };
+     for(int j=0;j<10;++j)
+      Rod(point(j),point(j+1),2.28-.119*j,2.161-.119*j,Iron.Shade(1.5),4,j==9);
+    }
+   }
+   Rod({0.,4.,z},{0.,11.,z},7.,4.,Bronze,8);
+  }
+ }
+ void Pennon()
+ {
+  Rod({-55.,0.,109.},{55.,0.,109.},3.,3.,Bronze,8);
+  const int n=24;
+  const auto point=[](int j,double f)
+  {
+   const double x=j/24.-.5;
+   return Pt{x*95.,3.+4.*std::cos(7.*Tau*x)+f*2.,108.-f*(212.-66.*std::abs(x))};
+  };
+  for(int j=0;j<n;++j)
+  {
+   for(int k=0;k<5;++k)
+   {
+    const double a=k/5.,b=(k+1)/5.;
+    Quad(point(j,b),point(j,a),point(j+1,a),point(j+1,b),j==0||j==23?Hemp:Damask.Shade(1.-k*.073));
+   }
+   const auto hem=Hemp.Shade(.94);
+   const Pt raised{0.,.35,0.};
+   Quad(point(j,.962)+raised,point(j,.94)+raised,point(j+1,.94)+raised,point(j+1,.962)+raised,hem);
+  }
+  // Paired feathered wings over a drop-shaped escutcheon.
+  for(double s:{-1.,1.})
+  {
+   for(int k=0;k<5;++k)
+   {
+    const double x=s*(37.-5.*k),z=52.-k*9.;
+    Tri({0.,12.,21.-k*6.},{x,12.,z},{x*.7,12.,z-17.},Hemp);
+   }
+   Tri({0.,12.,29.},{s*12.,12.,21.},{0.,12.,-39.},Hemp);
+   Rod({s*44.,0.,108.},{s*44.,0.,96.},3.3,3.3,Iron);
+  }
+  Tri({0.,12.,25.},{0.,12.,43.},{15.,12.,35.},Hemp);
+ }
+ void Badge(double z)
+ {
+  // Dressed ovolo mouldings along the curve of each arch and a carved
+  // compass rose held by a hammered brass pin in the central keystone.
+  for(int j=0;j<16;++j)
+  {
+   const auto edge=[&](int i,double lift)
+   {
+    const double t=Tau*i/32.;
+    return Pt{(178.+lift*.39)*std::cos(t),20.,z+4.+(68.+lift)*std::sin(t)};
+   };
+   Rod(edge(j,0.),edge(j+1,0.),3.2,3.2,Lime,5);
+   Rod(edge(j,23.),edge(j+1,23.),2.1,2.1,Slate,5);
+   if(j==7 || j==8)continue;
+   const double a=Tau*(j+.5)/32.;
+   const Pt c{183.*std::cos(a),19.,z+83.*std::sin(a)};
+   Rod(c,c+Pt{0.,3.,0.},4.,2.6,Bronze,6);
+  }
+  const double h=z+80.;
+  Rod({0.,19.,h},{0.,25.,h},24.,21.,Iron,12);
+  Rod({0.,25.,h},{0.,27.,h},20.,19.,Bronze,12);
+  Rod({0.,27.,h},{0.,28.,h},17.,16.,Iron,12);
+  for(int j=0;j<8;++j)
+  {
+   const auto q=[&](double u,double r,double v)
+   {
+    const double a=Tau*(j+u)/8.;
+    return Pt{r*std::cos(a),v,h+r*std::sin(a)};
+   };
+   Tri(q(0.,2.,29.),q(.5,5.,28.4),q(0.,15.9,28.5),Bronze);
+   Tri(q(0.,2.,29.),q(0.,15.9,28.5),q(-.5,5.,28.4),Bronze.Shade(1.28));
+  }
+  Rod({0.,28.,h},{0.,30.,h},4.,2.4,Bronze,7);
+ }
  void Vault()
  {
   const double bottom=-piece.dz*.5;
+  Badge(bottom);
   for(int i=0;i<15;++i)
   {
    const auto point=[&](int n,int high,double side)
@@ -260,6 +419,28 @@ struct Surface
     Quad(at(i,0),at(i,1),at(i+1,1),at(i+1,0),i==1||i==4?Iron:tone);
    Tri({0.,0.,58.},at(6,0),at(6,1),Oak.Shade(.88));
    Tri({0.,0.,-58.},at(0,1),at(0,0),tone);
+   if(j%2==0)
+    for(double h:{-37.,37.})
+     Rod({43.*std::cos(t),43.*std::sin(t),h},{47.*std::cos(t),47.*std::sin(t),h},
+         1.87,1.23,Rust.Shade(1.42),5);
+  }
+ }
+ void Boards()
+ {
+  const bool floorboard=piece.dy==96.;
+  const double w=piece.dx,depth=piece.dy,thickness=piece.dz;
+  const double plank=(floorboard?depth:w)*.25;
+  for(int i=0;i<4;++i)
+  {
+   const double c=plank*(i-1.5);
+   const Tint wood=Oak.Shade(.72+.52*grain.Next());
+   if(floorboard)Box(0.,c,-1.,w,plank-.47,thickness-2.,wood);
+   else Box(c,0.,-.08,plank-.42,depth,thickness-.16,wood);
+   for(double side:{-1.,1.})
+   {
+    const double x=floorboard?side*171.:c,y=floorboard?c:side*(depth*.5-16.);
+    Rod({x,y,thickness*.5-2.5},{x,y,thickness*.5-(floorboard?.52:.008)},1.81,1.31,Iron,5);
+   }
   }
  }
  void Build()
@@ -270,13 +451,36 @@ struct Surface
    case F::Rock: case F::Boulder:Ledge();return;
    case F::Crystal: case F::Flame:Prism();return;
    case F::Tread:Tread();return;
+   case F::Pennon:Pennon();return;
+   case F::Basket:Basket();return;
+   case F::Hawser:Rail();return;
+   case F::Strap:Forging();return;
    case F::Vault:Vault();return;
    case F::Wood:
     if(p.dx==95. && p.dy==95. && p.dz==116.){if(p.yaw==0.)Cask();return;}
+    if(p.dx==117. && p.dy==249.){Boards();return;}
+    break;
+   case F::Plank:
+    if(p.dy==96. && p.dz==14.){Boards();return;}
     break;
    case F::Bars:
+    if(p.dx==25. && p.dy==25. && p.dz==12.)return;
     if(p.dx==101. && p.dy==101. && p.dz==13.)return;
     if(p.dz==16. && p.dx+p.dy==14.){Link();return;}
+    if(p.dx==63. && p.dy==71. && p.dz==39.)
+    {
+     Box(0.,0.,0.,59.,67.,38.,Iron);
+     for(double s:{-1.,1.})
+     {
+      Box(0.,0.,s*16.,61.,69.,5.,Rust);
+      for(double t:{-1.,1.})
+      {
+       Rod({s*29.,t*16.,0.},{s*31.4,t*16.,0.},4.,2.84,Bronze.Shade(.75));
+       Rod({t*15.,s*33.,0.},{t*15.,s*35.4,0.},4.,2.84,Bronze.Shade(.74));
+      }
+     }
+     return;
+    }
     break;
    default:break;
   }

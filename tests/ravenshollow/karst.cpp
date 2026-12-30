@@ -8,13 +8,15 @@
 int main()
 {
  using namespace RavenKarst;
- int faces=0,outcrops=0,veins=0,links=0,risers=0,vaults=0;
- int batches[19]={};
+ int faces=0,outcrops=0,veins=0,links=0,risers=0,vaults=0,hawsers=0,baskets=0,straps=0,pennons=0;
+ int batches[Cells]={};
  std::vector<Pt> first;
  const auto check=[&](const Part& p)
  {
-  const int cell=std::max(0,int(-p.y/3600.));
-  assert(cell>=0 && cell<19);
+  const int cell=Cell(p.y);
+  assert(cell>=0 && cell<Cells);
+  assert(std::fmod(AnchorY(cell),1200.)==0.);
+  assert(std::abs(p.y-AnchorY(cell))<=2400.);
   Frame frame(p);
   first.clear();
   int count=0;
@@ -50,13 +52,18 @@ int main()
   if(p.kind==F::Rock){assert(count>=80);++outcrops;}
   if(p.kind==F::Crystal){assert(count>=24);++veins;}
   if(p.kind==F::Tread){assert(count>=60);++risers;}
-  if(p.kind==F::Vault){assert(count==180);++vaults;}
+  if(p.kind==F::Vault){assert(count>500);++vaults;}
   if(p.kind==F::Bars && p.dz==16. && p.dx+p.dy==14.){assert(count>66);++links;}
+  if(p.kind==F::Hawser){assert(count>=350);++hawsers;}
+  if(p.kind==F::Basket){assert(count>=500);++baskets;}
+  if(p.kind==F::Strap){assert(count>=880);++straps;}
+  if(p.kind==F::Pennon){assert(count>=300);++pennons;}
   if(p.kind==F::Gate || p.kind==F::Seal || p.kind==F::Ramp)assert(!count);
  };
  RavenPrison::Build(check);
  RavenCave::Build(check);
- assert(veins>105 && outcrops>300 && links==40 && risers==92 && vaults==6);
+ assert(veins>105 && outcrops>300 && links==40 && risers==92 && vaults==7);
+ assert(hawsers==10 && baskets==7 && straps==6 && pennons==4);
  int largest=0;
  for(int n:batches){assert(n>0);largest=std::max(n,largest);}
  assert(largest*3<65536);

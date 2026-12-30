@@ -26,12 +26,12 @@ GLAZE={'flame':6.0,'amber':2.5,'glass':1.48,'sky':.9,'rubyglass':1.77,'fireglass
 def treatment(m):
     if m in GLAZE:
         return 255 if m=='flame' else 42 if m=='sky' else 104 if m in ('glass','amber') else 122
-    if m in ('gold','brass'):return 188
+    if m in ('gold','brass','copper','bronze','gilt'):return 188
     if m in ('steel','iron','lead','zinc','silver','pewter','oxidized'):return 200
     if m in ('ashlar','ashlarDark'):return 24
-    if m in ('oak','wood','dark','chestnut','woodLine','ebony') or m.startswith('board_'):return 56
+    if m in ('oak','wood','dark','chestnut','woodLine','ebony','walnut','elm','teak','mahogany') or m.startswith('board_'):return 56
     if m in ('red','navy','blue','velvet','damask','wine','garnet','shadow','brocade'):return 86
-    if m in ('linen','paper','rope','ae814b','d3ac77','bd9768','satin'):return 72
+    if m in ('linen','paper','rope','wool','canvas','ae814b','d3ac77','bd9768','satin'):return 72
     if m in ('tile','marble','coal','lapis','onyx','ivory','enamel') or m.startswith('silkstone_'):return 142
     if m in ('trim','stone','shade','basalt','joint') or m.startswith('block_'):return 8
     return 0
@@ -141,6 +141,33 @@ def write_vertices(f,vertices,indices,lamps,top=False):
     for k in range(3):data[24+k::28]=rgb[k::3]
     f.write(data)
 
+_tiles={}
+def studio_tiles():
+    # Generate exactly the channel-packed tiles used by the Unreal importer.
+    # Bulk builds may reuse a directory of matching tiles across floor groups.
+    import bpy, tempfile, os, hashlib, runpy
+    from pathlib import Path
+    if _tiles:return _tiles
+    script=Path(__file__).resolve().parents[2]/'unreal'/'Tools'/'raven_finishes.py'
+    src=runpy.run_path(str(script))
+    digest=hashlib.sha256(script.read_bytes()).hexdigest()[:18]
+    with tempfile.TemporaryDirectory() as temp:
+        home=Path(os.environ.get('RAVEN_TILE_CACHE') or temp)/digest
+        home.mkdir(exist_ok=True,parents=True)
+        for i,(name,gen) in enumerate(src['TILES']):
+            f=home/(name+'.tga')
+            if not f.exists():
+                tmp=home/(name+str(os.getpid())+'.tmp')
+                tmp.write_bytes(src['pack'](gen,7841+i))
+                tmp.replace(f)
+            tile=bpy.data.images.load(str(f))
+            tile.alpha_mode='CHANNEL_PACKED'
+            tile.colorspace_settings.name='Non-Color'
+            tile.pack()
+            tile.filepath='//RavenMaterials/'+f.name
+            _tiles[name[7:]]=tile
+    return _tiles
+
 def studio_finish(item,m,color):
     """Metre-scale wood grain, veins, hammered metal, pile and coursed walls.
     No external maps are needed when the user opens the project offline."""
@@ -158,6 +185,7 @@ def studio_finish(item,m,color):
     if m in GLAZE:
         p.inputs['Emission Color'].default_value=color
         p.inputs['Emission Strength'].default_value=GLAZE[m]
+        item.cycles.emission_sampling='NONE'
         return
     # Even unclassified swatches get a fine physical surface.
     if code==0:code=8
@@ -211,9 +239,67 @@ def studio_finish(item,m,color):
             brick.inputs[k].default_value=v
         surface=brick.outputs['Color']
         height=surface
+    def material_mask(key,freq):
+        scale=node('VectorMath',-1950,-830)
+        scale.operation='MULTIPLY'
+        scale.inputs[1].default_value=freq
+        link(coord,scale.inputs[0])
+        tile=node('TexImage',-1700,-830)
+        tile.image=studio_tiles()[key]
+        tile.projection='BOX'
+        tile.projection_blend=.095
+        link(scale.outputs[0],tile.inputs[0])
+        split=node('SeparateColor',-1310,-810)
+        link(tile.outputs[0],split.inputs[0])
+        return split.outputs[2],tile.outputs[1]
+    def tint(mask,colors):
+        ramp=node('ValToRGB',-925,-861)
+        elements=ramp.color_ramp.elements
+        elements.remove(elements[1])
+        for i,(x,c) in enumerate(colors):
+            token=elements.new(x) if i else elements[0]
+            token.position=x;token.color=(*c,1.)
+        link(mask,ramp.inputs['Fac'])
+        return ramp.outputs[0]
+    def mix(a,b,amount,mode='MIX'):
+        blend=node('MixRGB',-413,465)
+        blend.blend_type=mode
+        if isinstance(amount,float):blend.inputs[0].default_value=amount
+        else:link(amount,blend.inputs[0])
+        link(a,blend.inputs[1])
+        if isinstance(b,tuple):blend.inputs[2].default_value=b
+        else:link(b,blend.inputs[2])
+        return blend.outputs[0]
+    shade=color[:3]
+    def times(k):return tuple(k*v for v in shade)
+    gloss_mask=None
+    if code==56:
+        mask,gloss_mask=material_mask('Oak',(.75,1.833,1.833))
+        richer=tint(mask,[(.11,(.011,.003,.001)),(.38,times(.39)),(.51,times(.92)),(.70,times(1.64)),(.87,times(2.8))])
+        surface=mix(surface,richer,.83)
+        height=mask
+    elif code in (188,200):
+        mask,gloss_mask=material_mask('Forge',(3.1667,)*3)
+        oxidation=(.035,.092,.075) if code==188 else (.118,.041,.015)
+        surface=mix(surface,tint(mask,[(.08,oxidation),(.32,times(.26)),(.47,times(.69)),(.67,times(1.34)),(.83,times(2.34))]),.88)
+        height=mask
+    elif code in (86,72):
+        thread,gloss_mask=material_mask('Weave',(6.0833,)*3)
+        surface=mix(surface,tint(thread,[(.17,(.27,.21,.18)),(.75,(1.44,1.39,1.26))]),.75,'MULTIPLY')
+        height=thread
+        if code==86:
+            motif,gloss_mask=material_mask('Brocade',(1.83333,)*3)
+            surface=mix(surface,(.73,.397,.087,1.),motif)
+            height=mix(thread,motif,.73,'ADD')
+    elif code in (8,24,142):
+        key='Ornament' if code==142 else 'Stone'
+        mask,gloss_mask=material_mask(key,((.58333 if code==142 else .83333),)*3)
+        wear=tint(mask,[(.10,(.10,.077,.061)),(.39,(.65,.6,.56)),(.51,(1.,.95,.9)),(.8,(1.54,1.55,1.49))])
+        surface=mix(surface,wear,.82,'MULTIPLY')
+        height=mix(height,mask,(.28 if code==24 else .78))
     link(surface,p.inputs['Base Color'])
     bump=node('Bump',-175,-108)
-    bump.inputs['Strength'].default_value=.39 if code==24 else .23
+    bump.inputs['Strength'].default_value=.46 if code in (8,24) else .34
     bump.inputs['Distance'].default_value={8:.036,24:.12,56:.009,142:.005}.get(code,.002)
     link(height,bump.inputs['Height'])
     # Second-scale pores and scuffs modulate reflected highlights independently
@@ -236,6 +322,8 @@ def studio_finish(item,m,color):
     gloss.inputs['To Max'].default_value=min(.96,base_rough+.13)
     link(fine.outputs['Fac'],gloss.inputs['Value'])
     link(gloss.outputs['Result'],p.inputs['Roughness'])
+    if gloss_mask is not None:
+        link(mix(gloss.outputs['Result'],gloss_mask,.75),p.inputs['Roughness'])
     if code in (56,142):
         p.inputs['Coat Weight'].default_value=.17
         p.inputs['Coat Roughness'].default_value=.23

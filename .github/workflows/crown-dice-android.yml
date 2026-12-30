@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Eldenreach • Expanded Ravenhollow halls and prison escape • Game PNGs and Android test
+run-name: Eldenreach • Medieval joinery, brocade and forged iron • Game PNGs and Android test
 on:
   workflow_dispatch:
     inputs:
@@ -496,7 +496,7 @@ jobs:
           $process = Start-Process -FilePath $editor -ArgumentList $arguments -PassThru
           # Wait for Unreal itself; Android tooling can leave a child process running.
           $process.WaitForExit()
-          $missing = @('M_Grass','M_CastleStone','M_Cobblestone','M_Dirt','M_River','M_Waterfall','M_FordGround','M_FrontierGround','T_FordGrit','T_FordRelief','T_RavenOak','T_RavenWeave','T_RavenStone','T_RavenOrnament','M_RavenCanal','M_OpenSea','M_FleetLivery','T_RavenRippleField','T_RavenWind','T_Satchel','T_FantasyControls','T_MovementRing','T_MovementKnob','T_ActionRing','T_ActionKnob','M_MobileAtmosphereSky') | Where-Object {
+          $missing = @('M_Grass','M_CastleStone','M_Cobblestone','M_Dirt','M_River','M_Waterfall','M_FordGround','M_FrontierGround','T_FordGrit','T_FordRelief','T_RavenOak','T_RavenWeave','T_RavenStone','T_RavenOrnament','T_RavenForge','T_RavenBrocade','M_RavenGateIron','M_RavenCanal','M_OpenSea','M_FleetLivery','T_RavenRippleField','T_RavenWind','T_Satchel','T_FantasyControls','T_MovementRing','T_MovementKnob','T_ActionRing','T_ActionKnob','M_MobileAtmosphereSky') | Where-Object {
             !(Test-Path (Join-Path $materials "$_.uasset"))
           }
           if ($process.ExitCode -ne 0 -or $missing -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'MOBILE_SKY_MATERIAL_SUCCESS' -Quiet) -or !(Select-String -Path $log -Pattern 'FANTASY_CONTROLS_IMPORT_SUCCESS' -Quiet)) {
@@ -846,7 +846,7 @@ jobs:
             }
           }
           Write-Host 'Verified mobile meshes, walk clips and costume textures for all 50 residents and Crown fire.'
-          foreach ($asset in @('M_FordGround','M_FrontierGround','T_FordGrit','T_FordRelief','T_RavenOak','T_RavenWeave','T_RavenStone','T_RavenOrnament','M_RavenCanal','M_OpenSea','M_FleetLivery','T_RavenRippleField','T_RavenWind')) {
+          foreach ($asset in @('M_FordGround','M_FrontierGround','T_FordGrit','T_FordRelief','T_RavenOak','T_RavenWeave','T_RavenStone','T_RavenOrnament','T_RavenForge','T_RavenBrocade','M_RavenGateIron','M_RavenCanal','M_OpenSea','M_FleetLivery','T_RavenRippleField','T_RavenWind')) {
             if (!(Test-Path "unreal\Saved\Cooked\Android*\MindControl\Content\Environment\MindControl\$asset.uasset")) {
               throw "Missing cooked water or ground asset $asset"
             }

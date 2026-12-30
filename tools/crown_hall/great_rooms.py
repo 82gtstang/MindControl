@@ -244,3 +244,91 @@ for s in sides:
                 pillar(x,t*(Y-5.),high,.52)
                 lamp(x,t*(Y-5.)-.544,2.56)
 print('Expanded centre',L,'original',layout.core,'new',tuple(round(2*v,2) for v in (X,Y)),flush=True)
+
+# Paired state runners and inset compass panels. The inlay lies under the
+# player's foot, so it needs no new physics or game interaction profile.
+def textile(x,y,w,h,motif):
+    def strip(m,u,v,a,b,z):
+        face(m,[(u-a,v-b,z),(u+a,v-b,z),(u+a,v+b,z),(u-a,v+b,z)])
+    strip('dark',x,y,w/2+.08,h/2+.08,.024)
+    strip(motif,x,y,w/2,h/2,.026)
+    for s in sides:
+        for d,r,m in ((.077,.025,'brass'),(.191,.060,'linen'),(.303,.023,'gold')):
+            strip(m,x+s*(w/2-d),y,r,h/2-d,.029)
+            strip(m,x,y+s*(h/2-d),w/2-d+r,r,.029)
+        for j in range(int(h/1.2)):
+            t=y-h/2+.68+j*1.2
+            u=x+s*(w/2-.19)
+            face('garnet',[(u-.10,t,.031),(u,t-.22,.031),(u+.10,t,.031),(u,t+.22,.031)])
+        for j in range(int(w*9)):
+            u=x-w*.5+j*.111
+            strip('linen',u,y+s*(h*.5+.086),.032,.081,.026)
+    n=max(1,round(h/(w*1.45)))
+    for j in range(n):
+        v=y+h*((j+.5)/n-.5)
+        r=min(.374*w,.388*h/n)
+        def ray(t,d,z):
+            return (x+r*d*cos(t),v+r*d*sin(t),z)
+        for k in range(16):
+            a=pi*k/8
+            b=a+pi/8
+            for d,s,m in ((.94,1.,'brass'),(.835,.871,'linen')):
+                face(m,[ray(a,d,.031),ray(a,s,.031),ray(b,s,.031),ray(b,d,.031)])
+            da=.862 if k%2==0 else .485
+            db=.485 if k%2==0 else .862
+            face('gold' if k%2 else 'brass',[ray(a,0,.032),ray(a,da,.032),ray(a+pi/16,.214,.032)])
+            face('linen' if k%2==0 else 'damask',[ray(a,0,.032),ray(a+pi/16,.214,.032),ray(b,db,.032)])
+group('Paving | Woven state runners and brass roses')
+if 2<=L<=6:
+    for s in sides:
+        textile(s*14.13,0,3.55,47.42,accent)
+        for t in sides:
+            textile(s*8.52,17.6*t,5.447,12.28,'navy' if L in (3,4) else 'wine')
+    textile(0,18.22,8.158,16.32,accent)
+elif L>=7 and L not in (8,11):
+    for s in sides:
+        for t in sides:
+            x=ix+(X-ix)*.445
+            if L>=12:x=.79*X
+            if L==16:x=.627*X
+            textile(s*x,t*.539*Y,min((X-ix)*.51,6.52),Y*.525,accent if L!=7 else 'garnet')
+
+# Refectory tables in two wings, with pinned trestles, platters, beakers,
+# salt cellars and long benches. Leave the central aisle, stairs and doors free.
+if L==3:
+    group('Great rooms | Refectory trestles')
+    def feast(x,y):
+        for s in sides:
+            for j in sides:
+                box('oak',x+s*.37,y+j*3.94,.42,.18,.18,.83)
+                box('iron',x+s*.37,y+j*3.94,.155,.192,.192,.053)
+                box('dark',x+s*1.09,y+j*3.89,.225,.312,.195,.451)
+            box('wood',x+s*1.09,y,.456,.385,8.54,.117)
+            box('oak',x+s*.31,y,.824,.607,8.84,.084)
+            box('oak',x,y+s*3.94,.678,1.28,.192,.16)
+            block(x+s*1.09,y,.253,.408,8.54,.514)
+        box('dark',x,y,.322,.16,8.27,.177)
+        block(x,y,.444,1.26,8.86,.878)
+        box('wine',x,y,.883,.379,8.849,.022)
+        for s in sides:box('gold',x+s*.166,y,.898,.019,8.85,.009)
+        for j in range(-4,5):
+            v=y+j*.977
+            for s in sides:
+                u=x+s*.361
+                cyl('pewter',u,v,.897,.185,.045,12,.223)
+                cyl('dark',u,v,.921,.174,.009,12)
+                cyl('brass',u,v+.29,.936,.057,.12,8,.089)
+                cyl('wine',u,v+.29,1.001,.077,.009,8)
+            if j%3==0:
+                cyl('brass',x,v,.943,.138,.109,10,.032)
+                cyl('brass',x,v,1.07,.035,.21,9,.063)
+                cyl('linen',x,v,1.275,.055,.204,9)
+                cyl('flame',x,v,1.422,.033,.091,6,.002)
+    for s in sides:
+        for t in sides:feast(8.52*s,t*17.6)
+        feast(1.68*s,18.22)
+if L in (4,5,6):
+    for s in sides:
+        for t in sides:
+            for j in sides:place({4:10,5:15,6:10}[L],s*8.52,t*17.6+j*3.)
+        place({4:19,5:7,6:15}[L],s*2.,18.22)

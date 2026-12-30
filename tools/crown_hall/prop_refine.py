@@ -9,6 +9,7 @@ from math import sin,cos,tau,pi,sqrt
 from mathutils import Vector
 from functools import lru_cache
 import random
+import period_joinery
 
 _parts={}
 _smooth={}
@@ -283,6 +284,7 @@ class Sculpt:
         # the forward plane of each of the two tilted throw cushions.
         if self.num in ('13-07','13-13') and .44<width<.53 and .45<height<.51:
             mid+=v*.0115
+        period_joinery.panel(self,m,at,X,Y,Z)
         cloth=m in ('blue','velvet','satin','navy','red','wine','damask','garnet','linen','ivory','wool','brocade','paper','wheat')
         pad=cloth and min(X,Y,Z)>.019 and max(X,Y,Z)>.145 and any(tag in self.name for tag in
                  ('chair','bed','settee','throne','sofa','cot','bunk','sleeping','blanket','upholster','bench','stool','cushion','dormitory','seat','pew'))
@@ -413,6 +415,7 @@ class Sculpt:
             if replaced is not False:
                 a+=nv;b+=nf
         original(len(vs),len(fs))
+        if self.item:period_joinery.fittings(self)
         assert len(self.faces)==len(self.mats)==len(self.smooth)
         if any(self.smooth):_smooth[self.name_key]=self.smooth
         return self.points,self.faces,self.mats

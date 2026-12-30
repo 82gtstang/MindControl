@@ -74,6 +74,7 @@ template<class Emit> inline void Build(Emit emit)
   box(F::Bars,x,y,z-24.,z-12.,25.,25.,45.);
   box(F::Flame,x,y,z-12.,z+19.,15.,15.,45.);
   box(F::Flame,x+3.,y,z+14.,z+31.,7.,8.);
+  box(F::Basket,x,y,z-44.,z+19.,56.,56.);
  };
 
  stairs(StairX,StairWidth,StairStart,StairEnd,-360.,Floor,38,false);
@@ -130,6 +131,7 @@ template<class Emit> inline void Build(Emit emit)
   for(double side:{-1.,1.}) box(kind,centre+side*(span*.5-6.),GateY,Floor,Floor+300.,12.,20.);
  };
  grille(F::Gate,0.,240.);
+ box(F::Vault,0.,GateY+48.,Floor+266.,Floor+375.,414.,62.);
  box(F::Gate,84.,GateY-12.,Floor+86.,Floor+127.,42.,17.);
  for(double side:{-1.,1.})
  {
@@ -138,9 +140,12 @@ template<class Emit> inline void Build(Emit emit)
   grille(F::Iron,side*1285.,590.);
   for(double x:{675.,1285.})
   {
+   box(F::Pennon,side*(x-96.),GateY+36.,Floor+143.,Floor+371.,117.,32.);
    box(F::Bars,side*(x+69.),GateY+14.,Floor+78.,Floor+136.,42.,18.);
    for(double dx:{-99.,99.}) box(F::Bars,side*x+dx,GateY+10.,Floor,Floor+299.,14.,14.);
   }
+  for(double x:{238.,675.,1285.})
+   box(F::Strap,side*x,GateY+10.,Floor+71.,Floor+288.,112.,35.);
  }
  // Uneven courses and a lozenge carved into the push stone. Every raised
  // detail withdraws with it, leaving only the crystal jambs on the wall.
@@ -227,7 +232,12 @@ template<class Emit> inline void Build(Emit emit)
    box(F::Trim,side*206.,y,z-35.,z+378.,26.,42.);
    box(F::Trim,side*195.,y,z+266.,z+313.,48.,60.);
    box(F::Trim,side*186.,y,z+312.,z+362.,71.,65.);
-   if(side>0.)box(F::Vault,0.,y,z+254.,z+363.,414.,44.);
+   if(side>0.)box(F::Vault,0.,y,z+254.,z+363.,414.,62.);
+   if(rib<5)
+   {
+    const double drop=284.*(Floor-CaveFloor)/(EscapeStart-EscapeEnd);
+    box(F::Hawser,side*178.,y-142.,z-drop+54.,z+119.,48.,306.);
+   }
    if(rib<2 && side<0.) torch(-182.,y,z+207.,-18.,0.);
    if(rib>=2)
    {
