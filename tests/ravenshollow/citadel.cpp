@@ -440,8 +440,45 @@ void keepRoute()
 }
 }
 
+// Check the alternate host plan used by Blender interiors, not just the
+// fallback. Each top lane must pass through a slab on BOTH sides, and
+// the inner lane and exit landing must still have continuous support.
+void furnishedCastle()
+{
+ using namespace RavenCitadel;
+ constexpr double receiving[]={37240.,49560.,61880.};
+ int openings=0,ramps=0;
+ std::vector<Part> parts;
+ Build([&](Part p)
+ {
+  if(Solid(p.kind))parts.push_back(p);
+  if(p.kind==Finish::Paving && p.x==1750. && p.dx==3000.)++openings;
+ },7u,true);
+ assert(openings==9);
+ for(double z:receiving)for(double side:{-1.,1.})
+ {
+  auto flat=[&](double x,double y)
+  {
+   for(const auto& p:parts)
+    if(p.kind==Finish::Paving && p.yaw==0. && std::abs(p.z+p.dz*.5-z)<.001 &&
+       std::abs(x-p.x)<=p.dx*.5 && std::abs(y-p.y)<=p.dy*.5)return true;
+   return false;
+  };
+  for(double x=254.;x<3250.;x+=10.)
+  {
+   assert(!flat(x,side*2540.));
+   assert(flat(x,side*2220.));
+  }
+  for(double x=0.;x<=250.;x+=10.)assert(flat(x,side*2540.));
+ }
+ RavenKeep::Build([&](Part p){if(p.kind==Finish::Ramp)++ramps;},true,31u);
+ assert(ramps==6);
+}
+
+
 int main()
 {
+ furnishedCastle();
  using namespace RavenCitadel;
  Inner::verify();
  stairRoute();

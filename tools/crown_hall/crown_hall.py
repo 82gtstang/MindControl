@@ -1,5 +1,5 @@
 """Ravenhollow Crown Hall. Build in Blender in metres (+Y toward the throne).
-blender -b -t 2 --python-exit-code 1 -P crown_hall.py -- OUTPUT_DIR [--studio | --wagon] [--check]
+blender -b -t 2 --python-exit-code 1 -P crown_hall.py -- OUTPUT_DIR [--studio | --wagon | --floors] [--check]
 """
 import bpy, math, random, sys, struct, os
 from pathlib import Path
@@ -123,7 +123,7 @@ def solid(m,x,y,z,w,d,h):
     box(m,x,y,z,w,d,h)
     block(x,y,z,w,d,h)
 def light(name,xyz,energy,radius=.3,tint=(1,.49,.12)):
-    if not studio:return
+    if not studio or "--floors" in args:return
     l=bpy.data.lights.new(name,'POINT')
     l.energy=energy
     l.shadow_soft_size=radius
@@ -134,65 +134,68 @@ def light(name,xyz,energy,radius=.3,tint=(1,.49,.12)):
 def loadpart(f):
     path=base/f
     exec(compile(path.read_text(encoding='utf-8'),str(path),'exec'),globals().copy())
-sources=('stonebrook_wagon.py',) if wagon else ('architecture.py','banquet.py','side_rooms.py')
-for src in sources:
-    if (base/src).is_file() or '--draft' not in args:loadpart(src)
-# The mobile stream is the triangulated source mesh. Use a single vertex
-# colour section and separate low-cost collision for the player capsule.
-verts={}
-indices=[]
-collections={}
-for name,(vs,fs,ms) in groups.items():
-    if not vs:continue
-    mesh=bpy.data.meshes.new(name)
-    mesh.from_pydata(vs,[],fs)
-    slots={m:i for i,m in enumerate(dict.fromkeys(ms))}
-    for m in slots:mesh.materials.append(mat(m))
-    mesh.polygons.foreach_set('material_index',[slots[m] for m in ms])
-    mesh.update()
-    mesh.calc_loop_triangles()
-    obj=bpy.data.objects.new(name,mesh)
-    section=name.split(' | ')[0].split(' / ')[0]
-    if section not in collections:
-        collections[section]=bpy.data.collections.new(section)
-        scene.collection.children.link(collections[section])
-    collections[section].objects.link(obj)
+if '--floors' in args:
+    loadpart('raven_floors.py')
+else:
+    sources=('stonebrook_wagon.py',) if wagon else ('architecture.py','banquet.py','side_rooms.py')
+    for src in sources:
+        if (base/src).is_file() or '--draft' not in args:loadpart(src)
+    # The mobile stream is the triangulated source mesh. Use a single vertex
+    # colour section and separate low-cost collision for the player capsule.
+    verts={}
+    indices=[]
+    collections={}
+    for name,(vs,fs,ms) in groups.items():
+        if not vs:continue
+        mesh=bpy.data.meshes.new(name)
+        mesh.from_pydata(vs,[],fs)
+        slots={m:i for i,m in enumerate(dict.fromkeys(ms))}
+        for m in slots:mesh.materials.append(mat(m))
+        mesh.polygons.foreach_set('material_index',[slots[m] for m in ms])
+        mesh.update()
+        mesh.calc_loop_triangles()
+        obj=bpy.data.objects.new(name,mesh)
+        section=name.split(' | ')[0].split(' / ')[0]
+        if section not in collections:
+            collections[section]=bpy.data.collections.new(section)
+            scene.collection.children.link(collections[section])
+        collections[section].objects.link(obj)
+        if studio:
+            bevel=obj.modifiers.new('Edge highlights','BEVEL')
+            bevel.width=.011 if section in ('Keep','Stairs','Gallery') else .0045
+            bevel.segments=2
+            bevel.limit_method='ANGLE'
+            bevel.harden_normals=True
+            bevel.show_viewport=False
+        for tri in mesh.loop_triangles:
+            if tri.area<1e-10:continue
+            m=ms[tri.polygon_index]
+            col=srgb(m)+(255 if m=='flame' else (104 if m in ('glass','amber') else (42 if m=='sky' else (188 if m in ('steel','brass','iron','gold','tire','rim') else 0))),)
+            nx,ny,nz=tri.normal
+            for idx in tri.vertices:
+                x,y,z=vs[idx]
+                # Both axes conventions switch handedness once for Unreal.
+                key=((-x*100,y*100,z*100,-nx,ny,nz,*col) if wagon else
+                     (-y*100,-x*100,z*100,-ny,-nx,nz,*col))
+                indices.append(verts.setdefault(key,len(verts)))
+    with binary.open('wb') as f:
+        f.write(struct.pack('<4sIII',b'RH01',len(verts),len(indices)//3,len(colliders)))
+        for v in verts:f.write(struct.pack('<6f4B',*v))
+        f.write(struct.pack('<%dI'%len(indices),*indices))
+        for c in colliders:f.write(struct.pack('<7f',*c))
+    print(binary.name,len(groups),'objects',len(verts),'vertices',len(indices)//3,'triangles',len(colliders),'colliders',flush=True)
+    if '--check' in args:
+        import runpy
+        probe=runpy.run_path(str(base.parents[1]/'tests'/'ravenshollow'/'check_crown_hall.py'))
+        boxes=probe['read_hall'](binary)
+        if wagon:
+            wagon_test=runpy.run_path(str(base.parents[1]/'tests'/'frontier'/'check_wagon.py'))
+            wagon_test['check_wagon'](boxes,binary)
+        else:
+            probe['check_routes'](boxes)
     if studio:
-        bevel=obj.modifiers.new('Edge highlights','BEVEL')
-        bevel.width=.011 if section in ('Keep','Stairs','Gallery') else .0045
-        bevel.segments=2
-        bevel.limit_method='ANGLE'
-        bevel.harden_normals=True
-        bevel.show_viewport=False
-    for tri in mesh.loop_triangles:
-        if tri.area<1e-10:continue
-        m=ms[tri.polygon_index]
-        col=srgb(m)+(255 if m=='flame' else (104 if m in ('glass','amber') else (42 if m=='sky' else (188 if m in ('steel','brass','iron','gold','tire','rim') else 0))),)
-        nx,ny,nz=tri.normal
-        for idx in tri.vertices:
-            x,y,z=vs[idx]
-            # Both axes conventions switch handedness once for Unreal.
-            key=((-x*100,y*100,z*100,-nx,ny,nz,*col) if wagon else
-                 (-y*100,-x*100,z*100,-ny,-nx,nz,*col))
-            indices.append(verts.setdefault(key,len(verts)))
-with binary.open('wb') as f:
-    f.write(struct.pack('<4sIII',b'RH01',len(verts),len(indices)//3,len(colliders)))
-    for v in verts:f.write(struct.pack('<6f4B',*v))
-    f.write(struct.pack('<%dI'%len(indices),*indices))
-    for c in colliders:f.write(struct.pack('<7f',*c))
-print(binary.name,len(groups),'objects',len(verts),'vertices',len(indices)//3,'triangles',len(colliders),'colliders',flush=True)
-if '--check' in args:
-    import runpy
-    probe=runpy.run_path(str(base.parents[1]/'tests'/'ravenshollow'/'check_crown_hall.py'))
-    boxes=probe['read_hall'](binary)
-    if wagon:
-        wagon_test=runpy.run_path(str(base.parents[1]/'tests'/'frontier'/'check_wagon.py'))
-        wagon_test['check_wagon'](boxes,binary)
-    else:
-        probe['check_routes'](boxes)
-if studio:
-    # Center each object's pivot to make local edits and rotations practical.
-    bpy.ops.object.select_all(action='SELECT')
-    bpy.ops.object.origin_set(type='ORIGIN_GEOMETRY',center='BOUNDS')
-    bpy.ops.object.select_all(action='DESELECT')
-    loadpart('studio.py')
+        # Center each object's pivot to make local edits and rotations practical.
+        bpy.ops.object.select_all(action='SELECT')
+        bpy.ops.object.origin_set(type='ORIGIN_GEOMETRY',center='BOUNDS')
+        bpy.ops.object.select_all(action='DESELECT')
+        loadpart('studio.py')

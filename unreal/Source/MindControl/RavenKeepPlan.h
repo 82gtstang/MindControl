@@ -26,7 +26,7 @@ inline constexpr Run Flights[]={
  {460.,-435.,0.,1.,935.}};  // library to the first gallery
 
 template<class Emit>
-inline void Build(Emit emit,bool upper=true)
+inline void Build(Emit emit,bool upper=true,unsigned roomMask=0)
 {
  using RavenCitadel::Degrees;
  const auto box=[&](F f,double x,double y,double z,double w,double d,double h,double yaw=0.,double pitch=0.)
@@ -186,59 +186,72 @@ inline void Build(Emit emit,bool upper=true)
   }
  };
 
- // Gate passage, armoury and guard office. The centre stays open to the
- // lift. A separate aisle from the threshold leads to the first stair.
- wall(0,false,-191.,-437.,728.,128.);
- wall(0,false,218.,-256.,728.,230.);
- wall(0,true,-437.,-454.,-191.,-323.);
- for(double x:{-280.,-187.,-94.,-1.})
+ if(!(roomMask & 1u))
  {
-  box(F::Oak,x,-402.,0.,73.,54.,43.);
-  box(F::Trim,x,-401.,43.,12.,10.,135.);
-  box(F::Gold,x,-401.,171.,54.,14.,9.);
-  box(F::Timber,x,-401.,180.,15.,14.,33.);
+  // Gate passage, armoury and guard office. The centre stays open to the
+  // lift. A separate aisle from the threshold leads to the first stair.
+  wall(0,false,-191.,-437.,728.,128.);
+  wall(0,false,218.,-256.,728.,230.);
+  wall(0,true,-437.,-454.,-191.,-323.);
+  for(double x:{-280.,-187.,-94.,-1.})
+  {
+   box(F::Oak,x,-402.,0.,73.,54.,43.);
+   box(F::Trim,x,-401.,43.,12.,10.,135.);
+   box(F::Gold,x,-401.,171.,54.,14.,9.);
+   box(F::Timber,x,-401.,180.,15.,14.,33.);
+  }
+  table(0,468.,486.,228.,112.,true);
+  box(F::Cloth,-400.,0.,.2,410.,91.,1.);
+  arrow(-600.,-119.,0.,-90.);
  }
- table(0,468.,486.,228.,112.,true);
- box(F::Cloth,-400.,0.,.2,410.,91.,1.);
- arrow(-600.,-119.,0.,-90.);
-
- // Refectory with a serving arch into a separate pantry.
- wall(1,true,74.,-452.,681.,178.);
- table(1,-323.,-94.,394.,137.,false);
- box(F::Oak,245.,-244.,Storey,211.,86.,94.);
- for(double x:{173.,245.,317.})
+ if(!(roomMask & 2u))
  {
-  box(F::Timber,x,-244.,Storey+94.,66.,57.,67.);
-  box(F::Gold,x,-244.,Storey+146.,68.,59.,6.);
+  // Refectory with a serving arch into a separate pantry.
+  wall(1,true,74.,-452.,681.,178.);
+  table(1,-323.,-94.,394.,137.,false);
+  box(F::Oak,245.,-244.,Storey,211.,86.,94.);
+  for(double x:{173.,245.,317.})
+  {
+   box(F::Timber,x,-244.,Storey+94.,66.,57.,67.);
+   box(F::Gold,x,-244.,Storey+146.,68.,59.,6.);
+  }
  }
- // War room, with the map visible from the door, and a records room.
- wall(2,false,-128.,-728.,497.,-80.);
- wall(2,true,-241.,-680.,-128.,-380.);
- table(2,-345.,178.,310.,137.,true);
- books(2,-479.,-647.);
- box(F::Cloth,234.,-656.,2.*Storey+46.,144.,9.,233.);
- box(F::Gold,234.,-649.,2.*Storey+98.,23.,8.,129.);
+ if(!(roomMask & 4u))
+ {
+  // War room, with the map visible from the door, and a records room.
+  wall(2,false,-128.,-728.,497.,-80.);
+  wall(2,true,-241.,-680.,-128.,-380.);
+  table(2,-345.,178.,310.,137.,true);
+  books(2,-479.,-647.);
+  box(F::Cloth,234.,-656.,2.*Storey+46.,144.,9.,233.);
+  box(F::Gold,234.,-649.,2.*Storey+98.,23.,8.,129.);
+ }
+ if(!(roomMask & 8u))
+ {
+  // A private chamber and a sitting room off a through gallery. The
+  // gallery runs along the west windows, clear between the two stair ends.
+  wall(3,true,-441.,-451.,451.,-185.);
+  wall(3,false,22.,-441.,728.,208.);
+  box(F::Oak,535.,-231.,3.*Storey,148.,252.,48.);
+  box(F::Linen,535.,-231.,3.*Storey+48.,144.,247.,21.);
+  box(F::Cloth,535.,-184.,3.*Storey+69.,146.,157.,8.);
+  box(F::Oak,535.,-364.,3.*Storey+48.,158.,23.,105.);
+  for(double a:{-1.,1.})for(double b:{-1.,1.})
+   box(F::Oak,535.+a*76.,-231.+b*126.,3.*Storey,14.,14.,217.);
+  box(F::Cloth,535.,-231.,3.*Storey+217.,172.,273.,15.);
+  table(3,-169.,270.,183.,108.,true);
+ }
+ if(!(roomMask & 16u))
+ {
+  // The archive opens into the reading room. The original moving shelf
+  // has its entire travel from y=-100 to +275 and an open approach.
+  box(F::Stone,-380.,-490.,4.*Storey,40.,420.,340.);
+  box(F::Stone,-380.,390.,4.*Storey,40.,620.,340.);
+  box(F::Stone,-380.,-100.,4.*Storey+260.,40.,360.,80.);
+  wall(4,false,174.,-360.,355.,85.);
+  books(4,-147.,-411.);
+  table(4,-157.,456.,187.,104.,true);
+ }
 
- // A private chamber and a sitting room off a through gallery. The
- // gallery runs along the west windows, clear between the two stair ends.
- wall(3,true,-441.,-451.,451.,-185.);
- wall(3,false,22.,-441.,728.,208.);
- box(F::Oak,535.,-231.,3.*Storey,148.,252.,48.);
- box(F::Linen,535.,-231.,3.*Storey+48.,144.,247.,21.);
- box(F::Cloth,535.,-184.,3.*Storey+69.,146.,157.,8.);
- box(F::Oak,535.,-364.,3.*Storey+48.,158.,23.,105.);
- for(double a:{-1.,1.})for(double b:{-1.,1.})
-  box(F::Oak,535.+a*76.,-231.+b*126.,3.*Storey,14.,14.,217.);
- box(F::Cloth,535.,-231.,3.*Storey+217.,172.,273.,15.);
- table(3,-169.,270.,183.,108.,true);
-
- // The archive opens into the reading room. The original moving shelf
- // has its entire travel from y=-100 to +275 and an open approach.
- box(F::Stone,-380.,-490.,4.*Storey,40.,420.,340.);
- box(F::Stone,-380.,390.,4.*Storey,40.,620.,340.);
- box(F::Stone,-380.,-100.,4.*Storey+260.,40.,360.,80.);
- wall(4,false,174.,-360.,355.,85.);
- books(4,-147.,-411.);
- table(4,-157.,456.,187.,104.,true);
 }
 }

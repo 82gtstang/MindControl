@@ -1,6 +1,8 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "Components/BoxComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Components/SceneComponent.h"
 #include "GameFramework/Actor.h"
 #include "HAL/FileManager.h"
@@ -13,7 +15,7 @@ namespace BlenderScenery
 {
 // RH01 is little-endian on both the editor and Android. Positions and full
 // box sizes are centimetres relative to the local scene anchor.
-enum class Kind { Building, Prop };
+enum class Kind { Building, Prop, Interior };
 struct Header { uint8 magic[4]; uint32 vertices,triangles,boxes; };
 struct Vertex { float x,y,z,nx,ny,nz; uint8 r,g,b,kind; };
 struct CollisionBox { float x,y,z,dx,dy,dz,pitch; };
@@ -113,6 +115,28 @@ inline bool Spawn(AActor* owner,USceneComponent* root,const TCHAR* asset,const F
  mesh->SetMaterial(0,finish);
  mesh->CreateMeshSection_LinearColor(0,positions,indices,normals,uvs,{},{},{},colors,tangents,false,false);
  mesh->RegisterComponent();
+ if(kind==Kind::Interior)
+ {
+  if(auto* unit=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube")))
+  {
+   auto* shapes=NewObject<UInstancedStaticMeshComponent>(owner);
+   owner->AddInstanceComponent(shapes);
+   shapes->SetupAttachment(root);
+   shapes->SetRelativeLocation(offset);
+   shapes->SetMobility(EComponentMobility::Static);
+   shapes->SetStaticMesh(unit);
+   shapes->SetCollisionProfileName(TEXT("BlockAll"));
+   shapes->SetGenerateOverlapEvents(false);
+   shapes->SetCanEverAffectNavigation(false);
+   shapes->SetCastShadow(false);
+   shapes->SetHiddenInGame(true);
+   for(const auto& b:boxes)
+    shapes->AddInstance(FTransform(FRotator(b.pitch,0.,0.),FVector(b.x,b.y,b.z),
+                                    FVector(b.dx,b.dy,b.dz)/100.),false);
+   shapes->RegisterComponent();
+   return true;
+  }
+ }
  for(const auto& b:boxes)
  {
   auto* wall=NewObject<UBoxComponent>(owner);

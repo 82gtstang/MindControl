@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Eldenreach • Stonebrook hay wagon collision and Ravenhollow Crown Hall • Android test
+run-name: Eldenreach • Ravenhollow • 15 Blender interiors and continuous side stairs • Android test
 on:
   workflow_dispatch:
     inputs:
@@ -519,6 +519,12 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or !(Test-Path (Join-Path $crownDir 'Hall.bin'))) { throw 'Crown Hall geometry or route check failed' }
           & $blender.FullName -b -t 2 --python-exit-code 1 --python tools/crown_hall/crown_hall.py -- "$crownDir" --wagon --check
           if ($LASTEXITCODE -ne 0 -or !(Test-Path (Join-Path $crownDir 'StonebrookWagon.bin'))) { throw 'Stonebrook wagon geometry or collision check failed' }
+          & $blender.FullName -b -t 2 --python-exit-code 1 --python tools/crown_hall/crown_hall.py -- "$crownDir" --floors --check
+          if ($LASTEXITCODE -ne 0) { throw 'Ravenhollow interior geometry or route checks failed' }
+          foreach ($i in 1..15) {
+            $floorFile = 'Floor{0:D2}.bin' -f $i
+            if (!(Test-Path (Join-Path $crownDir $floorFile))) { throw "Missing castle export $floorFile" }
+          }
           & $blender.FullName -b -t 2 --python-exit-code 1 --python tools/build_medieval_assets.py -- "$env:MEDIEVAL_ASSET_DIR"
           if ($LASTEXITCODE -ne 0) { throw 'Medieval mesh generation failed' }
           & $blender.FullName -b -t 2 --python-exit-code 1 --python tools/spell_botany.py -- "$env:MEDIEVAL_ASSET_DIR"
@@ -865,6 +871,7 @@ jobs:
           }
           $foundHall = $false
           $foundWagon = $false
+          $floorPaks = @{}
           $foundBook = $false
           $casts = @{}
           foreach ($pak in Get-ChildItem 'unreal\Saved\StagedBuilds' -Filter '*.pak' -Recurse) {
@@ -873,10 +880,12 @@ jobs:
             if ($contents | Select-String -SimpleMatch 'CrownHall/StonebrookWagon.bin' -Quiet) { $foundWagon=$true }
             if ($contents | Select-String -SimpleMatch 'Book.bin' -Quiet) { $foundBook=$true }
             foreach ($line in $contents) {
+              if ($line -match 'CrownHall/Floor(0[1-9]|1[0-5])\.bin') { $floorPaks[$Matches[1]] = $true }
               if ($line -match 'Cast(0[0-9]|1[01])\.bin') { $casts[$Matches[1]] = $true }
             }
-            if ($foundHall -and $foundWagon -and $foundBook -and $casts.Count -eq 12) { break }
+            if ($floorPaks.Count -eq 15 -and $foundHall -and $foundWagon -and $foundBook -and $casts.Count -eq 12) { break }
           }
+          if ($floorPaks.Count -ne 15) { throw "Only $($floorPaks.Count) Ravenhollow floors were staged" }
           if (!$foundHall) { throw 'Missing Crown Hall mesh in the staged Android paks' }
           if (!$foundWagon) { throw 'Missing Stonebrook hay wagon in the staged Android paks' }
           Write-Host 'Verified Crown Hall, the Stonebrook hay wagon and their material in the Android build.'

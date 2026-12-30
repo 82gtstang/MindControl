@@ -463,7 +463,7 @@ inline constexpr Footing Foundations[]={
 inline constexpr double WingGallery=Walk+2420.;
 
 template<class Emit>
-inline void Build(Emit emit)
+inline void Build(Emit emit,unsigned ascentMask=0,bool furnishedCourt=false)
 {
  using F=Finish;
  Inner::Build(emit);
@@ -471,7 +471,7 @@ inline void Build(Emit emit)
  {
   p.x*=Scale;p.y*=Scale;p.z*=Scale;
   p.dx*=Scale;p.dy*=Scale;p.dz*=Scale;
-  HighStairs::Slab(p,emit);
+  HighStairs::Slab(p,emit,ascentMask);
  },true);
  static_assert(Inner::Lookout==HighStairs::Roof && First==HighStairs::Court && Walk==HighStairs::Bridges);
  HighStairs::Build<Part>(emit);
@@ -586,7 +586,9 @@ inline void Build(Emit emit)
    }
   }
  }
- // The main court faces a raised, gilded seat under its own stone canopy.
+ // Keep the original throne as a fallback for a missing court export.
+ if(!furnishedCourt)
+ {
  // Short broad risers keep the royal dais accessible on foot.
  block(F::Cloth,-3100.,0,First+.25,First+1.5,5630.,868.);
  for(int step=0;step<8;++step)
@@ -612,6 +614,7 @@ inline void Build(Emit emit)
    block(F::Drum,x,side*987.,dais,dais+2130.,209.,209.);
    for(double z:{dais+164.,dais+1900.}) block(F::Ring,x,side*987.,z,z+104.,340.,340.);
   }
+ }
  }
  // Leave a walking loop outside the east and west gallery return stairs.
  // The pierced crown still frames the open rooftop hall.

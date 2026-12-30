@@ -22,10 +22,27 @@ inline constexpr double Turn(int i){return i%2==0?Right+Landing*.5:Left-Landing*
 // sides overlooking each opening have continuous guards. The fourth is
 // exactly flush with the top of the ramp and open over its entire width.
 template<class Part,class Emit>
-inline void Slab(Part p,Emit emit)
+inline void Slab(Part p,Emit emit,unsigned ascentMask=0)
 {
  using F=decltype(p.kind);
  const double z=p.z+p.dz*.5;
+ // The outer return lane of each Blender staircase meets this slab
+ // at X=250. Keep a 10 cm buffer on either side of the 300 cm flight.
+ const unsigned incoming=z==37240.?1u:z==49560.?2u:z==61880.?4u:0u;
+ if((ascentMask & incoming) && p.kind==F::Paving && p.x==0. && p.y==0.)
+ {
+  const double dx=p.dx*.5,dy=p.dy*.5;
+  const auto panel=[&](double left,double right,double low,double high)
+  {
+   emit(Part{F::Paving,(left+right)*.5,(low+high)*.5,p.z,right-left,high-low,p.dz});
+  };
+  panel(-dx,250.,-dy,dy);
+  panel(3250.,dx,-dy,dy);
+  panel(250.,3250.,-dy,-2700.);
+  panel(250.,3250.,-2380.,2380.);
+  panel(250.,3250.,2700.,dy);
+  return;
+ }
  if(p.kind!=F::Paving || p.x!=0. || p.y!=0. || (z!=Court && z!=Bridges))
  {
   emit(p);
