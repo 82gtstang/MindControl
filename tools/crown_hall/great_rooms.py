@@ -196,6 +196,7 @@ def place(n,x,y):
     dst=groups['Great rooms | Furnished bays']
     offset=len(dst[0]);dst[0].extend(poly_multi)
     dst[1].extend(tuple(j+offset for j in f) for f in fs);dst[2].extend(ms)
+    if globals().get("catalog"):catalog.place(L,n,x,y)
     block(x,y,h*.5,w,d,h)
 
 for s in sides:

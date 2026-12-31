@@ -383,11 +383,17 @@ def court():
         post(s*5.99,10.04,10.15,.52)
         post(s*4.47,10.02,7.38,.44)
         pane(s*3.91,10.121,2.24,1.20,5.61)
-        banner(s*5.25,9.42,9.15,1.63,5.76,'red',s)
+        if s==1:banner(s*5.25,9.42,9.15,1.63,5.76,'red',s)
         for x in (8.53,17.61):
             post(s*x,9.99,7.12,.389)
         for z in (1.26,2.11,3.76,5.22):box('trim',s*5.27,10.122,z,.99,.13,.087)
     arch(0,10.01,7.38,4.47,4.51,w=.36)
+    item('Standard wall pivots')
+    for side in (-1,1):
+        for offset in (-.646,.646):
+            bx=5.25*side+offset
+            rod('brass',(bx,9.34,9.15),(bx,10.23,9.15),.032,10)
+            rod('gold',(bx,9.392,9.15),(bx,9.462,9.15),.058,12)
     item('Sunburst rose in ruby and amber glass')
     rose()
     item('Raised court and canopy')
@@ -463,6 +469,10 @@ def court():
             bookcase(x*s,13.921)
 
 def candles(x,y,h):
+    if level==12 and (x<0 or h<3):
+        block(x,y,h/2,.44,.44,h)
+        light(title+' candelabra',(x,y,(.68 if h<3 else .021)+1.801),110)
+        return
     cyl('brass',x,y,.5*h,.085,h,7)
     cyl('brass',x,y,.123,.364,.236,8,.11)
     block(x,y,h/2,.44,.44,h)
@@ -478,7 +488,7 @@ def candles(x,y,h):
         rod('gold',(x,y,h-.34),(u,y,h-.18*abs(i)),.039,5)
         cyl('linen',u,y,h+.13-.18*abs(i),.048,.29,6)
         cyl('flame',u,y,h+.37-.18*abs(i),.051,.19,5,.006)
-    light(title+' candelabra',(x,y,h+.43),110)
+    light(title+' candelabra',(x,y,1.822 if level==12 else h+.43),110)
 
 def citrus(x,y):
     item('Citron tree %s %s'%(x,y))

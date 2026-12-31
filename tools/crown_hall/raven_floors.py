@@ -90,6 +90,7 @@ def setup():
 def export():
     vertices={}
     indices=[]
+    if catalog:catalog.emit(groups,vertices,indices)
     stats={}
     for name,(vs,fs,ms) in groups.items():
         if not vs:continue
@@ -153,6 +154,61 @@ def export():
         # only. Floor tools supply pitch in the final UE convention.
         for x,y,z,w,d,h,p in colliders:
             f.write(struct.pack('<7f',-x,-y,z,w,d,h,p))
+    if catalog and target.name=='Floor13.bin' and len(vertices)>1000000:
+        # Only coalesce identical packed records. Retain triangle order, attributes and collider bytes.
+        import numpy as np
+        raw=target.read_bytes()
+        magic,n,t,b=struct.unpack_from('<4sIII',raw)
+        assert magic==b'RH01' and len(raw)==16+28*n+12*t+28*b and n==len(vertices)
+        packed=np.frombuffer(raw,'V28',count=n,offset=16)
+        first=np.unique(packed,return_index=True,return_inverse=True)
+        ordinal=np.argsort(first[1])
+        values=first[0][ordinal]
+        lookup=np.argsort(ordinal)[first[2].reshape(-1)]
+        old_index=np.frombuffer(raw,'<u4',count=t*3,offset=16+n*28)
+        mapped=lookup[old_index].astype('<u4')
+        # Keep separate indices inside a triangle even if corners round to identical records.
+        triples=mapped.reshape(-1,3)
+        tied=np.any(triples==np.roll(triples,1,axis=1),axis=1)
+        if tied.any():
+            separate=np.unique(old_index.reshape(-1,3)[tied])
+            lookup[separate]=len(values)+np.arange(len(separate))
+            values=np.concatenate([values,packed[separate]])
+            mapped=lookup[old_index].astype('<u4')
+        triples=mapped.reshape(-1,3)
+        assert not np.any(triples==np.roll(triples,1,axis=1))
+        assert len(values)<=1000000
+        assert values[mapped].tobytes()==packed[old_index].tobytes()
+        target.write_bytes(struct.pack('<4sIII',magic,len(values),t,b)+values.tobytes()+mapped.tobytes()+raw[16+n*28+12*t:])
+        print('Identical RH01 records coalesced',n,'to',len(values),flush=True)
+    if catalog and target.name=='Floor12.bin' and len(vertices)>1000000:
+        # Only coalesce identical packed records. Retain triangle order, attributes and collider bytes.
+        import numpy as np
+        raw=target.read_bytes()
+        magic,n,t,b=struct.unpack_from('<4sIII',raw)
+        assert magic==b'RH01' and len(raw)==16+28*n+12*t+28*b and n==len(vertices)
+        packed=np.frombuffer(raw,'V28',count=n,offset=16)
+        first=np.unique(packed,return_index=True,return_inverse=True)
+        ordinal=np.argsort(first[1])
+        values=first[0][ordinal]
+        lookup=np.argsort(ordinal)[first[2].reshape(-1)]
+        old_index=np.frombuffer(raw,'<u4',count=t*3,offset=16+n*28)
+        mapped=lookup[old_index].astype('<u4')
+        # Keep separate indices inside a triangle even if corners round to identical records.
+        triples=mapped.reshape(-1,3)
+        tied=np.any(triples==np.roll(triples,1,axis=1),axis=1)
+        if tied.any():
+            separate=np.unique(old_index.reshape(-1,3)[tied])
+            lookup[separate]=len(values)+np.arange(len(separate))
+            values=np.concatenate([values,packed[separate]])
+            mapped=lookup[old_index].astype('<u4')
+        triples=mapped.reshape(-1,3)
+        assert not np.any(triples==np.roll(triples,1,axis=1))
+        assert len(values)<=1000000
+        assert values[mapped].tobytes()==packed[old_index].tobytes()
+        target.write_bytes(struct.pack('<4sIII',magic,len(values),t,b)+values.tobytes()+mapped.tobytes()+raw[16+n*28+12*t:])
+        print('Identical RH01 records coalesced',n,'to',len(values),flush=True)
+    if catalog:catalog.receipt(target)
     print(label,len(stats),'groups',len(indices)//3,'triangles',len(colliders),'boxes',flush=True)
     if '--check' in args:
         boxes=probe['read_hall'](target)
@@ -179,6 +235,7 @@ for level in floors:
     if level>=13:module('crown_stairs')
     if level==12:module('high_carving')
     object_index.split(globals(),level)
+    if catalog:catalog.prepare(level,groups);catalog.align_collision(colliders)
     prop_refine.refine(groups,palette,level)
     finish.dress(groups,palette,level)
     lamps=finish.sources(groups,level)

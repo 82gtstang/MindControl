@@ -62,11 +62,7 @@ def piano(x,y):
     box('ebony',x,y-.49,.394,.14,.144,.642)
     for i in (-1,0,1):box('gold',x+.068*i,y-.644,.092,.05,.244,.052)
     block(x,y-.28,.51,2.,1.57,1.02);block(x-.457,y+.905,.51,1.097,1.204,1.02)
-    solid('ebony',x,y-1.529,.453,.852,.45,.112)
-    for i in (-1,1):
-        for j in (-1,1):cyl('ebony',x+i*.36,y-1.529+j*.159,.22,.043,.45)
-    box('navy',x,y-1.529,.523,.847,.44,.076)
-    block(x,y-1.529,.236,.86,.45,.472)
+    # R4 keeps the keyboard approach open. No seat mesh or blocker.
 def chaise(x,y):
     solid('oak',x,y,.424,2.423,.863,.156)
     solid('navy',x,y+.352,.844,2.45,.185,1.052)
@@ -446,4 +442,3 @@ def roof():
     take(23,'Kitchen | Market crate')
 
 {13:wings,14:arcade,15:treasury,16:roof}[level]()
-

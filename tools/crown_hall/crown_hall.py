@@ -20,7 +20,8 @@ scene=bpy.context.scene
 palette=dict(stone='c9b698',trim='e9d5ac',shade='a28b72',tile='d7c9b9',marble='f1dfc6',coal='413936',oak='7d4928',wood='ad7040',dark='4d2c21',gold='efb64b',brass='b07633',blue='174493',navy='102856',sky='559ce1',iron='3b424c',steel='a0afbd',linen='ffedcb',red='a32e30',green='427537',leaf='83a64b',wine='701838',amber='ffa73a',flame='ffb527',glass='8ed8ff',white='fff8e9',black='1e1b20',clay='b76138',bread='e4a64f')
 sys.path.insert(0,str(base))
 import court_finishes as finish
-import object_index,prop_refine
+import object_index,prop_refine,raven_assets
+catalog=None if studio or wagon else raven_assets.load()
 def srgb(m):
     h=palette.get(m,m.lstrip('#'))
     return tuple(bytes.fromhex(h))
@@ -155,11 +156,13 @@ else:
         level=16
         loadpart("high_carving.py")
         object_index.split(globals(),16)
+        if catalog:catalog.prepare(16,groups)
         prop_refine.refine(groups,palette,16)
         finish.dress(groups,palette,16)
         lamps=finish.sources(groups,16)
     verts={}
     indices=[]
+    if catalog:catalog.emit(groups,verts,indices)
     collections={}
     for name,(vs,fs,ms) in groups.items():
         if not vs:continue
@@ -208,6 +211,7 @@ else:
         else:finish.write_vertices(f,prop_refine.stream(verts),indices,lamps,True)
         f.write(struct.pack('<%dI'%len(indices),*indices))
         for c in colliders:f.write(struct.pack('<7f',*c))
+    if catalog:catalog.receipt(binary)
     print(binary.name,len(groups),'objects',len(verts),'vertices',len(indices)//3,'triangles',len(colliders),'colliders',flush=True)
     if '--check' in args:
         import runpy
