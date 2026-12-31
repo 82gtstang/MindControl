@@ -40,8 +40,6 @@ def build(destination):
         raise RuntimeError("Unable to save spell material")
     unreal.log("SPELL_MATERIAL_COMPLETE "+material.get_path_name())
     build_combustion(destination)
-    import firepot_body
-    firepot_body.build(destination)
 
 
 def build_combustion(destination):

@@ -568,3 +568,10 @@ for sword_name, rgb, metallic, roughness in (
         output(expr, "", prop)
     MATERIALS.recompile_material(sword)
     ASSETS.save_loaded_asset(sword, only_if_is_dirty=False)
+
+
+# Import the shell with the other unattended JPEG textures, before the
+# separate town pass enables Interchange for skeletal meshes.
+firepot_script = Path(__file__).resolve().parents[2] / "tools" / "firepot_body.py"
+runpy.run_path(str(firepot_script))["build"](DESTINATION + "/Medieval")
+unreal.log("RAVEN_FIREPOT_SHELL_SAVED")

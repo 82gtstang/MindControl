@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Eldenreach • Place and throw raven firepots, town repairs • Android test
+run-name: Eldenreach • Raven firepot and town repairs • Headless texture import and Android test
 on:
   workflow_dispatch:
     inputs:
@@ -503,6 +503,12 @@ jobs:
             if (Test-Path $log) { Get-Content $log -Tail 100 }
             throw "Environment material import failed with exit code $($process.ExitCode)"
           }
+          foreach ($part in @('T_RavenFirepot','M_RavenFirepot')) {
+            if (!(Test-Path -LiteralPath (Join-Path $materials "Medieval\$part.uasset") -PathType Leaf)) {
+              throw "Missing firepot shell asset after environment import: $part"
+            }
+          }
+          Write-Host 'Verified raven firepot texture and shell material in the unattended environment import.'
       - name: Prepare seven refined hanging shop signs
         shell: powershell
         run: ./tools/prepare_shop_signs.ps1
