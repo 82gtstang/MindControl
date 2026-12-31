@@ -39,6 +39,7 @@ struct FStreetWalker
   Person->Tags.Add(FName(*Id));
   static_assert(RavenPlan::WalkerCount==UE_ARRAY_COUNT(TownNames::Streets));
   TownLabels::Register(Person,TownNames::Streets[Index],Watch?TEXT("Guard"):nullptr);
+  Person->Tags.AddUnique(TEXT("TownManagedVisibility"));
   Person->SetActorHiddenInGame(true);
   auto* Body=Person->GetSkeletalMeshComponent();
   Body->SetMobility(EComponentMobility::Movable);
@@ -57,8 +58,12 @@ struct FStreetWalker
  void Show(const RavenPlan::Walker& W,int32 Index,FVector Eye,double PavingZ,double Dt)
  {
   if(!Actor.IsValid()) return;
-  const FVector Feet(W.at.x,W.at.y,PavingZ);
-  const bool Nearby=FVector::DistSquared(Eye,Feet)<FMath::Square(Visible?4850.:4550.);
+  FVector Feet(W.at.x,W.at.y,PavingZ);
+  double Heading=FMath::RadiansToDegrees(std::atan2(W.forward.y,W.forward.x));
+  double Phase=std::fmod(Index*.381966+W.walked/(126.5*Fit.Scale),1.);
+  double Weight=0.;
+  TownCombat::Pose(Actor.Get(),Feet,Heading,Phase,Weight);
+  const bool Nearby=!TownCombat::Down(Actor.Get()) && FVector::DistSquared(Eye,Feet)<FMath::Square(Visible?4850.:4550.);
   if(!Visible && !Nearby) return;
   auto* Body=Actor->GetSkeletalMeshComponent();
   if(Visible!=Nearby)
@@ -69,13 +74,11 @@ struct FStreetWalker
    if(!Nearby) return;
    Yaw=FMath::RadiansToDegrees(std::atan2(W.forward.y,W.forward.x));
   }
-  const double Heading=FMath::RadiansToDegrees(std::atan2(W.forward.y,W.forward.x));
   Yaw+=std::clamp(std::remainder(Heading-Yaw,360.),-Dt*385.,Dt*385.);
   const FQuat Direction=FRotator(0,Yaw,0).Quaternion();
   Actor->SetActorLocationAndRotation(Feet-Direction.RotateVector(Fit.Sole),Direction*Fit.Align);
   // In-place 1.1 s walk at 115 cm/s. Sample by actual travel including lane
   // delays, so stopped or culled actors cannot run ahead of their feet.
-  const double Phase=std::fmod(Index*.381966+W.walked/(126.5*Fit.Scale),1.);
   Body->SetPosition(float(Phase*Cycle),false);
  }
 };

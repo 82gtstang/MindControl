@@ -1,5 +1,6 @@
 #include "CryptGameMode.h"
 #include "TownNames.h"
+#include "TownLabels.h"
 #include "FleetShip.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "CryptHudLayout.h"
@@ -1820,6 +1821,7 @@ void ACryptGameMode::BeginPlay()
   Warden.Guard.Spawn(GetWorld(),&CryptSettlements::ServiceMeshOffset,Uniform,I+62,false);
   auto* Sentry=Warden.Guard.Actor.Get();
   if(!Sentry) continue;
+  TownLabels::Register(Sentry,TownNames::Gate[I],TEXT("Guard"),true);
   Warden.Guard.Pose(Warden.Feet,180.,0.,0.,0.,false);
   auto* Label=NewObject<UTextRenderComponent>(Sentry);
   Sentry->AddInstanceComponent(Label);Label->SetupAttachment(Sentry->GetSkeletalMeshComponent());
@@ -1869,6 +1871,7 @@ void ACryptGameMode::BeginPlay()
    {
     static const TCHAR* Lines[]={TEXT("Halt! Your boots look more important than your title!"),TEXT("A knight, are you? A newt would announce itself more politely!"),TEXT("Welcome! Mind the drawbridge. It has standards!")};
     const int32 I=Next%Wardens.Num(),Line=Next%3;
+    if(TownCombat::Down(Wardens[I].Guard.Actor.Get())) {++Next;Last=Now;return;}
     const FString Speech=FString::Printf(TEXT("%s  /  %s"),UTF8_TO_TCHAR(TownNames::Gate[Wardens[I].Station]),Lines[Line]);
     if(Wardens[I].Label.IsValid())
     {
@@ -1966,12 +1969,36 @@ void ACryptGameMode::BeginPlay()
  TownStables::Spawn(GetWorld(),TownStables::Original);
  TownStables::Spawn(GetWorld(),TownStables::Raven);
  GuildHall::Spawn(GetWorld(),GuildHall::Raven);
+ // The original quest square is outside the streamed frontier markets.
+ // Give it its own responders instead of dispatching across the map.
+ for(int32 I=0;I<2;++I)
+ {
+  auto Officer=MakeShared<RavenFair::FPlayer>();
+  Officer->Spawn(GetWorld(),&CryptSettlements::ServiceMeshOffset,
+     RavenFair::Crowd[I==0?2:8],I+66,false);
+  auto* Person=Officer->Actor.Get();
+  if(!Person)continue;
+  TownLabels::Register(Person,I==0?"Ewan Vale":"Alden Stone",TEXT("Guard"));
+  const FVector Post=TownOffset+FVector(I==0?1775.:2920.,-305.,19.);
+  const auto Update=[Officer,Post,World=GetWorld(),I]()
+  {
+   const auto* PC=World->GetFirstPlayerController();
+   const APawn* Player=PC?PC->GetPawn():nullptr;
+   if(!Player || FVector::DistSquared2D(Post,Player->GetActorLocation())>FMath::Square(8400.))
+   { Officer->SetActive(false);return; }
+   Officer->Pose(Post,I==0?48.:132.,RavenFair::ActionTime(World->GetTimeSeconds(),I+66),0.,0.,true);
+  };
+  FTimerHandle GuardClock;
+  GetWorldTimerManager().SetTimer(GuardClock,FTimerDelegate::CreateWeakLambda(Person,Update),1.f/30.f,true);
+  Update();
+ }
  // Place the townspeople along the square, then put their objectives on accessible terrain.
  const auto SpawnQuestActor=[this](int32 Quest,bool bGiver,FVector Location,int32 ObjectiveId=INDEX_NONE)
  {
   if(ACryptTownActor* Actor=GetWorld()->SpawnActor<ACryptTownActor>(Location,FRotator(0,180,0)))
   {
    Actor->Configure(Quest,bGiver);
+   if(bGiver) TownLabels::Register(Actor,TCHAR_TO_UTF8(CryptQuests::Data[Quest].Giver),TEXT("Quest"));
    Actor->ObjectiveId=ObjectiveId;
   }
  };

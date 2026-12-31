@@ -989,7 +989,7 @@ namespace CryptSettlements
   PlaceHD(TEXT("Planters"),-410.,-550.,12.,205.,145.,true,false);
   PlaceHD(TEXT("BarrelsAndCrate"),410.,-550.,12.,230.,150.,true,false);
   ASkeletalMeshActor* Bartender=nullptr;
-  auto SpawnPubCharacter=[&](const TCHAR* Name,FVector FloorAt,FRotator Rotation,double Height,double MaxWidth)
+  auto SpawnPubCharacter=[&](const TCHAR* Name,FVector FloorAt,FRotator Rotation,double Height,double MaxWidth,const char* Alias=nullptr)
   {
    const FString Folder=FString::Printf(TEXT("/Game/Environment/GildedCrown/Runtime/%s/"),Name);
    const FString MeshPath=Folder+FString::Printf(TEXT("%s.%s"),Name,Name);
@@ -1022,6 +1022,7 @@ namespace CryptSettlements
    Actor->SetActorScale3D(FVector(Scale));
    Body->PlayAnimation(Loop,true);
    if(bTender) Bartender=Actor;
+   TownLabels::Register(Actor,Alias?Alias:TCHAR_TO_UTF8(Name),bTender?TEXT("Bartender"):TEXT("Patron"));
    return true;
   };
   auto* PubInterior=LoadPubMesh(TEXT("Gilded_Crown_Props"));
@@ -1287,7 +1288,7 @@ namespace CryptSettlements
      PubPart(DiningChairs,Chair+FVector(X*17.,Y*17.,20),FVector(7,7,40));
    }
    if(PubInterior)
-    SpawnPubCharacter(DiningPatrons[I],Pub+At+FVector(0,82,0),FRotator(0,-90,0),123.,67.);
+    SpawnPubCharacter(DiningPatrons[I],Pub+At+FVector(0,82,0),FRotator(0,-90,0),123.,67.,"Mira Reed");
   }
   // A single bartender arbitrates the taps. Start the server timers after
   // the bar timer so ownership can pass directly to a waiting server.
@@ -1334,6 +1335,7 @@ namespace CryptSettlements
     if(!Maid) continue;
     Maid->Tags.Add(TEXT("GildedCrownBarmaid"));
     Maid->Tags.Add(FName(Name));
+    TownLabels::Register(Maid,I==0?"Nessa":"Elise",TEXT("Barmaid"));
     auto* Body=Maid->GetSkeletalMeshComponent();
     Body->SetSkeletalMesh(Mesh);
     Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);

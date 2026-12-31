@@ -158,6 +158,11 @@ public:
  TWeakObjectPtr<AActor> BurningBomb,GuestBombSeal;
  double GuestBlastUntil=0.;
  void SecretNotice(const FString& Message) { AppendEvent(Message); }
+ void WatchNotice(const FString& Message)
+ {
+  AppendEvent(Message);
+  if(!IsSeated()) {Dialogue=Message; DialogueTime=3.f;}
+ }
  void ReceiveCombatHit(float Rating,float Dexterity,ECryptDamage Element);
  void CheckDungeonClear(int32 Dungeon);
  void ShowSpell(FVector From,FVector To,ECryptDamage Element,FLinearColor Color);

@@ -40,6 +40,7 @@ public:
  TArray<TWeakObjectPtr<AActor>> PassageSeals;
  TArray<FOceanVessel> Fleet;
  TMap<FString,TWeakObjectPtr<AActor>> NamedResidents;
+ TSharedPtr<struct FTownCombatState> TownWatchState;
  // Register the moored trader for climbing only. It is never a sailing
  // slot, a gunnery target or an extra ship in the co-op wire format.
  TWeakObjectPtr<AActor> HarborTrader;

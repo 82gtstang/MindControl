@@ -117,11 +117,14 @@ struct FPlayer
     Item=Carry;
    }
   }
+  Person->Tags.AddUnique(TEXT("TownManagedVisibility"));
   Actor=Person;Active=true;SetActive(false);
  }
  void Pose(FVector Feet,double Heading,double Seconds,double Phase,double Weight,bool bVisible)
  {
   if(!Actor.IsValid()) return;
+  if(TownCombat::Down(Actor.Get())) { SetActive(false);return; }
+  if(bVisible) TownCombat::Pose(Actor.Get(),Feet,Heading,Phase,Weight);
   // Hidden vendors still have a valid world position for interaction queries.
   if(bVisible || !Placed)
   {

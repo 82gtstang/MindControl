@@ -2,6 +2,7 @@
 #include "CryptHero.h"
 #include "CryptHudLayout.h"
 #include "CryptMonster.h"
+#include "TownCombat.h"
 #include "SkillAnimation.h"
 #include "SpellCastVisual.h"
 #include "Components/CapsuleComponent.h"
@@ -214,6 +215,22 @@ void ACryptHero::ResolveSkillContact()
  float Power=WeaponDamageFor(VisibleWeapon());
  if(Id>=Skill::Cleave)Power*=1.f+Bonus(Id);
  Power*=SwordSlot::multiplier(Id);
+ // takeContact has already advanced this beat. Never call from animation
+ // previews or apply an attack to bystanders for a defensive technique.
+ if(!Target && !SkillVictim.IsValid() && !bGuestSession && !bLeaving && (Id<Skill::Armor || Id>=Skill::Cleave))
+ {
+  const double Reach=SwordSlot::range(Id,GetTraining());
+  if(Bow)
+  {
+   const FVector Start=Origin+FVector(0,0,26);
+   FVector Impact=Start;
+   if(AActor* Resident=TownCombat::ArrowTarget(this,Start,Start+Forward*Reach,Impact))
+    TownCombat::Hurt(this,Resident,Power,ECryptDamage::Physical);
+  }
+  else
+   TownCombat::Strike(this,Origin,Forward,Reach,SwordSlot::aimCosine(Id),Power,ECryptDamage::Physical,
+                      Id==Skill::Cleave || SwordSlot::isSweep(Id));
+ }
 
  // Pick the full set before applying damage. A kill can hide the primary
  // enemy immediately, but the other arrows and the cleave still connect.

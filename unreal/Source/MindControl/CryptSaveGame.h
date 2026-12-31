@@ -58,6 +58,8 @@ public:
  UPROPERTY(SaveGame) TArray<uint8> JobOrigins;
  UPROPERTY(SaveGame) TArray<int32> QuestCounts;
  UPROPERTY(SaveGame) TArray<int32> CollectedObjectives;
+ // Optional, keyed by permanent spawn caption so stream order never changes HP.
+ UPROPERTY(SaveGame) TMap<FString,float> ResidentHealth;
  UPROPERTY(SaveGame) TMap<int32,float> EnemyHealth;
  UPROPERTY(SaveGame) TMap<int32,FVector> EnemyLocations;
 };

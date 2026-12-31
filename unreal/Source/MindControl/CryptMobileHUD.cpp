@@ -498,6 +498,22 @@ void ACryptMobileHUD::DrawHUD()
    const float X=Pin.X-.5f*TW*Fit,Y=Pin.Y-TH*Fit-6.f*S;
    Frame(X-7*S,Y-3*S,TW*Fit+14*S,TH*Fit+6*S,Ink,Bronze);
    DrawText(ResidentCaption,Gold,X,Y,Font,Fit,false);
+   float HP=0.f,Maximum=0.f,Protection=0.f;
+   FString Duty;
+   if(TownCombat::Stats(LabelResident.Get(),HP,Maximum,Protection,Duty))
+   {
+    const FString Values=FString::Printf(TEXT("%d/%d HP   %d armor%s"),
+      FMath::CeilToInt(HP),FMath::RoundToInt(Maximum),FMath::RoundToInt(Protection),*Duty);
+    float VW=0.f,VH=0.f;
+    GetTextSize(Values,VW,VH,Font,1.f);
+    const float ScaleHP=FMath::Min(.33f*W/FMath::Max(1.f,VW),14.f*S/FMath::Max(1.f,VH));
+    const float Span=FMath::Max(129.f*S,VW*ScaleHP+14.f*S);
+    const float Left=float(Pin.X)-Span*.5f,TopBar=Y-24.f*S;
+    Frame(Left,TopBar,Span,22.f*S,Ink,Bronze);
+    DrawText(Values,FLinearColor::White,Pin.X-VW*ScaleHP*.5f,TopBar+S,Font,ScaleHP,false);
+    DrawRect(FLinearColor(.22f,.025f,.028f),Left+4*S,TopBar+16*S,Span-8*S,4*S);
+    DrawRect(FLinearColor(.94f,.09f,.065f),Left+4*S,TopBar+16*S,(Span-8*S)*HP/Maximum,4*S);
+   }
   }
  }
  if(const auto* Ally=Hero->Partner(); Ally && !Hero->bInventoryOpen && !Hero->IsSeated() &&
@@ -598,6 +614,29 @@ void ACryptMobileHUD::DrawHUD()
  };
  const FLinearColor ReturnGreen(.32f,1.f,.49f);
  const FLinearColor GuildBlue(.48f,.83f,1.f),StableTan(1.f,.77f,.41f);
+ // Bevel and engraved divisions are shared by the circular surface maps.
+ // The usable disc extends to Outer - 7*S. The outer edge stays in the old hit box.
+ const auto CompassRim=[&](FVector2D Mid,float Outer,FLinearColor Face)
+ {
+  const auto Disc=[&](FVector2D P,float Radius,FLinearColor Tint)
+  {
+   Canvas->K2_DrawPolygon(nullptr,P,FVector2D(Radius,Radius),64,Tint);
+  };
+  const FLinearColor Patina(.095f,.045f,.012f);
+  Disc(Mid+FVector2D(S,2*S),Outer+S,FLinearColor(0,0,0,.64f));
+  Disc(Mid,Outer,Patina);
+  Disc(Mid,Outer-S,Gold);
+  Disc(Mid,Outer-2*S,FLinearColor(.59f,.29f,.058f));
+  Disc(Mid,Outer-4.5f*S,Gold);
+  Disc(Mid,Outer-5.5f*S,Patina);
+  Disc(Mid,Outer-7*S,Face);
+  for(int32 I=0;I<32;++I)
+  {
+   const double Angle=2.*PI*I/32.;
+   const FVector2D Radial(std::cos(Angle),std::sin(Angle));
+   Stroke(Mid+Radial*(Outer-2*S),Mid+Radial*(Outer-4.5*S),I%4?Patina:Gold,I%4?.85f:2.f);
+  }
+ };
  const auto RavenCompass=[&](bool bAtPoker,bool bAtlas=false)
  {
   const float R=PaperMap.radius,Inner=R-7*S;
@@ -659,12 +698,7 @@ void ACryptMobileHUD::DrawHUD()
   }
   else
   {
-   Disk(C+FVector2D(2*S,3*S),R+2*S,FLinearColor(0,0,0,.7f));
-   Disk(C,R,FLinearColor(1.f,.81f,.38f));
-   Disk(C,R-1.5f*S,Sepia);
-   Disk(C,R-4.f*S,FLinearColor(1.f,.48f,.065f));
-   Disk(C,R-5.5f*S,Sepia);
-   Disk(C,Inner,FLinearColor(.19f,.27f,.105f));
+   CompassRim(C,R,FLinearColor(.19f,.27f,.105f));
   }
 
   // Bound the number of leaf marks independently of the 3D foliage density.
@@ -1550,25 +1584,61 @@ void ACryptMobileHUD::DrawHUD()
  }
  if(!Hero->bInventoryOpen)
  {
-  const float BarWidth=FMath::Min(200.f*S,W*.18f);
-  const float BarX=W*.40f;
-  const auto Resource=[&](const TCHAR* Label,float Current,float Maximum,float Y,FLinearColor Color)
+  // Slim resource tracks stay clear of the journal and have distinct silhouettes.
+  const float BarX=46*S,BarWidth=FMath::Min(304.f*S,W*.205f);
+  const auto Resource=[&](int32 Kind,float Current,float Maximum,float Y,FLinearColor Color)
   {
-   DrawRect(Ink,BarX,Y,BarWidth,16*S);
-   DrawRect(Color,BarX+S,Y+S,(BarWidth-2*S)*FMath::Clamp(Current/Maximum,0.f,1.f),14*S);
-   DrawText(FString::Printf(TEXT("%s %d/%d"),Label,FMath::CeilToInt(Current),int32(Maximum)),
-    FLinearColor::White,BarX+5*S,Y,nullptr,.80f*S,false);
+   const float Fill=BarWidth*FMath::Clamp(Current/Maximum,0.f,1.f);
+   DrawRect(FLinearColor(0,0,0,.61f),BarX-2*S,Y-6*S,BarWidth+4*S,13*S);
+   DrawRect(Bronze,BarX-S,Y-5*S,BarWidth+2*S,10*S);
+   DrawRect(Ink,BarX,Y-4*S,BarWidth,8*S);
+   if(Fill>0.f)
+   {
+    DrawRect(Color,BarX,Y-3*S,Fill,6*S);
+    DrawRect(FLinearColor(1,1,1,.36f),BarX,Y-3*S,Fill,1.4f*S);
+   }
+   const auto P=[&](double X,double V){return FVector2D((28.+X)*S,Y+V*S);};
+   const auto Mark=[&](FLinearColor Tone,float Thickness)
+   {
+    if(Kind==0)
+    {
+     for(int32 Side:{-1,1})
+     {
+      Canvas->K2_DrawPolygon(nullptr,P(Side*3.4,-2.5),FVector2D(Thickness,Thickness)*.5*S,12,Tone);
+      Stroke(P(Side*3.6,-1),P(0,5.),Tone,Thickness*.85f);
+     }
+    }
+    else if(Kind==1)
+    {
+     Stroke(P(3,-8),P(-4.5,1),Tone,Thickness);
+     Stroke(P(-5,1),P(5,-1),Tone,Thickness);
+     Stroke(P(4.5,-1),P(-3,8),Tone,Thickness);
+    }
+    else for(int32 I=0;I<4;++I)
+    {
+     const double A=PI*I/4.,L=I%2?5.:8.;
+     const double X=L*std::cos(A),V=L*std::sin(A);
+     Stroke(P(-X,-V),P(X,V),Tone,Thickness);
+    }
+   };
+   const float Weight=Kind==0?8.f:Kind==1?3.f:2.f;
+   Mark(FLinearColor(.02f,.01f,.005f,.92f),Weight+2.f);
+   Mark(Gold,Weight);
+   const FVector2D Count(BarX+BarWidth+36*S,Y);
+   ActionLabel(FString::Printf(TEXT("%d/%d"),FMath::CeilToInt(Current),int32(Maximum)),
+               Count,58*S,14*S,FLinearColor::White);
   };
-  Resource(TEXT("HP"),Hero->GetHealth(),100.f,12*S,FLinearColor(.61f,.15f,.14f));
-  Resource(TEXT("STA"),Hero->GetStamina(),100.f,30*S,FLinearColor(.25f,.54f,.20f));
-  Resource(TEXT("MP"),Hero->GetMana(),75.f,48*S,FLinearColor(.15f,.34f,.67f));
+  Resource(0,Hero->GetHealth(),100.f,20*S,FLinearColor(.83f,.027f,.036f));
+  Resource(1,Hero->GetStamina(),100.f,42*S,FLinearColor(.066f,.72f,.13f));
+  Resource(2,Hero->GetMana(),75.f,64*S,FLinearColor(.035f,.29f,.97f));
+  const float StatsX=W*.40f;
   DrawText(FString::Printf(TEXT("DEX %d   ARM %d   WPN %d"),int32(Hero->GetDexterity()),
     int32(Hero->GetArmorRating()),int32(Hero->WeaponDamage())),
-    Gold,BarX,67*S,nullptr,.92f*S,false);
+    Gold,StatsX,67*S,nullptr,.92f*S,false);
   TArray<FString> Encounter;
   Hero->GetCombatTarget().ParseIntoArrayLines(Encounter);
   for(int32 I=0;I<Encounter.Num();++I)
-   DrawText(Encounter[I],FLinearColor::White,BarX,(86+17*I)*S,nullptr,.92f*S,false);
+   DrawText(Encounter[I],FLinearColor::White,StatsX,(86+17*I)*S,nullptr,.92f*S,false);
  }
  Button(Layout.Bag,EIcon::Bag,TEXT("BAG"),Hero->bInventoryOpen);
  if(!Hero->bInventoryOpen && !Hero->IsBowAiming() && !Hero->IsRiding())
@@ -1822,10 +1892,10 @@ void ACryptMobileHUD::DrawHUD()
   // Keep metres square at every aspect ratio. On the road the minimap is a
   // scrolling crop, with a closer street plan on reaching a town. Holding
   // it reveals the whole realm, including the offset southern coastline.
-  const float D=bShowWorld?PaperMap.worldWidth:
-                           FMath::Min(float(Size.X)*.64f,float(Size.Y));
+  const float Outer=FMath::Min(float(Size.X)*.32f,float(Size.Y)*.5f);
+  const float D=bShowWorld?PaperMap.worldWidth:2.f*(Outer-7*S);
   const float ChartH=bShowWorld?PaperMap.worldHeight:D;
-  const FVector2D C=bShowWorld?PaperMap.center:Origin+FVector2D(D*.5f,Size.Y*.5f);
+  const FVector2D C=bShowWorld?PaperMap.center:Origin+FVector2D(Size.X-Outer,Size.Y*.5f);
   int32 Ward=INDEX_NONE;
   if(!bShowWorld)
    for(int32 I=0;I<Frontier::Count;++I)
@@ -1847,6 +1917,7 @@ void ACryptMobileHUD::DrawHUD()
   const auto OnAtlas=[&](Frontier::Point P){return Local(P.x-Focus.x,P.y-Focus.y);};
   const auto Inside=[&](FVector2D P,double R)
   {
+   if(!bShowWorld) return (P-C).Size()+R<D*.5;
    return std::abs(P.X-C.X)+R<D*.5 && std::abs(P.Y-C.Y)+R<ChartH*.5;
   };
   const auto Dot=[&](FVector2D P,float R,FLinearColor Tint)
@@ -1864,15 +1935,18 @@ void ACryptMobileHUD::DrawHUD()
   auto Player=OnAtlas({CompassView.x,CompassView.y});
   const float R=bShowWorld?D*.012f:D*.034f;
   // At the sea barrier the arrow must stay entirely inside the frame.
-  Player.X=FMath::Clamp(Player.X,C.X-D*.5+1.3*R,C.X+D*.5-1.3*R);
-  Player.Y=FMath::Clamp(Player.Y,C.Y-ChartH*.5+1.3*R,C.Y+ChartH*.5-1.3*R);
+  if(bShowWorld)
+  {
+   Player.X=FMath::Clamp(Player.X,C.X-D*.5+1.3*R,C.X+D*.5-1.3*R);
+   Player.Y=FMath::Clamp(Player.Y,C.Y-ChartH*.5+1.3*R,C.Y+ChartH*.5-1.3*R);
+  }
+  else if(!Inside(Player,1.31*R)) Player=C+(Player-C).GetSafeNormal()*(D*.5-1.32*R);
   const FLinearColor Sea(.018f,.091f,.139f),Land(.105f,.208f,.121f),Road(.87f,.64f,.32f);
   const FLinearColor Deep(.018f,.035f,.046f,.97f),Foam(.43f,.89f,.91f);
   if(bShowWorld) Frame(C.X-D*.504,C.Y-ChartH*.5-D*.047,D*1.008,ChartH+D*.094,Deep,Bronze);
-  else Frame(Origin.X,Origin.Y,Size.X,Size.Y,Ink,Bronze);
+  else CompassRim(C,Outer,bInTown?Land:Sea);
   if(bInTown)
   {
-   DrawRect(Land,C.X-D*.49f,C.Y-D*.49f,D*.98f,D*.98f);
    const auto& Streets=Frontier::Borough::Plan(Ward);
    for(const auto& Lane:Streets.roads)
    {
@@ -1906,11 +1980,37 @@ void ACryptMobileHUD::DrawHUD()
    const double Side=D;
    const double Top=Frontier::MaxX-Focus.x-AlongCm*.5;
    const double Left=Focus.y-Frontier::MinY-AcrossCm*.5;
-   if(RealmChart)
-    DrawTexture(RealmChart,C.X-Side*.5,C.Y-ChartH*.5,Side,ChartH,
-                Left/EldenChart::SpanY,Top/EldenChart::SpanX,AcrossCm/EldenChart::SpanY,AlongCm/EldenChart::SpanX,
-                FLinearColor::White,BLEND_Opaque);
-   else DrawRect(Sea,C.X-Side*.5,C.Y-ChartH*.5,Side,ChartH);
+   if(bShowWorld)
+   {
+    if(RealmChart)
+     DrawTexture(RealmChart,C.X-Side*.5,C.Y-ChartH*.5,Side,ChartH,
+                 Left/EldenChart::SpanY,Top/EldenChart::SpanX,AcrossCm/EldenChart::SpanY,AlongCm/EldenChart::SpanX,
+                 FLinearColor::White,BLEND_Opaque);
+    else DrawRect(Sea,C.X-Side*.5,C.Y-ChartH*.5,Side,ChartH);
+   }
+   else if(RealmChart)
+   {
+    // Sample the scrolling chart directly within the disc. No square corners
+    // to mask, no extra render target, and the same projection as the pins.
+    constexpr int32 Sides=64;
+    const FVector2D MidUV((Left+AcrossCm*.5)/EldenChart::SpanY,(Top+AlongCm*.5)/EldenChart::SpanX);
+    const FVector2D HalfUV(AcrossCm*.5/EldenChart::SpanY,AlongCm*.5/EldenChart::SpanX);
+    TArray<FCanvasUVTri> Fan;
+    Fan.Reserve(Sides);
+    FVector2D A(1.,0.);
+    for(int32 I=1;I<=Sides;++I)
+    {
+     const double Angle=2.*PI*I/Sides;
+     const FVector2D B(std::cos(Angle),std::sin(Angle));
+     auto& Tri=Fan.AddDefaulted_GetRef();
+     Tri.V0_Pos=C; Tri.V0_UV=MidUV;
+     Tri.V1_Pos=C+A*Side*.5; Tri.V1_UV=MidUV+A*HalfUV;
+     Tri.V2_Pos=C+B*Side*.5; Tri.V2_UV=MidUV+B*HalfUV;
+     Tri.V0_Color=Tri.V1_Color=Tri.V2_Color=FLinearColor::White;
+     A=B;
+    }
+    Canvas->K2_DrawTriangle(RealmChart,MoveTemp(Fan));
+   }
 
    const auto Harbor=[&](Frontier::Point End,int SideOfLand)
    {
@@ -1918,7 +2018,7 @@ void ACryptMobileHUD::DrawHUD()
     const float K=bShowWorld?D*.0115f:D*.020f;
     // Keep the symbol on the water side so the town remains visible.
     const FVector2D Anchor=Pin+(SideOfLand?FVector2D(SideOfLand*1.65*K,SideOfLand>0?-1.4*K:0.):FVector2D(0,-1.6*K));
-    if(!Inside(Anchor,1.6*K)) return;
+    if(!Inside(Anchor,1.6*K) || (!bShowWorld && !Inside(Pin,S))) return;
     Stroke(Pin,Anchor,Foam,1.f);
     Dot(Anchor,K*1.18f,Deep);
     if(!bShowWorld) {Dot(Anchor,K*.71f,Foam);return;}
@@ -2111,10 +2211,11 @@ void ACryptMobileHUD::DrawHUD()
   }
   else
   {
-   const float Column=Size.X-D;
+   const float Column=Size.X-2*Outer-4*S;
+   DrawRect(Ink,Origin.X,Origin.Y+Size.Y*.07f,Column,Size.Y*.86f);
    const auto Row=[&](float V,const FString& Label,FLinearColor Tint)
    {
-    ActionLabel(Label,Origin+FVector2D(D+Column*.5f,V*Size.Y),Column*.92f,Size.Y*.135f,Tint);
+    ActionLabel(Label,Origin+FVector2D(Column*.5f,V*Size.Y),Column*.92f,Size.Y*.135f,Tint);
    };
    Row(.16f,bInTown?TEXT("In town"):NearIsland==INDEX_NONE?(bNearKeep?TEXT("Castle"):TEXT("Nearest town")):
                    NearIsland==Frontier::BeaconIsle?TEXT("Lighthouse"):TEXT("Nearest isle"),Gold);
@@ -2149,17 +2250,21 @@ void ACryptMobileHUD::DrawHUD()
  else
  {
  const FLinearColor RiverColor(.31f,.72f,.88f);
- Frame(Origin.X,Origin.Y,Size.X,Size.Y,FLinearColor(.068f,.115f,.080f,.97f),Bronze);
+ const float Outer=FMath::Min(float(Size.X)*.32f,float(Size.Y)*.5f),Inner=Outer-7*S;
+ const FVector2D Mid=Origin+FVector2D(Size.X-Outer,Size.Y*.5);
+ CompassRim(Mid,Outer,FLinearColor(.068f,.115f,.080f,.97f));
  const bool bOverview=HeroPosition.X<CryptWorld::West || HeroPosition.X>CryptWorld::East ||
   FMath::Abs(HeroPosition.Y)>CryptWorld::North;
- if(bOverview)
-  DrawText(TEXT("VALLEY"),Gold,Origin.X+27*S,Origin.Y+4*S,nullptr,.83f*S,false);
+ const float Column=Size.X-2*Outer-4*S;
+ DrawRect(Ink,Origin.X,Origin.Y+Size.Y*.07f,Column,Size.Y*.86f);
+ ActionLabel(bOverview?TEXT("VALLEY"):TEXT("NORTH UP"),Origin+FVector2D(Column*.5,Size.Y*.16),Column*.92f,18*S,Gold);
  const auto ToMap=[&](const FVector& Location)
  {
   const FVector2D Local=CryptWorld::MapPoint(Location);
   const FVector2D Unit=bOverview?FVector2D(.5+Location.Y/(2*ValleyLimit),.5-Location.X/(2*ValleyLimit)):
    FVector2D(1.-Local.Y,1.-Local.X);
-  return Origin+FVector2D(8*S+Unit.X*(Size.X-16*S),8*S+Unit.Y*(Size.Y-16*S));
+  // Fit all four corners so even a player at the edge stays inside the bezel.
+  return Mid+(Unit-FVector2D(.5,.5))*(1.41421356*(Inner-10*S));
  };
  const auto MapLine=[&](const FVector2D& A,const FVector2D& B,const FLinearColor& Color,float Thickness)
  {
@@ -2248,13 +2353,13 @@ void ACryptMobileHUD::DrawHUD()
   };
   MapLine(PoolPoint(Segment),PoolPoint(Segment+1),FLinearColor(.28f,.76f,.85f),1.5f*S);
  }
- const auto Landmark=[&](FVector2D World,const TCHAR* Label,float OffsetY,EIcon Shape)
+ const auto Landmark=[&](FVector2D World,const TCHAR* Label,float Row,EIcon Shape)
  {
   const FVector2D Point=ToMap(FVector(World.X,World.Y,0));
   Icon(Shape,Point,5.7f*S,Gold);
-  float Width=0,Height=0;
-  GetTextSize(Label,Width,Height,nullptr,.87f*S);
-  DrawText(Label,FLinearColor::White,Point.X-Width*.72f,Point.Y+OffsetY*S,nullptr,.87f*S,false);
+  const auto Key=Origin+FVector2D(Column*.10,Size.Y*Row);
+  Icon(Shape,Key,5.7f*S,Gold);
+  ActionLabel(Label,Key+FVector2D(Column*.48,0),Column*.78f,17*S,FLinearColor::White);
  };
  for(int32 I=0;I<CryptDungeons::Count;++I)
  {
@@ -2264,11 +2369,11 @@ void ACryptMobileHUD::DrawHUD()
   const FVector2D Point=ToMap(Location);
   Icon(EIcon::Storm,Point,4.4f*S,FLinearColor(.78f,.54f,1.f));
  }
- Landmark(CryptWorld::Town,TEXT("Town"),7.f,EIcon::Town);
- Landmark(FVector2D(1120.f,CryptWorld::TownNorth-1080.f),TEXT("Chimney treasure"),23.f,EIcon::Bag);
- Landmark(CryptWorld::Castle,TEXT("Ravenshollow Castle"),-23.f,EIcon::Castle);
- if(bOverview) Landmark(FVector2D(CryptWorld::RavenMarketX,0),TEXT("Ravenshollow"),7.f,EIcon::Town);
- DrawText(TEXT("N"),FLinearColor::White,Origin.X+9*S,Origin.Y+4*S,nullptr,.9f*S,false);
+ Landmark(CryptWorld::Town,TEXT("Town"),.31f,EIcon::Town);
+ Landmark(FVector2D(1120.f,CryptWorld::TownNorth-1080.f),TEXT("Chimney treasure"),.47f,EIcon::Bag);
+ Landmark(CryptWorld::Castle,TEXT("Ravenshollow Castle"),.63f,EIcon::Castle);
+ if(bOverview) Landmark(FVector2D(CryptWorld::RavenMarketX,0),TEXT("Ravenshollow"),.79f,EIcon::Town);
+ ActionLabel(TEXT("N"),Mid-FVector2D(0,Inner-8*S),13*S,13*S,Gold);
 
  const auto VillageStable=TownStables::Marker(TownStables::Original);
  if(!bOverview)MapBadge(ToMap(FVector(VillageStable.x,VillageStable.y,0)),8*S,TEXT("S"),StableTan);
@@ -2324,20 +2429,22 @@ void ACryptMobileHUD::DrawHUD()
   DrawRect(Ink,Origin.X,Center.Y-11*S,Size.X,22*S);
   ActionLabel(GoalLabel(Guide)+TEXT("   /   ")+GoalRoute(Guide),Center,Size.X-10*S,17*S,GoalColor(Guide));
  }
- if(Chart!=INDEX_NONE || (!bRaven && !bCastleChart && !bShowAtlas))
+ if(Chart!=INDEX_NONE)
   DrawMapEdge(Origin.X,Origin.Y,Size.X,Size.Y);
  if(bShowDepths) return;
- Frame(20*S,12*S,210*S,44*S,Ink,Bronze);
- Icon(WeaponIcon(Hero->EquippedWeapon),FVector2D(38*S,33*S),10*S,Gold);
- DrawText(WeaponName(Hero->EquippedWeapon),FLinearColor::White,55*S,17*S,nullptr,1.12f*S,false);
- DrawText(FString::Printf(TEXT("%d treasure"),Hero->TreasureCount),Gold,55*S,35*S,nullptr,.83f*S,false);
+ // The old central resource area now carries gear. Keep the original bag view.
+ const float GearX=Hero->bInventoryOpen?20*S:W*.40f;
+ Frame(GearX,12*S,210*S,35*S,Ink,Bronze);
+ Icon(WeaponIcon(Hero->EquippedWeapon),FVector2D(GearX+18*S,30*S),10*S,Gold);
+ DrawText(WeaponName(Hero->EquippedWeapon),FLinearColor::White,GearX+35*S,13*S,nullptr,1.f*S,false);
+ DrawText(FString::Printf(TEXT("%d treasure"),Hero->TreasureCount),Gold,GearX+35*S,30*S,nullptr,.83f*S,false);
  const float XpFraction=Hero->GetLevel()==CryptSkills::MaxLevel?1.f:
     float(Hero->GetExperience())/Hero->ExperienceNeeded();
- DrawRect(Ink,20*S,56*S,210*S,18*S);
- DrawRect(FLinearColor(.24f,.44f,.66f),21*S,57*S,208*S*XpFraction,16*S);
+ DrawRect(Ink,GearX,47*S,210*S,18*S);
+ DrawRect(FLinearColor(.24f,.44f,.66f),GearX+S,48*S,208*S*XpFraction,16*S);
  DrawText(Hero->GetLevel()==CryptSkills::MaxLevel?FString::Printf(TEXT("Level 99  |  MAX  |  %d SP"),Hero->SkillPoints()):
     FString::Printf(TEXT("Lv %d  |  %d/%d XP  |  %d SP"),Hero->GetLevel(),Hero->GetExperience(),Hero->ExperienceNeeded(),Hero->SkillPoints()),
-    FLinearColor::White,28*S,58*S,nullptr,.77f*S,false);
+    FLinearColor::White,GearX+8*S,49*S,nullptr,.77f*S,false);
  if(Hero->EquippedWeapon==ECryptWeapon::Bow)
   DrawText(Hero->GetArrowLabel(),Gold,28*S,76*S,nullptr,.79f*S,false);
 

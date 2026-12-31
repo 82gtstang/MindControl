@@ -18,6 +18,7 @@
 #include "Components/PointLightComponent.h"
 #include "Misc/ConfigCacheIni.h"
 #include "CryptMonster.h"
+#include "TownCombat.h"
 #include "CryptDungeons.h"
 #include "PassagePlan.h"
 #include "RavenPrisonPlan.h"
@@ -1394,6 +1395,7 @@ bool ACryptHero::InSkillRange(ACryptMonster* Foe,CryptSkills::Id Id) const
 void ACryptHero::ResolveStrike()
 {
  const float Reach=bSpinStrike?(WeaponReach()+40.f)*(1.f+Bonus(CryptSkills::Id::Sweep)):WeaponReach();
+ bool bEnemyInArc=false;
  for(TActorIterator<ACryptMonster> It(GetWorld());It;++It)
  {
   if(It->GetRemainingHealth()<=0.f) continue;
@@ -1418,6 +1420,7 @@ void ACryptHero::ResolveStrike()
   }
   if(CombatVisible(this,*It))
   {
+   bEnemyInArc=true;
    using Skill=CryptSkills::Id;
    float Power=WeaponDamage();
    if(bSpinStrike) Power*=1.20f*(1.f+Bonus(Skill::Whirlwind));
@@ -1455,6 +1458,18 @@ void ACryptHero::ResolveStrike()
    }
   }
  }
+ // Preserve enemy priority, including dodges. A tracked punch can sample
+ // several frames, so latch the first resident contact like a monster hit.
+ if(bEnemyInArc || bGuestSession || bLeaving || Health<=0.f)return;
+ using Skill=CryptSkills::Id;
+ float ResidentPower=WeaponDamageFor(StrikeWeapon);
+ if(bSpinStrike)ResidentPower*=1.20f*(1.f+Bonus(Skill::Whirlwind));
+ if(bSwordThrust)ResidentPower*=1.f+Bonus(Skill::Thrust);
+ if(SwordComboStep>1)ResidentPower*=1.f+(SwordComboStep-1)*Bonus(Skill::Combo);
+ const bool bPunch=!bSpinStrike && StrikeWeapon==ECryptWeapon::Unarmed;
+ const double Arc=bSpinStrike?-1.:bSwordThrust?.88:bPunch?.77:.25;
+ if(TownCombat::Strike(this,GetActorLocation(),GetActorForwardVector(),bPunch?130.:Reach,Arc,
+                       ResidentPower,ECryptDamage::Physical,bSpinStrike))bStrikeResolved=true;
 }
 
 void ACryptHero::UpdateStrike(float DeltaSeconds)
@@ -1544,7 +1559,7 @@ ACryptTownActor* ACryptHero::GetInteractionTarget() const
  double Closest=FMath::Square(325.0);
  for(TActorIterator<ACryptTownActor> It(GetWorld());It;++It)
  {
-  if(It->QuestIndex<0 || It->QuestIndex>=CryptQuests::Count || It->bCollected) continue;
+  if(It->QuestIndex<0 || It->QuestIndex>=CryptQuests::Count || It->bCollected || TownCombat::Down(*It)) continue;
   if(!It->bQuestGiver && It->QuestIndex!=1 && QuestState[It->QuestIndex]!=1) continue;
   const double Distance=FVector::DistSquared(GetActorLocation(),It->GetActorLocation());
   if(Distance<Closest)
@@ -2428,6 +2443,7 @@ void ACryptHero::SaveProgress()
   Save->EnemyHealth.Add(It->SaveId,It->GetRemainingHealth());
   Save->EnemyLocations.Add(It->SaveId,It->GetActorLocation());
  }
+ TownCombat::Save(GetWorld()->GetAuthGameMode<ACryptGameMode>(),Save);
  const bool bWritten=UGameplayStatics::SaveGameToSlot(Save,SaveSlot,0);
  if(bWritten){bHasAdventure=true;bPendingClassSave=false;}
  SaveStatus=bWritten?TEXT("Adventure saved."):TEXT("Could not write the save.");
@@ -2609,6 +2625,7 @@ void ACryptHero::RestoreProgress()
   if(SavedEnemyHealth && Location && FMath::IsFinite(*SavedEnemyHealth) && !Location->ContainsNaN())
    It->RestoreState(Save->Version==1?(*SavedEnemyHealth/3.f)*It->Stats().Health:*SavedEnemyHealth,Save->Version<5 && It->SaveId>=1000 ? It->GetActorLocation() : *Location);
  }
+ TownCombat::Restore(GetWorld()->GetAuthGameMode<ACryptGameMode>(),Save);
  Dialogue.Reset();
  TickUndercroft();
  bHasAdventure=true;
@@ -3402,6 +3419,8 @@ void ACryptHero::CastFormula(int32 Index)
  const bool bArea=Index==Spellcraft::Tempest;
  const FVector Start=GetActorLocation()+FVector(0,0,30);
  ACryptMonster* Target=nullptr;
+ AActor* Resident=nullptr;
+ FVector ResidentPoint=Start;
  TArray<ACryptMonster*,TInlineAllocator<8>> Others;
  double Nearest=FMath::Square(SkillBook::range(GetTraining(),Index));
  if(Spellcraft::targeted(Index))
@@ -3420,7 +3439,11 @@ void ACryptHero::CastFormula(int32 Index)
     if(!bArea)Nearest=Range;
    }
   }
-  if(!Target)
+  // Require a deliberate line of aim before allowing a resident-only cast.
+  // Check first so a miss does not spend mana or ingredients.
+  if(!Target && !bGuestSession && !bLeaving)
+   Resident=TownCombat::ArrowTarget(this,Start,Start+GetActorForwardVector()*SkillBook::range(GetTraining(),Index),ResidentPoint);
+  if(!Target && !Resident)
   {
    const FString Reason=bArea?TEXT("No visible foes nearby."):TEXT("Face an enemy within spell range.");
    if(bSpellBookOpen)SpellFeedback=Reason;
@@ -3439,14 +3462,14 @@ void ACryptHero::CastFormula(int32 Index)
  // inside the baked clip, never an impulse on the player collision capsule.
  const double GroundSpeed=GetVelocity().Size2D();
  const bool Grounded=GetCharacterMovement()->IsMovingOnGround();
- UAnimSequence* Motion=Target?OceanCast:OceanCastAura;
+ UAnimSequence* Motion=(Target || Resident)?OceanCast:OceanCastAura;
  if(Grounded && GroundSpeed>195. && OceanRunCast)Motion=OceanRunCast;
  else if(Grounded && GroundSpeed>15. && OceanWalkCast)Motion=OceanWalkCast;
  else if(Grounded && (Index==Spellcraft::Restore || bArea) && OceanCastLeap)Motion=OceanCastLeap;
  PlayOceanAction(Motion?Motion:OceanAttack,Motion?.90f:.42f);
  Dialogue=FString::Printf(TEXT("Cast %s"),UTF8_TO_TCHAR(Spellcraft::Spells[Index].name));
  DialogueTime=1.6f;
- if(!Target)
+ if(!Target && !Resident)
  {
   switch(Index)
   {
@@ -3468,6 +3491,27 @@ void ACryptHero::CastFormula(int32 Index)
  VeilTime=0.f;
  const bool bDark=Index==Spellcraft::Venom || Index==Spellcraft::Drain;
  const ECryptDamage Element=bFire?ECryptDamage::Fire:bDark?ECryptDamage::Poison:ECryptDamage::Storm;
+ if(Resident)
+ {
+  // Residents do not own the monster status timer. Resolve Venom's
+  // eight five-point poison ticks as a single damage event.
+  const float Power=Index==Spellcraft::Venom?40.f:SkillBook::power(GetTraining(),Index);
+  if(bArea)
+   TownCombat::Strike(this,Start,GetActorForwardVector(),SkillBook::range(GetTraining(),Index),-1.,Power,Element,true);
+  else
+  {
+   const float Before=TownCombat::Health(Resident);
+   if(TownCombat::Hurt(this,Resident,Power,Element) && Index==Spellcraft::Drain)
+   {
+    const float Dealt=FMath::Max(0.f,Before-TownCombat::Health(Resident));
+    Health=FMath::Min(100.f,Health+.5f*Dealt);
+   }
+  }
+  SpellCastVisual::Play(this,Index,{ResidentPoint});
+  TriggerSkill(Skill::Focus,nullptr);
+  TriggerSkill(Skill::Haste,nullptr);
+  return;
+ }
  const FVector Hit=Target->GetActorLocation()+FVector(0,0,22);
  TArray<FVector> Impacts{Hit};
  const float SpellBefore=Target->GetRemainingHealth();
@@ -3679,7 +3723,7 @@ int32 ACryptHero::FindMerchant(bool* Reagents) const
  int32 Shop=INDEX_NONE;
  const auto Consider=[&](const AActor* Seller)
  {
-  if(!Seller->ActorHasTag(TEXT("TownMerchant")) || Seller->Tags.Num()<2) return;
+  if(!Seller->ActorHasTag(TEXT("TownMerchant")) || Seller->Tags.Num()<2 || TownCombat::Down(Seller)) return;
   const FVector P=Seller->GetActorLocation();
   if(FMath::Abs(P.Z-GetActorLocation().Z)>215.) return;
   const double Distance=FVector::DistSquared2D(GetActorLocation(),P);
@@ -4076,7 +4120,14 @@ void ACryptHero::FireBow(bool bPrecise,FVector ShotStart,FVector ShotDirection)
  Query.AddIgnoredActor(this);
  FHitResult Hit;
  const bool bHit=GetWorld()->LineTraceSingleByChannel(Hit,Start,Desired,ECC_Visibility,Query);
- const FVector Impact=bHit?Hit.ImpactPoint:Desired;
+ // Clip the resident ray at the first wall or monster. A manually aimed
+ // arrow can hit someone in front of either. Keep automatic monster lock.
+ FVector Impact=bHit?Hit.ImpactPoint:Desired;
+ FVector ResidentPoint=Impact;
+ AActor* Resident=nullptr;
+ if(!bGuestSession && !bLeaving && (bPrecise || !Target))
+  Resident=TownCombat::ArrowTarget(this,Start,Impact,ResidentPoint);
+ if(Resident)Impact=ResidentPoint;
  const int32 FiredType=ArrowType;
  if(Bonus(CryptSkills::Id::Quiver)<=0.f || FMath::FRand()>=Bonus(CryptSkills::Id::Quiver)) --Arrows[FiredType];
  StopSneaking();
@@ -4095,6 +4146,13 @@ void ACryptHero::FireBow(bool bPrecise,FVector ShotStart,FVector ShotDirection)
   ArrowTrail->SetCollisionEnabled(ECollisionEnabled::NoCollision);
   Streak->SetActorScale3D(FVector(FMath::Max(.02,FVector::Dist(Start,Impact)/100.),.018,.018));
   Streak->SetLifeSpan(.095f);
+ }
+ if(Resident)
+ {
+  const ECryptDamage Element=FiredType==2?ECryptDamage::Fire:FiredType==1?ECryptDamage::Poison:ECryptDamage::Physical;
+  if(TownCombat::Hurt(this,Resident,WeaponDamage(),Element) && FiredType==2)
+   SpawnFlame(Impact,Impact+FVector(0,0,28),13.,.55f,true,.35f);
+  return; // Do not also hit a monster or ignite a wall behind the resident.
  }
  ACryptMonster* Victim=bHit?Cast<ACryptMonster>(Hit.GetActor()):Target;
  if(Victim && Victim->TakeHit(WeaponDamage(),GetDexterity()+GetTraining().Value(CryptSkills::Id::Aim),ECryptDamage::Physical))
@@ -4241,6 +4299,10 @@ void ACryptHero::UseBomb(bool bThrown)
    auto* LocalHero=Hero.Get();
    if(!LocalHero)return;
    LocalHero->BurningBomb.Reset();
+   // Both thrown and planted charges report their final position once,
+   // before the panel opens or structural damage removes any cover.
+   if(!LocalHero->bGuestSession && !LocalHero->bLeaving)
+    TownCombat::Blast(LocalHero,Blast,300.,80.f);
    AActor* Panel=bThrown?LocalHero->FindSecret(&Blast):Target.Get();
    if(!Panel || Panel->IsHidden() || LocalHero->bGuestSession || LocalHero->bLeaving)return;
    const bool bOpenFloor=Panel->ActorHasTag(TEXT("CastleHiddenFloor"));
