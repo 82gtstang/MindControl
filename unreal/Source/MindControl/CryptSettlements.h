@@ -1,5 +1,6 @@
 #pragma once
 #include "TownLabels.h"
+#include "TownRepairs.h"
 
 #include "CryptWorldLayout.h"
 #include "StableSites.h"
@@ -245,12 +246,13 @@ namespace CryptSettlements
       if(World->LineTraceSingleByChannel(Hit,P+Front*125+FVector(0,0,Z),P-Front*180+FVector(0,0,Z),ECC_Visibility,Query))
        { Clear=false; break; }
      }
-     if(Clear) { RecordDoor(Base,Half,Front,P-Front*45); return; }
+     if(Clear) { RecordDoor(Base,Half,Front,P-Front*45); return Front; }
     }
    }
    const FVector FallbackFront=Orientation.RotateVector(FVector(0,-1,0));
    RecordDoor(Base,Half,FallbackFront,Base+FallbackFront*(Extents.Y-45));
    UE_LOG(LogTemp,Warning,TEXT("Ravenshollow entrance fallback at %s"),*Base.ToString());
+   return FallbackFront;
   };
   // Canonical names produced by the import script. Keep legacy path as a migration fallback.
   TMap<FString,UInstancedStaticMeshComponent*> MedievalBatches;
@@ -283,13 +285,17 @@ namespace CryptSettlements
    }
    const auto Bounds=Component->GetStaticMesh()->GetBounds();
    const FRotator Rotation(0,Yaw,0);
-   Component->AddInstance(FTransform(Rotation,Base-Rotation.RotateVector(FVector(Bounds.Origin.X,Bounds.Origin.Y,Bounds.Origin.Z-Bounds.BoxExtent.Z))));
+   const FTransform PlotPose(Rotation,Base-Rotation.RotateVector(FVector(Bounds.Origin.X,Bounds.Origin.Y,Bounds.Origin.Z-Bounds.BoxExtent.Z)));
+   auto* Separate=TownRepairs::Place(World,Name,Component,PlotPose*Component->GetComponentTransform(),
+                                     Rotation.RotateVector(FVector(0,-1,0)));
+   if(!Separate)Component->AddInstance(PlotPose);
    if(Base.X<-4500 && !Key.StartsWith(TEXT("Market_")))
    {
     const FVector E=Bounds.BoxExtent;
     const FVector A=Rotation.RotateVector(FVector(E.X,0,0)).GetAbs();
     const FVector B=Rotation.RotateVector(FVector(0,E.Y,0)).GetAbs();
-    DetectDoor(Base,FVector2D(A.X+B.X,A.Y+B.Y),E,Rotation);
+    const FVector Entrance=DetectDoor(Base,FVector2D(A.X+B.X,A.Y+B.Y),E,Rotation);
+    if(Separate)TownRepairs::SetDoorFacing(Separate,Entrance);
     if(Key!=TEXT("Stag_Inn"))
     {
      auto* Light=NewObject<UPointLightComponent>(District);

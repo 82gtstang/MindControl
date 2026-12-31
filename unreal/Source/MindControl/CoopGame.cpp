@@ -460,7 +460,8 @@ void ACryptHero::ApplyCoopWorld(const CoopNet::Frame& Data,bool bInitial)
    if(auto* Seal=Weak.Get())
    {
     const int32 Id=CoopDoorId(*Seal);
-    SetCoopDoor(*Seal,Id==30?bCastlePassageOpen:OpenSecrets.Contains(Id),!bInitial);
+    const bool bOwnBlast=Seal==GuestBombSeal.Get() && GetWorld()->GetTimeSeconds()<GuestBlastUntil;
+    SetCoopDoor(*Seal,Id==30?bCastlePassageOpen:OpenSecrets.Contains(Id),!bInitial && !bOwnBlast);
    }
  for(int32 I=0;I<CryptQuests::Count;++I)
  {
@@ -531,12 +532,30 @@ void ACryptHero::ReceiveVisit(CoopNet::Action Action,int32 Target)
  }
  if(Action==Event::Passage)
  {
-  if(Target>30)return;
+  const bool bTimed=Target>=PassagePlan::TimedPassage;
+  if(bTimed)Target-=PassagePlan::TimedPassage;
+  if(Target<0 || Target>30)return;
   if(auto* Mode=GetWorld()->GetAuthGameMode<ACryptGameMode>())
    for(const auto& Weak:Mode->PassageSeals)
     if(auto* Seal=Weak.Get();Seal && CoopDoorId(*Seal)==Target && !Seal->IsHidden() &&
        FVector::DistSquared(PartnerAt,Seal->GetActorLocation())<FMath::Square(750.))
     {
+     if(bTimed)
+     {
+      if(Visitor->BurningBomb.IsValid())return;
+      Visitor->BurningBomb=PassageBlast::Plant(Visitor,Target==30,
+       [Host=TWeakObjectPtr<ACryptHero>(this),Guest=CoopPartner,Door=Weak,Target](FVector)
+       {
+        if(auto* Other=Guest.Get())Other->BurningBomb.Reset();
+        auto* LocalHost=Host.Get();
+        auto* Panel=Door.Get();
+        if(!LocalHost || !Panel || Panel->IsHidden() || !Guest.IsValid() || LocalHost->CoopPartner.Get()!=Guest.Get())return;
+        if(Target==30)LocalHost->bCastlePassageOpen=true;
+        else LocalHost->OpenSecrets.Add(Target);
+        SetCoopDoor(*Panel,true,false);
+       });
+      return;
+     }
      if(Target==30)bCastlePassageOpen=true;
      else OpenSecrets.Add(Target);
      SetCoopDoor(*Seal,true,true);return;

@@ -6,6 +6,22 @@
 int main()
 {
  using namespace PassagePlan;
+ assert(WickLeft(0.)==1. && WickLeft(FuseSeconds*.5)==.5 && WickLeft(FuseSeconds)==0.);
+ assert(Soot(-1.)==0. && Soot(0.)==1. && Soot(2.)==1. && Soot(SootSeconds)==0.);
+ for(int hz:{15,30,60,120})
+ {
+  double previous=1.;int firings=0;
+  for(int frame=0;frame<hz*14;++frame)
+  {
+   const double age=frame/double(hz);
+   const double left=WickLeft(age);
+   assert(left<=previous && left>=0.);
+   if(previous>0. && left==0.)++firings;
+   previous=left;
+   assert(Soot(age)>=Soot(age+1./hz) && Soot(age)>=0.);
+  }
+  assert(firings==1);
+ }
  for(int id=0;id<30;++id)
   for(int side:{-1,1})
    for(int row=0;row<Rows;++row)

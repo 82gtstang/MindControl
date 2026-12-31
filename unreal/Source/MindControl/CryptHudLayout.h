@@ -116,8 +116,8 @@ struct FCryptHudLayout
   return InSatchel(.215f+.1425f*Index,.61f);
  }
 
- FVector2D BombCenter() const {return InSatchel(.50f,.79f);}
- FVector2D BombSize() const {return SatchelSize*FVector2D(.58f,.093f);}
+ FVector2D BombCenter(bool bThrow=false) const {return InSatchel(bThrow?.65f:.35f,.79f);}
+ FVector2D BombSize() const {return SatchelSize*FVector2D(.28f,.093f);}
  static constexpr int32 InnCount=9;
  FVector2D InnPanelOrigin() const
  {
@@ -138,7 +138,7 @@ struct FCryptHudLayout
    if(HitSkillControl(Point,InnRow(I),InnRowSize(I))) return I;
   return INDEX_NONE;
  }
- bool HitBomb(FVector2D P) const {return HitSkillControl(P,BombCenter(),BombSize());}
+ bool HitBomb(FVector2D P,bool bThrow=false) const {return HitSkillControl(P,BombCenter(bThrow),BombSize());}
 
  FVector2D SkillsTab() const { return InSatchel(.50f,.27f); }
  FVector2D SkillBack() const { return InSatchel(.86f,.105f); }

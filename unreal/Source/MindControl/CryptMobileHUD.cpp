@@ -2644,11 +2644,14 @@ void ACryptMobileHUD::DrawHUD()
 
    if(!Hero->bAudioSettings && !Hero->bSatchelJournal && !Hero->bGearPage)
    {
-    const FVector2D BombPoint=Layout.BombCenter(),BombBounds=Layout.BombSize();
-    MenuFrame(BombPoint.X-.5*BombBounds.X,BombPoint.Y-.5*BombBounds.Y,BombBounds.X,BombBounds.Y,Ink,Bronze);
-    Icon(EIcon::Bomb,BombPoint-FVector2D(BombBounds.X*.37,0),BombBounds.Y*.34,Gold);
-    ActionLabel(FString::Printf(TEXT("Use bomb  (%d)"),Hero->BombCount),
-     BombPoint+FVector2D(.08*BombBounds.X,0),BombBounds.X*.71,BombBounds.Y*.62,Hero->BombCount?Gold:Bronze);
+    for(bool bThrow:{false,true})
+    {
+     const FVector2D BombPoint=Layout.BombCenter(bThrow),BombBounds=Layout.BombSize();
+     MenuFrame(BombPoint.X-.5*BombBounds.X,BombPoint.Y-.5*BombBounds.Y,BombBounds.X,BombBounds.Y,Ink,Bronze);
+     Icon(EIcon::Bomb,BombPoint-FVector2D(BombBounds.X*.375,0),FMath::Min(BombBounds.Y*.29,BombBounds.X*.09),Gold);
+     ActionLabel(FString::Printf(TEXT("%s (%d)"),bThrow?TEXT("Throw"):TEXT("Place"),Hero->BombCount),
+      BombPoint+FVector2D(.10*BombBounds.X,0),BombBounds.X*.73,BombBounds.Y*.62,Hero->BombCount?Gold:Bronze);
+    }
     const FVector2D Relic=Layout.InSatchel(.17f,.30f);
     DrawText(Hero->GetRelicSummary(),Gold,Relic.X,Relic.Y,nullptr,.87f*S,false);
    }

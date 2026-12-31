@@ -3,7 +3,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
-from gltf_mobile_materials import assign_materials, read_glb
+from gltf_mobile_materials import assign_materials, read_glb, material_for, normalized
 
 root=os.environ.get("MEDIEVAL_ASSET_DIR")
 if not root or not os.path.isdir(root):
@@ -22,10 +22,67 @@ ford_shrubs = ["Grove_Ford"+kind for kind in ("Hazel","Juniper","Rose")]
 ford_wood = ["Grove_FordSnag","Grove_FordBough"]
 landscape = ford_trees + ford_bank + ford_shrubs + ford_wood
 names += landscape
-for name in names:
-    is_actor = name in market_cast
+# Three fracture-enabled town models need their LOD0 vertex and index buffers
+# in the cooked APK. Leave CPU copies disabled for the rest of the landscape.
+repair_buildings = {"H5_Cottage_OneStory", "Blacksmith_Shop", "General_Store"}
+repair_cast = ["Fair_Carpenter", "Fair_Stonemason"]
+crew_root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "RepairCrew")
 
-    source=os.path.join(root,name+".glb")
+
+def crew_surfaces(name, slots, doc):
+    """Identify both UV0 surfaces before binding them to the imported skeleton."""
+    role = name.removeprefix("Fair_")
+    labels = {"Workwear_" + role, "Portrait_" + role}
+    parts = [part for mesh in doc["meshes"] for part in mesh["primitives"]]
+    if len(doc.get("skins", [])) != 1 or len(parts) != 2 or len(slots) != 2:
+        raise RuntimeError("Expected a single rig with two surfaces for " + name)
+    expected = {}
+    for part in parts:
+        attrs = part["attributes"]
+        if not {"POSITION", "NORMAL", "TEXCOORD_0", "JOINTS_0", "WEIGHTS_0"}.issubset(attrs):
+            raise RuntimeError("Missing skinned UV0 geometry on " + name)
+        index = part["material"]
+        spec = doc["materials"][index]
+        label = spec["name"]
+        if label not in labels or label in expected:
+            raise RuntimeError("Incorrect worker surface on " + name + ": " + label)
+        tex = spec["pbrMetallicRoughness"]["baseColorTexture"]
+        image = doc["images"][doc["textures"][tex["index"]]["source"]]
+        if tex.get("texCoord", 0) != 0 or "bufferView" not in image or image.get("mimeType") != "image/jpeg":
+            raise RuntimeError("Missing embedded UV0 JPEG on " + label)
+        expected[label] = index
+
+    # Resolve *both* slot names before falling back to primitive order. This
+    # handles versions of Interchange which leave one of the two names blank.
+    matched = {}
+    for k, slot in enumerate(slots):
+        original = slot.get_editor_property("material_interface")
+        keys = [normalized(slot.get_editor_property(prop))
+                for prop in ("material_slot_name", "imported_material_slot_name")]
+        if original:
+            keys.append(normalized(original.get_name()))
+        for key in keys:
+            hits = [label for label in expected if normalized(label) in key]
+            if len(hits) == 1 and hits[0] not in matched.values():
+                matched[k] = hits[0]
+                break
+    for k, slot in enumerate(slots):
+        if k not in matched:
+            matched[k] = next(label for label in expected if label not in matched.values())
+            unreal.log_warning(f"REPAIR_CREW_UNNAMED_SLOT {name} {k} {matched[k]}")
+    # The ordinary mobile binder recognizes the explicit names and marks the
+    # resulting UV0 materials for use with skeletal meshes. Neither label opts
+    # into the fair's Blink or ClothDye shaders, which need a second UV chart.
+    for k, slot in enumerate(slots):
+        slot.set_editor_property("material_slot_name", unreal.Name(matched[k]))
+        slots[k] = slot
+    return [expected[matched[k]] for k in range(len(slots))]
+
+
+for name in names + repair_cast:
+    is_crew = name in repair_cast
+    is_actor = name in market_cast or is_crew
+    source = os.path.join(crew_root if is_crew else root, name + ".glb")
     if not os.path.isfile(source):
         raise RuntimeError("Missing "+source)
     manager=unreal.InterchangeManager.get_interchange_manager_scripted()
@@ -44,9 +101,9 @@ for name in names:
         if isinstance(asset,unreal.SkeletalMesh if is_actor else unreal.StaticMesh):
             meshes.append(asset)
     if not meshes:
-        raise RuntimeError("No static meshes imported: "+name)
+        raise RuntimeError("No matching mesh imported: "+name)
     if len(meshes)!=1:
-        raise RuntimeError("Expected one combined static mesh for "+name+", got "+str(len(meshes)))
+        raise RuntimeError("Expected one combined mesh for "+name+", got "+str(len(meshes)))
     for asset in meshes:
         # Android ES3.1 uses conventional static meshes, not Nanite.
         nanite=asset.get_editor_property("nanite_settings")
@@ -89,8 +146,22 @@ for name in names:
             if ("normalTexture" not in spec or "baseColorTexture" not in spec["pbrMetallicRoughness"]
                     or len(slots)!=1 or spec["name"]!="FieldBotany"):
                 raise RuntimeError("Missing botany color or surface detail on "+name)
-        assign_materials(asset,slots,doc,binary,dest+"/MobileMaterials")
-        if is_actor and name not in ("Fair_Apothecary","Fair_Weaver"):
+        surface_dest = dest + "/MobileMaterials"
+        if is_crew:
+            bindings = crew_surfaces(name, slots, doc)
+        assign_materials(asset, slots, doc, binary, surface_dest)
+        if is_crew:
+            for slot, index in zip(asset.get_editor_property("materials"), bindings):
+                material = slot.get_editor_property("material_interface")
+                expected = material_for(doc, binary, index, surface_dest)
+                if not material or material.get_path_name() != expected.get_path_name():
+                    raise RuntimeError("Incorrect crew material binding on " + name)
+                if doc["materials"][index].get("doubleSided"):
+                    material.set_editor_property("two_sided", True)
+                    unreal.MaterialEditingLibrary.recompile_material(material)
+                    if not unreal.EditorAssetLibrary.save_loaded_asset(material, only_if_is_dirty=False):
+                        raise RuntimeError("Could not save worker material on " + name)
+        elif is_actor and name not in ("Fair_Apothecary","Fair_Weaver"):
             labels=[slot.get_editor_property("material_interface").get_name() for slot in asset.get_editor_property("materials")]
             if len(labels)!=2 or sum("Visage_" in label for label in labels)!=1:
                 raise RuntimeError("Missing separate face and clothing materials on "+name)
@@ -111,7 +182,14 @@ for name in names:
         if not unreal.EditorAssetLibrary.rename_asset(mesh.get_path_name(),canonical):
             raise RuntimeError("Cannot normalize mesh path: "+name)
         mesh=unreal.EditorAssetLibrary.load_asset(canonical)
-    unreal.EditorAssetLibrary.save_loaded_asset(mesh)
+    if name in repair_buildings:
+        mesh.set_editor_property("allow_cpu_access", True)
+        if not mesh.get_editor_property("allow_cpu_access") or not unreal.EditorAssetLibrary.save_loaded_asset(
+                mesh, only_if_is_dirty=False):
+            raise RuntimeError("Cannot retain fracture geometry for " + name)
+        unreal.log("REPAIR_CPU_ACCESS " + name)
+    else:
+        unreal.EditorAssetLibrary.save_loaded_asset(mesh)
     if is_actor:
         for clip in ("Walk_Fast_Loop","Serve_Drinks"):
             search=clip.replace("_","").lower()
@@ -119,15 +197,24 @@ for name in names:
             if len(matches)!=1 or matches[0].get_editor_property("sequence_length") < .75:
                 raise RuntimeError(name+" missing performance "+clip)
             seq=matches[0]
+            if is_crew and seq.get_editor_property("skeleton") != mesh.get_editor_property("skeleton"):
+                raise RuntimeError("Wrong worker rig for " + name + "/" + clip)
             dest_path=target+"/"+clip
             if seq.get_path_name().split(".")[0]!=dest_path and not unreal.EditorAssetLibrary.rename_asset(seq.get_path_name(),dest_path):
                 raise RuntimeError("Cannot normalize animation "+dest_path)
             if not unreal.EditorAssetLibrary.save_asset(dest_path,only_if_is_dirty=False):
                 raise RuntimeError("Cannot save "+dest_path)
         unreal.EditorAssetLibrary.save_directory(target,only_if_is_dirty=False,recursive=True)
-    unreal.log("MEDIEVAL_IMPORTED "+name)
+    unreal.log(("REPAIR_WORKER_IMPORTED " if is_crew else "MEDIEVAL_IMPORTED ") + name)
+unreal.log("REPAIR_CREW_COMPLETE " + str(len(repair_cast)))
+
 import spell_light
 spell_light.build(dest)
+for key in ("M_SpellLight", "M_RavenCombustion", "M_RavenFirepot", "T_RavenFirepot"):
+    if not unreal.EditorAssetLibrary.does_asset_exist(dest + "/" + key):
+        raise RuntimeError("Missing cooked firepot resource: " + key)
+unreal.log("RAVEN_FIREPOT_READY")
+# The existing workflow checks the original generated batch separately.
 unreal.log("MEDIEVAL_IMPORT_COMPLETE "+str(len(names)))
 
 

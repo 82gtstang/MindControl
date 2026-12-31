@@ -1,5 +1,9 @@
 #include "PassageBlast.h"
 #include "PassagePlan.h"
+#include "TownRepairs.h"
+#include "Components/CapsuleComponent.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/PlayerController.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -10,6 +14,8 @@
 #include "Materials/MaterialInterface.h"
 #include "ProceduralMeshComponent.h"
 #include "TimerManager.h"
+
+#include "RavenFirepot.inl"
 
 namespace PassageBlast
 {
@@ -97,7 +103,7 @@ namespace PassageBlast
  struct FBurst
  {
   FCloud Glow,Rubble;
-  bool bFloor=false;
+  bool bFloor=false,bAtFeet=false;
   double Start=0.;
   FTimerHandle Timer;
   void Frame(UProceduralMeshComponent* Mesh,UPointLightComponent* Flash,bool bFirst)
@@ -119,7 +125,7 @@ namespace PassageBlast
     return FVector(FMath::Cos(Angle),FMath::Sin(Angle),0);
    };
    // A hot core splits into rolling lobes, then cools to drifting ash.
-   for(int32 I=0;I<15;++I)
+   if(!bAtFeet)for(int32 I=0;I<15;++I)
    {
     const double Age=FMath::Max(0.,T-I*.006);
     const double Growth=1.-FMath::Exp(-12.*Age);
@@ -145,7 +151,7 @@ namespace PassageBlast
     const double Speed=Rng.FRandRange(100.f,295.f),Lift=Rng.FRandRange(120.f,385.f);
     const double Size=Rng.FRandRange(6.f,19.f)*FMath::Clamp((1.7-T)*3.,0.,1.);
     const FVector V=Ring(I)*Speed;
-    const double Ground=bFloor?18.:140.;
+    const double Ground=bAtFeet?15.:(bFloor?18.:140.);
     const auto Drop=PassagePlan::Shard(T,Ground,Lift);
     FVector At=V*Drop.seconds+FVector(0,0,Drop.z-Ground+Size*.55);
     // Stones directly above the opened stairwell fall through the hole.
@@ -158,7 +164,7 @@ namespace PassageBlast
   }
  };
 
- void Play(UWorld* World,const FVector& Center,bool bFloor)
+ void Play(UWorld* World,const FVector& Center,bool bFloor,bool bAtFeet)
  {
   auto* Actor=World->SpawnActor<AActor>();
   if(!Actor)return;
@@ -186,9 +192,13 @@ namespace PassageBlast
   auto Burst=MakeShared<FBurst>();
   Burst->Start=World->GetTimeSeconds();
   Burst->bFloor=bFloor;
+  Burst->bAtFeet=bAtFeet;
   Burst->Frame(Mesh,Flash,true);
   World->GetTimerManager().SetTimer(Burst->Timer,FTimerDelegate::CreateWeakLambda(Actor,
    [Burst,Mesh,Flash](){Burst->Frame(Mesh,Flash,false);}),1.f/30.f,true);
   Actor->SetLifeSpan(2.f);
  }
 }
+
+#include "FirepotRoll.inl"
+#include "FirepotEffects.inl"

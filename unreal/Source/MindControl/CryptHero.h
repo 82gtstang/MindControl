@@ -154,7 +154,9 @@ public:
  bool bBookshelfGoldClaimed=false;
  void AddBomb();
  void BuyBomb();
- void UseBomb();
+ void UseBomb(bool bThrown=false);
+ TWeakObjectPtr<AActor> BurningBomb,GuestBombSeal;
+ double GuestBlastUntil=0.;
  void SecretNotice(const FString& Message) { AppendEvent(Message); }
  void ReceiveCombatHit(float Rating,float Dexterity,ECryptDamage Element);
  void CheckDungeonClear(int32 Dungeon);
@@ -394,7 +396,7 @@ protected:
  bool NearCellStone() const;
  void SetLiftMenu(bool bOpen);
  void ChooseLiftStop(int32 Index);
- AActor* FindSecret() const;
+ AActor* FindSecret(const FVector* Blast=nullptr) const;
  void ScrollLog(int32 Delta);
  TSet<int32> ChartTiles;
  TSet<int32> OpenSecrets;

@@ -17,6 +17,9 @@ static void check(float w,float h)
  assert(ui.SkillHintWidth()>ui.Radius && ui.HitSpellBookShortcut(ui.SkillHintCenter()));
  assert(ui.HitSpellBookShortcut(ui.Skill));
  assert(ui.HitBomb(ui.BombCenter()));
+ assert(ui.HitBomb(ui.BombCenter(true),true));
+ assert(!ui.HitBomb(ui.BombCenter(true)) && !ui.HitBomb(ui.BombCenter(),true));
+ assert(!ui.HitBomb(ui.InSatchel(.5f,.79f)) && !ui.HitBomb(ui.InSatchel(.5f,.79f),true));
  const auto badge=ui.SkillDragBadge(ui.Skill);
  assert(badge.Y+ui.SkillDragBadgeSize().Y*.5<ui.Skill.Y-ui.Radius);
  const auto book=Grimoire::Layout(w,h).quick();

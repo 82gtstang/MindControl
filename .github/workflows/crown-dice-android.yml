@@ -1,5 +1,5 @@
 name: Crown Dice Android test APK
-run-name: Eldenreach • Medieval joinery, brocade and forged iron • Game PNGs and Android test
+run-name: Eldenreach • Place and throw raven firepots, town repairs • Android test
 on:
   workflow_dispatch:
     inputs:
@@ -569,6 +569,12 @@ jobs:
             if (Test-Path $log) { Get-Content $log -Tail 120 }
             throw "Medieval import failed: $($process.ExitCode)"
           }
+          foreach ($marker in @('RAVEN_FIREPOT_READY','REPAIR_CREW_COMPLETE 2','REPAIR_WORKER_IMPORTED Fair_Carpenter','REPAIR_WORKER_IMPORTED Fair_Stonemason','REPAIR_CPU_ACCESS H5_Cottage_OneStory','REPAIR_CPU_ACCESS Blacksmith_Shop','REPAIR_CPU_ACCESS General_Store')) {
+            if (!(Select-String -LiteralPath $log -SimpleMatch -Quiet -Pattern $marker)) {
+              throw "Missing firepot import result $marker"
+            }
+            Write-Host $marker
+          }
           foreach ($rock in @('Bank_Limestone','Bank_MossRock','Bank_Wall','Bank_Pebbles','Bank_Cobbles')) {
             if (!(Select-String -LiteralPath $log -SimpleMatch -Quiet -Pattern "MEDIEVAL_COLLISION $rock")) {
               throw "Missing imported collision body for $rock"
@@ -852,7 +858,15 @@ jobs:
             }
           }
           $townMeshes = @('Grove_Sedge','Grove_Meadow','Stag_Inn','Guild_Hall','Town_Temple','General_Store','A2_Armory','Blacksmith_Shop','Sorcerer_Shop','Market_Fountain','Market_Stall_Green','Market_Stall_Red','Market_Stall_Ochre','H5_Cottage','H5_Cottage_OneStory','H5_Cottage_TwoStory','Market_Apothecary','Market_Bakery','Market_Produce','Market_Textiles','Market_Sapphire','Market_Loaf','Market_Cobbles','Market_RoyalFountain','Market_Pennant','Market_Cascade','Market_Flowers','Fair_Apothecary','Fair_Weaver','Fair_Guard','Fair_Wayfarer','Fair_Magus','Fair_Ranger')
-          foreach ($actor in @('Fair_Apothecary','Fair_Guard','Fair_Magus','Fair_Wayfarer','Fair_Weaver','Fair_Ranger')) {
+          $crew = @('Fair_Carpenter','Fair_Stonemason')
+          $townMeshes += $crew
+          foreach ($part in @('M_RavenFirepot','T_RavenFirepot','M_RavenCombustion')) {
+            if (!(Test-Path "unreal\Saved\Cooked\Android*\MindControl\Content\Environment\MindControl\Medieval\$part.uasset")) {
+              throw "Missing cooked firepot asset $part"
+            }
+          }
+          Write-Host 'Verified cooked raven firepot texture, shell material and combustion material.'
+          foreach ($actor in (@('Fair_Apothecary','Fair_Guard','Fair_Magus','Fair_Wayfarer','Fair_Weaver','Fair_Ranger') + $crew)) {
             foreach ($clip in @('Walk_Fast_Loop','Serve_Drinks')) {
               if (!(Test-Path "unreal\Saved\Cooked\Android*\MindControl\Content\Environment\MindControl\Medieval\$actor\$clip.uasset")) { throw "Missing market animation $actor/$clip" }
             }
@@ -865,6 +879,7 @@ jobs:
             if (!$cooked.Count) { throw "Missing cooked Ravenshollow mesh $asset" }
           }
           # A persistent runner can retain assets after their generator is retired.
+          Write-Host 'Verified cooked carpenter and stonemason meshes and their walk and work animations.'
           $groves = @(Get-ChildItem 'unreal\Saved\Cooked\Android*\MindControl\Content\Environment\MindControl\Medieval\Grove_*' -Directory)
           $unexpected = @($groves | Where-Object { $_.Name -notin $townMeshes })
           if (!$groves.Count -or $unexpected.Count) { throw "Unexpected foliage inventory in Android cook: $unexpected" }

@@ -2337,6 +2337,11 @@ void ACryptHero::SaveProgress()
   if(bGuestSession) SaveStatus=TEXT("The host saves the shared world. Your solo game is unchanged.");
   return;
  }
+ if(BurningBomb.IsValid())
+ {
+  SaveStatus=TEXT("Wait for the lit fuse before saving.");
+  return;
+ }
  if(bProtectSave)
  {
   SaveStatus=TEXT("Save unreadable. Original adventure protected.");
@@ -2471,6 +2476,10 @@ void ACryptHero::RestoreProgress()
   return;
  }
  CloseGuild();
+ // A fuse from the previous timeline cannot open a newly restored seal.
+ if(auto* Bomb=BurningBomb.Get())Bomb->Destroy();
+ BurningBomb.Reset();
+ GuestBombSeal.Reset();
  // Only a validated save can replace the active mount. Old saves default to unowned.
  StableHorse();
  HorseTrade.owned=Save->bOwnsHorse;
@@ -3017,10 +3026,10 @@ void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
    }
    return;
   }
-  if(!bAudioSettings && !bSatchelJournal && !bGearPage && Layout.HitBomb(TouchPoint))
+  if(!bAudioSettings && !bSatchelJournal && !bGearPage && (Layout.HitBomb(TouchPoint) || Layout.HitBomb(TouchPoint,true)))
   {
    if(BombCount<=0) InspectedItem=TEXT("No bombs in backpack.");
-   else { ToggleInventory(); UseBomb(); }
+   else { ToggleInventory(); UseBomb(Layout.HitBomb(TouchPoint,true)); }
    return;
   }
   if(Layout.HitPocket(TouchPoint,Layout.Save,Layout.UtilityRadius))
@@ -3573,13 +3582,13 @@ void ACryptHero::UpdateChart()
  }
 }
 
-AActor* ACryptHero::FindSecret() const
+AActor* ACryptHero::FindSecret(const FVector* Blast) const
 {
- const FVector Here=GetActorLocation();
- if(ChartIndex==INDEX_NONE && (bCastlePassageOpen || CryptWorld::CastleRadius(Here.X,Here.Y)>810.))return nullptr;
+ const FVector Here=Blast?*Blast:GetActorLocation();
+ if(!Blast && ChartIndex==INDEX_NONE && (bCastlePassageOpen || CryptWorld::CastleRadius(Here.X,Here.Y)>810.))return nullptr;
  const auto* Mode=GetWorld()->GetAuthGameMode<ACryptGameMode>();
  if(!Mode)return nullptr;
- const double Feet=Here.Z-GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+ const double Feet=Here.Z-(Blast?15.:GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
  AActor* Closest=nullptr;
  double Distance=FMath::Square(600.);
  for(const auto& WeakSeal:Mode->PassageSeals)
@@ -3592,8 +3601,12 @@ AActor* ACryptHero::FindSecret() const
   const double Threshold=bFloor?Center.Z+10.:Center.Z-PassagePlan::Height*.5;
   if(!PassagePlan::InReach(bFloor,Here.X-Center.X,Here.Y-Center.Y,Feet-Threshold))continue;
   const double Candidate=FVector::DistSquared(Here,Center);
-  if(Candidate<Distance && CombatVisible(this,Seal))
+  if(Candidate<Distance)
   {
+   FCollisionQueryParams Ray;
+   Ray.AddIgnoredActor(this);
+   Ray.AddIgnoredActor(Seal);
+   if(GetWorld()->LineTraceTestByChannel(Here,Center,ECC_Visibility,Ray))continue;
    Closest=Seal;
    Distance=Candidate;
   }
@@ -4209,29 +4222,47 @@ void ACryptHero::BuyBomb()
  if(TreasureCount<10 || BombCount>=999) { InspectedItem=TEXT("Cannot purchase bomb."); return; }
  TreasureCount-=10; AddBomb(); InspectedItem=TEXT("Bomb purchased (10 gold).");
 }
-void ACryptHero::UseBomb()
+void ACryptHero::UseBomb(bool bThrown)
 {
- if(IsRiding())return;
- if(IsSeated()) return;
- if(bInventoryOpen || BombCount<=0) { AppendEvent(TEXT("No bombs in backpack.")); return; }
- AActor* Seal=FindSecret();
- if(!Seal) { AppendEvent(TEXT("Move closer to cracked stone. Bomb kept.")); return; }
- const bool bFloor=Seal->ActorHasTag(TEXT("CastleHiddenFloor"));
+ if(bInventoryOpen || IsSeated() || bLeaving || Health<=0.f)return;
+ if(BombCount<=0){AppendEvent(TEXT("No bombs in backpack."));return;}
+ if(BurningBomb.IsValid()){AppendEvent(TEXT("A fuse is already burning."));return;}
+ if(IsRiding() || IsSailing() || IsClimbingStern() || bSwimmingPool || !GetCharacterMovement()->IsMovingOnGround())
+ {
+  AppendEvent(TEXT("Stand on solid ground to set a bomb."));return;
+ }
+ // Capture the reachable seal now. Moving away cannot redirect the blast.
+ AActor* Seal=bThrown?nullptr:FindSecret();
+ const bool bFloor=Seal && Seal->ActorHasTag(TEXT("CastleHiddenFloor"));
+ const int32 Door=!Seal?INDEX_NONE:(bFloor?30:FCString::Atoi(*Seal->Tags[1].ToString()));
+ BurningBomb=PassageBlast::Plant(this,bFloor,
+  [Hero=TWeakObjectPtr<ACryptHero>(this),Target=TWeakObjectPtr<AActor>(Seal),bThrown](FVector Blast)
+  {
+   auto* LocalHero=Hero.Get();
+   if(!LocalHero)return;
+   LocalHero->BurningBomb.Reset();
+   AActor* Panel=bThrown?LocalHero->FindSecret(&Blast):Target.Get();
+   if(!Panel || Panel->IsHidden() || LocalHero->bGuestSession || LocalHero->bLeaving)return;
+   const bool bOpenFloor=Panel->ActorHasTag(TEXT("CastleHiddenFloor"));
+   if(bOpenFloor)LocalHero->bCastlePassageOpen=true;
+   else if(Panel->Tags.Num()>=2)LocalHero->OpenSecrets.Add(FCString::Atoi(*Panel->Tags[1].ToString()));
+   else return;
+   Panel->SetActorHiddenInGame(true);
+   Panel->SetActorEnableCollision(false);
+   LocalHero->AppendEvent(bOpenFloor?TEXT("The floor breaks away. Stairs lead down."):TEXT("A breach opens in the dungeon wall."));
+  },bThrown);
+ if(!BurningBomb.IsValid()){AppendEvent(TEXT("No clear footing. Bomb kept."));return;}
  StopSneaking();
  VeilTime=0.f;
  --BombCount;
- if(bGuestSession)
+ if(bGuestSession && Seal)
  {
-  SendVisit(CoopNet::Action::Passage,bFloor?30:FCString::Atoi(*Seal->Tags[1].ToString()));
-  return;
+  // Validate the guest's position on the host before they retreat.
+  GuestBombSeal=Seal;
+  GuestBlastUntil=GetWorld()->GetTimeSeconds()+PassagePlan::FuseSeconds+1.5;
+  SendVisit(CoopNet::Action::Passage,PassagePlan::TimedPassage+Door);
  }
- if(bFloor)bCastlePassageOpen=true;
- else OpenSecrets.Add(FCString::Atoi(*Seal->Tags[1].ToString()));
- Seal->SetActorHiddenInGame(true);
- Seal->SetActorEnableCollision(false);
- const FVector Center=Seal->GetActorLocation()+FVector(0,0,bFloor?28.:140.-PassagePlan::Height*.5);
- PassageBlast::Play(GetWorld(),Center,bFloor);
- AppendEvent(bFloor?TEXT("The floor breaks away. Stairs lead down."):TEXT("A breach opens in the dungeon wall."));
+ AppendEvent(TEXT("Fuse lit. Three seconds to move away."));
 }
 
 float ACryptHero::PlayPubVoice(const TCHAR* Speaker,const TCHAR* Cue)

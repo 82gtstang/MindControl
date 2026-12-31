@@ -1,5 +1,6 @@
 #pragma once
 #include "TownLabels.h"
+#include "TownRepairs.h"
 #include "CryptSettlements.h"
 #include "FrontierTownPlan.h"
 #include "TownStables.h"
@@ -181,7 +182,12 @@ inline void SpawnTown(UWorld* World,int32 Index,UMaterialInterface* Stone,UMater
   const auto bounds=part->GetStaticMesh()->GetBounds();
   const FRotator turn(0,Local(lot.front).Rotation().Yaw-axis,0);
   const FVector pivot=bounds.Origin-FVector(0,0,bounds.BoxExtent.Z);
-  part->AddInstance(FTransform(turn,Local(lot.base)-turn.RotateVector(pivot)),false);
+  const FTransform pose(turn,Local(lot.base)-turn.RotateVector(pivot));
+  // The shared mesh components are not registered yet, so compose with
+  // the registered district root to include the frontier world offset.
+  if(!TownRepairs::Place(World,UTF8_TO_TCHAR(Models[lot.kind].mesh),part,
+                         pose*root->GetComponentTransform(),Local(lot.front),34000.f))
+   part->AddInstance(pose,false);
  }
 
  Group* trees[Ford::Trees]{};

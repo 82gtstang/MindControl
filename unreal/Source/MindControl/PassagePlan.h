@@ -32,6 +32,21 @@ namespace PassagePlan
          std::abs(across)<=(floor?StairWidth*.5:Width*.5)+75.;
  }
 
+ // Run the same game clock for the braided cord, detonation and co-op.
+ inline constexpr double FuseSeconds=3., SootSeconds=9.;
+ inline constexpr int TimedPassage=32; // IDs 0..30 still mean an instant shove.
+ inline double WickLeft(double age)
+ {
+  return age<=0. ? 1. : age>=FuseSeconds ? 0. : 1.-age/FuseSeconds;
+ }
+ inline double Soot(double age)
+ {
+  if(age<0. || age>=SootSeconds)return 0.;
+  if(age<2.)return 1.;
+  const double t=(age-2.)/(SootSeconds-2.);
+  return 1.-t*t*(3.-2.*t);
+ }
+
  // Ballistic motion under gravity, followed by one damped bounce and rest.
  // Horizontal drag after impact keeps the fragments near the breach.
  struct Flight {double seconds,z;};
