@@ -86,8 +86,8 @@ bool ACryptMobileHUD::DrawCoop(ACryptHero& Hero,float W,float H)
  const CoopUI::Layout UI(W,H);
  const Box Panel=UI.panel;
  const FLinearColor Gold(.97f,.72f,.32f),Bronze(.51f,.32f,.14f),Cream(.98f,.92f,.76f);
- const FLinearColor Ink(.009f,.019f,.032f),Blue(.024f,.064f,.092f),Teal(.026f,.15f,.17f);
- const FLinearColor Dim(.51f,.65f,.69f),Warning(1.f,.52f,.31f);
+ const FLinearColor Ink(.025f,.012f,.008f),Blue(.075f,.035f,.018f),Teal(.16f,.045f,.025f);
+ const FLinearColor Dim(.72f,.61f,.43f),Warning(1.f,.52f,.31f);
  const float Edge=FMath::Max(1.f,Panel.h*.0025f);
  UFont* Font=GEngine?GEngine->GetMediumFont():nullptr;
  const auto Fill=[&](Box Area,FLinearColor Color){DrawRect(Color,Area.x,Area.y,Area.w,Area.h);};
@@ -95,6 +95,7 @@ bool ACryptMobileHUD::DrawCoop(ACryptHero& Hero,float W,float H)
  {
   Fill(Area,Color);
   DrawGoldBorder(Area.x,Area.y,Area.w,Area.h,Line==Gold);
+  if(Area.h>H*.08f) DrawMapEdge(Area.x+2.f,Area.y+2.f,Area.w-4.f,Area.h-4.f);
  };
  const auto Label=[&](Box Area,const FString& Value,FLinearColor Color)
  {
@@ -335,7 +336,8 @@ bool ACryptMobileHUD::DrawCoop(ACryptHero& Hero,float W,float H)
   }
   Fill(Seal.part(0.f,.73f,1.f,.23f),Gold);
   Fill(Seal.part(.44f,.69f,.12f,.31f),Ink);
-  Line(.176f,.12f,bTitle?TEXT("ELDENREACH"):TEXT("CO-OP"),Gold);
+  Line(.176f,.12f,bTitle?TEXT("SHADOW OF RAVENHOLLOW"):TEXT("CO-OP"),Gold);
+  if(bTitle) Line(.285f,.038f,TEXT("THE REALM OF ELDENSHIRE"),Gold);
   if(!Status.IsEmpty()) Line(.326f,.059f,Status,Warning);
   else if(!bTitle) Line(.326f,.055f,TEXT("Use the same Wi-Fi or a shared private VPN"),Cream);
  }
