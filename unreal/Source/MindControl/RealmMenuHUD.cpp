@@ -1,6 +1,7 @@
 #include "CryptMobileHUD.h"
 #include "CryptHero.h"
 #include "RealmPaint.h"
+#include "CanvasItem.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/Texture2D.h"
@@ -116,7 +117,11 @@ bool ACryptMobileHUD::PaintMenu(const RealmPaint::Painter& Paint)
    T.V1_Pos=FVector2D(D[1].x,D[1].y);T.V1_UV=FVector2D(D[1].u,D[1].v);T.V1_Color=Colour(D[1].ink);
    T.V2_Pos=FVector2D(D[2].x,D[2].y);T.V2_UV=FVector2D(D[2].u,D[2].v);T.V2_Color=Colour(D[2].ink);
   }
-  Canvas->K2_DrawTriangle(MenuArt[Sheet],MoveTemp(Triangles));
+  // K2_DrawTriangle ignores transparency, which letters and soft edges need.
+  if(Triangles.IsEmpty() || !MenuArt[Sheet]->GetResource())continue;
+  FCanvasTriangleItem Item(Triangles,MenuArt[Sheet]->GetResource());
+  Item.BlendMode=SE_BLEND_Translucent;
+  Canvas->DrawItem(Item);
  }
  return true;
 }
