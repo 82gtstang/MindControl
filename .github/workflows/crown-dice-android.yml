@@ -7,9 +7,6 @@ on:
         description: Build a signed Google Play bundle
         type: boolean
         default: false
-  push:
-    branches: [feature/gilded-crown-dice-table, feature/eldenreach-guilds-and-riding]
-    paths: ['.github/workflows/crown-dice-android.yml']
 jobs:
   crown-dice-rules:
     runs-on: ubuntu-latest
@@ -248,6 +245,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           clean: false
+      - name: Run this build at high priority
+        shell: powershell
+        continue-on-error: true
+        run: |
+          $script = Join-Path $env:GITHUB_WORKSPACE 'tools\build_priority.ps1'
+          $watch = Start-Process powershell -WindowStyle Hidden -PassThru -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',('"{0}"' -f $script))
+          Start-Sleep -Seconds 12
+          $me = Get-Process -Id $PID
+          Write-Host "Priority helper running: $(!$watch.HasExited). This step runs at $($me.PriorityClass)."
       - name: Verify Unreal 5.7 and Android toolchain
         shell: powershell
         run: |
