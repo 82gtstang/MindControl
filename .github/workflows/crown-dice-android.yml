@@ -85,6 +85,8 @@ jobs:
           python3 tests/pub-service/test_duet.py
       - name: Check dual stick touch targets and minimap motion
         run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/mobile/gamepad.cpp -o /tmp/mobile-gamepad
+          /tmp/mobile-gamepad
           g++ -std=c++17 -Wall -Wextra -Wshadow -Werror -pedantic -Itests/mobile -Iunreal/Source/MindControl tests/mobile/controls.cpp -o /tmp/mobile-controls
           /tmp/mobile-controls
           g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Itests/mobile -Iunreal/Source/MindControl tests/mobile/travel.cpp -o /tmp/travel

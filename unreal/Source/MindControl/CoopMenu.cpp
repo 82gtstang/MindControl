@@ -354,6 +354,7 @@ bool ACryptMobileHUD::DrawCoop(ACryptHero& Hero,float W,float H)
    Line(.781f,.068f,FString(TEXT("Class   /   "))+UTF8_TO_TCHAR(HeroClasses::get(Hero.HeroClassId).name),Gold);
   else Line(.784f,.055f,Hero.bHasAdventure?TEXT("Choose a class or keep your current hero."):
             TEXT("Pick a class on the next screen."),Dim);
+  Line(.892f,.042f,TEXT("Xbox     D-pad to choose     A to select     B to go back"),Hero.UsingGamepad()?Gold:Dim);
  }
  else
  {
