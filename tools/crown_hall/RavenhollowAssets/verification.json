@@ -7488,30 +7488,30 @@
    "name": "Cross-vault pier",
    "file": "07-Lower-Keep/07-27-Cross-vault-pier.glb",
    "catalog_m": [
-    2.636121988296509,
-    3.4019341468811035,
-    2.636121988296509
+    2.619999885559082,
+    3.3954999446868896,
+    2.619999885559082
    ],
    "errors": [],
    "warnings": [],
    "reference_sha256": "c44f1853c84371cd7bc776009251f851cc6562e3629dc1932de9512613e9bd90",
-   "bytes": 824132,
-   "sha256": "de76ebd96896d8681207ba3894b0d1e9c66674134f9864803b2388fdb5557819",
+   "bytes": 734532,
+   "sha256": "dc42e8778222804d6aed8a6fc5cae59a9fb3786a80db51c001607635c76de6d8",
    "parts": 1,
-   "primitives": 4,
-   "vertices": 9638,
-   "triangles": 7880,
-   "materials": 4,
+   "primitives": 2,
+   "vertices": 6972,
+   "triangles": 7808,
+   "materials": 2,
    "images": 1,
    "base_color_maps": 1,
    "normal_maps": 0,
-   "primitives_with_color_map": 4,
+   "primitives_with_color_map": 2,
    "uvs": true,
    "degenerate_triangles": 0,
    "measured_m": [
-    2.636121988296509,
-    3.4019341468811035,
-    2.636121988296509
+    2.619999885559082,
+    3.3954999446868896,
+    2.619999885559082
    ],
    "max_dimension_error_m": 1e-07,
    "ground_offset_m": 0.0,
@@ -7519,13 +7519,13 @@
    "status": "PASS",
    "placement_sha256": "be7f0f887f2d4c9950550eaec3fc83692007704fdd168d2e0f9e09c7f335ec68",
    "repaint": {
-    "geometry": "game",
+    "geometry": "kit",
     "camera": [
-     -0.4765,
-     0.1219,
-     0.322
+     0.1195,
+     0.0457,
+     0.3147
     ],
-    "silhouette_match": 0.9305,
+    "silhouette_match": 0.9203,
     "status": "Needs review"
    }
   },
@@ -7535,30 +7535,30 @@
    "name": "Swivel ballista",
    "file": "08-Town-Battlements/08-01-Swivel-ballista.glb",
    "catalog_m": [
-    2.3659369945526123,
-    1.4504530429840088,
-    1.8578399419784546
+    2.314894199371338,
+    1.4013172388076782,
+    1.8799999952316284
    ],
    "errors": [],
    "warnings": [],
    "reference_sha256": "5bf3e4365735002811228479a775500b6d238a462ba4fd272bd09fd626500007",
-   "bytes": 1400716,
-   "sha256": "2d59538afb409fe25ed3bdecc865d501a2ce1fe353245996d2e470faf97d2d2e",
+   "bytes": 877484,
+   "sha256": "5a3533fe0edb7d0d623c8f1e993d33767868e207575df7cec2cfdd6744171a89",
    "parts": 1,
-   "primitives": 12,
-   "vertices": 23095,
-   "triangles": 15990,
-   "materials": 12,
+   "primitives": 7,
+   "vertices": 12114,
+   "triangles": 10376,
+   "materials": 7,
    "images": 1,
    "base_color_maps": 1,
    "normal_maps": 3,
-   "primitives_with_color_map": 12,
+   "primitives_with_color_map": 7,
    "uvs": true,
    "degenerate_triangles": 0,
    "measured_m": [
-    2.3659369945526123,
-    1.4504530429840088,
-    1.8578399419784546
+    2.314894199371338,
+    1.4013172388076782,
+    1.8799999952316284
    ],
    "max_dimension_error_m": 1e-07,
    "ground_offset_m": 0.0,
@@ -7566,13 +7566,13 @@
    "status": "PASS",
    "placement_sha256": "adafa9291b299d2d1490c5d2da38a63452ce6e2e04d9926021e0ed334f85bf46",
    "repaint": {
-    "geometry": "reworked",
+    "geometry": "kit",
     "camera": [
-     -0.7316,
-     0.2,
-     0.2333
+     -0.7924,
+     0.2707,
+     0.551
     ],
-    "silhouette_match": 0.7212,
+    "silhouette_match": 0.726,
     "status": "Needs review"
    }
   },
@@ -7665,30 +7665,30 @@
    "name": "Bridge standard",
    "file": "08-Town-Battlements/08-04-Bridge-standard.glb",
    "catalog_m": [
-    1.2230000495910645,
-    3.013000011444092,
-    0.37471601366996765
+    1.5137892961502075,
+    3.0392158031463623,
+    0.5475999712944031
    ],
    "errors": [],
    "warnings": [],
    "reference_sha256": "e49733519414aee198f02e9db6a68bac7be0b5343b62340169154638c48e7299",
-   "bytes": 722176,
-   "sha256": "a1fe55bf7016c5287e48de0c60a53f232fa21309bcd6a58fcddde2585f360c64",
+   "bytes": 573472,
+   "sha256": "27f51aa4a80abfadc6b0eb5774529a8c2a140b6dd2a5e2081e1121d144e2c446",
    "parts": 1,
-   "primitives": 3,
-   "vertices": 7893,
-   "triangles": 13916,
-   "materials": 3,
+   "primitives": 5,
+   "vertices": 5794,
+   "triangles": 7316,
+   "materials": 5,
    "images": 1,
    "base_color_maps": 1,
    "normal_maps": 3,
-   "primitives_with_color_map": 3,
+   "primitives_with_color_map": 5,
    "uvs": true,
    "degenerate_triangles": 0,
    "measured_m": [
-    1.2230000495910645,
-    3.013000011444092,
-    0.37471601366996765
+    1.5137892961502075,
+    3.0392158031463623,
+    0.5475999712944031
    ],
    "max_dimension_error_m": 0.0,
    "ground_offset_m": 0.0,
@@ -7696,13 +7696,13 @@
    "status": "PASS",
    "placement_sha256": "ca18c3ba0a3edc456e4118c4dac796061f85fee38ff4b1b01e826a31e4a00f9c",
    "repaint": {
-    "geometry": "reworked",
+    "geometry": "kit",
     "camera": [
-     0.384,
-     0.3482,
-     0.4255
+     0.1759,
+     0.0501,
+     0.058
     ],
-    "silhouette_match": 0.7959,
+    "silhouette_match": 0.9067,
     "status": "Needs review"
    }
   },
@@ -7712,30 +7712,30 @@
    "name": "Violet planter",
    "file": "08-Town-Battlements/08-05-Violet-planter.glb",
    "catalog_m": [
-    0.9355959892272949,
-    1.3978290557861328,
-    0.8159930109977722
+    1.0732566118240356,
+    1.4102948904037476,
+    0.8969703912734985
    ],
    "errors": [],
    "warnings": [],
    "reference_sha256": "87c692179c95ad350516e51f1291313590e42e67ccf16313be2fa1802e624228",
-   "bytes": 1666584,
-   "sha256": "bd8213e6afb44774b686de843b837bc8fb67d40f7fe115add0cc3b73ba22dc4e",
+   "bytes": 918152,
+   "sha256": "181803ed64045999ae44c6af085589fdda2404d0593b5b88febb161b82ddcca9",
    "parts": 1,
-   "primitives": 2,
-   "vertices": 32307,
-   "triangles": 15990,
-   "materials": 2,
+   "primitives": 4,
+   "vertices": 16543,
+   "triangles": 18584,
+   "materials": 4,
    "images": 1,
    "base_color_maps": 1,
    "normal_maps": 3,
-   "primitives_with_color_map": 2,
+   "primitives_with_color_map": 4,
    "uvs": true,
    "degenerate_triangles": 0,
    "measured_m": [
-    0.9355959892272949,
-    1.3978290557861328,
-    0.8159930109977722
+    1.0732566118240356,
+    1.4102948904037476,
+    0.8969703912734985
    ],
    "max_dimension_error_m": 1e-07,
    "ground_offset_m": 0.0,
@@ -7743,13 +7743,13 @@
    "status": "PASS",
    "placement_sha256": "81984ee5f2a50df2b7d2ce154e3643e44fd93e1568d486c0c8ca79e22abd6740",
    "repaint": {
-    "geometry": "reworked",
+    "geometry": "kit",
     "camera": [
-     -0.2813,
-     -0.1234,
-     0.0456
+     -0.29,
+     0.081,
+     0.2684
     ],
-    "silhouette_match": 0.7825,
+    "silhouette_match": 0.7518,
     "status": "Needs review"
    }
   },
@@ -7759,30 +7759,30 @@
    "name": "Sentry’s chair",
    "file": "08-Town-Battlements/08-06-Sentrys-chair.glb",
    "catalog_m": [
-    0.6119999885559082,
-    1.3494479656219482,
-    0.5364999771118164
+    0.628000020980835,
+    1.371999979019165,
+    0.5770000219345093
    ],
    "errors": [],
    "warnings": [],
    "reference_sha256": "5d613faa2ad39db31992818943a8cdc74e41349568983f708d852d6e356b847e",
-   "bytes": 1011176,
-   "sha256": "97fc5ebda52ff206963216d9bd4aed695dd63073cbe21fc3e8be7309f4032961",
+   "bytes": 939048,
+   "sha256": "cc21ddbf208eeaf77241fd7537425ae54c1e2283fa3a47899dea5bc571e8c3a6",
    "parts": 1,
-   "primitives": 7,
-   "vertices": 20528,
-   "triangles": 14092,
-   "materials": 7,
+   "primitives": 3,
+   "vertices": 16613,
+   "triangles": 17152,
+   "materials": 3,
    "images": 1,
    "base_color_maps": 1,
    "normal_maps": 3,
-   "primitives_with_color_map": 7,
+   "primitives_with_color_map": 3,
    "uvs": true,
    "degenerate_triangles": 0,
    "measured_m": [
-    0.6119999885559082,
-    1.3494479656219482,
-    0.5364999771118164
+    0.628000020980835,
+    1.371999979019165,
+    0.5770000219345093
    ],
    "max_dimension_error_m": 0.0,
    "ground_offset_m": 0.0,
@@ -7790,13 +7790,13 @@
    "status": "PASS",
    "placement_sha256": "f7435e9bd34509fa3e2f2ece2f3f835e868b2a38b1656509630546de9756228f",
    "repaint": {
-    "geometry": "reworked",
+    "geometry": "kit",
     "camera": [
-     -0.5217,
-     0.1413,
-     0.3393
+     -0.4574,
+     0.0765,
+     0.3268
     ],
-    "silhouette_match": 0.8553,
+    "silhouette_match": 0.865,
     "status": "Needs review"
    }
   },
@@ -7806,30 +7806,30 @@
    "name": "Dispatch table",
    "file": "08-Town-Battlements/08-07-Dispatch-table.glb",
    "catalog_m": [
-    2.013000011444092,
-    1.2899999618530273,
-    0.8610000014305115
+    1.944580078125,
+    1.6419999599456787,
+    0.8600000143051147
    ],
    "errors": [],
    "warnings": [],
    "reference_sha256": "51a8b3e877e4a0b42fee9dd5e7bf7218cf47ade66745c2c9410249e1e686406e",
-   "bytes": 1600392,
-   "sha256": "81b40fc75a6506f6d778e0a6e3706151fbd82b2e2023c66c581397e9cf3bccfe",
+   "bytes": 1282040,
+   "sha256": "b04f2206dae51f6f6a971c2492dc779ba6dba5c55f985c0fe007e72c3b634b6e",
    "parts": 1,
-   "primitives": 31,
-   "vertices": 27057,
-   "triangles": 15996,
-   "materials": 31,
+   "primitives": 12,
+   "vertices": 22184,
+   "triangles": 20782,
+   "materials": 12,
    "images": 1,
    "base_color_maps": 1,
    "normal_maps": 6,
-   "primitives_with_color_map": 31,
+   "primitives_with_color_map": 12,
    "uvs": true,
    "degenerate_triangles": 0,
    "measured_m": [
-    2.013000011444092,
-    1.2899999618530273,
-    0.8610000014305115
+    1.944580078125,
+    1.6419999599456787,
+    0.8600000143051147
    ],
    "max_dimension_error_m": 0.0,
    "ground_offset_m": 0.0,
@@ -7837,13 +7837,13 @@
    "status": "PASS",
    "placement_sha256": "2974b326e786bb59261e4a9f8b3fa131733a1bf7184089f421f80a7e00551625",
    "repaint": {
-    "geometry": "reworked",
+    "geometry": "kit",
     "camera": [
-     0.0,
-     0.194,
-     0.2649
+     -0.0235,
+     0.1031,
+     0.4961
     ],
-    "silhouette_match": 0.7138,
+    "silhouette_match": 0.7969,
     "status": "Needs review"
    }
   },
