@@ -234,7 +234,7 @@ namespace PassageBlast
       }
      }
     }
-    for(int32 I=0;I<17;++I)
+    for(int32 I=0;I<RealmEffects::Some(17);++I)
     {
      const double A=2.39996*I;
      const double Age=FMath::Max(0.,T-.034*I);

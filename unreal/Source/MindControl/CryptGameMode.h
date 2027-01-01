@@ -23,6 +23,9 @@ UCLASS()
 class MINDCONTROL_API ACryptPlayerController : public APlayerController
 {
  GENERATED_BODY()
+public:
+ // Draw the sticks again after their size or visibility has changed.
+ void RefreshTouch() {CreateTouchInterface();}
 protected:
  virtual void CreateTouchInterface() override;
  virtual TSharedPtr<class SVirtualJoystick> CreateVirtualJoystick() override;

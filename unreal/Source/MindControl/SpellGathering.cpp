@@ -166,7 +166,7 @@ void ACryptHero::CampUntilMidnight()
 
 void ACryptHero::ToggleBook()
 {
- if(CoopMenu.IsOpen() || bLeaving)return;
+ if(MenuOpen() || bLeaving)return;
  if(bSpellBookOpen || bReagentShop){CloseBook();return;}
  if(IsSeated() || bInventoryOpen || bBowAiming)return;
  CancelSwordInput();
@@ -255,7 +255,7 @@ bool ACryptHero::HandleBookTouch(float W,float H,const FVector2D& Point)
  {
   if(!bInventoryOpen && !bBowAiming && MapGesture.page==TravelMap::Page::Closed && Hit(Page.quick())){ToggleBook();return true;}
   if(bInventoryOpen && bGearPage && HasHerbShop() && SkillPage==INDEX_NONE &&
-     !bAudioSettings && !bSatchelJournal && Hit(Page.shop())){OpenReagents();return true;}
+     !bSatchelJournal && Hit(Page.shop())){OpenReagents();return true;}
   return false;
  }
  // The enlarged preview owns every touch, including the spot occupied by

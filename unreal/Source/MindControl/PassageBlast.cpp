@@ -1,5 +1,6 @@
 #include "PassageBlast.h"
 #include "PassagePlan.h"
+#include "RealmEffects.h"
 #include "TownRepairs.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/Character.h"
@@ -195,7 +196,7 @@ namespace PassageBlast
   Burst->bAtFeet=bAtFeet;
   Burst->Frame(Mesh,Flash,true);
   World->GetTimerManager().SetTimer(Burst->Timer,FTimerDelegate::CreateWeakLambda(Actor,
-   [Burst,Mesh,Flash](){Burst->Frame(Mesh,Flash,false);}),1.f/30.f,true);
+   [Burst,Mesh,Flash](){Burst->Frame(Mesh,Flash,false);}),RealmEffects::Beat(),true);
   Actor->SetLifeSpan(2.f);
  }
 }

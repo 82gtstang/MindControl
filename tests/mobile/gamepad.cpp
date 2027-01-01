@@ -71,7 +71,7 @@ static void cursor()
   for(bool coop:{false,true})
   {
    FCoopMenu menu;
-   c.center(coop?ui.right():ui.left(),w,h);
+   c.center(ui.title(coop?1:0),w,h);
    assert(menu.Press(c.x*w,c.y*h,w,h,false,false,false,1.,0,false,{0,true,true})==CoopUI::Action::Consume);
    assert(menu.Screen==(coop?CoopUI::Page::Mode:CoopUI::Page::Playing));
    for(int i=0;i<HeroClasses::Count;++i)

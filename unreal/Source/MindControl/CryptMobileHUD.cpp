@@ -22,6 +22,7 @@
 #include "InputCoreTypes.h"
 #include "Misc/ScopeExit.h"
 #include "Components/CapsuleComponent.h"
+#include "CanvasTypes.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/Texture2D.h"
@@ -390,7 +391,10 @@ void ACryptMobileHUD::DrawHUD()
  const bool bPadHints=Hero && Hero->UsingGamepad();
  ON_SCOPE_EXIT
  {
-  if(bPadHints && Hero->GamepadMenuOpen() && !Hero->IsPreviewingSkill())
+  if(Hero && !Hero->MenuOpen() && Hero->Realm.Picture[RealmUI::Counter])DrawFrameCounter(W,H);
+  // The start menu and Options mark the control that the D-pad is on.
+  const bool bMarked=Hero && (Hero->Realm.IsOpen() || Hero->CoopMenu.Screen==CoopUI::Page::Title);
+  if(bPadHints && Hero->GamepadMenuOpen() && !Hero->IsPreviewingSkill() && !(bMarked && Hero->PadSteps()))
   {
    const auto& Cursor=Hero->GamepadCursor();
    const float X=Cursor.x*W,Y=Cursor.y*H;
@@ -406,7 +410,7 @@ void ACryptMobileHUD::DrawHUD()
     }
    }
    DrawRect(Color,X-R*.13f,Y-R*.13f,.26f*R,.26f*R);
-   if(!Cursor.pressed)
+   if(!Cursor.pressed && !bMarked)
    {
     const FString Hint=TEXT("A Select    B Back");
     const float K=.95f*S;
@@ -419,7 +423,7 @@ void ACryptMobileHUD::DrawHUD()
    }
   }
  };
- if(Hero && DrawCoop(*Hero,W,H))return;
+ if(Hero && (DrawRealm(*Hero,W,H) || DrawCoop(*Hero,W,H)))return;
  // Leave the satchel at its current position so the same detail page resumes instantly.
  if(!Hero || Hero->IsPreviewingSkill()) return;
  if(Hero->GetInnStay().busy()){DrawInn(*Hero,W,H);return;}
@@ -1500,6 +1504,8 @@ void ACryptMobileHUD::DrawHUD()
  }
  if(!Hero->bInventoryOpen && !Hero->IsRiding())
  {
+  // Button visibility, from the options page.
+  const TGuardValue<float> Clear(Canvas->Canvas->AlphaModulate,Canvas->Canvas->AlphaModulate*Hero->Realm.ButtonOpacity());
   const float R=Layout.Radius;
   Button(Layout.Attack,WeaponIcon(Hero->EquippedWeapon),Hero->AimingWithLT()?TEXT("RT  FIRE"):
    Hero->IsBowAiming()?TEXT("RELEASE"):bPadHints?TEXT("RT  ATTACK"):TEXT("ATTACK"),Strength>.1f || Hero->IsBowAiming());
@@ -2702,17 +2708,7 @@ void ACryptMobileHUD::DrawHUD()
    }
    GearControl(Layout.SkillsTab(),Hero->IsSkillTrial()?FString(TEXT("Skill test")):
     Hero->SkillPoints()>0?FString::Printf(TEXT("Skills +%d"),Hero->SkillPoints()):FString(TEXT("Skills")),Hero->IsSkillTrial() || Hero->SkillPoints()>0);
-   if(Hero->bAudioSettings)
-   {
-    const TCHAR* Labels[]={TEXT("Master"),TEXT("Music"),TEXT("Battle music"),TEXT("Footsteps"),TEXT("Combat effects"),TEXT("Swimming")};
-    for(int32 I=0;I<6;++I) {
-     const FVector2D P=Layout.AudioRow(I); const float V=Hero->GetAudioSetting(I); const float X=Layout.InSatchel(.46f,0).X; const float Width=Layout.SatchelSize.X*.41f;
-     DrawText(Labels[I],Gold,Layout.InSatchel(.10f,0).X,P.Y-8*S,nullptr,.90f*S,false);
-     MenuFrame(X,P.Y-7*S,Width,14*S,Ink,Bronze); DrawRect(Gold,X,P.Y-5*S,Width*V,10*S);
-     DrawText(FString::Printf(TEXT("%d%%"),FMath::RoundToInt(V*100)),FLinearColor::White,X+Width*.5f-12*S,P.Y-9*S,nullptr,.85f*S,false);
-    }
-   }
-   else if(Hero->bGearPage)
+   if(Hero->bGearPage)
    {
     const FVector2D Top=Layout.InSatchel(.09f,.32f);
     const FVector2D Bottom=Layout.InSatchel(.91f,.84f);
@@ -2785,7 +2781,7 @@ void ACryptMobileHUD::DrawHUD()
     }
    }
 
-   if(!Hero->bAudioSettings && !Hero->bSatchelJournal && !Hero->bGearPage)
+   if(!Hero->bSatchelJournal && !Hero->bGearPage)
    {
     for(bool bThrow:{false,true})
     {
@@ -2804,9 +2800,9 @@ void ACryptMobileHUD::DrawHUD()
     MenuFrame(Point.X-R,Point.Y-R,2*R,2*R,Ink,Bronze);
     Icon(Shape,Point,.52f*R,Gold);
    };
-   if(Hero->bGearPage && Hero->HasHerbShop() && !Hero->bAudioSettings && !Hero->bSatchelJournal)
+   if(Hero->bGearPage && Hero->HasHerbShop() && !Hero->bSatchelJournal)
     DrawBookShortcut(*Hero,W,H);
-   GearControl(Layout.SettingsTab(),Hero->bAudioSettings?TEXT("Back"):TEXT("Settings"),Hero->bAudioSettings);
+   GearControl(Layout.SettingsTab(),TEXT("Settings"));
    GearControl(Layout.GearTab(),Hero->bGearPage?TEXT("Bag"):TEXT("Loot & gear"),Hero->bGearPage);
    Utility(Layout.Save,EIcon::Save);
    Utility(Layout.Restore,EIcon::Restore);
@@ -2819,7 +2815,7 @@ void ACryptMobileHUD::DrawHUD()
   if(Hero->ShowsInnList())
   {
    // Paint on top of the opening animation. Every named destination is
-   // available directly from the bag, gear, journal and audio pages.
+   // available directly from the bag, gear and journal pages.
    static_assert(FCryptHudLayout::InnCount==Frontier::Count+1);
    const auto PanelAt=Layout.InnPanelOrigin(),PanelSize=Layout.InnPanelSize();
    const float PW=PanelSize.X,PH=PanelSize.Y;

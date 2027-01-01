@@ -2,7 +2,9 @@
 #include "CryptHero.h"
 #include "CryptMobileHUD.h"
 #include "Engine/Engine.h"
+#include "GameFramework/PlayerController.h"
 #include "HAL/PlatformTime.h"
+#include "Kismet/KismetSystemLibrary.h"
 
 namespace CoopUI
 {
@@ -59,6 +61,12 @@ bool ACryptHero::CoopPress(FVector2D Point,float W,float H)
    case CoopUI::Action::Join:
     Link.Join(UTF8_TO_TCHAR(CoopMenu.Address.c_str()),UTF8_TO_TCHAR(CoopMenu.Code.c_str()));
     break;
+   case CoopUI::Action::Options:
+    Realm.Open(RealmUI::Page::Graphics,true);
+    break;
+   case CoopUI::Action::Quit:
+    UKismetSystemLibrary::QuitGame(this,Cast<APlayerController>(GetController()),EQuitPreference::Quit,false);
+    break;
    case CoopUI::Action::Stop:
     Lobby.Browse(false);
     Lobby.SetListed(false);
@@ -82,6 +90,13 @@ bool ACryptMobileHUD::DrawCoop(ACryptHero& Hero,float W,float H)
  const bool bConnected=bNet?Online.IsConnected():Link.IsConnected();
  const bool bBusy=bNet?Online.IsBusy():Link.IsBusy();
  if(!Menu.IsOpen() && !Hero.ShowsInnList()) return false;
+ FString Status=Menu.bShowStatus?(bNet?Online.Status():Link.Status()):FString();
+ if(Menu.Screen==CoopUI::Page::Title)
+ {
+  if(Status.IsEmpty() && Online.Enabled()) Status=Online.Status();
+  DrawStartMenu(Hero,W,H,Status);
+  return true;
+ }
  using CoopUI::Box;
  const CoopUI::Layout UI(W,H);
  const Box Panel=UI.panel;
@@ -188,8 +203,6 @@ bool ACryptMobileHUD::DrawCoop(ACryptHero& Hero,float W,float H)
   Button(UI.confirmClass(),FString(TEXT("Choose "))+ClassName,true);
   return true;
  }
- FString Status=Menu.bShowStatus?(bNet?Online.Status():Link.Status()):FString();
- if(Menu.Screen==CoopUI::Page::Title && Status.IsEmpty() && Online.Enabled()) Status=Online.Status();
  if(bBusy)
  {
   if(bHost)
@@ -312,8 +325,7 @@ bool ACryptMobileHUD::DrawCoop(ACryptHero& Hero,float W,float H)
   return true;
  }
 
- const bool bTitle=Menu.Screen==CoopUI::Page::Title;
- if(!bTitle && Online.Enabled())
+ if(Online.Enabled())
  {
   Line(.052f,.10f,TEXT("CO-OP"),Gold);
   Button(UI.nearby(),TEXT("Nearby"),!bNet);
@@ -323,7 +335,7 @@ bool ACryptMobileHUD::DrawCoop(ACryptHero& Hero,float W,float H)
  }
  else
  {
-  // A small three-tower silhouette above the title, drawn from the same palette as the map.
+  // A small three-tower silhouette above the heading, drawn from the same palette as the map.
   const float Crest=Panel.h*.09f;
   const Box Seal{W*.5f-Crest*.75f,Panel.y+Panel.h*.055f,Crest*1.5f,Crest};
   for(int32 I=0;I<3;++I)
@@ -336,10 +348,9 @@ bool ACryptMobileHUD::DrawCoop(ACryptHero& Hero,float W,float H)
   }
   Fill(Seal.part(0.f,.73f,1.f,.23f),Gold);
   Fill(Seal.part(.44f,.69f,.12f,.31f),Ink);
-  Line(.176f,.12f,bTitle?TEXT("SHADOW OF RAVENHOLLOW"):TEXT("CO-OP"),Gold);
-  if(bTitle) Line(.285f,.038f,TEXT("THE REALM OF ELDENSHIRE"),Gold);
+  Line(.176f,.12f,TEXT("CO-OP"),Gold);
   if(!Status.IsEmpty()) Line(.326f,.059f,Status,Warning);
-  else if(!bTitle) Line(.326f,.055f,TEXT("Use the same Wi-Fi or a shared private VPN"),Cream);
+  else Line(.326f,.055f,TEXT("Use the same Wi-Fi or a shared private VPN"),Cream);
  }
  const auto Choice=[&](Box Area,const TCHAR* Name,const TCHAR* Hint,bool bPrimary)
  {
@@ -347,27 +358,13 @@ bool ACryptMobileHUD::DrawCoop(ACryptHero& Hero,float W,float H)
   Label(Area.part(.05f,.18f,.90f,.37f),Name,Cream);
   Label(Area.part(.05f,.64f,.90f,.20f),Hint,bPrimary?Gold:Dim);
  };
- if(bTitle)
- {
-  Choice(UI.left(),TEXT("Solo"),TEXT("Play on your own"),false);
-  Choice(UI.right(),TEXT("Co-op"),TEXT("Play with a friend"),true);
-  if(Hero.IsSaveProtected()) Line(.784f,.055f,TEXT("Save unreadable. This session cannot be saved."),Warning);
-  else if(HeroClasses::valid(Hero.HeroClassId))
-   Line(.781f,.068f,FString(TEXT("Class   /   "))+UTF8_TO_TCHAR(HeroClasses::get(Hero.HeroClassId).name),Gold);
-  else Line(.784f,.055f,Hero.bHasAdventure?TEXT("Choose a class or keep your current hero."):
-            TEXT("Pick a class on the next screen."),Dim);
-  Line(.892f,.042f,TEXT("Xbox     D-pad to choose     A to select     B to go back"),Hero.UsingGamepad()?Gold:Dim);
- }
+ Choice(UI.left(),TEXT("Host game"),TEXT("Share your world"),true);
+ if(Menu.bFromGame)
+  Choice(UI.right(),TEXT("Resume"),TEXT("Return to your game"),false);
  else
  {
-  Choice(UI.left(),TEXT("Host game"),TEXT("Share your world"),true);
-  if(Menu.bFromGame)
-   Choice(UI.right(),TEXT("Resume"),TEXT("Return to your game"),false);
-  else
-  {
-   Choice(UI.right(),TEXT("Join game"),bNet?TEXT("Find an online player"):TEXT("Find players or use a code"),false);
-   Button(UI.back(),TEXT("Back"));
-  }
+  Choice(UI.right(),TEXT("Join game"),bNet?TEXT("Find an online player"):TEXT("Find players or use a code"),false);
+  Button(UI.back(),TEXT("Back"));
  }
  return true;
 }

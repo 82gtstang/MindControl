@@ -5,6 +5,7 @@
 #include "SpellPreview.h"
 #include "CompassMotion.h"
 #include "CryptMobileHUD.generated.h"
+namespace RealmPaint { struct Painter; }
 UCLASS()
 class MINDCONTROL_API ACryptMobileHUD : public AHUD
 {
@@ -14,12 +15,21 @@ public:
  void DrawGoldBorder(float X,float Y,float Width,float Height,bool bSelected=false);
  void DrawMapEdge(float X,float Y,float Width,float Height);
  bool DrawCoop(class ACryptHero& Hero,float W,float H);
+ // RealmMenuHUD.cpp: the start menu, options, pause and the graphics panel.
+ bool DrawRealm(const class ACryptHero& Hero,float W,float H);
+ void DrawStartMenu(const class ACryptHero& Hero,float W,float H,const FString& Status);
+ void DrawFrameCounter(float W,float H);
  bool DrawPlantModel(int32 Kind,float CenterX,float CenterY,float Size,bool bLive);
 
  void DrawQuickSpell(const class ACryptHero& Hero,int32 Index,float CenterX,float CenterY,float Size);
  bool DrawSpellPreview(int32 Index,uint32 Revision,float X,float Y,float Width,float Height);
 
 private:
+ bool PaintMenu(const RealmPaint::Painter& Paint);
+ int32 ShownFrames() const;
+ UPROPERTY(Transient) TArray<TObjectPtr<class UTexture2D>> MenuArt;
+ int32 TriedMenuArt=0;
+ double MenuFrameTime=0.;
  void DrawMapDiamond(float CenterX,float CenterY,float Radius);
  UPROPERTY(Transient) TObjectPtr<UTexture2D> MapDiamond;
  CompassMotion::Follow CompassView;

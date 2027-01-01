@@ -1,4 +1,5 @@
 #include "SpellCastVisual.h"
+#include "RealmEffects.h"
 #include "CryptHero.h"
 #include "SpellAnimation.h"
 #include "SkillAnimation.h"
@@ -104,6 +105,7 @@ namespace SpellCastVisual
     Hands.record(Age,Palm(TEXT("hand_R"),TEXT("forearm_R")),Palm(TEXT("hand_L"),TEXT("forearm_L")));
    }
    if(!bSkill) SpellAnimation::sample(Strokes,Spell,Age,Impacts.GetData(),Impacts.Num(),&Hands);
+   RealmEffects::Thin(Strokes);
    const int32 Count=int32(Strokes.size());
    if(!Count){Mesh->SetVisibility(false);return;}
    Mesh->SetVisibility(true);
@@ -173,7 +175,7 @@ namespace SpellCastVisual
   Mesh->SetMaterial(0,Material);
   Mesh->RegisterComponent();
   Caster->GetWorldTimerManager().SetTimer(Playhead->Timer,
-   FTimerDelegate::CreateWeakLambda(Mesh,[Playhead,Mesh](){Playhead->Update(Mesh);}),1.f/30.f,true);
+   FTimerDelegate::CreateWeakLambda(Mesh,[Playhead,Mesh](){Playhead->Update(Mesh);}),RealmEffects::Beat(),true);
   return Playhead;
  }
 

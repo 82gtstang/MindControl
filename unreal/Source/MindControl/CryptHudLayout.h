@@ -7,11 +7,14 @@ struct FCryptHudLayout
 {
  static FVector2D LeftStickAnchor() { return FVector2D(.125f,.82f); }
  static FVector2D RightStickAnchor() { return FVector2D(.89f,.405f); }
+ // Button size from the options page. The sticks already reach the screen edge,
+ // so they shrink with the buttons but never grow past their normal size.
+ static inline float ButtonScale=1.f;
  FCryptHudLayout(float W,float H)
  {
   ScreenWidth=W; ScreenHeight=H;
   Scale=FMath::Max(.7f,FMath::Min(W/1600.f,H/900.f));
-  Radius=FMath::Min(FMath::Min(66.f*Scale,W*.047f),H*.061f);
+  Radius=ButtonScale*FMath::Min(FMath::Min(66.f*Scale,W*.047f),H*.061f);
   MapSize=FVector2D(FMath::Min(332.f*Scale,W*.32f),FMath::Min(214.f*Scale,H*.24f));
   MapOrigin=FVector2D(W-MapSize.X-18*Scale,12*Scale);
   // Leave room for the bottom quick strip on near-square foldables.
@@ -34,7 +37,7 @@ struct FCryptHudLayout
   Restore=InSatchel(.82f,.95f);
   RightThumbCenter=RightStickAnchor()*FVector2D(W,H);
   LeftThumbCenter=LeftStickAnchor()*FVector2D(W,H);
-  StickRadius=FMath::Min(W*.107f,H*.128f);
+  StickRadius=FMath::Min(1.f,ButtonScale)*FMath::Min(W*.107f,H*.128f);
   LogSize=FVector2D(FMath::Min(W*.235f,255.f*Scale),105.f*Scale);
   LogOrigin=FVector2D(20.f*Scale,H*.62f-LogSize.Y);
   LogOlder=LogOrigin+FVector2D(LogSize.X-46.f*Scale,13.f*Scale);
@@ -202,7 +205,6 @@ struct FCryptHudLayout
    HitSkillControl(P,RankButton(Row,Delta,RowCount),SatchelSize*FVector2D(.11f,.098f*SkillRowScale(RowCount)));
  }
  FVector2D SettingsTab() const { return InSatchel(.28f,.27f); }
- FVector2D AudioRow(int32 I) const { return InSatchel(.50f,.38f+.077f*I); }
  FVector2D LogSize,LogOrigin,LogOlder,LogNewer;
  FVector2D LeftThumbCenter,RightThumbCenter;
  float StickRadius;

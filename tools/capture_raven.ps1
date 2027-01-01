@@ -40,7 +40,7 @@ try {
     if ($process.ExitCode -ne 0) { throw "Viewport process exited with code $($process.ExitCode)." }
 } finally {
     if (Test-Path -LiteralPath $log) {
-        Select-String -LiteralPath $log -Pattern 'RavenPhotos','Skipping scenery','Failed to compile Material','Fatal error:' | Select-Object -Last 28 | ForEach-Object { Write-Host $_.Line }
+        Select-String -LiteralPath $log -Pattern 'RavenPhotos','Options:','Menu picture','Skipping scenery','Failed to compile Material','Fatal error:' | Select-Object -Last 28 | ForEach-Object { Write-Host $_.Line }
     }
     $process.Dispose()
 }
@@ -67,4 +67,4 @@ foreach ($shot in $shots) {
         $image.Dispose()
     }
 }
-if ($shots.Count -ne 10) { throw "Captured $($shots.Count) of 10 requested views." }
+if ($shots.Count -ne 20) { throw "Captured $($shots.Count) of 20 requested views." }

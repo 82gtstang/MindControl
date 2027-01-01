@@ -52,7 +52,7 @@ void ACryptHero::CloseGuild()
  GuildDesk=INDEX_NONE;
  MoveAxes=FVector2D::ZeroVector;
  ConsumeMovementInputVector();
- if(auto* PC=Cast<APlayerController>(Controller))PC->SetVirtualJoystickVisibility(!bInventoryOpen && !CoopMenu.IsOpen());
+ if(auto* PC=Cast<APlayerController>(Controller))PC->SetVirtualJoystickVisibility(!bInventoryOpen && !MenuOpen());
 }
 void ACryptHero::PreviousJob()
 {

@@ -36,6 +36,7 @@
 #include "CryptSaveGame.h"
 #include "CryptHudLayout.h"
 #include "TravelMapLayout.h"
+#include "Misc/App.h"
 #include "HAL/PlatformTime.h"
 #include "FrontierTownPlan.h"
 #include "Materials/MaterialInterface.h"
@@ -316,6 +317,7 @@ void ACryptHero::BeginPlay()
  }
  MusicVolume=FMath::Clamp(MusicVolume,0.f,1.f);
  EffectsVolume=FMath::Clamp(EffectsVolume,0.f,1.f);
+ if(!bCoopProxy)LoadRealm();
  BattleMusic=LoadObject<USoundBase>(nullptr,TEXT("/Game/Environment/MindControl/Audio/FantasyBattle.FantasyBattle"));
  FantasyMusic=LoadObject<USoundBase>(nullptr,TEXT("/Game/Environment/MindControl/Audio/FantasyExploration.FantasyExploration"));
  FootstepSound=LoadObject<USoundBase>(nullptr,TEXT("/Game/Environment/MindControl/Audio/Footstep.Footstep"));
@@ -441,7 +443,9 @@ void ACryptHero::Tick(float DeltaSeconds)
   UpdateGearVisuals(); UpdateTorch(); UpdateFlames(DeltaSeconds);
   return;
  }
- if(IsLocallyControlled() && !bLeaving)TickGamepad(DeltaSeconds);
+ // The pause menu slows the world almost to a stop. The pointer does not.
+ if(IsLocallyControlled() && !bLeaving)TickGamepad(bWorldHeld?float(FApp::GetDeltaTime()):DeltaSeconds);
+ TickRealm();
  if(!TickCoop(DeltaSeconds)){Guns.reset();return;}
  if(GuildDesk!=INDEX_NONE && GuildHall::Nearest(GetActorLocation())!=GuildDesk)CloseGuild();
  // Wait until the session has actually started. A joining guest never
@@ -789,6 +793,7 @@ void ACryptHero::SetupPlayerInputComponent(UInputComponent* Input)
  Input->BindKey(EKeys::Escape,IE_Pressed,this,&ACryptHero::CloseGuild);
  Input->BindKey(EKeys::Enter,IE_Pressed,this,&ACryptHero::ConfirmRoom);
  Input->BindKey(EKeys::Escape,IE_Pressed,this,&ACryptHero::LeaveDesk);
+ Input->BindKey(EKeys::Android_Back,IE_Pressed,this,&ACryptHero::PhoneBack);
  Input->BindKey(EKeys::Left,IE_Pressed,this,&ACryptHero::PreviousRoom);
  Input->BindKey(EKeys::Right,IE_Pressed,this,&ACryptHero::NextRoom);
  Input->BindKey(EKeys::B,IE_Pressed,this,&ACryptHero::BookShortcut);
@@ -880,7 +885,7 @@ void ACryptHero::UpdateSwimming(float DeltaSeconds)
 
 void ACryptHero::JumpOrSwim()
 {
- if(CoopMenu.IsOpen() || bLeaving)return;
+ if(MenuOpen() || bLeaving)return;
  if(IsRiding() || IsSeated() || MeleeMovement::isMove(SkillStrike.action.skill))return;
  if(IsClimbingStern()){LeaveStern();return;}
  if(SailingShip.IsValid()) return;
@@ -899,7 +904,7 @@ void ACryptHero::JumpOrSwim()
 
 void ACryptHero::MoveForward(float V)
 {
- if(CoopMenu.IsOpen() || bLeaving)return;
+ if(MenuOpen() || bLeaving)return;
  if(GamepadMenuOpen()){MoveAxes.Y=SwimDepthInput=SailThrottle=0.f;return;}
  MoveAxes.Y=FMath::Clamp(V,-1.f,1.f);
  if(IsSeated() || bInventoryOpen || ((bSpinStrike || SkillStrike.active()) && StrikeDuration>0.f)) return;
@@ -920,7 +925,7 @@ void ACryptHero::MoveForward(float V)
 
 void ACryptHero::MoveRight(float V)
 {
- if(CoopMenu.IsOpen() || bLeaving)return;
+ if(MenuOpen() || bLeaving)return;
  if(GamepadMenuOpen()){MoveAxes.X=HelmInput=0.f;return;}
  MoveAxes.X=FMath::Clamp(V,-1.f,1.f);
  if(IsSeated() || bInventoryOpen || ((bSpinStrike || SkillStrike.active()) && StrikeDuration>0.f)) return;
@@ -970,36 +975,36 @@ void ACryptHero::ApplyPrecisionMovement(float DeltaSeconds)
 }
 void ACryptHero::Turn(float V)
 {
- if(CoopMenu.IsOpen() || bLeaving)return;
+ if(MenuOpen() || bLeaving)return;
  if(bInventoryOpen || IsSeated() || FMath::IsNearlyZero(V))return;
  TravelView.manualLook();
- AddControllerYawInput(V);
+ AddControllerYawInput(V*Realm.LookScale());
 }
 void ACryptHero::LookUp(float V)
 {
- if(CoopMenu.IsOpen() || bLeaving)return;
+ if(MenuOpen() || bLeaving)return;
  if(bInventoryOpen || IsSeated() || FMath::IsNearlyZero(V))return;
  TravelView.manualLook();
- AddControllerPitchInput(V);
+ AddControllerPitchInput(V*Realm.LookScale()*(Realm.Control[RealmUI::Flip]?-1.f:1.f));
 }
 void ACryptHero::TurnRate(float V)
 {
- if(CoopMenu.IsOpen() || bLeaving)return;
+ if(MenuOpen() || bLeaving)return;
  const float Axis=CryptPrecision::CameraAxis(V);
  if(!Controller || GamepadMenuOpen() || IsSeated() || FMath::IsNearlyZero(Axis)) return;
  TravelView.manualLook();
  FRotator Aim=GetControlRotation();
- Aim.Yaw=FRotator::NormalizeAxis(Aim.Yaw+Axis*(bBowAiming?92.f:150.f)*GetWorld()->GetDeltaSeconds());
+ Aim.Yaw=FRotator::NormalizeAxis(Aim.Yaw+Axis*(bBowAiming?92.f:150.f)*Realm.LookScale()*GetWorld()->GetDeltaSeconds());
  Controller->SetControlRotation(Aim);
 }
 void ACryptHero::LookUpRate(float V)
 {
- if(CoopMenu.IsOpen() || bLeaving)return;
+ if(MenuOpen() || bLeaving)return;
  const float Axis=CryptPrecision::CameraAxis(V);
  if(!Controller || GamepadMenuOpen() || IsSeated() || FMath::IsNearlyZero(Axis)) return;
  TravelView.manualLook();
  FRotator Aim=GetControlRotation();
- Aim.Pitch=FMath::Clamp(FRotator::NormalizeAxis(Aim.Pitch)+Axis*(bBowAiming?68.f:105.f)*GetWorld()->GetDeltaSeconds(),-65.,65.);
+ Aim.Pitch=FMath::Clamp(FRotator::NormalizeAxis(Aim.Pitch)+Axis*(Realm.Control[RealmUI::Flip]?-1.f:1.f)*(bBowAiming?68.f:105.f)*Realm.LookScale()*GetWorld()->GetDeltaSeconds(),-65.,65.);
  Controller->SetControlRotation(Aim);
 }
 
@@ -1019,6 +1024,11 @@ void ACryptHero::AttackPressed()
   float X=0.f,Y=0.f;
   int32 W=0,H=0;
   PC->GetViewportSize(W,H);
+  if(Realm.IsOpen())
+  {
+   if(W>0 && H>0 && PC->GetMousePosition(X,Y))HandleRealm(Realm.Press(TravelMap::Mouse,X,Y,W,H,FPlatformTime::Seconds()));
+   return;
+  }
   if(CoopMenu.IsOpen())
   {
    if(W>0 && H>0 && PC->GetMousePosition(X,Y))CoopPress(FVector2D(X,Y),W,H);
@@ -1040,7 +1050,8 @@ void ACryptHero::AttackPressed()
 
 void ACryptHero::AttackReleased()
 {
- if(CoopMenu.IsOpen() || bLeaving)return;
+ if(Realm.IsOpen())HandleRealm(Realm.Release(TravelMap::Mouse));
+ if(MenuOpen() || bLeaving)return;
  if(MapGesture.release(TravelMap::Mouse,FPlatformTime::Seconds())) return;
  if(bBowAiming && BowAimFinger==INDEX_NONE) EndBowAim(true);
  EndSwordInput(INDEX_NONE);
@@ -1251,7 +1262,7 @@ void ACryptHero::RequestSwordStrike(bool bFullSwing)
 
 void ACryptHero::SpinAttack()
 {
- if(CoopMenu.IsOpen() || bLeaving)return;
+ if(MenuOpen() || bLeaving)return;
  if(IsSeated())return;
  StartStrike(true);
 }
@@ -2001,7 +2012,7 @@ void ACryptHero::SetLiftMenu(bool bOpen)
   GetCharacterMovement()->StopMovementImmediately();
  }
  if(auto* PC=Cast<APlayerController>(GetController()))
-  PC->SetVirtualJoystickVisibility(!CoopMenu.IsOpen() && !bOpen && !bInventoryOpen);
+  PC->SetVirtualJoystickVisibility(!MenuOpen() && !bOpen && !bInventoryOpen);
 }
 
 void ACryptHero::ChooseLiftStop(int32 Index)
@@ -2105,7 +2116,7 @@ void ACryptHero::TickUndercroft()
 
 void ACryptHero::Interact()
 {
- if(CoopMenu.IsOpen() || bLeaving)return;
+ if(MenuOpen() || bLeaving)return;
  if(GuildDesk!=INDEX_NONE){ChooseGuildJob(GuildSelection);return;}
  if(!bInventoryOpen && !bSpellBookOpen && !bReagentShop && !IsClimbingStern() && OpenGuild())return;
  if(!bInventoryOpen && !bSpellBookOpen && !bReagentShop && UseHorse())
@@ -2295,7 +2306,7 @@ void ACryptHero::EquipSword(bool bEquip)
 
 void ACryptHero::CycleWeapon()
 {
- if(CoopMenu.IsOpen() || bLeaving)return;
+ if(MenuOpen() || bLeaving)return;
  if(Inn.busy()) return;
  for(int32 Offset=1;Offset<=5;++Offset)
  {
@@ -2685,7 +2696,7 @@ int32 ACryptHero::GetPackedObjectiveCount(int32 Index) const
 
 void ACryptHero::ToggleInventory()
 {
- if(IsClimbingStern() || CoopMenu.IsOpen() || bLeaving)return;
+ if(IsClimbingStern() || MenuOpen() || bLeaving)return;
  if(IsSeated() || IsPreviewingSkill()) return;
  if(bSpellBookOpen || bReagentShop){CloseBook();return;}
  SkillDrag.cancel();
@@ -2693,7 +2704,7 @@ void ACryptHero::ToggleInventory()
  EndBowAim(false);
  bInventoryOpen=!bInventoryOpen;
  SkillPage=SkillDetail=INDEX_NONE;
- bAudioSettings=bSatchelJournal=bGearPage=false;
+ bSatchelJournal=bGearPage=false;
  MapGesture.interrupt(FPlatformTime::Seconds());
  MerchantId=INDEX_NONE;
  InspectedItem.Reset();
@@ -2797,7 +2808,13 @@ void ACryptHero::PointerPressed(int32 FingerIndex,FVector Location)
  const float W=ViewSize.X,H=ViewSize.Y;
  const FCryptHudLayout Layout(W,H);
  const FVector2D TouchPoint(Location.X,Location.Y);
- if(bLeaving || CoopPress(TouchPoint,W,H))return;
+ if(bLeaving)return;
+ if(Realm.IsOpen())
+ {
+  HandleRealm(Realm.Press(FingerIndex,TouchPoint.X,TouchPoint.Y,W,H,FPlatformTime::Seconds()));
+  return;
+ }
+ if(CoopPress(TouchPoint,W,H))return;
  if(GuildDesk!=INDEX_NONE)
  {
   ChooseGuildJob(GuildJobs::Board(W,H).choice(TouchPoint.X,TouchPoint.Y,CryptQuests::Count));
@@ -3007,10 +3024,7 @@ void ACryptHero::PointerPressed(int32 FingerIndex,FVector Location)
    return;
   }
   if(Layout.HitGear(TouchPoint,Layout.SkillsTab())) { SkillPage=0; SkillDetail=INDEX_NONE; return; }
-  if(Layout.HitGear(TouchPoint,Layout.SettingsTab())) { bAudioSettings=!bAudioSettings; bGearPage=false; bSatchelJournal=false; return; }
-  if(bAudioSettings) {
-   for(int32 I=0;I<6;++I) { const FVector2D P=Layout.AudioRow(I); if(FMath::Abs(TouchPoint.Y-P.Y)<Layout.SatchelSize.Y*.035f && TouchPoint.X>=Layout.InSatchel(.46f,0).X && TouchPoint.X<=Layout.InSatchel(.87f,0).X) { SetAudioSetting(I,FMath::Clamp(float((TouchPoint.X-Layout.InSatchel(.46f,0).X)/(Layout.SatchelSize.X*.41f)),0.f,1.f)); return; } } return;
-  }
+  if(Layout.HitGear(TouchPoint,Layout.SettingsTab())) { OpenPause(); return; }
   if(Layout.HitGear(TouchPoint,Layout.GearTab()))
   {
    bGearPage=!bGearPage;
@@ -3055,7 +3069,7 @@ void ACryptHero::PointerPressed(int32 FingerIndex,FVector Location)
    }
    return;
   }
-  if(!bAudioSettings && !bSatchelJournal && !bGearPage && (Layout.HitBomb(TouchPoint) || Layout.HitBomb(TouchPoint,true)))
+  if(!bSatchelJournal && !bGearPage && (Layout.HitBomb(TouchPoint) || Layout.HitBomb(TouchPoint,true)))
   {
    if(BombCount<=0) InspectedItem=TEXT("No bombs in backpack.");
    else { ToggleInventory(); UseBomb(Layout.HitBomb(TouchPoint,true)); }
@@ -3152,7 +3166,14 @@ void ACryptHero::TouchMoved(ETouchIndex::Type FingerIndex,FVector Location)
 
 void ACryptHero::PointerMoved(int32 FingerIndex,FVector Location)
 {
- if(CoopMenu.IsOpen() || bLeaving)return;
+ if(Realm.IsOpen() && GEngine && GEngine->GameViewport)
+ {
+  FVector2D Size;
+  GEngine->GameViewport->GetViewportSize(Size);
+  if(Size.X>0. && Size.Y>0.)HandleRealm(Realm.Move(FingerIndex,Location.X,Size.X,Size.Y));
+  return;
+ }
+ if(MenuOpen() || bLeaving)return;
  if(IsCoopGuest() && IsSailing() && Guns.move(int32(FingerIndex),Location.X,Location.Y))return;
  if(SkillDrag.finger==int32(FingerIndex))
  {
@@ -3191,7 +3212,8 @@ void ACryptHero::TouchReleased(ETouchIndex::Type FingerIndex,FVector Location)
 
 void ACryptHero::PointerReleased(int32 FingerIndex,FVector Location)
 {
- if(CoopMenu.IsOpen() || bLeaving)return;
+ if(Realm.IsOpen())HandleRealm(Realm.Release(FingerIndex));
+ if(MenuOpen() || bLeaving)return;
  if(IsCoopGuest() && IsSailing() && Guns.release(int32(FingerIndex),Location.X,Location.Y))return;
  if(MapGesture.release(int32(FingerIndex),FPlatformTime::Seconds())) return;
  if(SkillDrag.finger==int32(FingerIndex))
@@ -3308,6 +3330,7 @@ void ACryptHero::ReceiveCombatHit(float Rating,float Dexterity,ECryptDamage Elem
  }
  Health=FMath::Max(0.f,Health-Taken);
  RecoveryDelay=5.f;
+ if(Taken>0.f)Buzz(FMath::GetMappedRangeValueClamped(FVector2f(2.f,40.f),FVector2f(.35f,1.f),Taken));
  AppendEvent(FString::Printf(TEXT("You take %d damage."),FMath::CeilToInt(Taken)));
  if(Health>0.f)
  {
@@ -3421,7 +3444,7 @@ FString ACryptHero::CastIssue(int32 Index) const
 
 void ACryptHero::CastSpell(ECryptDamage Element)
 {
- if(CoopMenu.IsOpen() || bLeaving)return;
+ if(MenuOpen() || bLeaving)return;
  if(bInventoryOpen)return;
  CastFormula(Element==ECryptDamage::Fire?Spellcraft::Ember:Spellcraft::Storm);
 }

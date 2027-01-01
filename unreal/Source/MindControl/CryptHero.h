@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#include "UObject/ObjectKey.h"
 #include "CryptQuestData.h"
 #include "CryptCombat.h"
 #include "CryptSkills.h"
@@ -24,6 +25,7 @@
 #include "GuildJobs.h"
 #include "StableTrade.h"
 #include "GamepadControls.h"
+#include "RealmMenu.h"
 #include "CryptHero.generated.h"
 namespace SpellCastVisual { struct FPlayback; }
 struct FCryptQuestMarker
@@ -55,6 +57,13 @@ public:
  bool IsSaveProtected() const {return bProtectSave;}
  void ChooseHeroClass(int32 Choice);
  FCoopMenu CoopMenu;
+ // Options, pause and the graphics panel. See RealmSettings.cpp.
+ FRealmMenu Realm;
+ bool MenuOpen() const {return CoopMenu.IsOpen() || Realm.IsOpen();}
+ bool IsLeaving() const {return bLeaving;}
+ bool HasPartner() const {return bCoopActive;}
+ bool PadSteps() const {return bPadSteps;}
+ void OpenPause();
  FCoopLink CoopLink;
  FCoopLobby CoopLobby;
  FCoopOnline CoopOnline;
@@ -248,10 +257,26 @@ public:
  void TouchPressed(ETouchIndex::Type FingerIndex, FVector Location);
  void TouchReleased(ETouchIndex::Type FingerIndex,FVector Location);
  void TouchMoved(ETouchIndex::Type FingerIndex,FVector Location);
- bool bAudioSettings=false;
  float GetAudioSetting(int32 Index) const;
  void SetAudioSetting(int32 Index,float Value);
 protected:
+ void LoadRealm();
+ void SaveRealm() const;
+ void TickRealm();
+ void HandleRealm(const RealmUI::Event& Event);
+ void ApplyPicture();
+ void ApplyControls();
+ void SweepScenery();
+ void LeaveToTitle();
+ void PhoneBack();
+ void Buzz(float Strength);
+ std::array<int,RealmUI::Pictures> ShownPicture{};
+ struct FReach {float Start=0.f,Far=0.f,Scale=1.f;bool bGreen=false;};
+ TMap<TObjectKey<class UPrimitiveComponent>,FReach> SceneryReach;
+ struct FSunlight {bool bShadow=true;float Moving=0.f,Still=0.f;};
+ TMap<TObjectKey<class UDirectionalLightComponent>,FSunlight> Sunlight;
+ double NextSweep=0.;
+ bool bRealmStale=false,bTouchStale=false,bWorldHeld=false,bPadSteps=false;
  HeroPad::Cursor PadCursor;
  HeroPad::Trigger PadAim,PadAttack;
  void BindGamepad(UInputComponent* Input);
@@ -259,6 +284,7 @@ protected:
  void GamepadPress(FKey Key);
  void GamepadRelease(FKey Key);
  void GamepadBack(float W,float H);
+ void PointAtMenu(float W,float H);
  void CancelGamepad();
  void CancelPadDrag();
  void PointerPressed(int32 FingerIndex,FVector Location);

@@ -27,13 +27,14 @@ void ACryptHero::BindGamepad(UInputComponent* Input)
 
 bool ACryptHero::GamepadMenuOpen() const
 {
- return CoopMenu.IsOpen() || bInventoryOpen || bSpellBookOpen || bReagentShop ||
+ return MenuOpen() || bInventoryOpen || bSpellBookOpen || bReagentShop ||
         GuildDesk!=INDEX_NONE || Inn.desk() || bRavenLiftOpen || bPokerOpen;
 }
 
 void ACryptHero::CancelPadDrag()
 {
  PadCursor.pressed=false;
+ Realm.Release(HeroPad::Pointer);
  if(SkillDrag.finger==HeroPad::Pointer)SkillDrag.cancel();
  if(SpellDrag.finger==HeroPad::Pointer)SpellDrag.reset();
  if(OrbitFinger==HeroPad::Pointer)OrbitFinger=INDEX_NONE;
@@ -106,13 +107,38 @@ void ACryptHero::TickGamepad(float DeltaSeconds)
  if(Moved || Fine)
  {
   PadCursor.active=true;
+  bPadSteps=false;
   if(PadCursor.pressed)PointerMoved(HeroPad::Pointer,FVector(PadCursor.x*W,PadCursor.y*H,0.));
+  if(Realm.IsOpen())Realm.Hover(PadCursor.x*W,PadCursor.y*H,W,H);
+  else if(CoopMenu.Screen==CoopUI::Page::Title)
+   for(int32 I=0;I<RealmUI::StartMenu::Rows;++I)
+    if(CoopUI::Layout(W,H).title(I).hit(PadCursor.x*W,PadCursor.y*H))CoopMenu.TitleRow=I;
  }
+}
+
+// Put the pointer on the marked row of the start menu, or on the first
+// control of an options page that has just opened.
+void ACryptHero::PointAtMenu(float W,float H)
+{
+ bPadSteps=true;
+ if(Realm.IsOpen())
+ {
+  double X=0.,Y=0.;
+  Realm.Home(X,Y,W,H);
+  PadCursor.x=X/W;PadCursor.y=Y/H;
+ }
+ else if(CoopMenu.Screen==CoopUI::Page::Title)PadCursor.center(CoopUI::Layout(W,H).title(CoopMenu.TitleRow),W,H);
 }
 
 void ACryptHero::GamepadBack(float W,float H)
 {
  if(PadCursor.pressed){CancelPadDrag();return;}
+ if(Realm.IsOpen())
+ {
+  HandleRealm(Realm.Back());
+  PointAtMenu(W,H);
+  return;
+ }
  if(CoopMenu.IsOpen())
  {
   const CoopUI::Layout UI(W,H);
@@ -127,7 +153,7 @@ void ACryptHero::GamepadBack(float W,float H)
   }
   else if(!Busy)Target=CoopMenu.Screen==CoopUI::Page::Entry?UI.editBack():UI.returnToMode();
   CoopPress(FVector2D(Target.x+Target.w*.5,Target.y+Target.h*.5),W,H);
-  if(CoopMenu.Screen==CoopUI::Page::Title)PadCursor.center(UI.left(),W,H);
+  if(CoopMenu.Screen==CoopUI::Page::Title)PointAtMenu(W,H);
   return;
  }
  if(GuildDesk!=INDEX_NONE){CloseGuild();return;}
@@ -148,7 +174,7 @@ void ACryptHero::GamepadBack(float W,float H)
  {
   if(SkillDetail!=INDEX_NONE)SkillDetail=INDEX_NONE;
   else if(SkillPage!=INDEX_NONE)SkillPage=INDEX_NONE;
-  else if(bGearPage || bSatchelJournal || bAudioSettings)bGearPage=bSatchelJournal=bAudioSettings=false;
+  else if(bGearPage || bSatchelJournal)bGearPage=bSatchelJournal=false;
   else ToggleInventory();
   return;
  }
@@ -178,6 +204,35 @@ void ACryptHero::GamepadPress(FKey Key)
  if(Key==EKeys::Gamepad_FaceButton_Right){GamepadBack(W,H);return;}
  if(bWatchingStage){if(X || A)StandUpFromSeat();return;}
 
+ if(Realm.IsOpen())
+ {
+  if(Menu && !Realm.bFromTitle){CancelPadDrag();Realm.Close();return;}
+  if(LB || RB)
+  {
+   if(PadCursor.pressed || !Realm.IsBoard())return;
+   Realm.Turn(RB?1:-1);
+   PointAtMenu(W,H);
+   return;
+  }
+  // A touch may have opened this page, with the pointer left elsewhere.
+  if(bFirst){PointAtMenu(W,H);return;}
+  if(DX || DY)
+  {
+   if(PadCursor.pressed)return;
+   double X=PadCursor.x*W,Y=PadCursor.y*H;
+   HandleRealm(Realm.Pad(X,Y,DX,DY,W,H));
+   PadCursor.x=X/W;PadCursor.y=Y/H;
+   bPadSteps=true;
+   return;
+  }
+  if(!A || PadCursor.pressed)return;
+  const auto Before=Realm.Screen;
+  PadCursor.pressed=true;
+  PointerPressed(HeroPad::Pointer,FVector(PadCursor.x*W,PadCursor.y*H,0.));
+  if(Before!=Realm.Screen)PointAtMenu(W,H);
+  return;
+ }
+
  if(GamepadMenuOpen())
  {
   if(Menu && !CoopMenu.IsOpen() && !IsSeated())
@@ -187,8 +242,11 @@ void ACryptHero::GamepadPress(FKey Key)
    return;
   }
   const CoopUI::Layout UI(W,H);
-  if(CoopMenu.Screen==CoopUI::Page::Title && (DX || bFirst))
-   PadCursor.center(DX>0?UI.right():UI.left(),W,H);
+  if(CoopMenu.Screen==CoopUI::Page::Title && (DX || DY || bFirst))
+  {
+   if(!bFirst)CoopMenu.TitleRow=FMath::Clamp(CoopMenu.TitleRow+(DY?DY:DX),0,int32(RealmUI::StartMenu::Rows)-1);
+   PointAtMenu(W,H);
+  }
   else if(DX || DY)
   {
    PadCursor.nudge(.032*DX,.032*DY,double(W)/H);
@@ -201,6 +259,7 @@ void ACryptHero::GamepadPress(FKey Key)
   const auto Before=CoopMenu.Screen;
   PadCursor.pressed=true;
   PointerPressed(HeroPad::Pointer,FVector(PadCursor.x*W,PadCursor.y*H,0.));
+  if(Realm.IsOpen())PointAtMenu(W,H);
   if(Before!=CoopMenu.Screen && CoopMenu.Screen==CoopUI::Page::Classes)
    PadCursor.center(UI.heroClass(CoopMenu.ClassIndex),W,H);
   return;

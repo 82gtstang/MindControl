@@ -861,7 +861,7 @@ namespace
   FReply OnTouchStarted(const FGeometry& Geometry,const FPointerEvent& Event) override
   {
    const auto* Hero=GetHero();
-   if(!Hero || Hero->CoopMenu.IsOpen() || Hero->IsSeated() || Hero->bInventoryOpen || Hero->bSpellBookOpen || Hero->bReagentShop)
+   if(!Hero || Hero->MenuOpen() || Hero->IsSeated() || Hero->bInventoryOpen || Hero->bSpellBookOpen || Hero->bReagentShop)
     return FReply::Unhandled();
    FVector2D Point,Size;
    if(!ViewportPoint(Geometry,Event,Point,Size)) return FReply::Unhandled();
@@ -897,6 +897,12 @@ void ACryptPlayerController::CreateTouchInterface()
  if(!Default || Default->Controls.Num()<2) return;
  auto* Fixed=DuplicateObject<UTouchInterface>(Default,this);
  Fixed->bPreventRecenter=true;
+ if(const auto* Hero=Cast<ACryptHero>(GetPawn()))
+ {
+  const float Clear=Hero->Realm.ButtonOpacity();
+  Fixed->ActiveOpacity*=Clear;
+  Fixed->InactiveOpacity*=Clear;
+ }
  Fixed->Controls[0].Center=FCryptHudLayout::LeftStickAnchor();
  Fixed->Controls[1].Center=FCryptHudLayout::RightStickAnchor();
  Fixed->Controls[0].MainInputKey=EKeys::Gamepad_LeftX;

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <string>
 #include "HeroClasses.h"
+#include "MenuFrame.h"
 
 // The renderer and touch handler share exactly the same viewport rectangles.
 namespace CoopUI
@@ -17,29 +18,18 @@ struct HeroState
  bool hasAdventure,ready;
 };
 
-struct Box
-{
- float x,y,w,h;
- bool hit(double px,double py) const
- {
-  return x<=px && px<x+w && y<=py && py<y+h;
- }
- Box part(float u,float v,float width,float height) const
- {
-  return {x+u*w,y+v*h,width*w,height*h};
- }
-};
-
 struct Layout
 {
  Box panel,leave;
- Layout(float width,float height)
+ RealmUI::StartMenu start;
+ Layout(float width,float height):start(width,height)
  {
   const float w=std::min(width*.92f,height*1.35f);
   panel={(width-w)*.5f,height*.055f,w,height*.89f};
   // Under the satchel and inn panel, clear of their last row and save buttons.
   leave={width*.34f,height*.918f,width*.32f,height*.068f};
  }
+ Box title(int row) const {return start.frame.pixels(start.row(row));}
  Box left() const {return panel.part(.065f,.435f,.42f,.245f);}
  Box right() const {return panel.part(.515f,.435f,.42f,.245f);}
  Box heroClass(int index) const
@@ -71,7 +61,7 @@ struct Layout
 };
 
 enum class Page { Title, Classes, Mode, Nearby, Entry, Playing };
-enum class Action { Pass, Consume, ChooseClass, Host, Join, Stop, ToggleList, Browse, Manual, SelectRoom };
+enum class Action { Pass, Consume, ChooseClass, Host, Join, Stop, ToggleList, Browse, Manual, SelectRoom, Options, Quit };
 }
 
 struct FCoopMenu
@@ -82,6 +72,7 @@ struct FCoopMenu
  double LeaveUntil=0.;
  int Offset=0,Selected=-1;
  int ClassIndex=0;
+ int TitleRow=0;
  bool bNextCoop=false;
  bool bResumeBrowse=false;
  std::string Displayed[CoopUI::Rows];
@@ -167,11 +158,17 @@ struct FCoopMenu
   }
   if(Screen==Page::Title)
   {
-   if(ui.left().hit(x,y) || ui.right().hit(x,y))
+   using Start=RealmUI::StartMenu;
+   for(int i=0;i<Start::Rows;++i)
    {
-    bNextCoop=ui.right().hit(x,y);
+    if(!ui.title(i).hit(x,y)) continue;
+    TitleRow=i;
+    if(i==Start::Options) return Action::Options;
+    if(i==Start::Quit) return Action::Quit;
+    bNextCoop=i==Start::Coop;
     if(HeroClasses::valid(hero.assigned)) ContinueFromTitle();
     else Screen=Page::Classes;
+    break;
    }
   }
   else if(Screen==Page::Classes)

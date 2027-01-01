@@ -45,8 +45,13 @@ static void check(float w,float h)
 }
 int main()
 {
- check(1200,1080);
- for(int height:{360,480,540,720,900,1080,1440,1812})
-  for(int ratio=100;ratio<=250;++ratio)check(height*ratio/100.f,height);
- std::cout<<"Two sticks, four actions, inventory, spellbook and nine shortcuts passed 1209 screen layouts.\n";
+ // The ends of the button size slider, and the normal size between them.
+ for(float size:{.76f,.9f,1.06f,1.f})
+ {
+  FCryptHudLayout::ButtonScale=size;
+  check(1200,1080);
+  for(int height:{360,480,540,720,900,1080,1440,1812})
+   for(int ratio=100;ratio<=250;++ratio)check(height*ratio/100.f,height);
+ }
+ std::cout<<"Two sticks, four actions, inventory, spellbook and nine shortcuts passed 1209 screen layouts at four button sizes.\n";
 }

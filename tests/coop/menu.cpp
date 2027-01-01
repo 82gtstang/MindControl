@@ -20,6 +20,7 @@ static void verify(float w,float h)
             box.y+box.h<=other.y || other.y+other.h<=box.y);
   }
  };
+ check({u.title(0),u.title(1),u.title(2),u.title(3)});
  check({u.nearby(),u.internet(),u.left(),u.right(),u.back()});
  check({u.listing(),u.play(),u.stopHost()});
  check({u.row(0),u.row(1),u.row(2),u.row(3),u.returnToMode(),u.previous(),u.next(),u.manual()});
@@ -48,11 +49,10 @@ static void verify(float w,float h)
   return m.Press(b.x+.5*b.w,b.y+.5*b.h,w,h,connected,busy,bag,now,9,online,hero);
  };
  // Startup events can precede the next-tick load of the player's save.
- assert(tap(u.left())==Action::Consume && m.Screen==Page::Title);
- assert(tap(u.right())==Action::Consume && m.Screen==Page::Title);
+ for(int i=0;i<4;++i)assert(tap(u.title(i))==Action::Consume && m.Screen==Page::Title);
  for(bool coop:{false,true})
  {
-  const auto mode=coop?u.right():u.left();
+  const auto mode=u.title(coop?RealmUI::StartMenu::Coop:RealmUI::StartMenu::Play);
   const auto next=coop?Page::Mode:Page::Playing;
   for(bool existing:{false,true})
   {
@@ -88,7 +88,9 @@ static void verify(float w,float h)
  hero={0,true,true};
  m.Reset();
  assert(m.IsOpen());
- assert(tap(u.left())==Action::Consume && !m.IsOpen());
+ assert(tap(u.title(2))==Action::Options && m.Screen==Page::Title && m.TitleRow==2);
+ assert(tap(u.title(3))==Action::Quit && m.Screen==Page::Title && m.TitleRow==3);
+ assert(tap(u.title(0))==Action::Consume && !m.IsOpen());
  assert(tap(u.right())==Action::Pass);
  bag=true;
  assert(tap(u.leave)==Action::Consume && m.bFromGame);
@@ -103,7 +105,7 @@ static void verify(float w,float h)
  assert(tap(u.stopHost())==Action::Stop && !m.IsOpen());
  bag=busy=false;
  m.Reset();
- assert(tap(u.right())==Action::Consume && m.Screen==Page::Mode);
+ assert(tap(u.title(1))==Action::Consume && m.Screen==Page::Mode);
  assert(tap(u.internet())==Action::Consume && !m.bOnline);
  assert(tap(u.left())==Action::Host);
  busy=true;
@@ -145,7 +147,7 @@ static void verify(float w,float h)
  assert(tap(u.stopHost())==Action::Stop && !m.IsOpen());
  busy=bag=false;
  m.Reset();
- tap(u.right());
+ tap(u.title(1));
  tap(u.internet());
  assert(tap(u.right())==Action::Browse && m.bOnline);
  assert(tap(u.manual())==Action::Browse && m.Screen==Page::Nearby);

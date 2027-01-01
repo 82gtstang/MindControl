@@ -123,7 +123,7 @@ namespace NavalCombat
 
 void ACryptHero::FireBroadside(int32 Side)
 {
- if((Side!=-1 && Side!=1) || !IsSailing() || bCoopProxy || bLeaving || CoopMenu.IsOpen() ||
+ if((Side!=-1 && Side!=1) || !IsSailing() || bCoopProxy || bLeaving || MenuOpen() ||
     CannonReload(Side)>0.f || bInventoryOpen || bSpellBookOpen || bReagentShop ||
     IsSeated() || bBowAiming || Health<=0.f || IsPreviewingSkill()) return;
  if(!bCoopActive)

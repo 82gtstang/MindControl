@@ -1,4 +1,5 @@
 #include "NavalEffects.h"
+#include "RealmEffects.h"
 #include "Components/PointLightComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
@@ -200,7 +201,7 @@ namespace NavalEffects
   Burst->Start=World->GetTimeSeconds();
   Burst->Frame(Mesh,Flash,true);
   World->GetTimerManager().SetTimer(Burst->Timer,FTimerDelegate::CreateWeakLambda(Actor,
-   [Burst,Mesh,Flash](){Burst->Frame(Mesh,Flash,false);}),1.f/30.f,true);
+   [Burst,Mesh,Flash](){Burst->Frame(Mesh,Flash,false);}),RealmEffects::Beat(),true);
   Actor->SetLifeSpan(1.8f);
  }
 

@@ -129,15 +129,16 @@ bool ACryptHero::TickCoop(float DeltaSeconds)
    Other->SetActorLocationAndRotation(NewAt,Facing,false,nullptr,ETeleportType::TeleportPhysics);
   }
  }
- if(bGameShown==CoopMenu.IsOpen())
+ if(bGameShown==MenuOpen())
  {
-  bGameShown=!CoopMenu.IsOpen();
+  bGameShown=!MenuOpen();
   if(auto* PC=Cast<APlayerController>(GetController()))
    PC->SetVirtualJoystickVisibility(bGameShown && !IsSeated() && !bInventoryOpen && !bSpellBookOpen && !bReagentShop);
   MoveAxes=FVector2D::ZeroVector;
   ConsumeMovementInputVector();
  }
- return bGameShown;
+ // Nobody can pause a shared world. The hero only stands still in it.
+ return bGameShown || (bCoopActive && !CoopMenu.IsOpen());
 }
 
 bool ACryptHero::SendCoop(const CoopNet::Frame& Data)

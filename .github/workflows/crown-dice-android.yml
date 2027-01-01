@@ -87,6 +87,8 @@ jobs:
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Iunreal/Source/MindControl tests/mobile/gamepad.cpp -o /tmp/mobile-gamepad
           /tmp/mobile-gamepad
+          g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Itests/mobile -Iunreal/Source/MindControl tests/mobile/realm.cpp -o /tmp/mobile-realm
+          /tmp/mobile-realm
           g++ -std=c++17 -Wall -Wextra -Wshadow -Werror -pedantic -Itests/mobile -Iunreal/Source/MindControl tests/mobile/controls.cpp -o /tmp/mobile-controls
           /tmp/mobile-controls
           g++ -std=c++17 -O2 -Wall -Wextra -Wshadow -Werror -pedantic -Itests/mobile -Iunreal/Source/MindControl tests/mobile/travel.cpp -o /tmp/travel
@@ -914,6 +916,7 @@ jobs:
           $foundWagon = $false
           $floorPaks = @{}
           $foundBook = $false
+          $menuArt = @{}
           $casts = @{}
           foreach ($pak in Get-ChildItem 'unreal\Saved\StagedBuilds' -Filter '*.pak' -Recurse) {
             $contents = & $pakTool $pak.FullName -List
@@ -923,8 +926,9 @@ jobs:
             foreach ($line in $contents) {
               if ($line -match 'CrownHall/Floor(0[1-9]|1[0-5])\.bin') { $floorPaks[$Matches[1]] = $true }
               if ($line -match 'Cast(0[0-9]|1[01])\.bin') { $casts[$Matches[1]] = $true }
+              if ($line -match 'MenuArt/(Letters\.png|Dawn\.jpg|Oak\.jpg)') { $menuArt[$Matches[1]] = $true }
             }
-            if ($floorPaks.Count -eq 15 -and $foundHall -and $foundWagon -and $foundBook -and $casts.Count -eq 12) { break }
+            if ($floorPaks.Count -eq 15 -and $foundHall -and $foundWagon -and $foundBook -and $casts.Count -eq 12 -and $menuArt.Count -eq 3) { break }
           }
           if ($floorPaks.Count -ne 15) { throw "Only $($floorPaks.Count) Ravenhollow floors were staged" }
           if (!$foundHall) { throw 'Missing Crown Hall mesh in the staged Android paks' }
@@ -932,6 +936,7 @@ jobs:
           Write-Host 'Verified Crown Hall, the Stonebrook hay wagon and their material in the Android build.'
           if (!$foundBook) { throw 'The 3D book geometry and atlas were not found in staged Android paks.' }
           if ($casts.Count -ne 12) { throw "Only $($casts.Count) spell previews were staged." }
+          if ($menuArt.Count -ne 3) { throw "Only $($menuArt.Count) of 3 start menu pictures were staged." }
           Write-Host 'Verified SpellBook/Book.bin and all 12 animation previews in Android paks.'
           Write-Host 'Verified cooked meshes for all 15 spell plants and the spell light material.'
           Add-Type -AssemblyName System.IO.Compression.FileSystem
