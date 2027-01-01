@@ -219,9 +219,9 @@ void ACryptHero::GamepadPress(FKey Key)
   if(DX || DY)
   {
    if(PadCursor.pressed)return;
-   double X=PadCursor.x*W,Y=PadCursor.y*H;
-   HandleRealm(Realm.Pad(X,Y,DX,DY,W,H));
-   PadCursor.x=X/W;PadCursor.y=Y/H;
+   double Across=PadCursor.x*W,Along=PadCursor.y*H;
+   HandleRealm(Realm.Pad(Across,Along,DX,DY,W,H));
+   PadCursor.x=Across/W;PadCursor.y=Along/H;
    bPadSteps=true;
    return;
   }

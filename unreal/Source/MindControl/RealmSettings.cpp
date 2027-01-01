@@ -151,8 +151,8 @@ void ACryptHero::ApplyPicture()
  }
  if(Changed(UI::Shadows))
  {
-  const int32 Level=Now[UI::Shadows];
-  TuneEngine(TEXT("r.Shadow.MaxCSMResolution"),Level==1?FString(TEXT("512")):FString());
+  const int32 Quality=Now[UI::Shadows];
+  TuneEngine(TEXT("r.Shadow.MaxCSMResolution"),Quality==1?FString(TEXT("512")):FString());
   for(TActorIterator<ADirectionalLight> It(GetWorld());It;++It)
   {
    auto* Sun=Cast<UDirectionalLightComponent>(It->GetLightComponent());
@@ -165,8 +165,8 @@ void ACryptHero::ApplyPicture()
     Usual->Moving=Sun->DynamicShadowDistanceMovableLight;
     Usual->Still=Sun->DynamicShadowDistanceStationaryLight;
    }
-   const float Reach=Level==1?.4f:1.f;
-   Sun->SetCastShadows(Level>0 && Usual->bShadow);
+   const float Reach=Quality==1?.4f:1.f;
+   Sun->SetCastShadows(Quality>0 && Usual->bShadow);
    Sun->SetDynamicShadowDistanceMovableLight(Usual->Moving*Reach);
    Sun->SetDynamicShadowDistanceStationaryLight(Usual->Still*Reach);
   }
