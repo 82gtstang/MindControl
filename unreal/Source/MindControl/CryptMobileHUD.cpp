@@ -2230,7 +2230,7 @@ void ACryptMobileHUD::DrawHUD()
   if(bShowWorld)
   {
    const FVector2D Header=C-FVector2D(0,ChartH*.5+D*.024);
-   AtlasText(TEXT("REALM OF ELDENREACH"),Header,D*.52f,D*.036f,Gold);
+   AtlasText(TEXT("REALM OF ELDENSHIRE"),Header,D*.52f,D*.036f,Gold);
    AtlasText(TEXT("NORTH UP"),Header+FVector2D(D*.405,0),D*.17f,D*.028f,Foam);
    const double Bar=PixelScale*500000.;
    const auto Start=Header-FVector2D(D*.475,0);
