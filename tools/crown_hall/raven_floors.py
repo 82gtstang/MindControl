@@ -154,12 +154,14 @@ def export():
         # only. Floor tools supply pitch in the final UE convention.
         for x,y,z,w,d,h,p in colliders:
             f.write(struct.pack('<7f',-x,-y,z,w,d,h,p))
-    if catalog and target.name=='Floor13.bin' and len(vertices)>1000000:
+    if catalog:catalog.split(target,vertices)
+    count=struct.unpack_from('<4sIII',target.read_bytes())[1]
+    if catalog and target.name=='Floor13.bin' and count>1000000:
         # Only coalesce identical packed records. Retain triangle order, attributes and collider bytes.
         import numpy as np
         raw=target.read_bytes()
         magic,n,t,b=struct.unpack_from('<4sIII',raw)
-        assert magic==b'RH01' and len(raw)==16+28*n+12*t+28*b and n==len(vertices)
+        assert magic==b'RH01' and len(raw)==16+28*n+12*t+28*b and n==count
         packed=np.frombuffer(raw,'V28',count=n,offset=16)
         first=np.unique(packed,return_index=True,return_inverse=True)
         ordinal=np.argsort(first[1])
@@ -181,12 +183,12 @@ def export():
         assert values[mapped].tobytes()==packed[old_index].tobytes()
         target.write_bytes(struct.pack('<4sIII',magic,len(values),t,b)+values.tobytes()+mapped.tobytes()+raw[16+n*28+12*t:])
         print('Identical RH01 records coalesced',n,'to',len(values),flush=True)
-    if catalog and target.name=='Floor12.bin' and len(vertices)>1000000:
+    if catalog and target.name=='Floor12.bin' and count>1000000:
         # Only coalesce identical packed records. Retain triangle order, attributes and collider bytes.
         import numpy as np
         raw=target.read_bytes()
         magic,n,t,b=struct.unpack_from('<4sIII',raw)
-        assert magic==b'RH01' and len(raw)==16+28*n+12*t+28*b and n==len(vertices)
+        assert magic==b'RH01' and len(raw)==16+28*n+12*t+28*b and n==count
         packed=np.frombuffer(raw,'V28',count=n,offset=16)
         first=np.unique(packed,return_index=True,return_inverse=True)
         ordinal=np.argsort(first[1])

@@ -14,6 +14,30 @@ def require(ok, message):
         raise ValueError(message)
 
 
+def read_props(path):
+    """Check the textured props that belong to a floor and return their finish codes."""
+    name = 'Props16.bin' if path.name == 'Hall.bin' else path.name.replace('Floor', 'Props')
+    props = path.with_name(name)
+    if not props.is_file():
+        return set()
+    raw = props.read_bytes()
+    magic, nv, nt, nb = struct.unpack_from('<4sIII', raw)
+    require(magic == b'RT01' and 3 <= nv <= 1000000 and 1 <= nt <= 2000000 and nb == 0,
+            f'Invalid RT01 header in {name}')
+    require(len(raw) == 16 + 36*nv + 12*nt, f'Wrong RT01 length in {name}')
+    for i, v in enumerate(struct.iter_unpack('<8f4B', raw[16:16 + 36*nv])):
+        if not all(abs(a) <= 100000 for a in v[:3]) or not all(0 <= a <= 1 for a in v[6:8]):
+            raise ValueError(f'Bad textured vertex {i} in {name}')
+        if not abs(sum(a*a for a in v[3:6]) - 1) <= 0.01:
+            raise ValueError(f'Bad normal at vertex {i} in {name}')
+    if max(struct.unpack_from(f'<{3*nt}I', raw, 16 + 36*nv)) >= nv:
+        raise ValueError(f'Bad indices in {name}')
+    finishes = set(raw[16 + 35:16 + 36*nv:36])
+    require(finishes <= {0, 8, 24, 42, 56, 72, 86, 104, 122, 142, 188, 200, 255}, f'Unknown finish in {name}')
+    print(f'RT01: {name} {nv} vertices, {nt} triangles')
+    return finishes
+
+
 def read_hall(path):
     with path.open('rb') as f:
         magic, nv, nt, nb = struct.unpack('<4sIII', f.read(16))
@@ -26,6 +50,8 @@ def read_hall(path):
             finishes = set(vertices[27::28])
             require(finishes <= {0, 8, 24, 42, 56, 72, 86, 104, 122, 142, 188, 200, 255},
                     f'Unknown finish in {path.name}')
+            # Reviewed props moved to the matching textured file, with their finish codes.
+            finishes |= read_props(path)
             require({8, 56, 86, 142, 188} <= finishes,
                     f'Missing castle surface finishes in {path.name}')
         for i, v in enumerate(struct.iter_unpack('<6f4B', vertices)):

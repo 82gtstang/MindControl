@@ -276,6 +276,91 @@ return (k == 188. ? .78 : k == 200. ? .79 : 0.) * (.12+.88*clean);
         raise RuntimeError("Could not save Crown Hall material")
 
 
+def raven_props_material():
+    """Reviewed castle props: one painted atlas per floor, baked light in vertex colour."""
+    folder = DESTINATION + "/Medieval"
+    art = Path(__file__).resolve().parents[1] / "Art" / "RavenProps"
+    sheets = sorted(art.glob("T_RavenProps[0-9][0-9].jpg"))
+    if not sheets:
+        raise RuntimeError("Missing Ravenhollow prop atlases")
+    ASSETS.make_directory(folder)
+    atlas = None
+    for sheet in sheets:
+        task = unreal.AssetImportTask()
+        task.filename = str(sheet)
+        task.destination_path = folder
+        task.factory = unreal.TextureFactory()
+        task.automated = True
+        task.replace_existing = True
+        task.save = False
+        TOOLS.import_asset_tasks([task])
+        atlas = ASSETS.load_asset(f"{folder}/{sheet.stem}")
+        if not isinstance(atlas, unreal.Texture2D):
+            raise RuntimeError(f"Prop atlas import failed: {sheet.name}")
+        atlas.set_editor_property("never_stream", True)
+        if not ASSETS.save_loaded_asset(atlas, only_if_is_dirty=False):
+            raise RuntimeError(f"Could not save {sheet.name}")
+    path = folder + "/M_RavenProps"
+    asset = ASSETS.load_asset(path) if ASSETS.does_asset_exist(path) else TOOLS.create_asset(
+        "M_RavenProps", folder, unreal.Material, unreal.MaterialFactoryNew())
+    if not asset:
+        raise RuntimeError("Could not create the Ravenhollow prop material")
+    MATERIALS.delete_all_material_expressions(asset)
+    asset.set_editor_property("two_sided", True)
+    light = node(asset, unreal.MaterialExpressionVertexColor)
+    picture = node(asset, unreal.MaterialExpressionTextureObjectParameter)
+    picture.set_editor_property("parameter_name", unreal.Name("Atlas"))
+    picture.set_editor_property("texture", atlas)
+    picture.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
+    tile = node(asset, unreal.MaterialExpressionTextureCoordinate)
+    tile.set_editor_property("coordinate_index", 0)
+    detail = node(asset, unreal.MaterialExpressionTextureCoordinate)
+    detail.set_editor_property("coordinate_index", 1)
+
+    def custom(code, dtype, prop=None, **ports):
+        expr = node(asset, unreal.MaterialExpressionCustom)
+        expr.set_editor_property("output_type", dtype)
+        pins = []
+        for key in ports:
+            pin = unreal.CustomInput()
+            pin.set_editor_property("input_name", key)
+            pins.append(pin)
+        expr.set_editor_property("inputs", pins)
+        expr.set_editor_property("code", code)
+        for key, (src, channel) in ports.items():
+            connect(src, channel, expr, key)
+        if prop is not None:
+            output(expr, "", prop)
+        return expr
+
+    kind = unreal.CustomMaterialOutputType
+    # Read the interpolators directly: node inputs are half precision on phones.
+    paint = custom("""
+float2 at = float2(Parameters.TexCoords[0].xy) + float2(Parameters.TexCoords[1].xy);
+return Texture2DSample(Atlas, AtlasSampler, at).rgb + 0. * (Tile.x + Detail.x);
+""", kind.CMOT_FLOAT3, Atlas=(picture, ""), Tile=(tile, ""), Detail=(detail, ""))
+    # 160/255 in sRGB is neutral light in the bake.
+    custom("return saturate(Paint * Light.rgb * 2.95);", kind.CMOT_FLOAT3,
+           unreal.MaterialProperty.MP_BASE_COLOR, Paint=(paint, ""), Light=(light, ""))
+    custom("""
+float k = floor(Kind * 255. + .5);
+return Paint * (k == 255. ? 2.6 : k == 122. ? 1.35 : k == 104. ? .6 : k == 42. ? .28 : .025);
+""", kind.CMOT_FLOAT3, unreal.MaterialProperty.MP_EMISSIVE_COLOR, Paint=(paint, ""), Kind=(light, "A"))
+    custom("""
+float k = floor(Kind * 255. + .5);
+return k == 188. ? .38 : k == 200. ? .32 : 0.;
+""", kind.CMOT_FLOAT1, unreal.MaterialProperty.MP_METALLIC, Kind=(light, "A"))
+    custom("""
+float k = floor(Kind * 255. + .5);
+return k == 188. ? .40 : k == 200. ? .47 : k == 142. ? .36 : (k == 42. || k == 104. || k == 122. || k == 255.) ? .28 :
+       k == 56. ? .66 : (k == 72. || k == 86.) ? .9 : .74;
+""", kind.CMOT_FLOAT1, unreal.MaterialProperty.MP_ROUGHNESS, Kind=(light, "A"))
+    MATERIALS.recompile_material(asset)
+    if not ASSETS.save_loaded_asset(asset, only_if_is_dirty=False):
+        raise RuntimeError("Could not save the Ravenhollow prop material")
+    print("RAVEN_PROPS_IMPORT_SUCCESS", len(sheets))
+
+
 def gate_material(iron):
     # The grille switches collision and visibility independently of the walls.
     # Its stretched instanced bars have no vertex finish code or metrical UVs.
@@ -391,6 +476,7 @@ with TemporaryDirectory() as directory:
     finishes = runpy.run_path(str(Path(__file__).with_name("raven_finishes.py")))
     castle_surfaces = finishes["build"](unreal, directory, DESTINATION)
     crown_hall_material(stone, castle_surfaces)
+    raven_props_material()
     gate_material(castle_surfaces[4])
     satchel_task = unreal.AssetImportTask()
     satchel_task.filename = str(Path(__file__).resolve().parents[1] / "Art" / "T_Satchel.png")

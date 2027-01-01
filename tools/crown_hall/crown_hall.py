@@ -211,7 +211,9 @@ else:
         else:finish.write_vertices(f,prop_refine.stream(verts),indices,lamps,True)
         f.write(struct.pack('<%dI'%len(indices),*indices))
         for c in colliders:f.write(struct.pack('<7f',*c))
-    if catalog:catalog.receipt(binary)
+    if catalog:
+        catalog.split(binary,verts)
+        catalog.receipt(binary)
     print(binary.name,len(groups),'objects',len(verts),'vertices',len(indices)//3,'triangles',len(colliders),'colliders',flush=True)
     if '--check' in args:
         import runpy

@@ -100,6 +100,7 @@ inline bool Spawn(UWorld* world,FVector centre,UMaterialInterface* stone,UMateri
   const float range=level==13?38000.f:level>=12?12500.f:level>=7?15600.f:9200.f;
   if(!BlenderScenery::Spawn(fort,root,*assetPath,FVector(0.,0.,baseZ),range,BlenderScenery::Kind::Interior))
    continue;
+  BlenderScenery::SpawnTextured(fort,root,level,FVector(0.,0.,baseZ),range);
   if(level>=2 && level<=6)roomMask|=1u<<(level-2);
   if(level>=7 && level<=11)galleryMask|=1u<<(level-7);
   if(level==12)furnishedCourt=true;

@@ -3,9 +3,11 @@
 #include "Components/BoxComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
 #include "Components/SceneComponent.h"
 #include "GameFramework/Actor.h"
 #include "HAL/FileManager.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/Paths.h"
 #include "ProceduralMeshComponent.h"
@@ -232,6 +234,94 @@ inline bool Spawn(AActor* owner,USceneComponent* root,const TCHAR* asset,const F
   wall->SetHiddenInGame(true);
   wall->RegisterComponent();
  }
+ return true;
+}
+
+// RT01 holds the reviewed castle props of one floor. Colour comes from a
+// 4096 atlas, vertex RGB is the light baked around the prop and alpha is the
+// same finish code as RH01. Collision stays in the matching RH01 file.
+struct SkinVertex { float x,y,z,nx,ny,nz,u,v; uint8 r,g,b,kind; };
+static_assert(sizeof(SkinVertex)==36);
+
+inline bool SpawnTextured(AActor* owner,USceneComponent* root,int32 level,const FVector& offset,float cullDistance)
+{
+ if(!owner || !root) return false;
+ const FString path=FPaths::ProjectContentDir()/FString::Printf(TEXT("CrownHall/Props%02d.bin"),level);
+ const auto fail=[level](const TCHAR* reason)
+ {
+  UE_LOG(LogTemp,Warning,TEXT("Skipping scenery Props%02d: %s"),level,reason);
+  return false;
+ };
+ TUniquePtr<FArchive> source(IFileManager::Get().CreateFileReader(*path));
+ if(!source || source->TotalSize()<16) return fail(TEXT("missing textured props"));
+ Header h{};
+ source->Serialize(&h,sizeof(h));
+ if(source->IsError() || FMemory::Memcmp(h.magic,"RT01",4)!=0 || h.vertices<3 || h.vertices>1000000 ||
+    !h.triangles || h.triangles>2000000 || h.boxes ||
+    source->TotalSize()!=16+36LL*h.vertices+12LL*h.triangles) return fail(TEXT("invalid RT01 file"));
+ auto* base=LoadObject<UMaterialInterface>(nullptr,
+  TEXT("/Game/Environment/MindControl/Medieval/M_RavenProps.M_RavenProps"));
+ const FString atlasPath=FString::Printf(
+  TEXT("/Game/Environment/MindControl/Medieval/T_RavenProps%02d.T_RavenProps%02d"),level,level);
+ auto* atlas=LoadObject<UTexture2D>(nullptr,*atlasPath);
+ if(!base || !atlas) return fail(TEXT("missing prop material or atlas"));
+ const int32 count=static_cast<int32>(h.vertices);
+ TArray<FVector> positions,normals;
+ TArray<FVector2D> tile,detail;
+ TArray<FLinearColor> colors;
+ positions.Reserve(count);
+ normals.Reserve(count);
+ tile.Reserve(count);
+ detail.Reserve(count);
+ colors.Reserve(count);
+ TArray<SkinVertex> chunk;
+ chunk.SetNumUninitialized(FMath::Min(count,4096));
+ while(positions.Num()<count)
+ {
+  const int32 n=FMath::Min(count-positions.Num(),chunk.Num());
+  source->Serialize(chunk.GetData(),int64(n)*36);
+  if(source->IsError()) return fail(TEXT("unreadable vertices"));
+  for(int32 i=0;i<n;++i)
+  {
+   const auto& v=chunk[i];
+   const FVector point(v.x,v.y,v.z),normal(v.nx,v.ny,v.nz);
+   if(point.ContainsNaN() || point.GetAbsMax()>100000. || normal.ContainsNaN() ||
+      !FMath::IsNearlyEqual(normal.SizeSquared(),1.,.01) ||
+      !(v.u>=0.f && v.u<=1.f && v.v>=0.f && v.v<=1.f)) return fail(TEXT("invalid vertex"));
+   positions.Add(point);
+   normals.Add(normal);
+   // Procedural meshes store half-float UVs, which would round to whole
+   // texels here. A coarse exact step plus a small remainder stays sharp.
+   const FVector2D coarse(FMath::RoundToDouble(v.u*64.)/64.,FMath::RoundToDouble(v.v*64.)/64.);
+   tile.Add(coarse);
+   detail.Add(FVector2D(v.u,v.v)-coarse);
+   colors.Add(FLinearColor::FromSRGBColor(FColor(v.r,v.g,v.b,v.kind)));
+  }
+ }
+ TArray<int32> indices;
+ indices.SetNumUninitialized(static_cast<int32>(h.triangles)*3);
+ source->Serialize(indices.GetData(),int64(indices.Num())*4);
+ if(source->IsError()) return fail(TEXT("unreadable triangle list"));
+ for(const int32 index:indices)
+  if(index<0 || index>=count) return fail(TEXT("invalid triangle index"));
+ source.Reset();
+ auto* skin=UMaterialInstanceDynamic::Create(base,owner);
+ if(!skin) return fail(TEXT("could not create the prop material"));
+ skin->SetTextureParameterValue(TEXT("Atlas"),atlas);
+ auto* mesh=NewObject<UProceduralMeshComponent>(owner);
+ owner->AddInstanceComponent(mesh);
+ mesh->SetupAttachment(root);
+ mesh->SetMobility(EComponentMobility::Static);
+ mesh->SetRelativeLocation(offset);
+ mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+ mesh->SetGenerateOverlapEvents(false);
+ mesh->SetCanEverAffectNavigation(false);
+ mesh->SetCastShadow(false);
+ mesh->SetCullDistance(cullDistance);
+ mesh->SetMaterial(0,skin);
+ mesh->CreateMeshSection_LinearColor(0,positions,indices,normals,tile,detail,{},{},colors,{},false,false);
+ mesh->RegisterComponent();
+ UE_LOG(LogTemp,Display,TEXT("RavenPhotos: textured props %02d, %d vertices"),level,count);
  return true;
 }
 }

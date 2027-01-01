@@ -76,7 +76,10 @@ def fixed(code,p):
 def xyz(a):
     return a[:,[0,2,1]]*[1,-1,1]
 
-def read(raw,code):
+ATLAS=4096
+PAINT=160 # Neutral vertex shade under a textured prop, before baked light.
+
+def read(raw,code,textured=False):
     # Strict static profile emitted by the Blender GLB exporter. Support the
     # coffer hinge hierarchy, rejecting unhandled transforms rather than guessing.
     magic,ver,size,n,kind=struct.unpack_from('<4sIII4s',raw)
@@ -107,8 +110,13 @@ def read(raw,code):
             mat=doc['materials'][q['material']]
             b=mat['pbrMetallicRoughness']
             im=doc['textures'][b['baseColorTexture']['index']]['source']
-            if im not in images:images[im]=bitmap(buf(doc['images'][im]['bufferView']))
-            color=sample(images[im],uv,b.get('baseColorFactor',[1]*4)[:3])
+            if textured:
+                # The picture lives in the floor atlas. Keep the map coordinates.
+                require(uv.min()>=0 and uv.max()<=1 and len(uv)==len(co),code+' atlas coordinates')
+                color=uv.astype('f8')
+            else:
+                if im not in images:images[im]=bitmap(buf(doc['images'][im]['bufferView']))
+                color=sample(images[im],uv,b.get('baseColorFactor',[1]*4)[:3])
             parts.append((co,norm,tri,color,treatment(mat['name'],mat)))
     for i in doc['scenes'][doc.get('scene',0)]['nodes']:visit(i,np.zeros(3))
     return parts
@@ -170,7 +178,9 @@ class Catalog:
             paired['10-13']=('83de2943f4f5b3f1556b558e5b1d730da9b88e34403e2366a6fd3337bfb2532e', [-6.29, 4.28055755, 0.67772812], [])
             paired['10-14']=('56334e8da78a66efbd6f10dc587943b89645da0740b7e49db196f00459b18dc5', [4.821, 4.598, 1.1895], [])
             if code in paired:
-                require((self.audit[code]['sha256'],p['origin'],p['architecture'])==paired[code],code+' unverified court geometry')
+                # A repainted model keeps the space and origin of the model whose placement was checked.
+                placed=self.audit[code].get('placement_sha256',self.audit[code]['sha256'])
+                require((placed,p['origin'],p['architecture'])==paired[code],code+' unverified court geometry')
                 origin=np.array(p['origin'])
             elif 'original_origin' in p:
                 require(code in {'14-10','14-11','14-12','11-15','11-17','12-01'} and np.allclose(np.array(p['original_origin'][:2])+[0,.257 if code in {'11-15','11-17'} else 0],p['origin'][:2]),code+' unexpected anchor')
@@ -218,12 +228,15 @@ class Catalog:
     def emit(self,groups,vertices,indices):
         top=self.level==16
         report=[]
+        self.skins=[]
         for code,(name,origin,bays) in self.rows.items():
             row=self.audit[code];p=self.layout[code]
             require(not row['errors'] and row['uvs'] and row['base_color_maps'] and row['reference_sha256'],code+' audit')
             raw=(self.root/'Models'/row['file']).read_bytes()
             require(digest(raw)==row['sha256'],code+' modified since audit')
-            parts=read(raw,code)
+            cell=p.get('atlas')
+            parts=read(raw,code,bool(cell))
+            shift=np.array(p.get('review_shift',[0,0,0]),dtype='f8')
             foot,size=extent(np.concatenate([s[0] for s in parts]))
             require(np.allclose(size,p['size'],atol=.001,rtol=0) and
                     np.allclose(size,np.array(row['catalog_m'])[[0,2,1]],atol=.001,rtol=0),code+' size')
@@ -231,7 +244,7 @@ class Catalog:
             for mount in [origin.tolist()]+bays+p.get('architecture',[]):
                 start=len(indices)//3
                 for co,norm,tri,rgb,finish in parts:
-                    v=co-foot+mount
+                    v=co-foot+mount+shift
                     if p['host']:tri=tri[fixed(code,v)[tri].all(axis=1)]
                     if not len(tri):continue
                     q=v[tri];cross=np.cross(q[:,1]-q[:,0],q[:,2]-q[:,0])
@@ -240,16 +253,54 @@ class Catalog:
                     sign=-1 if top else 1
                     pos=v[:,[1,0,2]]*[sign*100,sign*100,100]
                     n=norm[:,[1,0,2]]*[sign,sign,1]
+                    if cell:
+                        # The last field carries atlas coordinates in place of a projection plane.
+                        uv=(rgb*cell[2]+cell[:2])/ATLAS
+                        data=[(*a,*b,PAINT,PAINT,PAINT,finish,tuple(c)) for a,b,c in zip(pos.tolist(),n.tolist(),uv.tolist())]
+                        for face in tri[valid].tolist():
+                            for k in face:indices.append(vertices.setdefault(data[k],len(vertices)))
+                        continue
                     data=[(*a,*b,*c,finish) for a,b,c in zip(pos.tolist(),n.tolist(),rgb.tolist())]
                     for face,plane in zip(tri[valid].tolist(),planes[valid].tolist()):
                         for k in face:indices.append(vertices.setdefault(data[k]+(plane,),len(vertices)))
                 count=len(indices)//3-start
+                if cell:self.skins.append((start,count))
                 require(count>0 and (not p['host'] or count<row['triangles']),code+' static surface selection')
                 instances.append(dict(origin=mount,first_triangle=start,triangles=count))
             report.append(dict(code=code,sha256=row['sha256'],host=p['host'],size=size.tolist(),instances=instances[:1+len(bays)],architecture=instances[1+len(bays):]))
             del groups[name]
         groups.pop('Great rooms | Furnished bays',None)
         self.report=report
+    def split(self,target,vertices):
+        """Move textured props out of the vertex-colour mesh after light is baked.
+        RT01 holds position, normal, atlas UV, light and finish code."""
+        if not self.skins:return
+        raw=target.read_bytes()
+        magic,n,t,b=struct.unpack_from('<4sIII',raw)
+        require(magic==b'RH01' and n==len(vertices) and len(raw)==16+28*n+12*t+28*b,target.name+' layout')
+        rec=np.frombuffer(raw,'u1',28*n,16).reshape(n,28)
+        tri=np.frombuffer(raw,'<u4',3*t,16+28*n).reshape(-1,3)
+        skin=np.zeros(t,bool)
+        for a,k in self.skins:skin[a:a+k]=True
+        ids,face=np.unique(tri[skin],return_inverse=True)
+        keys=list(vertices)
+        uv=np.array([keys[i][10] for i in ids.tolist()],dtype='<f4')
+        require(uv.shape==(len(ids),2) and uv.min()>=0 and uv.max()<=1,target.name+' atlas range')
+        out=np.concatenate([rec[ids,:24],uv.view('u1').reshape(-1,8),rec[ids,24:]],axis=1)
+        name='Props16.bin' if target.name=='Hall.bin' else target.name.replace('Floor','Props')
+        target.with_name(name).write_bytes(struct.pack('<4sIII',b'RT01',len(ids),int(skin.sum()),0)+
+                                          out.tobytes()+face.reshape(-1).astype('<u4').tobytes())
+        rest,face=np.unique(tri[~skin],return_inverse=True)
+        target.write_bytes(struct.pack('<4sIII',b'RH01',len(rest),int((~skin).sum()),b)+rec[rest].tobytes()+
+                           face.reshape(-1).astype('<u4').tobytes()+raw[16+28*n+12*t:])
+        before=np.concatenate([[0],np.cumsum(skin)])
+        for item in self.report:
+            for inst in item['instances']+item['architecture']:
+                a=inst['first_triangle'];painted=bool(skin[a])
+                inst['first_triangle']=int(before[a] if painted else a-before[a])
+                if painted:inst['file']=name
+        print(name,len(self.skins),'textured placements',len(ids),'vertices',int(skin.sum()),'triangles;',
+              target.name,len(rest),'vertices remain',flush=True)
     def receipt(self,target):
         b=target.read_bytes()
         target.with_suffix('.assets.json').write_text(json.dumps(dict(level=self.level,bin_sha256=digest(b),
