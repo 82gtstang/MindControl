@@ -1425,12 +1425,12 @@
    "errors": [],
    "warnings": [],
    "reference_sha256": "58257e03f807bc324a084f30cbf251fb2f0b4bf1f74601d8252521ca6544b683",
-   "bytes": 392956,
-   "sha256": "7cf02bd3adc0e75322db9c805577f47afa7a8548f46ebdf60d114978674708d3",
+   "bytes": 397116,
+   "sha256": "4b910e71a4a624660d30bc72b0d43010f09d898ca4ee745ce31114f320dcd1bd",
    "parts": 1,
    "primitives": 3,
-   "vertices": 4919,
-   "triangles": 3600,
+   "vertices": 5076,
+   "triangles": 3894,
    "materials": 3,
    "images": 1,
    "base_color_maps": 1,
@@ -1452,10 +1452,10 @@
     "geometry": "kit",
     "camera": [
      -0.3609,
-     0.1893,
-     0.2499
+     0.1791,
+     0.2786
     ],
-    "silhouette_match": 0.9513,
+    "silhouette_match": 0.9506,
     "status": "Needs review"
    }
   },
@@ -1696,12 +1696,12 @@
    "errors": [],
    "warnings": [],
    "reference_sha256": "d9b501dbc229b8ae09cd10d24e0d24f849638102067dcb5d469c7bc312d75456",
-   "bytes": 507020,
-   "sha256": "3a2a522a0c232d509ca3c7bf3b0e29735fc2ab1279a223c9769706064b140257",
+   "bytes": 507860,
+   "sha256": "aeef23c2ff263062bcc35db3ddd1dfc5097229d5a427d15c4dd8a6347e58f357",
    "parts": 1,
    "primitives": 3,
-   "vertices": 5472,
-   "triangles": 4260,
+   "vertices": 5379,
+   "triangles": 4454,
    "materials": 3,
    "images": 1,
    "base_color_maps": 1,
@@ -1722,11 +1722,11 @@
    "repaint": {
     "geometry": "kit",
     "camera": [
-     -0.1048,
-     0.181,
-     0.1495
+     0.0073,
+     0.0478,
+     0.4956
     ],
-    "silhouette_match": 0.863,
+    "silhouette_match": 0.9018,
     "status": "Needs review"
    }
   },
@@ -1826,8 +1826,8 @@
    "errors": [],
    "warnings": [],
    "reference_sha256": "225378527c7711a4455f42f93a80d82e89e54688fdffde0a3fada8ce38d9f6f7",
-   "bytes": 802380,
-   "sha256": "c53de39abec6ea2fa535c97163eef6641b3b9892058e90e79c6a7213d198be32",
+   "bytes": 803868,
+   "sha256": "1a8a2830e364203ab05347f4b368b750bda6f26486f31458eeb702361a944b96",
    "parts": 1,
    "primitives": 4,
    "vertices": 14717,
@@ -1856,7 +1856,7 @@
      0.1863,
      0.0
     ],
-    "silhouette_match": 0.596,
+    "silhouette_match": 0.5959,
     "status": "Needs review"
    }
   },
@@ -1967,12 +1967,12 @@
    "errors": [],
    "warnings": [],
    "reference_sha256": "cb8a7ec79a1b5a272c454f18e04d6c107d49187be8dd98264b760a7a634c2e79",
-   "bytes": 447352,
-   "sha256": "17fe6037d5934f1056e9092a356bc734c964bfac79fc56267b18663dacef6cba",
+   "bytes": 482440,
+   "sha256": "912c3449fb38332cd131e06bb5306f4c974bdbcecd488bb894691e75d9462513",
    "parts": 1,
    "primitives": 4,
-   "vertices": 6317,
-   "triangles": 5406,
+   "vertices": 7044,
+   "triangles": 6678,
    "materials": 4,
    "images": 1,
    "base_color_maps": 1,
@@ -1993,11 +1993,11 @@
    "repaint": {
     "geometry": "kit",
     "camera": [
-     -0.5399,
-     0.0168,
-     0.6134
+     -0.5551,
+     0.0002,
+     0.6132
     ],
-    "silhouette_match": 0.8544,
+    "silhouette_match": 0.8527,
     "status": "Needs review"
    }
   },
@@ -2144,8 +2144,8 @@
    "errors": [],
    "warnings": [],
    "reference_sha256": "16e02bbcdb6613791a9c91a3f3cdf2ef5b6a844c78a08bf13926dff6228771a3",
-   "bytes": 522752,
-   "sha256": "6f5e90b366ebd059dc3bdd2f83b435a13c3ab5f55f3da4f1862639b806b1098f",
+   "bytes": 513368,
+   "sha256": "b05f2922e5c77acce8d43266c64cb998b0c22246d41d4d9cde3f6f788ba2f989",
    "parts": 1,
    "primitives": 6,
    "vertices": 4012,
@@ -2174,7 +2174,7 @@
      0.4434,
      0.1266
     ],
-    "silhouette_match": 0.9356,
+    "silhouette_match": 0.9357,
     "status": "Needs review"
    }
   },
