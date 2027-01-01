@@ -25,6 +25,7 @@ struct Controls
   drop();
   banks[0]=banks[1]=Step::Load;
  }
+ void cancel(int finger){if(active && owner==finger)drop();}
  void toggle(){reset();manual=!manual;}
  Step step(int side) const {return banks[side>0];}
  float progress(int side) const

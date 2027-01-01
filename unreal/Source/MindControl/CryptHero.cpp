@@ -394,6 +394,7 @@ void ACryptHero::BeginPlay()
    AttackSlot.restore(GetTraining(),SavedSlot);
   FCoreDelegates::ApplicationWillEnterBackgroundDelegate.AddWeakLambda(this,[this]()
   {
+   CancelGamepad();
    Guns.reset();
    CancelSwordInput();
    EndBowAim(false);
@@ -409,6 +410,7 @@ void ACryptHero::BeginPlay()
   });
   FCoreDelegates::ApplicationWillDeactivateDelegate.AddWeakLambda(this,[this]()
   {
+   CancelGamepad();
    Guns.reset();
    CancelSwordInput();
    EndBowAim(false);
@@ -439,6 +441,7 @@ void ACryptHero::Tick(float DeltaSeconds)
   UpdateGearVisuals(); UpdateTorch(); UpdateFlames(DeltaSeconds);
   return;
  }
+ if(IsLocallyControlled() && !bLeaving)TickGamepad(DeltaSeconds);
  if(!TickCoop(DeltaSeconds)){Guns.reset();return;}
  if(GuildDesk!=INDEX_NONE && GuildHall::Nearest(GetActorLocation())!=GuildDesk)CloseGuild();
  // Wait until the session has actually started. A joining guest never
@@ -766,6 +769,7 @@ bool ACryptHero::ArriveAtHost(const FVector& At,float Yaw)
 void ACryptHero::SetupPlayerInputComponent(UInputComponent* Input)
 {
  Super::SetupPlayerInputComponent(Input);
+ BindGamepad(Input);
  Input->BindTouch(IE_Pressed,this,&ACryptHero::TouchPressed);
  Input->BindTouch(IE_Released,this,&ACryptHero::TouchReleased);
  Input->BindTouch(IE_Repeat,this,&ACryptHero::TouchMoved);
@@ -896,6 +900,7 @@ void ACryptHero::JumpOrSwim()
 void ACryptHero::MoveForward(float V)
 {
  if(CoopMenu.IsOpen() || bLeaving)return;
+ if(GamepadMenuOpen()){MoveAxes.Y=SwimDepthInput=SailThrottle=0.f;return;}
  MoveAxes.Y=FMath::Clamp(V,-1.f,1.f);
  if(IsSeated() || bInventoryOpen || ((bSpinStrike || SkillStrike.active()) && StrikeDuration>0.f)) return;
  if(bSwimmingPool)
@@ -916,6 +921,7 @@ void ACryptHero::MoveForward(float V)
 void ACryptHero::MoveRight(float V)
 {
  if(CoopMenu.IsOpen() || bLeaving)return;
+ if(GamepadMenuOpen()){MoveAxes.X=HelmInput=0.f;return;}
  MoveAxes.X=FMath::Clamp(V,-1.f,1.f);
  if(IsSeated() || bInventoryOpen || ((bSpinStrike || SkillStrike.active()) && StrikeDuration>0.f)) return;
  if(SailingShip.IsValid())
@@ -980,7 +986,7 @@ void ACryptHero::TurnRate(float V)
 {
  if(CoopMenu.IsOpen() || bLeaving)return;
  const float Axis=CryptPrecision::CameraAxis(V);
- if(!Controller || bInventoryOpen || IsSeated() || FMath::IsNearlyZero(Axis)) return;
+ if(!Controller || GamepadMenuOpen() || IsSeated() || FMath::IsNearlyZero(Axis)) return;
  TravelView.manualLook();
  FRotator Aim=GetControlRotation();
  Aim.Yaw=FRotator::NormalizeAxis(Aim.Yaw+Axis*(bBowAiming?92.f:150.f)*GetWorld()->GetDeltaSeconds());
@@ -990,7 +996,7 @@ void ACryptHero::LookUpRate(float V)
 {
  if(CoopMenu.IsOpen() || bLeaving)return;
  const float Axis=CryptPrecision::CameraAxis(V);
- if(!Controller || bInventoryOpen || IsSeated() || FMath::IsNearlyZero(Axis)) return;
+ if(!Controller || GamepadMenuOpen() || IsSeated() || FMath::IsNearlyZero(Axis)) return;
  TravelView.manualLook();
  FRotator Aim=GetControlRotation();
  Aim.Pitch=FMath::Clamp(FRotator::NormalizeAxis(Aim.Pitch)+Axis*(bBowAiming?68.f:105.f)*GetWorld()->GetDeltaSeconds(),-65.,65.);
@@ -2778,6 +2784,12 @@ void ACryptHero::TravelToInn(int32 Destination)
 
 void ACryptHero::TouchPressed(ETouchIndex::Type FingerIndex,FVector Location)
 {
+ if(!PadCursor.pressed)PadCursor.active=false;
+ PointerPressed(int32(FingerIndex),Location);
+}
+
+void ACryptHero::PointerPressed(int32 FingerIndex,FVector Location)
+{
  if(!GEngine || !GEngine->GameViewport) return;
  FVector2D ViewSize;
  GEngine->GameViewport->GetViewportSize(ViewSize);
@@ -3135,6 +3147,11 @@ void ACryptHero::SetAudioSetting(int32 Index,float Value)
 }
 void ACryptHero::TouchMoved(ETouchIndex::Type FingerIndex,FVector Location)
 {
+ PointerMoved(int32(FingerIndex),Location);
+}
+
+void ACryptHero::PointerMoved(int32 FingerIndex,FVector Location)
+{
  if(CoopMenu.IsOpen() || bLeaving)return;
  if(IsCoopGuest() && IsSailing() && Guns.move(int32(FingerIndex),Location.X,Location.Y))return;
  if(SkillDrag.finger==int32(FingerIndex))
@@ -3168,6 +3185,11 @@ void ACryptHero::TouchMoved(ETouchIndex::Type FingerIndex,FVector Location)
 }
 
 void ACryptHero::TouchReleased(ETouchIndex::Type FingerIndex,FVector Location)
+{
+ PointerReleased(int32(FingerIndex),Location);
+}
+
+void ACryptHero::PointerReleased(int32 FingerIndex,FVector Location)
 {
  if(CoopMenu.IsOpen() || bLeaving)return;
  if(IsCoopGuest() && IsSailing() && Guns.release(int32(FingerIndex),Location.X,Location.Y))return;

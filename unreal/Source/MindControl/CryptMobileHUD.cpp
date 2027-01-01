@@ -20,6 +20,7 @@
 #include "RavenCitadelPlan.h"
 #include "RavenCavePlan.h"
 #include "InputCoreTypes.h"
+#include "Misc/ScopeExit.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -384,6 +385,40 @@ void ACryptMobileHUD::DrawHUD()
   }
  };
  ACryptHero* Hero=Cast<ACryptHero>(GetOwningPawn());
+ // The canvas has a separate early return for each modal screen. Draw
+ // the pointer last, including over the title, book, lift and card table.
+ const bool bPadHints=Hero && Hero->UsingGamepad();
+ ON_SCOPE_EXIT
+ {
+  if(bPadHints && Hero->GamepadMenuOpen() && !Hero->IsPreviewingSkill())
+  {
+   const auto& Cursor=Hero->GamepadCursor();
+   const float X=Cursor.x*W,Y=Cursor.y*H;
+   const float R=FMath::Max(6.f,H*.012f);
+   const auto Color=Cursor.pressed?FLinearColor(.34f,1.f,.61f):Gold;
+   for(int32 Side:{-1,1})
+   {
+    for(float Weight:{.52f,.21f})
+    {
+     const auto LineColor=Weight>.3f?FLinearColor::Black:Color;
+     DrawLine(X,Y+Side*R,X-R,Y,LineColor,R*Weight);
+     DrawLine(X,Y+Side*R,X+R,Y,LineColor,R*Weight);
+    }
+   }
+   DrawRect(Color,X-R*.13f,Y-R*.13f,.26f*R,.26f*R);
+   if(!Cursor.pressed)
+   {
+    const FString Hint=TEXT("A Select    B Back");
+    const float K=.95f*S;
+    float TW=0,TH=0;
+    GetTextSize(Hint,TW,TH,nullptr,K);
+    const float Left=FMath::Clamp(X-TW*.5f,6.f*S,W-TW-6.f*S);
+    const float Top=Y>H*.75f?Y-TH-2.f*R:Y+2.f*R;
+    DrawRect(Ink,Left-4*S,Top-2*S,TW+8*S,TH+4*S);
+    DrawText(Hint,Gold,Left,Top,nullptr,K,false);
+   }
+  }
+ };
  if(Hero && DrawCoop(*Hero,W,H))return;
  // Leave the satchel at its current position so the same detail page resumes instantly.
  if(!Hero || Hero->IsPreviewingSkill()) return;
@@ -1440,7 +1475,7 @@ void ACryptMobileHUD::DrawHUD()
  };
  if(Hero->bWatchingStage)
  {
-  Button(Layout.Interact,EIcon::Talk,TEXT("STAND UP"));
+  Button(Layout.Interact,EIcon::Talk,bPadHints?TEXT("X  STAND"):TEXT("STAND UP"));
   return;
  }
  const bool bSwimming=Hero && Hero->IsSwimmingInPool();
@@ -1460,13 +1495,14 @@ void ACryptMobileHUD::DrawHUD()
  };
  if(Hero->IsClimbingStern())
  {
-  Button(Layout.Interact,EIcon::Talk,TEXT("LET GO"));
+  Button(Layout.Interact,EIcon::Talk,bPadHints?TEXT("X  LET GO"):TEXT("LET GO"));
   return;
  }
  if(!Hero->bInventoryOpen && !Hero->IsRiding())
  {
   const float R=Layout.Radius;
-  Button(Layout.Attack,WeaponIcon(Hero->EquippedWeapon),Hero->IsBowAiming()?TEXT("RELEASE"):TEXT("ATTACK"),Strength>.1f || Hero->IsBowAiming());
+  Button(Layout.Attack,WeaponIcon(Hero->EquippedWeapon),Hero->AimingWithLT()?TEXT("RT  FIRE"):
+   Hero->IsBowAiming()?TEXT("RELEASE"):bPadHints?TEXT("RT  ATTACK"):TEXT("ATTACK"),Strength>.1f || Hero->IsBowAiming());
   if(!Hero->IsBowAiming())
   {
    // The portrait has no touch target. Steering, loading and firing stay live.
@@ -1510,7 +1546,7 @@ void ACryptMobileHUD::DrawHUD()
      const FVector2D Middle(ModeSwitch.x+.5*ModeSwitch.w,ModeSwitch.y+.5*ModeSwitch.h);
      Frame(ModeSwitch.x,ModeSwitch.y,ModeSwitch.w,ModeSwitch.h,Ink,Gold);
      ActionLabel(bManual?TEXT("MANUAL"):TEXT("QUICK FIRE"),Middle-FVector2D(0,.34f*R),2.99f*R,.56f*R,Gold);
-     ActionLabel(bManual?TEXT("Tap for quick fire"):TEXT("Tap for manual"),Middle+FVector2D(0,.34f*R),3.04f*R,.46f*R,FLinearColor::White);
+     ActionLabel(bPadHints?TEXT("D-pad right"):bManual?TEXT("Tap for quick fire"):TEXT("Tap for manual"),Middle+FVector2D(0,.34f*R),3.04f*R,.46f*R,FLinearColor::White);
     }
     const auto GunButton=[&](FVector2D At,int32 Side)
     {
@@ -1522,14 +1558,14 @@ void ACryptMobileHUD::DrawHUD()
      {
       using Step=GunnerLoad::Step;
       const Step Stage=Hero->Guns.step(Side);
-      ActionLabel(Side<0?TEXT("LEFT"):TEXT("RIGHT"),P(0.,-.66),1.54f*R,.35f*R,Metal);
+      ActionLabel(bPadHints?(Side<0?TEXT("LB"):TEXT("RB")):Side<0?TEXT("LEFT"):TEXT("RIGHT"),P(0.,-.66),1.54f*R,.35f*R,Metal);
       if(Delay>0.f)
       {
        ActionLabel(FString::Printf(TEXT("%.1fs"),FMath::Max(.1f,Delay)),P(0.,-.05),1.53f*R,.53f*R,FLinearColor::White);
        ActionLabel(TEXT("Cooling"),P(0.,.54),1.53f*R,.33f*R,Gold);
        return;
       }
-      const TCHAR* Prompt=Stage==Step::Load?TEXT("Tap"):Stage==Step::Ram?TEXT("Swipe up"):TEXT("Hold");
+      const TCHAR* Prompt=Stage==Step::Load?TEXT("Tap"):Stage==Step::Ram?(bPadHints?TEXT("Tap"):TEXT("Swipe up")):TEXT("Hold");
       const TCHAR* Detail=Stage==Step::Load?TEXT("Powder + shot"):Stage==Step::Ram?TEXT("Ram shot"):TEXT("Light fuse");
       ActionLabel(Prompt,P(0.,-.18),1.57f*R,.46f*R,FLinearColor::White);
       ActionLabel(Detail,P(0.,.30),1.58f*R,.34f*R,Gold);
@@ -1554,17 +1590,17 @@ void ACryptMobileHUD::DrawHUD()
         P(-.29+.205*FMath::Cos(NextAngle),.035+.205*FMath::Sin(NextAngle)),Metal,.062f*R/S);
       }
      }
-     ActionLabel(Side<0?TEXT("FIRE LEFT"):TEXT("FIRE RIGHT"),P(0.,.60),1.61f*R,.4f*R,Metal);
+     ActionLabel(bPadHints?(Side<0?TEXT("LB  LEFT"):TEXT("RB  RIGHT")):Side<0?TEXT("FIRE LEFT"):TEXT("FIRE RIGHT"),P(0.,.60),1.61f*R,.4f*R,Metal);
     };
     GunButton(Layout.CastSpell,-1);
     GunButton(Layout.Jump,1);
    }
    else
    {
-    Button(Layout.Jump,bSwimming?EIcon::Swim:EIcon::Jump,bSwimming?TEXT("SWIM FAST"):TEXT("JUMP"));
+    Button(Layout.Jump,bSwimming?EIcon::Swim:EIcon::Jump,bPadHints?(bSwimming?TEXT("A  BURST"):TEXT("A  JUMP")):bSwimming?TEXT("SWIM FAST"):TEXT("JUMP"));
     const FVector2D SpellButton=Layout.CastSpell;
     DrawQuickSpell(*Hero,Hero->SelectedSpell,SpellButton.X,SpellButton.Y-.19f*R,1.59f*R);
-    ActionLabel(TEXT("CAST SPELL"),SpellButton+FVector2D(0,.80f*R),1.96f*R,.37f*R,Gold);
+    ActionLabel(bPadHints?TEXT("RB  CAST"):TEXT("CAST SPELL"),SpellButton+FVector2D(0,.80f*R),1.96f*R,.37f*R,Gold);
    }
 
    // The assignment stays on its own sword tile, independent of equipment.
@@ -1577,10 +1613,10 @@ void ACryptMobileHUD::DrawHUD()
    else Icon(EIcon::Sword,A-FVector2D(0,.43f*R),.46f*R,Accent);
    const FString AssignedName=bAssignedSkill?AbilityName(Assigned):FString(TEXT("Assign"));
    ActionLabel(AssignedName,A+FVector2D(0,.28f*R),1.49f*R,.38f*R,FLinearColor::White);
-   ActionLabel(TEXT("SKILL"),A+FVector2D(0,.80f*R),1.96f*R,.37f*R,Gold);
+   ActionLabel(bPadHints && !Hero->IsSailing()?TEXT("LB  SKILL"):TEXT("SKILL"),A+FVector2D(0,.80f*R),1.96f*R,.37f*R,Gold);
   }
   else if(bBow)
-   ActionLabel(TEXT("DRAG TO AIM"),Layout.Jump,2.1f*R,.47f*R,Gold);
+   ActionLabel(bPadHints?TEXT("RS  AIM"):TEXT("DRAG TO AIM"),Layout.Jump,2.1f*R,.47f*R,Gold);
  }
  if(!Hero->bInventoryOpen)
  {
@@ -1640,7 +1676,7 @@ void ACryptMobileHUD::DrawHUD()
   for(int32 I=0;I<Encounter.Num();++I)
    DrawText(Encounter[I],FLinearColor::White,StatsX,(86+17*I)*S,nullptr,.92f*S,false);
  }
- Button(Layout.Bag,EIcon::Bag,TEXT("BAG"),Hero->bInventoryOpen);
+ Button(Layout.Bag,EIcon::Bag,bPadHints?TEXT("MENU  BAG"):TEXT("BAG"),Hero->bInventoryOpen);
  if(!Hero->bInventoryOpen && !Hero->IsBowAiming() && !Hero->IsRiding())
  {
   // Existing inventory art and actual owned items; never invent potion stocks.
@@ -2877,7 +2913,7 @@ void ACryptMobileHUD::DrawHUD()
   const HorseChoice HorsePrompt=Hero->HorseAction();
   if(HorsePrompt==HorseChoice::None)
   {
-   Button(Layout.Interact,EIcon::Talk,TEXT("INTERACT"));
+   Button(Layout.Interact,EIcon::Talk,bPadHints?TEXT("X  INTERACT"):TEXT("INTERACT"));
    DrawText(Nearby,Gold,38*S,Layout.Interact.Y+Layout.Radius+6*S,nullptr,1.05f*S,false);
   }
   else
@@ -2899,7 +2935,7 @@ void ACryptMobileHUD::DrawHUD()
     const auto Heel=Shoe(2.34*Side);
     DrawRect(Rim,Heel.X-.14*R,Heel.Y-.076*R,.28*R,.15*R);
    }
-   ActionLabel(Verb,P+FVector2D(0,.69*R),1.83f*R,.41f*R,FLinearColor::White);
+   ActionLabel(bPadHints?FString(TEXT("X  "))+Verb:FString(Verb),P+FVector2D(0,.69*R),1.83f*R,.41f*R,FLinearColor::White);
    const float DetailWidth=FMath::Min(340.f*S,.37f*W);
    const auto Mid=P+FVector2D(1.14*R+.5*DetailWidth,0);
    DrawRect(Ink,Mid.X-.5*DetailWidth,Mid.Y-.36*R,DetailWidth,.72*R);

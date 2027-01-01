@@ -23,9 +23,9 @@
 #include "SternBoarding.h"
 #include "GuildJobs.h"
 #include "StableTrade.h"
+#include "GamepadControls.h"
 #include "CryptHero.generated.h"
 namespace SpellCastVisual { struct FPlayback; }
-
 struct FCryptQuestMarker
 {
  FVector Location;
@@ -241,6 +241,10 @@ public:
  UPROPERTY(BlueprintReadOnly) bool bInventoryOpen = false;
  UFUNCTION(BlueprintCallable) void ToggleInventory();
  UFUNCTION(BlueprintCallable) void AddTreasure(int32 Amount = 1) { TreasureCount += Amount; }
+ bool UsingGamepad() const {return PadCursor.active;}
+ bool GamepadMenuOpen() const;
+ bool AimingWithLT() const {return bBowAiming && BowAimFinger==HeroPad::Aim;}
+ const HeroPad::Cursor& GamepadCursor() const {return PadCursor;}
  void TouchPressed(ETouchIndex::Type FingerIndex, FVector Location);
  void TouchReleased(ETouchIndex::Type FingerIndex,FVector Location);
  void TouchMoved(ETouchIndex::Type FingerIndex,FVector Location);
@@ -248,6 +252,18 @@ public:
  float GetAudioSetting(int32 Index) const;
  void SetAudioSetting(int32 Index,float Value);
 protected:
+ HeroPad::Cursor PadCursor;
+ HeroPad::Trigger PadAim,PadAttack;
+ void BindGamepad(UInputComponent* Input);
+ void TickGamepad(float DeltaSeconds);
+ void GamepadPress(FKey Key);
+ void GamepadRelease(FKey Key);
+ void GamepadBack(float W,float H);
+ void CancelGamepad();
+ void CancelPadDrag();
+ void PointerPressed(int32 FingerIndex,FVector Location);
+ void PointerMoved(int32 FingerIndex,FVector Location);
+ void PointerReleased(int32 FingerIndex,FVector Location);
  StableTrade::Contract HorseTrade;
  TWeakObjectPtr<AActor> PersonalHorse;
  bool bMounted=false;

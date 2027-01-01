@@ -6,6 +6,6 @@ public class MindControl : ModuleRules
     {
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore" });
-        PrivateDependencyModuleNames.AddRange(new string[] { "ProceduralMeshComponent", "RHI", "ImageCore", "Slate", "SlateCore", "Sockets", "WebSockets" });
+        PrivateDependencyModuleNames.AddRange(new string[] { "ProceduralMeshComponent", "RHI", "ImageCore", "Slate", "SlateCore", "ApplicationCore", "Sockets", "WebSockets" });
     }
 }
