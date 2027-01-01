@@ -1230,30 +1230,30 @@
    "name": "Mess table",
    "file": "02-West-Entrance/02-08-Mess-table.glb",
    "catalog_m": [
-    1.9100000858306885,
+    2.043052911758423,
     0.8324999809265137,
-    0.8510000109672546
+    1.2769197225570679
    ],
    "errors": [],
    "warnings": [],
    "reference_sha256": "b2db9d7a4ac2a9c26ce247c2e5e8763dcce8813c8365faac2e1ff69f6de6e98d",
-   "bytes": 552320,
-   "sha256": "7ff18338175536d93c6e8bc5b7f966e0947767b13a3bdaa363011cbad13b0ff1",
+   "bytes": 434252,
+   "sha256": "b4c8c6ad29c40449a8b386aa800519eae4f4da0f23bef044f508d4a3e7aecb4d",
    "parts": 1,
-   "primitives": 8,
-   "vertices": 5990,
-   "triangles": 3468,
-   "materials": 8,
+   "primitives": 3,
+   "vertices": 3688,
+   "triangles": 1710,
+   "materials": 3,
    "images": 1,
    "base_color_maps": 1,
    "normal_maps": 0,
-   "primitives_with_color_map": 8,
+   "primitives_with_color_map": 3,
    "uvs": true,
    "degenerate_triangles": 0,
    "measured_m": [
-    1.9100000858306885,
+    2.043052911758423,
     0.8324999809265137,
-    0.8510000109672546
+    1.2769197225570679
    ],
    "max_dimension_error_m": 0.0,
    "ground_offset_m": 0.0,
@@ -1261,13 +1261,13 @@
    "status": "PASS",
    "placement_sha256": "8a1bd7c449ec2402574fc0fd9d6c71d1e9be7d0b5ae399fa70cd9dfddf2cb03d",
    "repaint": {
-    "geometry": "reworked",
+    "geometry": "kit",
     "camera": [
-     0.3964,
-     0.4274,
-     0.1843
+     -1.2183,
+     0.3162,
+     0.3456
     ],
-    "silhouette_match": 0.7267,
+    "silhouette_match": 0.7889,
     "status": "Needs review"
    }
   },
@@ -1331,12 +1331,12 @@
    "errors": [],
    "warnings": [],
    "reference_sha256": "d432a958d535e1f65025506171b3f395d91df4ebda94126c3667769787cc9ac7",
-   "bytes": 630696,
-   "sha256": "bfed7b8942ef558b98bfb9194bd1c9dd731db6c06e1fa159eff381c0a2b47ae7",
+   "bytes": 509480,
+   "sha256": "8fc7e1ca07998dd15df0629791639a3ed15fc563984becbc2ef29b1b2b41e708",
    "parts": 1,
    "primitives": 2,
-   "vertices": 5324,
-   "triangles": 3332,
+   "vertices": 3086,
+   "triangles": 1984,
    "materials": 2,
    "images": 1,
    "base_color_maps": 1,
@@ -1960,15 +1960,15 @@
    "name": "Fireside chair",
    "file": "03-Refectory-and-Pantry/03-05-Fireside-chair.glb",
    "catalog_m": [
-    0.6409180164337158,
+    0.966096043586731,
     1.1640000343322754,
-    0.6386489868164062
+    1.0830005407333374
    ],
    "errors": [],
    "warnings": [],
    "reference_sha256": "cb8a7ec79a1b5a272c454f18e04d6c107d49187be8dd98264b760a7a634c2e79",
-   "bytes": 482440,
-   "sha256": "912c3449fb38332cd131e06bb5306f4c974bdbcecd488bb894691e75d9462513",
+   "bytes": 482076,
+   "sha256": "4e74f860b9a213d2f93609e76916b9d110c557498df5995581df4215c5f95ac8",
    "parts": 1,
    "primitives": 4,
    "vertices": 7044,
@@ -1981,9 +1981,9 @@
    "uvs": true,
    "degenerate_triangles": 0,
    "measured_m": [
-    0.6409180164337158,
+    0.966096043586731,
     1.1640000343322754,
-    0.6386489868164062
+    1.0830005407333374
    ],
    "max_dimension_error_m": 0.0,
    "ground_offset_m": 0.0,
@@ -1993,11 +1993,11 @@
    "repaint": {
     "geometry": "kit",
     "camera": [
-     -0.5551,
-     0.0002,
-     0.6132
+     1.8084,
+     0.0076,
+     0.6022
     ],
-    "silhouette_match": 0.8527,
+    "silhouette_match": 0.8543,
     "status": "Needs review"
    }
   },
@@ -2238,8 +2238,8 @@
    "errors": [],
    "warnings": [],
    "reference_sha256": "4639dead36e35a66e543c276f40047d81a5164982a58f17b04de6857e9a76ab5",
-   "bytes": 499460,
-   "sha256": "b54f4896724ed358824cfecc9f28c9d832439dddf78cf1d6b9670937d054f2a3",
+   "bytes": 499364,
+   "sha256": "e34fc3a77b712dcd6115f8fe2948cfdf37196ccd92bea7446184f00259d922a1",
    "parts": 1,
    "primitives": 4,
    "vertices": 4724,
@@ -2264,11 +2264,11 @@
    "repaint": {
     "geometry": "kit",
     "camera": [
-     -0.3075,
+     2.8341,
      0.0864,
      0.2241
     ],
-    "silhouette_match": 0.9561,
+    "silhouette_match": 0.9562,
     "status": "Needs review"
    }
   },
@@ -2285,8 +2285,8 @@
    "errors": [],
    "warnings": [],
    "reference_sha256": "b264a41518764a75b932f5c41c54fb0d3070744eb59c18a0bc9a936ac41a1d67",
-   "bytes": 625116,
-   "sha256": "8a13905d7a413d6f4888f651ab9f257f7a74ebe7ea31c6c2173cbb39425fef0a",
+   "bytes": 625548,
+   "sha256": "f4231dad2d96d57ae063d1890712cc05d53a233c1c704df6b1e20335e5c078d3",
    "parts": 1,
    "primitives": 5,
    "vertices": 5934,
@@ -2311,11 +2311,11 @@
    "repaint": {
     "geometry": "kit",
     "camera": [
-     0.296,
+     3.4376,
      0.179,
      0.2148
     ],
-    "silhouette_match": 0.877,
+    "silhouette_match": 0.8765,
     "status": "Needs review"
    }
   },
@@ -2473,17 +2473,17 @@
    "errors": [],
    "warnings": [],
    "reference_sha256": "d17ea00cef331050c7e8d7d19935176cb8252ffdfdb56b77cbd8f80c25414566",
-   "bytes": 880664,
-   "sha256": "97f9764e770cf7937667bc79160036ea91000d676e41871bce91fe4e9a01facb",
+   "bytes": 309856,
+   "sha256": "80c0122757ef36557138af9865fb65c91f65314903c6d848ec41b068a451c5a8",
    "parts": 1,
-   "primitives": 2,
-   "vertices": 18222,
-   "triangles": 12948,
-   "materials": 2,
+   "primitives": 5,
+   "vertices": 4289,
+   "triangles": 6544,
+   "materials": 5,
    "images": 1,
    "base_color_maps": 1,
    "normal_maps": 0,
-   "primitives_with_color_map": 2,
+   "primitives_with_color_map": 5,
    "uvs": true,
    "degenerate_triangles": 0,
    "measured_m": [
@@ -2497,13 +2497,13 @@
    "status": "PASS",
    "placement_sha256": "987c14d25bfe62037f5a436e952e6d531c223e875194d3acc85fa0d299f0c55b",
    "repaint": {
-    "geometry": "reworked",
+    "geometry": "kit",
     "camera": [
-     -0.0238,
-     0.3287,
-     0.0
+     0.0,
+     0.49,
+     0.0017
     ],
-    "silhouette_match": 0.9337,
+    "silhouette_match": 0.8885,
     "status": "Needs review"
    }
   },
@@ -2560,30 +2560,30 @@
    "name": "Cheese wheel",
    "file": "03-Refectory-and-Pantry/03-18-Cheese-wheel.glb",
    "catalog_m": [
-    0.304531991481781,
-    0.22200000286102295,
-    0.3092299997806549
+    0.2604628801345825,
+    0.11100000143051147,
+    0.3606540262699127
    ],
    "errors": [],
    "warnings": [],
    "reference_sha256": "16044579a3c79f70e86c10aa0dd9d5d442239f94323b11df64992c0e40eaa480",
-   "bytes": 104104,
-   "sha256": "80c53420a4f6711f0078e53acb92ef496ca1aa9fc1034ca78c4ce5a32362db94",
+   "bytes": 67140,
+   "sha256": "7c6709c4f22f99e719106f334e9506bb3aadd4bb2fee5c8f6dc43cbaad3884e5",
    "parts": 1,
-   "primitives": 1,
-   "vertices": 960,
-   "triangles": 1400,
-   "materials": 1,
+   "primitives": 2,
+   "vertices": 474,
+   "triangles": 620,
+   "materials": 2,
    "images": 1,
    "base_color_maps": 1,
    "normal_maps": 0,
-   "primitives_with_color_map": 1,
+   "primitives_with_color_map": 2,
    "uvs": true,
    "degenerate_triangles": 0,
    "measured_m": [
-    0.304531991481781,
-    0.22200000286102295,
-    0.3092299997806549
+    0.2604628801345825,
+    0.11100000143051147,
+    0.3606540262699127
    ],
    "max_dimension_error_m": 0.0,
    "ground_offset_m": 0.0,
@@ -2591,13 +2591,13 @@
    "status": "PASS",
    "placement_sha256": "34d707c7dfe29e83c6b5324797f49c5f2a020b1fe9a8647d8c0a03c62a2b7a52",
    "repaint": {
-    "geometry": "reworked",
+    "geometry": "kit",
     "camera": [
-     -0.2236,
-     0.2789,
-     0.5959
+     2.587,
+     0.4,
+     0.0
     ],
-    "silhouette_match": 0.8616,
+    "silhouette_match": 0.9211,
     "status": "Needs review"
    }
   },
@@ -2607,28 +2607,28 @@
    "name": "Pantry sausages",
    "file": "03-Refectory-and-Pantry/03-19-Pantry-sausages.glb",
    "catalog_m": [
-    1.8849999904632568,
+    0.6776795983314514,
     0.7179089784622192,
     0.37247800827026367
    ],
    "errors": [],
    "warnings": [],
    "reference_sha256": "913877d14ed098e27b131a2d5b650f0b2e48624c97b24d086e59b15e39468c5f",
-   "bytes": 733540,
-   "sha256": "184c1c715d6424f69377886745a4bd1630d2b0183d058e69d294c975d62d8c4a",
+   "bytes": 347384,
+   "sha256": "b7e851e46df5fe081ace24a39fb7e9b9faf7dc2d4f6ddc554c8a0b1eea9592f2",
    "parts": 1,
-   "primitives": 5,
-   "vertices": 10351,
-   "triangles": 10570,
-   "materials": 5,
+   "primitives": 3,
+   "vertices": 3232,
+   "triangles": 4928,
+   "materials": 3,
    "images": 1,
    "base_color_maps": 1,
    "normal_maps": 0,
-   "primitives_with_color_map": 5,
+   "primitives_with_color_map": 3,
    "uvs": true,
    "degenerate_triangles": 0,
    "measured_m": [
-    1.8849999904632568,
+    0.6776795983314514,
     0.7179089784622192,
     0.37247800827026367
    ],
@@ -2638,13 +2638,13 @@
    "status": "PASS",
    "placement_sha256": "378d0a6d279ed5e82199cc3edd06feb6db4e9e9fbdc11fbc1947ab3a6d42c112",
    "repaint": {
-    "geometry": "game",
+    "geometry": "kit",
     "camera": [
-     -1.7194,
-     -0.0509,
-     0.7
+     3.0221,
+     -0.0895,
+     0.0
     ],
-    "silhouette_match": 0.6318,
+    "silhouette_match": 0.81,
     "status": "Needs review"
    }
   },
@@ -2791,12 +2791,12 @@
    "errors": [],
    "warnings": [],
    "reference_sha256": "64942c666c183d0761ca6f3137b644133172d431cfd770139452b2e79c93593c",
-   "bytes": 1020544,
-   "sha256": "67ed6615a663a01e7a26ccac2b9078cb0baf424e1183d2a9c871f1a1a7fec8f0",
+   "bytes": 424648,
+   "sha256": "ff5e65c32b709f902d7e35ec4764ffad2302be2ce63d0ac3e8ad4d2629403eed",
    "parts": 1,
    "primitives": 4,
-   "vertices": 16268,
-   "triangles": 14568,
+   "vertices": 4012,
+   "triangles": 2490,
    "materials": 4,
    "images": 1,
    "base_color_maps": 1,
@@ -2815,13 +2815,13 @@
    "status": "PASS",
    "placement_sha256": "e252913f6dd3e596c954b460ac0fb0b87f84d8521dd2db375bcbf6c5af4e8ad5",
    "repaint": {
-    "geometry": "reworked",
+    "geometry": "kit",
     "camera": [
-     -1.7319,
-     0.3623,
-     0.011
+     -1.8178,
+     0.3495,
+     0.0109
     ],
-    "silhouette_match": 0.8911,
+    "silhouette_match": 0.9425,
     "status": "Needs review"
    }
   },
@@ -2932,17 +2932,17 @@
    "errors": [],
    "warnings": [],
    "reference_sha256": "5b0f713112d7e5980e1d2707d1077b21caf8f97e49898005e00645b8ab87b536",
-   "bytes": 480240,
-   "sha256": "8f76a8d506c86271852e15dbc1c59cf9d965dbe2b43a34ab585386e9cea2f540",
+   "bytes": 338708,
+   "sha256": "f118e4f670a132b92501ec877ef1e8d7b3e4e0ef2f7696eb27a25a1a94ee56ea",
    "parts": 1,
-   "primitives": 5,
-   "vertices": 7934,
-   "triangles": 6204,
-   "materials": 5,
+   "primitives": 3,
+   "vertices": 5271,
+   "triangles": 5132,
+   "materials": 3,
    "images": 1,
    "base_color_maps": 1,
    "normal_maps": 0,
-   "primitives_with_color_map": 5,
+   "primitives_with_color_map": 3,
    "uvs": true,
    "degenerate_triangles": 0,
    "measured_m": [
@@ -2956,13 +2956,13 @@
    "status": "PASS",
    "placement_sha256": "14525af656ac441db33f6b715e5dfb8979bc85eb8eabef21b27e72c1ba257378",
    "repaint": {
-    "geometry": "game",
+    "geometry": "kit",
     "camera": [
-     -0.5562,
-     0.2192,
-     0.3218
+     0.0,
+     0.3,
+     0.0019
     ],
-    "silhouette_match": 0.7742,
+    "silhouette_match": 0.7511,
     "status": "Needs review"
    }
   },
@@ -3091,30 +3091,30 @@
    "name": "Window urn",
    "file": "03-Refectory-and-Pantry/03-30-Window-urn.glb",
    "catalog_m": [
-    0.7820000052452087,
-    1.1379131078720093,
-    0.7820000052452087
+    0.9953827857971191,
+    1.1020859479904175,
+    0.9970890283584595
    ],
    "errors": [],
    "warnings": [],
    "reference_sha256": "986a59b70aedf6623cbef9656392635de6cc7b24445333e98922d3ac1e8bfd66",
-   "bytes": 659960,
-   "sha256": "3239e4deddedcb5e63876dcd5b262d015415d7399c318320632f5a19a11768bf",
+   "bytes": 883076,
+   "sha256": "cf24c18f3708371f926a7bee7c120a3888903f920e28511450447b9f14250b48",
    "parts": 1,
-   "primitives": 2,
-   "vertices": 9139,
-   "triangles": 6080,
-   "materials": 2,
+   "primitives": 4,
+   "vertices": 16646,
+   "triangles": 18758,
+   "materials": 4,
    "images": 1,
    "base_color_maps": 1,
    "normal_maps": 0,
-   "primitives_with_color_map": 2,
+   "primitives_with_color_map": 4,
    "uvs": true,
    "degenerate_triangles": 0,
    "measured_m": [
-    0.7820000052452087,
-    1.1379131078720093,
-    0.7820000052452087
+    0.9953827857971191,
+    1.1020859479904175,
+    0.9970890283584595
    ],
    "max_dimension_error_m": 0.0,
    "ground_offset_m": 0.0,
@@ -3122,13 +3122,13 @@
    "status": "PASS",
    "placement_sha256": "66776663f53ab769a09095558458f752ecd6df7e82dd85b1d2326f860434216e",
    "repaint": {
-    "geometry": "reworked",
+    "geometry": "kit",
     "camera": [
-     0.2537,
-     -0.1027,
-     0.1632
+     0.1241,
+     0.2109,
+     0.0
     ],
-    "silhouette_match": 0.7999,
+    "silhouette_match": 0.719,
     "status": "Needs review"
    }
   },
@@ -3192,12 +3192,12 @@
    "errors": [],
    "warnings": [],
    "reference_sha256": "fa29098d250ef9ddf506df3a29b6f96191bd346a9b4d44579a480e0412f6aca8",
-   "bytes": 427752,
-   "sha256": "dd12f05c38b002f84d06c5518d596ac845d2976fad0b22ad9c838d13820cb20d",
+   "bytes": 111700,
+   "sha256": "66972e5593bc087a5d891f24ba305514903f85f312e5e75858fb789498c5be3c",
    "parts": 1,
    "primitives": 1,
-   "vertices": 7398,
-   "triangles": 10972,
+   "vertices": 1476,
+   "triangles": 2400,
    "materials": 1,
    "images": 1,
    "base_color_maps": 1,
@@ -3216,13 +3216,13 @@
    "status": "PASS",
    "placement_sha256": "c42583c2a0a08eed7563b8f4c3aa2a625bc7c2f1f8b1bff5287783c9ab4a8f90",
    "repaint": {
-    "geometry": "reworked",
+    "geometry": "kit",
     "camera": [
-     0.0333,
-     -0.2202,
-     0.1479
+     -0.0189,
+     0.2,
+     0.1073
     ],
-    "silhouette_match": 0.9278,
+    "silhouette_match": 0.9709,
     "status": "Needs review"
    }
   },
@@ -3373,30 +3373,30 @@
    "name": "Fruit bowl",
    "file": "03-Refectory-and-Pantry/03-36-Fruit-bowl.glb",
    "catalog_m": [
-    0.4519999921321869,
-    0.2840000092983246,
-    0.4339999854564667
+    0.428666353225708,
+    0.3635200262069702,
+    0.39669981598854065
    ],
    "errors": [],
    "warnings": [],
    "reference_sha256": "6163212b5f1919bff630104cfeccafd358d277d64c2ea33d77d8ef28043df1dd",
-   "bytes": 460864,
-   "sha256": "c09f434ffaa76d4535cf97553d06a2580957ab41783e0882ad329232f3909058",
+   "bytes": 491360,
+   "sha256": "21f88f1cb9dfc1c8f3456ebfaca80a007252ca6912d788156b24e0814978eb2a",
    "parts": 1,
-   "primitives": 2,
-   "vertices": 7965,
-   "triangles": 7708,
-   "materials": 2,
+   "primitives": 7,
+   "vertices": 8654,
+   "triangles": 11798,
+   "materials": 7,
    "images": 1,
    "base_color_maps": 1,
    "normal_maps": 0,
-   "primitives_with_color_map": 2,
+   "primitives_with_color_map": 7,
    "uvs": true,
    "degenerate_triangles": 0,
    "measured_m": [
-    0.4519999921321869,
-    0.2840000092983246,
-    0.4339999854564667
+    0.428666353225708,
+    0.3635200262069702,
+    0.39669981598854065
    ],
    "max_dimension_error_m": 0.0,
    "ground_offset_m": 0.0,
@@ -3404,13 +3404,13 @@
    "status": "PASS",
    "placement_sha256": "e105d7f97e937acfb0dd2e140c63416da7d05e8a68f1c4c20f3f5aec20365ebd",
    "repaint": {
-    "geometry": "reworked",
+    "geometry": "kit",
     "camera": [
-     0.0024,
-     0.1856,
-     0.0
+     0.0,
+     0.245,
+     0.0018
     ],
-    "silhouette_match": 0.8464,
+    "silhouette_match": 0.9028,
     "status": "Needs review"
    }
   },
@@ -3427,17 +3427,17 @@
    "errors": [],
    "warnings": [],
    "reference_sha256": "cf006487c8ab17d52f640d5982b832651cd285dd377d95853e73c93c71e179c7",
-   "bytes": 1590028,
-   "sha256": "31f14817867ac8b13df441f15ea1674a476a7c7a0cdff2e2ad142ca919943a9c",
+   "bytes": 1388896,
+   "sha256": "5599edf45092a6ec16baaf42ad6db782d17473d63de217f2a0e2e568bc240c46",
    "parts": 1,
-   "primitives": 12,
-   "vertices": 15653,
-   "triangles": 12179,
-   "materials": 12,
+   "primitives": 9,
+   "vertices": 13608,
+   "triangles": 14070,
+   "materials": 9,
    "images": 1,
    "base_color_maps": 1,
    "normal_maps": 0,
-   "primitives_with_color_map": 12,
+   "primitives_with_color_map": 9,
    "uvs": true,
    "degenerate_triangles": 0,
    "measured_m": [
@@ -3451,13 +3451,13 @@
    "status": "PASS",
    "placement_sha256": "694c52874182f8580ea34f04d6be8c087fb0aed888d52d296563a5a21ebc47f5",
    "repaint": {
-    "geometry": "reworked",
+    "geometry": "kit",
     "camera": [
-     0.9074,
-     0.5781,
-     0.0
+     0.0427,
+     0.6189,
+     0.3676
     ],
-    "silhouette_match": 0.9175,
+    "silhouette_match": 0.9224,
     "status": "Needs review"
    }
   },
